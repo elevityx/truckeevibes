@@ -1074,9 +1074,10 @@ describe('sources_v2 (Spec_Sources_V2)', () => {
   };
   const count = (text, re) => (text.match(re) ?? []).length;
 
-  it('1 exists, is the newest migration, follows manual_sources, unique versions (AC-SV2-01)', () => {
+  it('1 exists, sorts after every migration merged before it, follows manual_sources, unique versions (AC-SV2-01)', () => {
     expect(files).toContain(NAME);
-    for (const f of files.filter((x) => x.endsWith('.sql') && x !== NAME)) expect(NAME > f, f).toBe(true);
+    // Pinned to the migrations merged before it (later ones, e.g. autopilot, sort after it by design).
+    for (const f of files.filter((x) => x.endsWith('.sql') && x !== NAME && x.slice(0, 14) < NAME.slice(0, 14))) expect(NAME > f, f).toBe(true);
     expect(files.filter((x) => x.endsWith('.sql') && x.slice(0, 14) < NAME.slice(0, 14)).at(-1)).toBe('20261031000100_manual_sources.sql');
     const versions = files.filter((f) => f.endsWith('.sql')).map((f) => f.slice(0, 14));
     expect(new Set(versions).size).toBe(versions.length);
