@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# "read manual" (Spec_Manual_Sources M1): the conductor runs this from the repo root only when the owner asks. Never scheduled.
+# "read manual" (Spec_Manual_Sources M1): run by the maintainer's operator on a schedule, or by hand, from the repo root.
 #   scripts/manual-read.sh <slug>   read one manual-only source (tdrpd-rec1 -> scripts/tdrpd-refresh.sh)
 #   scripts/manual-read.sh all      every enabled manual-only source once, in slug order (pending read requests listed first)
 #   scripts/manual-read.sh requests   list pending read requests (Sources V2); reads nothing

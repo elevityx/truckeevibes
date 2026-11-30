@@ -1,7 +1,7 @@
 import type { SourceHealthRow } from '@/lib/data/adminQueue';
 
 /** green / amber / red for an enabled source; "off" for a disabled one (it is not being read, so nothing is wrong); "oncommand" for
- *  a quiet enabled manual-only source (Sources V2: it is read only when the owner asks, so quiet is not a fault). */
+ *  a quiet enabled manual-only source (Sources V2: read on the operator's schedule or on request, so quiet between runs is not a fault). */
 export type Health = 'red' | 'amber' | 'green' | 'off' | 'oncommand';
 
 const H = 3_600_000;

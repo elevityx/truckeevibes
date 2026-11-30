@@ -1,6 +1,5 @@
-name: Daily rebuild
+name: Rebuild (manual)
 on:
-  schedule: [{ cron: '0 13 * * *' }]   # 6 am PDT / 5 am PST
   workflow_dispatch: {}
 permissions: {}
 jobs:

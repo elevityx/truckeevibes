@@ -41,12 +41,16 @@ describe('check-public-copy (AC-M0-19)', () => {
 describe('bot page wording (AC-M0-19)', () => {
   const page = readFileSync(join(REPO_ROOT, 'src', 'app', 'bot', 'page.tsx'), 'utf8');
   it('has the exact conditional-requests sentence', () =>
-    expect(page).toContain('Conditional requests avoid downloading an unchanged page again.'));
+    expect(page).toContain(
+      'On sources our crawler reads, conditional requests avoid downloading an unchanged page again.',
+    ));
   it('no longer says "costs"', () => expect(page).not.toMatch(/costs/i));
   const built = join(REPO_ROOT, 'out', 'bot', 'index.html');
   it.skipIf(!existsSync(built))('built out/bot/index.html carries the new sentence [build-time]', () => {
     const html = readFileSync(built, 'utf8');
-    expect(html).toContain('Conditional requests avoid downloading an unchanged page again.');
+    expect(html).toContain(
+      'On sources our crawler reads, conditional requests avoid downloading an unchanged page again.',
+    );
     expect(html).not.toContain('costs');
   });
 });

@@ -1,4 +1,4 @@
-// Manual (owner-invoked) readers for sources that block bots (Spec_Manual_Sources M1). Never scheduled: every source here is
+// Manual readers for sources that block bots (Spec_Manual_Sources M1). Read on the operator's schedule (Mon/Wed/Fri; tdrpd Mondays) or on request; the 24 h grant gate and refusal = skip still apply. Every source here is
 // manual_only, so the cron grant path never returns it. A curl-backed `ctx.fetch` lets the existing Adapter interface run unchanged
 // (Tribe), and three small mappers cover the other shapes. Facts only: title, time, venue, link. None of these families is in
 // `ingest/adapters/index.ts` (the scheduled registry); this registry is the only way to read them.

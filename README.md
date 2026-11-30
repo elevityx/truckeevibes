@@ -1,6 +1,6 @@
 # TruckeeVibes
 
-A free, plain list of events in Truckee and North Lake Tahoe. Events are gathered from public calendars whose terms allow automated reading, every event links back to its organizer, and nothing is copied beyond the facts (title, time, place, link). Next.js static site on Cloudflare Pages, Supabase for data.
+A free, plain list of events in Truckee and North Lake Tahoe. Events are gathered from public calendars and feeds (most allow automated reading; six venues are read by the owner's decision, see /bot/), every event links back to its organizer, and nothing is copied beyond the facts (title, time, place, link). Next.js static site on Cloudflare Pages, Supabase for data.
 
 ## Quickstart
 

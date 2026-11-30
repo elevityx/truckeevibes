@@ -1,4 +1,4 @@
-// TDRPD programs from the Rec1 catalog (Spec_Kids_Live Amendment K3), read only when the owner asks ("read tdrpd").
+// TDRPD programs from the Rec1 catalog (Spec_Kids_Live Amendment K3), read on the operator's schedule (Mondays) or on request.
 // Pure parts (page, block detection, session grammar, mapping) plus `runRead`, the request plan with an injected HTTP client.
 // Facts only: program name, first upcoming meeting, location, Rec1's own age range, and the catalog URL as the link. Prices,
 // descriptions and images are never read into an item. Every grammar fails closed and every drop is counted by reason.
