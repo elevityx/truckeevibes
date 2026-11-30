@@ -1,10 +1,10 @@
-import { memo } from 'react';
+import { Fragment, memo } from 'react';
 import type { VibeEvent } from '@/lib/data/types';
 import EventGlyph from './EventGlyph';
 import { ChevIcon } from './icons';
 import { ACCESS_TAG_LABELS } from '@/lib/categories';
 import { townOf } from './links';
-import { isFar, timeText, whenLine } from './when';
+import { isFar, timeParts, timeText, whenLine } from './when';
 
 interface RowProps {
   e: VibeEvent;
@@ -40,7 +40,13 @@ export const EventRow = memo(function EventRow({ e, tz, picked = false, onOpen }
       onClick={() => onOpen(e.id)}
     >
       <span className="t">
-        {timeText(e, tz)}
+        {timeParts(timeText(e, tz)).map((p, k) => (
+          <Fragment key={k}>
+            {p.sep && <span className="tsep">{p.sep}</span>}
+            {/* "am"/"pm" stay with their number, so a long span wraps after the dash ("10:30–" / "11:30 am"), not before "am". */}
+            <span className="tp">{p.text.replace(/ (am|pm)\b/g, '\u00a0$1')}</span>
+          </Fragment>
+        ))}
         {town && <span className="phn"> · {town}</span>}
       </span>
       <span className="i">

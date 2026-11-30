@@ -158,9 +158,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
     () => ({
       areas: fromBuild ? counts.areas : areaCounts(listEvents),
       kinds: fromBuild ? counts.kinds : kindCounts(listEvents),
-      sources: { ...counts.sources, activeNames: model.activeNames },
     }),
-    [fromBuild, counts, listEvents, model.activeNames],
+    [fromBuild, counts, listEvents],
   );
   const listLast = listEvents.reduce<string | null>((m, e) => {
     const d = localDate(Date.parse(e.startsAt), TZ);

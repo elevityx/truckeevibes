@@ -8,6 +8,19 @@ export function timeText(e: VibeEvent, tz: string): string {
   return formatTimes(e.startsAt, e.endsAt, tz);
 }
 
+/** A row's time text split into the pieces the desktop time column stacks: "Nov 4 – Dec 18 · nightly 2:30–5 pm" ->
+ *  "Nov 4 – Dec 18" / "nightly" / "2:30–5 pm". `sep` is the text that came before each piece; joining sep + text gives back the input. */
+export function timeParts(text: string): { sep: string; text: string }[] {
+  const out: { sep: string; text: string }[] = [];
+  text.split(' · ').forEach((seg, i) => {
+    const sep = i === 0 ? '' : ' · ';
+    const m = /^nightly (.+)$/.exec(seg);
+    if (m) out.push({ sep, text: 'nightly' }, { sep: ' ', text: m[1] });
+    else out.push({ sep, text: seg });
+  });
+  return out;
+}
+
 /** Full when line for the sheet: "Fri, Oct 30 · 4–6 pm", "Sat, Nov 7 · All day", "Sat, Nov 7 – Sun, Nov 8 · All day". */
 export function whenLine(e: VibeEvent, tz: string): string {
   if (e.allDay && e.startDate) {

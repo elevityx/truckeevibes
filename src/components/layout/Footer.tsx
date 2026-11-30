@@ -19,6 +19,9 @@ export default function Footer() {
             <a href="/bot/">Our bot</a>
           </nav>
         </div>
+        <p className="small">
+          Built and maintained by <a href="https://elevityx.com" rel="noopener noreferrer">ElevityX</a>.
+        </p>
         <p className="small">A free, plain list of what is happening in Truckee and North Lake Tahoe, gathered from local calendars with links back to the organizers.</p>
         <p className="small">
           Sister sites: <Site name="TruckeeLights" href={SISTER_SITES.lights} /> (Christmas and winter) and <Site name="TruckeeFrights" href={SISTER_SITES.frights} /> (Halloween and fall) draw from this list.

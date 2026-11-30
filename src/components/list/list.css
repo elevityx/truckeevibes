@@ -140,7 +140,10 @@
 .drow .r .chev{display:block}
 @media (min-width:760px){
   .drow{grid-template-columns:96px minmax(0,1fr) auto}
-  .drow .t{grid-column:auto; order:0; white-space:nowrap}
+  /* The time column wraps inside its 96 px: a multi-day run stacks "Nov 4 – Dec 18" / "nightly" / "2:30–5 pm"; the separators stay for screen readers. */
+  .drow .t{grid-column:auto; order:0; white-space:normal; overflow-wrap:anywhere}
+  .drow .t .tp{display:block}
+  .drow .t .tsep{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
   .drow .r .glyph{display:block}
   .drow .r .chev{display:none}
 }
