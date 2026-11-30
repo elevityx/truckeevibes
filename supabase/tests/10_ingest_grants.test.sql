@@ -338,9 +338,12 @@ insert into svc_calls values
   ('svc_cluster_and_publish(integer)', $$public.svc_cluster_and_publish(1)$$),
   ('svc_weekly_report()', $$public.svc_weekly_report()$$),
   ('svc_manual_grant(text)', $$public.svc_manual_grant('tdrpd-rec1')$$),
-  ('svc_manual_grant_requested(text)', $$public.svc_manual_grant_requested('tdrpd-rec1')$$);
-select is((select count(*)::int from svc_calls c where pg_temp.v('anon', c.call) like 'ERR:42501%'), 8, 'AC-M1-05 anon calling any of the eight svc_* -> 42501');
-select is((select count(*)::int from svc_calls c where pg_temp.v('user', c.call) like 'ERR:42501%'), 8, 'AC-M1-05 authenticated calling any of the eight svc_* -> 42501');
+  ('svc_manual_grant_requested(text)', $$public.svc_manual_grant_requested('tdrpd-rec1')$$),
+  ('svc_autopilot_claim(bigint)', $$public.svc_autopilot_claim(1)$$),
+  ('svc_autopilot_mark(bigint, text, text)', $$public.svc_autopilot_mark(1, 'sent', 'ok')$$),
+  ('svc_autopilot_state()', $$public.svc_autopilot_state()$$);
+select is((select count(*)::int from svc_calls c where pg_temp.v('anon', c.call) like 'ERR:42501%'), 11, 'AC-M1-05 anon calling any of the eleven svc_* -> 42501 (Autopilot M1 adds three)');
+select is((select count(*)::int from svc_calls c where pg_temp.v('user', c.call) like 'ERR:42501%'), 11, 'AC-M1-05 authenticated calling any of the eleven svc_* -> 42501 (Autopilot M1 adds three)');
 select is(
   array(select format('%s(%s)', p.proname, oidvectortypes(p.proargtypes))
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -348,10 +351,11 @@ select is(
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') order by 1),
   -- collate "C": the have side sorts format(proname, ...) text, which inherits proname's C collation
   (select array_agg(x order by x collate "C") from unnest(array[
+     'svc_autopilot_claim(bigint)', 'svc_autopilot_mark(bigint, text, text)', 'svc_autopilot_state()',
      'svc_cluster_and_publish(integer)', 'svc_ingest_batch(text, jsonb, jsonb)', 'svc_ingest_nonce(text)', 'svc_issue_run_grants()',
      'svc_manual_grant(text)', 'svc_manual_grant_requested(text)', 'svc_set_venue_geocode(uuid, double precision, double precision, text)',
      'svc_weekly_report()']) x),
-  'AC-M1-05 the service_role EXECUTE list in public is exactly the eight svc_* routines (Sources V2 adds svc_manual_grant_requested)');
+  'AC-M1-05 the service_role EXECUTE list in public is exactly the eleven svc_* routines (Sources V2 adds svc_manual_grant_requested; Autopilot M1 adds three)');
 select is(
   array(select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname like 'svc\_%' and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE'))),

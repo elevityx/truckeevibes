@@ -245,7 +245,7 @@ select pg_temp.t($$private.run_notify('weekly') is not null$$, 'AC-M1-39 the exa
 select pg_temp.eq($$(select url || '|' || (headers ->> 'Authorization') || '|' || method from net.http_request_queue order by id desc limit 1)$$,
   'https://abcdefghijklmnop.supabase.test/functions/v1/weekly-email|Bearer local-test-bearer|POST', 'AC-M1-39 ... to weekly-email with the Vault bearer');
 select pg_temp.eq($$(select count(*) from net.http_request_queue) - (select n from q0)$$, '1', 'AC-M1-39 ... exactly one');
-select pg_temp.t($$not has_function_privilege('authenticated', 'private.run_notify(text)', 'EXECUTE') and not has_function_privilege('anon', 'private.set_notify_secret(text, text)', 'EXECUTE')
+select pg_temp.t($$not has_function_privilege('authenticated', 'private.run_notify(text, bigint, text)', 'EXECUTE') and not has_function_privilege('anon', 'private.set_notify_secret(text, text)', 'EXECUTE')
           and not has_function_privilege('anon', 'private.check_heartbeat()', 'EXECUTE')$$, 'run_notify / set_notify_secret / check_heartbeat have no API EXECUTE');
 delete from vault.secrets where name in ('project_url', 'notify_function_url', 'notify_cron_secret');
 
@@ -256,10 +256,11 @@ insert into jobs_expected values
   ('tv-expire-held', '35 10 * * *', 'private.expire_held_runs()'), ('tv-terms-recheck', '45 10 * * *', 'private.terms_recheck()'),
   ('tv-retention', '55 10 * * *', 'private.retention_sweep()'), ('tv-heartbeat', '5 * * * *', 'private.check_heartbeat()'),
   ('tv-weekly-email', '7 14,15 * * 4', 'private.run_notify(''weekly'')'),
-  ('tv-lights-pairs', '50 10 * * *', 'private.refresh_lights_pairs()');   -- W1 (20261024000100_api_events_v1.sql)
-select is((select count(*)::int from jobs_expected e join cron.job j on j.jobname = e.jobname and j.schedule = e.schedule and j.command ilike '%' || e.fn || '%'), 8,
-  'S1.5 the seven tv-* pg_cron jobs + W1 tv-lights-pairs exist with the specified schedules and functions');
-select is((select count(*)::int from cron.job where jobname like 'tv-%'), 8, 'S1.5 and there are no other tv-* jobs');
+  ('tv-lights-pairs', '50 10 * * *', 'private.refresh_lights_pairs()'),   -- W1 (20261024000100_api_events_v1.sql)
+  ('tv-autopilot-watch', '30 15,16 * * *', 'private.check_autopilot()');  -- Autopilot M1 (20261201000100_autopilot.sql)
+select is((select count(*)::int from jobs_expected e join cron.job j on j.jobname = e.jobname and j.schedule = e.schedule and j.command ilike '%' || e.fn || '%'), 9,
+  'S1.5 the seven tv-* pg_cron jobs + W1 tv-lights-pairs + Autopilot tv-autopilot-watch exist with the specified schedules and functions');
+select is((select count(*)::int from cron.job where jobname like 'tv-%'), 9, 'S1.5 and there are no other tv-* jobs (9)');
 
 -- AC-M1-41: weekly report (clean history) -----------------------------------------------------------------------------------------
 select pg_temp.mk_source('w-rev', 'organizer', 'review');
