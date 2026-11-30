@@ -1,11 +1,12 @@
 // Autopilot report facts (Spec_Vibes_Autopilot M2a). Linked Supabase CLI only; no secrets in output.
-import { chmodSync, writeFileSync } from 'node:fs';
+import { chmodSync, realpathSync, writeFileSync } from 'node:fs';
 import { LISTS, type ListSlug } from '@/lib/lists';
 import { countLists } from '@/lib/lists';
 import { mapEvent, type EventRow } from '@/lib/data/mapEvent';
 import { lit, type sql as sqlFn } from './manualDb';
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://truckeevibes.com';
+const WITHHELD_TITLE = '(title withheld: source blocks AI)';
 
 export interface Cand {
   id: string; title: string; starts_at: string; ends_at: string | null; venue: string | null; town: string | null;
@@ -32,6 +33,20 @@ export interface Candidates {
 
 type Sql = typeof sqlFn;
 
+type RawCand = {
+  id: string; title: string; starts_at: string; ends_at: string | null; venue: string | null; town: string | null;
+  organizer_url: string | null; ticket_url: string | null; confidence: number; sources: string[] | null;
+  source_ok_48h: boolean; created_at: string;
+};
+
+function toCand(r: RawCand): Cand {
+  return {
+    id: r.id, title: r.title, starts_at: r.starts_at, ends_at: r.ends_at, venue: r.venue, town: r.town,
+    organizer_url: r.organizer_url, ticket_url: r.ticket_url, confidence: r.confidence,
+    sources: r.sources ?? [], source_ok_48h: !!r.source_ok_48h, created_at: r.created_at,
+  };
+}
+
 export async function buildFacts(deps: { sql: Sql }, since: Date, until: Date): Promise<{ facts: Facts; candidates: Candidates }> {
   const sinceIso = since.toISOString();
   const untilIso = until.toISOString();
@@ -46,8 +61,8 @@ export async function buildFacts(deps: { sql: Sql }, since: Date, until: Date): 
   const blocked = new Set(
     (await deps.sql<{ event_id: string }>(
       `select distinct e.id as event_id from public.events e
-         join public.source_events se on se.cluster_id = e.id and se.source_status <> 'gone'
-         join public.sources s on s.id = se.source_id where s.ai_bots_blocked = true`,
+         join public.source_events se on se.cluster_id = e.id
+         join public.sources s on s.id = se.source_id where coalesce(s.ai_bots_blocked, true) = true`,
     )).map((r) => r.event_id),
   );
 
@@ -57,7 +72,10 @@ export async function buildFacts(deps: { sql: Sql }, since: Date, until: Date): 
     return {
       slug: l.slug, label: l.label, url: `${SITE}${l.path === '/' ? '/' : l.path}`,
       new_count: fresh.length, upcoming: counts[l.slug],
-      new_top: fresh.slice(0, 5).map((e) => ({ title: e.title, start: e.startsAt, venue: e.venue ?? '' })),
+      new_top: fresh.slice(0, 5).map((e) => ({
+        title: blocked.has(e.id) ? WITHHELD_TITLE : e.title,
+        start: e.startsAt, venue: e.venue ?? '',
+      })),
     };
   });
 
@@ -70,7 +88,8 @@ export async function buildFacts(deps: { sql: Sql }, since: Date, until: Date): 
   );
 
   const runs = await deps.sql<{ status: string; n: number }>(
-    `select status, count(*)::int as n from public.source_runs where finished_at >= ${lit(sinceIso)}::timestamptz group by status`,
+    `select status, count(*)::int as n from public.source_runs
+       where finished_at >= ${lit(sinceIso)}::timestamptz and finished_at < ${lit(untilIso)}::timestamptz group by status`,
   );
   const runs_24h = { ok: 0, anomaly: 0, error: 0 };
   for (const r of runs) {
@@ -91,36 +110,31 @@ export async function buildFacts(deps: { sql: Sql }, since: Date, until: Date): 
     `select
        (select count(*)::int from public.events where status = 'published' and merged_into is null) as published,
        (select count(*)::int from public.events where status = 'pending' and merged_into is null) as pending,
-       (select count(*)::int from public.events where status = 'rejected' and reject_reason is not null
-          and moderated_at >= ${lit(sinceIso)}::timestamptz) as rejected_24h`,
+       (select count(*)::int from (
+          select distinct ec.event_id from public.event_changes ec
+           where ec.field = 'status' and ec.new_value = '"rejected"'::jsonb
+             and (ec.decided_by like 'rule:%' or ec.decided_by like 'admin:%')
+             and ec.at >= ${lit(sinceIso)}::timestamptz and ec.at < ${lit(untilIso)}::timestamptz
+       ) q) as rejected_24h`,
   );
 
-  const candRows = await deps.sql<{
-    id: string; title: string; starts_at: string; ends_at: string | null; venue: string | null; town: string | null;
-    organizer_url: string | null; ticket_url: string | null; confidence: number; sources: string[] | null;
-    source_ok_48h: boolean; created_at: string; status: string; reject_reason: string | null;
-  }>(
+  const candRows = await deps.sql<RawCand & { status: string; reject_reason: string | null }>(
     `select e.id, e.title, e.starts_at, e.ends_at, v.name as venue, v.town, e.organizer_url, e.ticket_url,
             e.confidence, e.created_at, e.status, e.reject_reason,
             coalesce((select array_agg(distinct s.name order by s.name) from public.source_events se
                         join public.sources s on s.id = se.source_id
-                       where se.cluster_id = e.id and se.source_status <> 'gone'), '{}') as sources,
+                       where se.cluster_id = e.id), '{}') as sources,
             exists (select 1 from public.source_events se
                       join public.sources s on s.id = se.source_id
                       join public.source_runs r on r.source_id = s.id
-                     where se.cluster_id = e.id and se.source_status <> 'gone'
+                     where se.cluster_id = e.id
                        and r.status in ('ok','not_modified') and r.finished_at > now() - interval '48 hours') as source_ok_48h
        from public.events e left join public.venues v on v.id = e.venue_id
       where e.merged_into is null
         and (e.status = 'pending' or (e.status = 'rejected' and e.reject_reason = 'out_of_region'
-              and e.moderated_at >= now() - interval '7 days'))`,
+              and exists (select 1 from public.event_changes ec where ec.event_id = e.id and ec.field = 'status'
+                            and ec.decided_by = 'rule:region' and ec.at >= now() - interval '7 days')))`,
   );
-
-  const toCand = (r: (typeof candRows)[number]): Cand => ({
-    id: r.id, title: r.title, starts_at: r.starts_at, ends_at: r.ends_at, venue: r.venue, town: r.town,
-    organizer_url: r.organizer_url, ticket_url: r.ticket_url, confidence: r.confidence,
-    sources: r.sources ?? [], source_ok_48h: !!r.source_ok_48h, created_at: r.created_at,
-  });
 
   const regex_only: Cand[] = [];
   const pending: Cand[] = [];
@@ -130,6 +144,60 @@ export async function buildFacts(deps: { sql: Sql }, since: Date, until: Date): 
     if (blocked.has(r.id)) { regex_only.push(c); continue; }
     if (r.status === 'pending') pending.push(c);
     else if (r.status === 'rejected' && r.reject_reason === 'out_of_region') region_rejects_7d.push(c);
+  }
+
+  const dupRows = await deps.sql<{
+    card_id: string;
+    a_id: string; a_title: string; a_starts_at: string; a_ends_at: string | null; a_venue: string | null; a_town: string | null;
+    a_organizer_url: string | null; a_ticket_url: string | null; a_confidence: number; a_created_at: string;
+    a_sources: string[] | null; a_source_ok: boolean;
+    b_id: string; b_title: string; b_starts_at: string; b_ends_at: string | null; b_venue: string | null; b_town: string | null;
+    b_organizer_url: string | null; b_ticket_url: string | null; b_confidence: number; b_created_at: string;
+    b_sources: string[] | null; b_source_ok: boolean;
+  }>(
+    `select c.id::text as card_id,
+            ea.id as a_id, ea.title as a_title, ea.starts_at as a_starts_at, ea.ends_at as a_ends_at,
+            va.name as a_venue, va.town as a_town, ea.organizer_url as a_organizer_url, ea.ticket_url as a_ticket_url,
+            ea.confidence as a_confidence, ea.created_at as a_created_at,
+            coalesce((select array_agg(distinct s.slug order by s.slug) from public.source_events se
+                        join public.sources s on s.id = se.source_id where se.cluster_id = ea.id), '{}') as a_sources,
+            exists (select 1 from public.source_events se join public.sources s on s.id = se.source_id
+                      join public.source_runs r on r.source_id = s.id
+                     where se.cluster_id = ea.id and r.status in ('ok','not_modified')
+                       and r.finished_at > now() - interval '48 hours') as a_source_ok,
+            eb.id as b_id, eb.title as b_title, eb.starts_at as b_starts_at, eb.ends_at as b_ends_at,
+            vb.name as b_venue, vb.town as b_town, eb.organizer_url as b_organizer_url, eb.ticket_url as b_ticket_url,
+            eb.confidence as b_confidence, eb.created_at as b_created_at,
+            coalesce((select array_agg(distinct s.slug order by s.slug) from public.source_events se
+                        join public.sources s on s.id = se.source_id where se.cluster_id = eb.id), '{}') as b_sources,
+            exists (select 1 from public.source_events se join public.sources s on s.id = se.source_id
+                      join public.source_runs r on r.source_id = s.id
+                     where se.cluster_id = eb.id and r.status in ('ok','not_modified')
+                       and r.finished_at > now() - interval '48 hours') as b_source_ok
+       from public.review_cards c
+       join public.events ea on ea.id = c.event_id
+       join public.events eb on eb.id = c.other_event_id
+       left join public.venues va on va.id = ea.venue_id
+       left join public.venues vb on vb.id = eb.venue_id
+      where c.kind = 'possible_duplicate' and c.status = 'open' and c.other_event_id is not null`,
+  );
+
+  const dup_cards: Candidates['dup_cards'] = [];
+  for (const row of dupRows) {
+    if (blocked.has(row.a_id) || blocked.has(row.b_id)) continue;
+    dup_cards.push({
+      card_id: row.card_id,
+      a: toCand({
+        id: row.a_id, title: row.a_title, starts_at: row.a_starts_at, ends_at: row.a_ends_at,
+        venue: row.a_venue, town: row.a_town, organizer_url: row.a_organizer_url, ticket_url: row.a_ticket_url,
+        confidence: row.a_confidence, sources: row.a_sources, source_ok_48h: row.a_source_ok, created_at: row.a_created_at,
+      }),
+      b: toCand({
+        id: row.b_id, title: row.b_title, starts_at: row.b_starts_at, ends_at: row.b_ends_at,
+        venue: row.b_venue, town: row.b_town, organizer_url: row.b_organizer_url, ticket_url: row.b_ticket_url,
+        confidence: row.b_confidence, sources: row.b_sources, source_ok_48h: row.b_source_ok, created_at: row.b_created_at,
+      }),
+    });
   }
 
   const held_runs = await deps.sql<Candidates['held_runs'][number]>(
@@ -145,8 +213,7 @@ export async function buildFacts(deps: { sql: Sql }, since: Date, until: Date): 
     events: ev ?? { published: 0, pending: 0, rejected_24h: 0 },
   };
   const candidates: Candidates = {
-    pending, region_rejects_7d, regex_only, held_runs,
-    dup_cards: [],
+    pending, region_rejects_7d, regex_only, held_runs, dup_cards,
   };
   return { facts, candidates };
 }
@@ -189,7 +256,12 @@ export async function runCli(
 
 import { pathToFileURL } from 'node:url';
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { sql } = await import('./manualDb');
-  process.exit(await runCli(process.argv.slice(2), { sql }));
+const entry = process.argv[1];
+if (entry) {
+  let self = false;
+  try { self = import.meta.url === pathToFileURL(realpathSync(entry)).href; } catch { self = false; }
+  if (self) {
+    const { sql } = await import('./manualDb');
+    process.exit(await runCli(process.argv.slice(2), { sql }));
+  }
 }

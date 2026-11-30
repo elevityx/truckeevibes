@@ -25,7 +25,7 @@ Deno.test('AC-M2a-03 allowlisted https URLs become links in html', () => {
   assertStringIncludes(html, '<a href="https://claude.ai/chat/abc">');
 });
 
-Deno.test('AC-M2a-03 disallowed URLs stay plain escaped text in html', () => {
+Deno.test('AC-M2a-03 disallowed URLs are defanged, not linked, in html', () => {
   const lines = [
     'https://example.com/',
     'http://truckeevibes.com/',
@@ -34,9 +34,10 @@ Deno.test('AC-M2a-03 disallowed URLs stay plain escaped text in html', () => {
     'javascript:alert(1)',
     '[t](https://truckeevibes.com/)',
   ];
-  const { html } = md(lines.join('\n'));
+  const { html, text } = md(lines.join('\n'));
   assertFalse(html.includes('<a href'));
-  assertStringIncludes(html, 'https://example.com/');
+  assertStringIncludes(html, 'example[.]com/');
+  assertStringIncludes(text, 'example[.]com/');
   assertStringIncludes(html, '[t](https://truckeevibes.com/)');
 });
 
@@ -49,4 +50,29 @@ Deno.test('AC-M2a-03 headings bullets and bold', () => {
   assertStringIncludes(html, '<strong>bold</strong>');
   assertStringIncludes(text, 'bold');
   assertFalse(text.includes('**'));
+});
+
+Deno.test('AC-M2a-08 userinfo, ports and backslash hosts are not links', () => {
+  const lines = [
+    'https://truckeevibes.com\\@evil.com/',
+    'https://u:p@truckeevibes.com/',
+    'https://truckeevibes.com:8443/',
+  ];
+  const { html } = md(lines.join('\n'));
+  assertFalse(html.includes('<a href'));
+});
+
+Deno.test('AC-M2a-08 trailing punctuation stays outside the link', () => {
+  const { html } = md('(see https://github.com/elevityx/truckeevibes/pull/5).');
+  assertStringIncludes(html, '<a href="https://github.com/elevityx/truckeevibes/pull/5">');
+  assertFalse(html.includes('/pull/5)'));
+  assertStringIncludes(html, ').</p>');
+});
+
+Deno.test('AC-M2a-08 disallowed URL is defanged in html and text', () => {
+  const { html, text } = md('bad https://evil.example/x tail');
+  assertFalse(html.includes('<a href'));
+  assertStringIncludes(html, 'evil[.]example/x');
+  assertStringIncludes(text, 'evil[.]example/x');
+  assertFalse(text.includes('https://evil.example'));
 });

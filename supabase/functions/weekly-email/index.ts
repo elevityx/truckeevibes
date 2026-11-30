@@ -150,13 +150,24 @@ export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDe
     const mark = sent.ok ? { status: 'sent' as const, code: 'ok' } :
       sent.ambiguous ? { status: 'unconfirmed' as const, code: sent.code } :
         { status: 'failed' as const, code: sent.code };
-    try { await deps.db.markReport(id, mark.status, mark.code); } catch (e) {
-      deps.log(`weekly-email kind=daily status=500 code=${(e as { code?: string }).code ?? 'none'}`);
-      return json(500, { error: 'unavailable' });
-    }
     if (!sent.ok) {
+      try { await deps.db.markReport(id, mark.status, mark.code); } catch (e) {
+        deps.log(`weekly-email kind=daily status=500 code=${(e as { code?: string }).code ?? 'none'}`);
+        return json(500, { error: 'unavailable' });
+      }
       deps.log(`weekly-email kind=daily status=502 code=${mark.code}`);
       return json(502, { error: 'unavailable' });
+    }
+    let marked = true;
+    try {
+      marked = await deps.db.markReport(id, mark.status, mark.code);
+    } catch (e) {
+      deps.log(`weekly-email kind=daily status=200 sent mark_failed code=${(e as { code?: string }).code ?? 'none'}`);
+      return json(200, { sent: true, marked: false, kind });
+    }
+    if (!marked) {
+      deps.log('weekly-email kind=daily status=200 sent mark_failed code=mark_refused');
+      return json(200, { sent: true, marked: false, kind });
     }
     deps.log('weekly-email kind=daily status=200 sent');
     return json(200, { sent: true, kind });

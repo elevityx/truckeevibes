@@ -59,7 +59,7 @@ export interface ClaimedReport { subject: string; body_md: string; day: string }
 export interface WeeklyDb {
   weeklyReport(): Promise<WeeklyReport>;
   claimReport(id: number): Promise<ClaimedReport | null>;
-  markReport(id: number, status: 'sent' | 'failed' | 'unconfirmed', code: string): Promise<void>;
+  markReport(id: number, status: 'sent' | 'failed' | 'unconfirmed', code: string): Promise<boolean>;
   autopilotState(): Promise<AutopilotState | null>;
 }
 
@@ -114,7 +114,8 @@ export function weeklyDb(sb: SupabaseClient): WeeklyDb {
       return { subject: r.subject, body_md: r.body_md, day: typeof r.day === 'string' ? r.day : '' };
     },
     async markReport(id, status, code) {
-      await rpc<unknown>(sb, 'svc_autopilot_mark', { p_id: id, p_status: status, p_code: code });
+      const r = await rpc<unknown>(sb, 'svc_autopilot_mark', { p_id: id, p_status: status, p_code: code });
+      return r === true;
     },
     async autopilotState() {
       const r = await rpc<AutopilotState | null>(sb, 'svc_autopilot_state', {});

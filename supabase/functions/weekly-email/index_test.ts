@@ -182,7 +182,9 @@ type DailyFakeOpts = {
   claim?: { subject: string; body_md: string; day: string } | null;
   resendStatus?: number;
   resendThrows?: boolean;
-  mark?: (id: number, status: string, code: string) => void;
+  mark?: (id: number, status: string, code: string) => void | boolean;
+  markFalse?: boolean;
+  markThrows?: boolean;
   state?: { enabled: boolean; mode: string; reason: string | null; changed_at: string } | null;
   stateThrows?: boolean;
 };
@@ -201,8 +203,10 @@ function dailyFake(opts?: DailyFakeOpts) {
     },
     markReport: (id: number, status: string, code: string) => {
       marks.push({ id, status, code });
-      o.mark?.(id, status, code);
-      return Promise.resolve();
+      if (o.markThrows) return Promise.reject(Object.assign(new Error('db'), { code: '57014' }));
+      const extra = o.mark?.(id, status, code);
+      if (o.markFalse || extra === false) return Promise.resolve(false);
+      return Promise.resolve(true);
     },
     autopilotState: () => {
       f.calls.push('state');
@@ -277,6 +281,58 @@ Deno.test('AC-M2a-04 autopilot_down fixed subject per reason and Pacific idempot
   const bad = dailyFake({ now });
   assertEquals((await handle(post({ kind: 'autopilot_down', reason: 'broken' }), ENV, { ...bad.deps, db: bad.db })).status, 400);
   assertEquals(bad.sent.length, 0);
+});
+
+Deno.test('AC-M2a-09 Resend timeout -> unconfirmed and 502', async () => {
+  const handle = await load();
+  const f = dailyFake({ resendThrows: true });
+  const res = await handle(post({ kind: 'daily', report: 4 }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 502);
+  assertEquals(f.marks[0], { id: 4, status: 'unconfirmed', code: 'network' });
+});
+
+Deno.test('AC-M2a-09 daily success with mark false -> 200 sent marked false', async () => {
+  const handle = await load();
+  const f = dailyFake({ markFalse: true });
+  const res = await handle(post({ kind: 'daily', report: 8 }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { sent: true, marked: false, kind: 'daily' });
+  assertStringIncludes(f.logs.join('\n'), 'mark_failed');
+});
+
+Deno.test('AC-M2a-09 mark throws after Resend ok -> 200 marked false', async () => {
+  const handle = await load();
+  const f = dailyFake({ markThrows: true });
+  const res = await handle(post({ kind: 'daily', report: 8 }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { sent: true, marked: false, kind: 'daily' });
+});
+
+Deno.test('AC-M2a-03 autopilot_down success keeps secrets out of logs and response', async () => {
+  const handle = await load();
+  const f = dailyFake({ now: THU_0707_PST });
+  const res = await handle(post({ kind: 'autopilot_down', reason: 'stuck' }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 200);
+  const text = await res.text();
+  const logged = f.logs.join('\n');
+  for (const secret of [OWNER, RESEND, CRON, f.sent[0].body.text, f.sent[0].body.html]) {
+    assertFalse(text.includes(secret));
+    assertFalse(logged.includes(secret));
+  }
+});
+
+Deno.test('AC-M2a-03 daily success keeps secrets out of logs and response', async () => {
+  const handle = await load();
+  const body_md = 'secret success body';
+  const f = dailyFake({ claim: { subject: 'Subj', body_md, day: '2026-11-30' } });
+  const res = await handle(post({ kind: 'daily', report: 11 }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 200);
+  const text = await res.text();
+  const logged = f.logs.join('\n');
+  for (const secret of [OWNER, RESEND, CRON, body_md]) {
+    assertFalse(text.includes(secret));
+    assertFalse(logged.includes(secret));
+  }
 });
 
 Deno.test('AC-M2a-04 weekly adds Autopilot row; still sends when autopilotState fails', async () => {
