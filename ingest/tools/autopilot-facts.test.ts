@@ -156,4 +156,20 @@ describe('AC-M2a-05 buildFacts', () => {
     expect(code).toBe(1);
     expect(readdirSync(dir)).toEqual([]);
   });
+
+  it('every exit-1 path prints a reason to stderr without the error message', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const dir = mkdtempSync(join(tmpdir(), 'tv-facts-'));
+      dirs.push(dir);
+      expect(await runCli([], { sql: mockSql({}) })).toBe(1);
+      expect(await runCli(['--since', 'nope', '--out', dir], { sql: mockSql({}) })).toBe(1);
+      expect(await runCli(['--since', since.toISOString(), '--out', dir], { sql: mockSql({ fail: true }), now: () => until })).toBe(1);
+      const lines = err.mock.calls.map((c) => String(c[0]));
+      expect(lines).toHaveLength(3);
+      expect(lines.every((l) => l.startsWith('autopilot-facts:'))).toBe(true);
+    } finally {
+      err.mockRestore();
+    }
+  });
 });
