@@ -1,4 +1,4 @@
-name: Daily rebuild
+name: Rebuild (manual)
 on:
   workflow_dispatch: {}
 permissions: {}

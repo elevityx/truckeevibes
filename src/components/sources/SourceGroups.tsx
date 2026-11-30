@@ -25,8 +25,21 @@ export function displayUrl(url: string): string {
   }
 }
 
+/** Public source names with `manual_only` (the crawler does not read them; the operator does). Matches `public.sources.name`. */
+const OWNER_DECISION_NAMES = new Set([
+  'Bar of America',
+  'Diamond Peak',
+  'FiftyFifty Brewing',
+  'Incline Village GID',
+  'Tahoe National Brewing',
+  'Truckee Donner Recreation & Park District programs',
+]);
+
+const SCHEDULED_ACTIVE_LABEL = 'Read every morning';
+const OWNER_DECISION_LABEL = "Read a few times a week (owner's decision)";
+
 const GROUPS: { status: Status; title: string; blurb: string; label: string; tone: string }[] = [
-  { status: 'active', title: 'Calendars we read', blurb: 'We read these every morning and list what they publish, with a link back.', label: 'Read every morning', tone: 'active' },
+  { status: 'active', title: 'Calendars we read', blurb: 'We read these on a schedule and list what they publish, with a link back.', label: SCHEDULED_ACTIVE_LABEL, tone: 'active' },
   { status: 'paused', title: 'Not included yet', blurb: 'Public calendars we have found but do not read yet.', label: 'Not included yet', tone: 'paused' },
   { status: 'link_only', title: 'Link only', blurb: 'We point to these; we do not read them. Ask us if you would like your calendar read.', label: 'Link only', tone: 'link' },
 ];
@@ -87,7 +100,12 @@ export default function SourceGroups({ initial }: { initial: SnapshotSource[] })
           ) : (
             <ul className="srows">
               {by(g.status).map((s) => (
-                <StatusRow key={s.homepageUrl + s.name} s={s} label={g.label} tone={g.tone} />
+                <StatusRow
+                  key={s.homepageUrl + s.name}
+                  s={s}
+                  label={g.status === 'active' && OWNER_DECISION_NAMES.has(s.name) ? OWNER_DECISION_LABEL : g.label}
+                  tone={g.tone}
+                />
               ))}
             </ul>
           )}

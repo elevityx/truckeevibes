@@ -24,9 +24,20 @@ describe('AC-R1a-10 SourceGroups', () => {
     const counts = [...html.matchAll(/<h2[^>]*>([^<]*)<\/h2><span class="cnt">(\d+)<\/span>/g)].map((m) => [m[1].trim(), m[2]]);
     expect(counts).toEqual([['Calendars we read', '4'], ['Not included yet', '2'], ['Link only', '8']]);
     expect(html).toContain('Read every morning');
+    expect(html).not.toMatch(/Read a few times a week \(owner/);
     expect(html).toContain('Not included yet');
     expect(html).toContain('Link only');
     expect(html.indexOf('Calendars we read')).toBeLessThan(html.indexOf('>Not included yet'));
+  });
+  it('AC-M2b-05 labels manual-only active sources and does not use a morning-only group blurb', () => {
+    const mixed = [
+      { name: 'Alibi Ale Works', homepageUrl: 'https://alibialeworks.com/truckee/', status: 'active' as const },
+      { name: 'Diamond Peak', homepageUrl: 'https://www.diamondpeak.com/events/', status: 'active' as const },
+    ];
+    const h = renderToStaticMarkup(createElement(SourceGroups, { initial: mixed }));
+    expect(h).toContain('Read a few times a week (owner&#x27;s decision)');
+    expect(h).toContain('Read every morning');
+    expect(h).not.toContain('We read these every morning');
   });
   it('shows the proof line', () => {
     expect(html).toContain('4 read daily, 2 not yet, 8 link only. Every event on the list came from one of the first group.');

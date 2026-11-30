@@ -1,6 +1,6 @@
 // "read tdrpd" (Spec_Kids_Live Amendment K3): reads the TDRPD Rec1 catalog with plain curl, maps youth programs, and submits them
 // through svc_manual_grant -> svc_ingest_batch -> svc_cluster_and_publish over the conductor's linked Supabase CLI login.
-// Run by the conductor only when the owner asks. Never scheduled: the source is manual_only, so the cron path never grants it.
+// TDRPD catalog read: operator schedule (Mondays) or on request; the 24 h grant gate and refusal = skip still apply. The source is manual_only, so the cron path never grants it.
 //
 //   scripts/tdrpd-refresh.sh              read, map, submit
 //   scripts/tdrpd-refresh.sh --from DIR   re-map a saved failed read: map only, no grant, no database write

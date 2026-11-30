@@ -24,7 +24,7 @@ const PROBE_SECRET = "${{ secrets.FEED_SIGNING_KEY != '' }}";
 /** The one legal shape of rebuild.yml (spec Amendment R0-1). */
 const REBUILD_RUN = `test -n "$HOOK" && curl -fsS -X POST --max-time 20 "$HOOK" -o /dev/null -w 'status=%{http_code}\\n'`;
 const REBUILD_EXPECTED = {
-  name: 'Daily rebuild',
+  name: 'Rebuild (manual)',
   on: { workflow_dispatch: {} },
   permissions: {},
   jobs: {

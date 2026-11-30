@@ -67,7 +67,7 @@ jobs:
           PRESENT: \${{ secrets.FEED_SIGNING_KEY != '' }}
 `;
 
-const REBUILD = `name: Daily rebuild
+const REBUILD = `name: Rebuild (manual)
 on:
   workflow_dispatch: {}
 permissions: {}

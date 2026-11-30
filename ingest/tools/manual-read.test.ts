@@ -18,6 +18,28 @@ vi.mock('./manualDb', async (importOriginal) => {
   };
 });
 
+// AC-M2b-02 block-path mocks (hoisted; used only in manual read block describe below).
+vi.mock('./manual', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('./manual')>();
+  return {
+    ...mod,
+    manualAdapter: () => ({
+      version: 'manual.test',
+      fetch: async () => {
+        throw new mod.ManualBlock(403);
+      },
+    }),
+    postProcess: (items: unknown[]) => ({ items, invalid: 0, noticeDropped: 0, cancelled: 0 }),
+  };
+});
+vi.mock('./rec1', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('./rec1')>();
+  return {
+    ...mod,
+    runRead: async () => ({ status: 'site_block', httpStatus: 403, requests: 1, notes: {} }),
+  };
+});
+
 type Main = (argv: string[], deps: Record<string, unknown>) => Promise<number>;
 interface Rec { grant: unknown[][]; http: unknown[]; curlHttp: number; submit: unknown[][]; logs: string[]; events: string[] }
 interface Over { grant?: () => Promise<{ grant: string; source?: unknown; refused?: string }>; pending?: unknown[]; sqlRows?: unknown[] }
@@ -148,28 +170,6 @@ describe('tdrpd-refresh.ts main(argv, deps)', () => {
     await expect(mainOf(tdrpd)(['--requested'], deps)).rejects.toThrow('grant_call_failed');
     expect(rec.http).toHaveLength(0);
   });
-});
-
-// AC-M2b-02: `refused slug=` is logged before recordBlock (Spec_Vibes_Autopilot M2b).
-vi.mock('./manual', async (importOriginal) => {
-  const mod = await importOriginal<typeof import('./manual')>();
-  return {
-    ...mod,
-    manualAdapter: () => ({
-      version: 'manual.test',
-      fetch: async () => {
-        throw new mod.ManualBlock(403);
-      },
-    }),
-    postProcess: (items: unknown[]) => ({ items, invalid: 0, noticeDropped: 0, cancelled: 0 }),
-  };
-});
-vi.mock('./rec1', async (importOriginal) => {
-  const mod = await importOriginal<typeof import('./rec1')>();
-  return {
-    ...mod,
-    runRead: async () => ({ status: 'site_block', httpStatus: 403, requests: 1, notes: {} }),
-  };
 });
 
 const BAR_SOURCE = {
