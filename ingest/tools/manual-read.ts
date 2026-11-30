@@ -53,6 +53,7 @@ export async function main(argv: string[], deps: ManualReadDeps = REAL): Promise
     res = await adapter.fetch({ source, fetch, now: new Date() });
   } catch (e) {
     if (e instanceof ManualBlock) {
+      say(`refused slug=${slug} http=${e.httpStatus ?? '-'}`);
       await recordBlock(grant, startedAt, slug, version, e.httpStatus);
       say(`BLOCKED (http ${e.httpStatus}): run recorded as site_block and ${slug} disabled. Do not retry.`);
       return 2;

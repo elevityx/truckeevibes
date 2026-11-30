@@ -19,20 +19,23 @@ vi.mock('./manualDb', async (importOriginal) => {
 });
 
 type Main = (argv: string[], deps: Record<string, unknown>) => Promise<number>;
-interface Rec { grant: unknown[][]; http: unknown[]; curlHttp: number; submit: unknown[][]; logs: string[] }
+interface Rec { grant: unknown[][]; http: unknown[]; curlHttp: number; submit: unknown[][]; logs: string[]; events: string[] }
 interface Over { grant?: () => Promise<{ grant: string; source?: unknown; refused?: string }>; pending?: unknown[]; sqlRows?: unknown[] }
 
 function fakeDeps(o: Over = {}) {
-  const rec: Rec = { grant: [], http: [], curlHttp: 0, submit: [], logs: [] };
+  const rec: Rec = { grant: [], http: [], curlHttp: 0, submit: [], logs: [], events: [] };
   const deps = {
     sql: async () => o.sqlRows ?? [],
     manualGrant: async (slug: string, opts?: unknown) => { rec.grant.push([slug, opts]); return o.grant ? o.grant() : { grant: '', refused: 'gate' }; },
     pendingRequests: async () => o.pending ?? [],
     curlHttp: () => { rec.curlHttp++; return async (req: unknown) => { rec.http.push(req); return { status: 200, body: '' }; }; },
     submit: async (...a: unknown[]) => { rec.submit.push(a); return {}; },
-    recordBlock: async () => {},
+    recordBlock: async () => { rec.events.push('recordBlock'); },
     drain: async () => {},
-    log: (line: string) => { rec.logs.push(line); },
+    log: (line: string) => {
+      rec.logs.push(line);
+      if (/refused slug=/.test(line)) rec.events.push('refused');
+    },
   };
   return { deps, rec };
 }
@@ -144,5 +147,48 @@ describe('tdrpd-refresh.ts main(argv, deps)', () => {
     const { deps, rec } = fakeDeps({ sqlRows, grant: () => Promise.reject(new Error('grant_call_failed')) });
     await expect(mainOf(tdrpd)(['--requested'], deps)).rejects.toThrow('grant_call_failed');
     expect(rec.http).toHaveLength(0);
+  });
+});
+
+// AC-M2b-02: `refused slug=` is logged before recordBlock (Spec_Vibes_Autopilot M2b).
+vi.mock('./manual', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('./manual')>();
+  return {
+    ...mod,
+    manualAdapter: () => ({
+      version: 'manual.test',
+      fetch: async () => {
+        throw new mod.ManualBlock(403);
+      },
+    }),
+    postProcess: (items: unknown[]) => ({ items, invalid: 0, noticeDropped: 0, cancelled: 0 }),
+  };
+});
+vi.mock('./rec1', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('./rec1')>();
+  return {
+    ...mod,
+    runRead: async () => ({ status: 'site_block', httpStatus: 403, requests: 1, notes: {} }),
+  };
+});
+
+const BAR_SOURCE = {
+  slug: 'bar-of-america',
+  config: { family: 'manual_gcal', url: 'https://calendar.google.com/calendar/ical/x/basic.ics', allowed_hosts: ['calendar.google.com'], allowed_methods: ['feed'], page_cap: 2 },
+};
+
+describe('manual read block (AC-M2b-02)', () => {
+  it('manual-read.ts prints refused slug= before recordBlock on ManualBlock', async () => {
+    const { deps, rec } = fakeDeps({ grant: async () => ({ grant: 'g-m2b', source: BAR_SOURCE }) });
+    expect(await mainOf(manualRead)(['bar-of-america'], deps)).toBe(2);
+    expect(rec.logs.some((l) => l.includes('refused slug=bar-of-america http=403'))).toBe(true);
+    expect(rec.events).toEqual(['refused', 'recordBlock']);
+  });
+  it('tdrpd-refresh.ts prints refused slug= before recordBlock on site_block', async () => {
+    const sqlRows = [{ config: { catalogUrl: 'https://example.invalid/catalog' }, ok: true }];
+    const { deps, rec } = fakeDeps({ sqlRows, grant: async () => ({ grant: 'g-tdrpd' }) });
+    expect(await mainOf(tdrpd)([], deps)).toBe(2);
+    expect(rec.logs.some((l) => l.includes('refused slug=tdrpd-rec1 http=403'))).toBe(true);
+    expect(rec.events).toEqual(['refused', 'recordBlock']);
   });
 });

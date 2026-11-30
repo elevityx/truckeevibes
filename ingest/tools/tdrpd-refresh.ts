@@ -96,6 +96,7 @@ export async function main(argv: string[], deps: TdrpdDeps = REAL): Promise<numb
   };
 
   if (r.status === 'site_block') {
+    log(`refused slug=${SLUG} http=${r.httpStatus ?? '-'}`);
     await recordBlock(grant, startedAt, SLUG, PARSER, r.httpStatus);
     log('BLOCKED: run recorded as site_block and tdrpd-rec1 disabled. Do not retry.');
     return 2;
