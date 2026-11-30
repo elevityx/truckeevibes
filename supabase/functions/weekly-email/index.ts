@@ -3,9 +3,10 @@
 // It calls only svc_weekly_report. The email carries numbers and source names only, every value escaped; the owner
 // address lives only in this function's env. Logs carry the kind and status codes only.
 // Env: NOTIFY_CRON_SECRET, RESEND_API_KEY, OWNER_EMAIL, NOTIFY_FROM, SITE_URL, SUPABASE_URL (+ the service key).
-import { serviceClient, weeklyDb, type WeeklyDb, type WeeklyReport } from '../_shared/db.ts';
+import { serviceClient, weeklyDb, type AutopilotState, type WeeklyDb, type WeeklyReport } from '../_shared/db.ts';
 import { json, siteUrl, timingSafeEqual } from '../_shared/http.ts';
-import { pacificParts } from '../_shared/pacific.ts';
+import { DAILY_ALLOW, renderMd } from '../_shared/markdown.ts';
+import { pacificParts, REGION_TZ } from '../_shared/pacific.ts';
 import { sendEmail } from '../_shared/resend.ts';
 
 export interface WeeklyEnv { cronSecret: string; resendKey: string; ownerEmail: string; from: string; siteUrl: string }
@@ -31,7 +32,38 @@ export function text(v: unknown): string {
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? String(v) : '0');
 
-export function renderWeekly(r: WeeklyReport, site: string): { subject: string; text: string; html: string } {
+const DOWN_REASONS = new Set(['no_report', 'failed', 'stuck']);
+const DOWN_SUBJECT: Record<string, string> = {
+  no_report: 'TruckeeVibes autopilot: no daily report',
+  failed: 'TruckeeVibes autopilot: daily report failed',
+  stuck: 'TruckeeVibes autopilot: daily report stuck',
+};
+const DOWN_BODY: Record<string, string> = {
+  no_report: 'The autopilot is enabled but no daily report was queued for today.',
+  failed: "Today's daily report failed to send.",
+  stuck: "Today's daily report is still queued or sending.",
+};
+const STATUS_CHECK = 'Check: reply `vibes autopilot status` in any chat.';
+
+export function formatAutopilotRow(st: AutopilotState): string {
+  if (st.enabled) return st.mode === 'dry_run' ? 'on (dry run)' : 'on (live)';
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: REGION_TZ, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date(st.changed_at));
+  const reason = st.reason?.trim() ? `: ${st.reason.trim()}` : '';
+  return `off since ${parts}${reason}`;
+}
+
+export function renderAutopilotDown(reason: string): { subject: string; text: string; html: string } {
+  const line = DOWN_BODY[reason] ?? '';
+  const textBody = `${line}\n\n${STATUS_CHECK}`;
+  return {
+    subject: DOWN_SUBJECT[reason] ?? 'TruckeeVibes autopilot',
+    text: textBody,
+    html: `<p>${text(line)}</p><p>${text(STATUS_CHECK)}</p>`,
+  };
+}
+
+export function renderWeekly(r: WeeklyReport, site: string, autopilot?: string): { subject: string; text: string; html: string } {
   const pct = typeof r.auto_published_share_7d === 'number' ? `${Math.round(r.auto_published_share_7d * 100)}%` : 'n/a';
   const rows: [string, string][] = [
     ['Cards waiting for review', num(r.queue_open)],
@@ -46,6 +78,7 @@ export function renderWeekly(r: WeeklyReport, site: string): { subject: string; 
     ['Rejected as out of region, 7 days', num(r.rejected_out_of_region_7d)],
     ['Geocode lookups this month', `${num(r.geocode_month?.units)} of ${num(r.geocode_month?.cap)}`],
   ];
+  if (autopilot) rows.push(['Autopilot', autopilot]);
   const lists: [string, string[]][] = [
     ['Cards created by source, 7 days', (r.cards_created_by_source_7d ?? []).map((x) => `${x.source}: ${num(x.n)}`)],
     ['Sources needing attention', (r.broken_sources ?? []).map((x) =>
@@ -77,6 +110,13 @@ export function renderHeartbeat(hours: number | null): { subject: string; text: 
   return { subject: 'TruckeeVibes: ingest has stopped', text: line, html: `<p>${text(line)}</p>` };
 }
 
+function reportId(v: unknown): number | null {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1) return null;
+  return v;
+}
+
+const KINDS = new Set(['weekly', 'heartbeat', 'daily', 'autopilot_down']);
+
 export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDeps): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
   if (!env) { deps.log('weekly-email status=500 not_configured'); return json(500, { error: 'unavailable' }); }
@@ -84,14 +124,73 @@ export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDe
   const bearer = auth.startsWith('Bearer ') ? auth.slice(7) : '';
   if (!bearer || !timingSafeEqual(bearer, env.cronSecret)) return json(401, { error: 'unauthorized' });
 
-  let kind: unknown;
-  try { kind = ((await req.json()) as { kind?: unknown } | null)?.kind; } catch { kind = undefined; }
-  if (kind !== 'weekly' && kind !== 'heartbeat') { deps.log('weekly-email status=400 bad_kind'); return json(400, { error: 'bad_kind' }); }
+  let payload: { kind?: unknown; report?: unknown; reason?: unknown };
+  try { payload = ((await req.json()) as { kind?: unknown; report?: unknown; reason?: unknown } | null) ?? {}; } catch {
+    deps.log('weekly-email status=400 bad_kind');
+    return json(400, { error: 'bad_kind' });
+  }
+  const kind = payload.kind;
+  if (typeof kind !== 'string' || !KINDS.has(kind)) { deps.log('weekly-email status=400 bad_kind'); return json(400, { error: 'bad_kind' }); }
 
   const now = deps.now();
+
+  if (kind === 'daily') {
+    const id = reportId(payload.report);
+    if (id === null) { deps.log('weekly-email kind=daily status=400 bad_report'); return json(400, { error: 'bad_report' }); }
+    let claimed;
+    try { claimed = await deps.db.claimReport(id); } catch (e) {
+      deps.log(`weekly-email kind=daily status=500 code=${(e as { code?: string }).code ?? 'none'}`);
+      return json(500, { error: 'unavailable' });
+    }
+    if (!claimed) { deps.log('weekly-email kind=daily status=409 not_queued'); return json(409, { error: 'not_queued' }); }
+    const rendered = renderMd(claimed.body_md, DAILY_ALLOW);
+    const sent = await sendEmail(env.resendKey, `daily:${id}`, {
+      from: env.from, to: env.ownerEmail, subject: claimed.subject, html: rendered.html, text: rendered.text,
+    }, { fetch: deps.fetch });
+    const mark = sent.ok ? { status: 'sent' as const, code: 'ok' } :
+      sent.ambiguous ? { status: 'unconfirmed' as const, code: sent.code } :
+        { status: 'failed' as const, code: sent.code };
+    if (!sent.ok) {
+      try { await deps.db.markReport(id, mark.status, mark.code); } catch (e) {
+        deps.log(`weekly-email kind=daily status=500 code=${(e as { code?: string }).code ?? 'none'}`);
+        return json(500, { error: 'unavailable' });
+      }
+      deps.log(`weekly-email kind=daily status=502 code=${mark.code}`);
+      return json(502, { error: 'unavailable' });
+    }
+    let marked = true;
+    try {
+      marked = await deps.db.markReport(id, mark.status, mark.code);
+    } catch (e) {
+      deps.log(`weekly-email kind=daily status=200 sent mark_failed code=${(e as { code?: string }).code ?? 'none'}`);
+      return json(200, { sent: true, marked: false, kind });
+    }
+    if (!marked) {
+      deps.log('weekly-email kind=daily status=200 sent mark_failed code=mark_refused');
+      return json(200, { sent: true, marked: false, kind });
+    }
+    deps.log('weekly-email kind=daily status=200 sent');
+    return json(200, { sent: true, kind });
+  }
+
+  if (kind === 'autopilot_down') {
+    const reason = typeof payload.reason === 'string' ? payload.reason : '';
+    if (!DOWN_REASONS.has(reason)) { deps.log('weekly-email kind=autopilot_down status=400 bad_reason'); return json(400, { error: 'bad_reason' }); }
+    const p = pacificParts(now);
+    const mail = renderAutopilotDown(reason);
+    const sent = await sendEmail(env.resendKey, `autopilot_down:${p.date}`, {
+      from: env.from, to: env.ownerEmail, ...mail,
+    }, { fetch: deps.fetch });
+    if (!sent.ok) {
+      deps.log(`weekly-email kind=autopilot_down status=502 code=${sent.code}`);
+      return json(502, { error: 'unavailable' });
+    }
+    deps.log('weekly-email kind=autopilot_down status=200 sent');
+    return json(200, { sent: true, kind });
+  }
+
   let key: string;
   if (kind === 'weekly') {
-    // pg_cron fires at 14:07 and 15:07 UTC on Thursdays; only the 07:xx Pacific one is due.
     const p = pacificParts(now);
     if (p.weekday !== 'Thu' || p.hour !== 7) { deps.log('weekly-email kind=weekly status=200 not_due'); return json(200, { skipped: 'not_due' }); }
     key = `weekly:${p.date}`;
@@ -104,7 +203,16 @@ export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDe
     deps.log(`weekly-email kind=${kind} status=500 code=${(e as { code?: string }).code ?? 'none'}`);
     return json(500, { error: 'unavailable' });
   }
-  const mail = kind === 'weekly' ? renderWeekly(report, env.siteUrl) : renderHeartbeat(report.heartbeat_hours ?? null);
+
+  let autopilot: string | undefined;
+  if (kind === 'weekly') {
+    try {
+      const st = await deps.db.autopilotState();
+      if (st) autopilot = formatAutopilotRow(st);
+    } catch { /* omit row */ }
+  }
+
+  const mail = kind === 'weekly' ? renderWeekly(report, env.siteUrl, autopilot) : renderHeartbeat(report.heartbeat_hours ?? null);
   const sent = await sendEmail(env.resendKey, key, { from: env.from, to: env.ownerEmail, ...mail }, { fetch: deps.fetch });
   if (!sent.ok) {
     deps.log(`weekly-email kind=${kind} status=502 send_failed code=${sent.code}`);
