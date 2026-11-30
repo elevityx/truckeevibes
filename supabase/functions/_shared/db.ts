@@ -49,7 +49,19 @@ export interface WeeklyReportFull {
   geocode_month: { units: number; cap: number };
   heartbeat_hours: number | null;
 }
-export interface WeeklyDb { weeklyReport(): Promise<WeeklyReport> }
+export interface AutopilotState {
+  enabled: boolean;
+  mode: 'live' | 'dry_run' | string;
+  reason: string | null;
+  changed_at: string;
+}
+export interface ClaimedReport { subject: string; body_md: string; day: string }
+export interface WeeklyDb {
+  weeklyReport(): Promise<WeeklyReport>;
+  claimReport(id: number): Promise<ClaimedReport | null>;
+  markReport(id: number, status: 'sent' | 'failed' | 'unconfirmed', code: string): Promise<void>;
+  autopilotState(): Promise<AutopilotState | null>;
+}
 
 export class RpcError extends Error {
   constructor(message: string, readonly code: string | null = null) { super(message); }
@@ -94,6 +106,19 @@ export function weeklyDb(sb: SupabaseClient): WeeklyDb {
     async weeklyReport() {
       const r = await rpc<WeeklyReport | null>(sb, 'svc_weekly_report', {});
       if (!r || typeof r !== 'object') throw new RpcError('svc_weekly_report empty');
+      return r;
+    },
+    async claimReport(id) {
+      const r = await rpc<{ subject?: string; body_md?: string; day?: string } | null>(sb, 'svc_autopilot_claim', { p_id: id });
+      if (!r || typeof r !== 'object' || typeof r.subject !== 'string' || typeof r.body_md !== 'string') return null;
+      return { subject: r.subject, body_md: r.body_md, day: typeof r.day === 'string' ? r.day : '' };
+    },
+    async markReport(id, status, code) {
+      await rpc<unknown>(sb, 'svc_autopilot_mark', { p_id: id, p_status: status, p_code: code });
+    },
+    async autopilotState() {
+      const r = await rpc<AutopilotState | null>(sb, 'svc_autopilot_state', {});
+      if (!r || typeof r !== 'object' || typeof r.enabled !== 'boolean') return null;
       return r;
     },
   };

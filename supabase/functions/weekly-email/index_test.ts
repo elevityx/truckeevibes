@@ -168,10 +168,127 @@ Deno.test('S1.7 heartbeat needs the bearer too', async () => {
 
 Deno.test('S1.7 an unknown kind, a missing kind or a non-JSON body -> 400', async () => {
   const handle = await load();
-  for (const b of [{ kind: 'daily' }, {}, 'not json']) {
+  for (const b of [{ kind: 'nope' }, {}, 'not json']) {
     const f = fake({ now: THU_0707_PST });
     const res = await handle(post(b), ENV, f.deps);
     assertEquals(res.status, 400, JSON.stringify(b));
     assertEquals(f.sent.length, 0);
   }
+});
+
+type DailyFakeOpts = {
+  now?: string;
+  report?: number;
+  claim?: { subject: string; body_md: string; day: string } | null;
+  resendStatus?: number;
+  resendThrows?: boolean;
+  mark?: (id: number, status: string, code: string) => void;
+  state?: { enabled: boolean; mode: string; reason: string | null; changed_at: string } | null;
+  stateThrows?: boolean;
+};
+function dailyFake(opts?: DailyFakeOpts) {
+  const o = opts ?? {};
+  const f = fake({ now: o.now ?? THU_0707_PST, resendStatus: o.resendStatus });
+  if (o.resendThrows) {
+    f.deps.fetch = () => Promise.reject(new Error('timeout'));
+  }
+  const marks: { id: number; status: string; code: string }[] = [];
+  const db = {
+    weeklyReport: f.deps.db.weeklyReport,
+    claimReport: (id: number) => {
+      f.calls.push(`claim:${id}`);
+      return Promise.resolve(o.claim === undefined ? { subject: 'Subj', body_md: '# hi', day: '2026-11-30' } : o.claim);
+    },
+    markReport: (id: number, status: string, code: string) => {
+      marks.push({ id, status, code });
+      o.mark?.(id, status, code);
+      return Promise.resolve();
+    },
+    autopilotState: () => {
+      f.calls.push('state');
+      if (o.stateThrows) return Promise.reject(Object.assign(new Error('db'), { code: '57014' }));
+      return Promise.resolve(o.state ?? { enabled: true, mode: 'live', reason: null, changed_at: '2026-11-30T00:00:00Z' });
+    },
+  };
+  return { ...f, db, marks };
+}
+
+Deno.test('AC-M2a-01 daily: one claim, one send with Idempotency-Key daily:7, mark sent/ok, 200', async () => {
+  const handle = await load();
+  const f = dailyFake({ claim: { subject: 'Daily', body_md: '# Report', day: '2026-11-30' } });
+  const res = await handle(post({ kind: 'daily', report: 7 }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 200);
+  assertEquals(f.calls.filter((c) => c.startsWith('claim:')), ['claim:7']);
+  assertEquals(f.sent.length, 1);
+  assertEquals(f.sent[0].headers.get('Idempotency-Key'), 'daily:7');
+  assertEquals(f.marks, [{ id: 7, status: 'sent', code: 'ok' }]);
+});
+
+Deno.test('AC-M2a-02 claim null -> 409; bad report -> 400; Resend outcomes', async () => {
+  const handle = await load();
+  let f = dailyFake({ claim: null });
+  assertEquals((await handle(post({ kind: 'daily', report: 3 }), ENV, { ...f.deps, db: f.db })).status, 409);
+  assertEquals(f.sent.length, 0);
+  for (const report of [{ report: 0 }, { report: 1.5 }, {}]) {
+    f = dailyFake();
+    const res = await handle(post({ kind: 'daily', ...report }), ENV, { ...f.deps, db: f.db });
+    assertEquals(res.status, 400);
+    assertEquals(f.sent.length, 0);
+  }
+  f = dailyFake({ resendStatus: 500 });
+  let res = await handle(post({ kind: 'daily', report: 2 }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 502);
+  assertEquals(f.marks[0], { id: 2, status: 'unconfirmed', code: 'http_500' });
+  f = dailyFake({ resendStatus: 422 });
+  res = await handle(post({ kind: 'daily', report: 2 }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 502);
+  assertEquals(f.marks[0], { id: 2, status: 'failed', code: 'http_422' });
+});
+
+Deno.test('AC-M2a-03 daily send keeps secrets out of logs and response', async () => {
+  const handle = await load();
+  const body_md = '# x\n<script>x</script>\nhttps://truckeevibes.com/kids/\nsecret body line';
+  const f = dailyFake({ claim: { subject: 'Subj', body_md, day: '2026-11-30' }, resendStatus: 500 });
+  const res = await handle(post({ kind: 'daily', report: 9 }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 502);
+  const text = await res.text();
+  const logged = f.logs.join('\n');
+  for (const secret of [OWNER, RESEND, CRON, 'secret body line', body_md]) {
+    assertFalse(text.includes(secret));
+    assertFalse(logged.includes(secret));
+  }
+});
+
+Deno.test('AC-M2a-04 autopilot_down fixed subject per reason and Pacific idempotency key', async () => {
+  const handle = await load();
+  const now = '2026-11-05T15:07:00Z';
+  for (const [reason, subject] of [
+    ['no_report', 'TruckeeVibes autopilot: no daily report'],
+    ['failed', 'TruckeeVibes autopilot: daily report failed'],
+    ['stuck', 'TruckeeVibes autopilot: daily report stuck'],
+  ] as const) {
+    const f = dailyFake({ now });
+    const res = await handle(post({ kind: 'autopilot_down', reason }), ENV, { ...f.deps, db: f.db });
+    assertEquals(res.status, 200);
+    assertEquals(f.sent[0].body.subject, subject);
+    assertEquals(f.sent[0].headers.get('Idempotency-Key'), 'autopilot_down:2026-11-05');
+    assertStringIncludes(f.sent[0].body.text, 'vibes autopilot status');
+  }
+  const bad = dailyFake({ now });
+  assertEquals((await handle(post({ kind: 'autopilot_down', reason: 'broken' }), ENV, { ...bad.deps, db: bad.db })).status, 400);
+  assertEquals(bad.sent.length, 0);
+});
+
+Deno.test('AC-M2a-04 weekly adds Autopilot row; still sends when autopilotState fails', async () => {
+  const handle = await load();
+  const f = dailyFake({ state: { enabled: false, mode: 'dry_run', reason: 'owner', changed_at: '2026-11-01T00:00:00Z' } });
+  let res = await handle(post({ kind: 'weekly' }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 200);
+  assertStringIncludes(f.sent[0].body.text, 'Autopilot');
+  assertStringIncludes(f.sent[0].body.text, 'off since');
+  const fail = dailyFake({ stateThrows: true });
+  res = await handle(post({ kind: 'weekly' }), ENV, { ...fail.deps, db: fail.db });
+  assertEquals(res.status, 200);
+  assertEquals(fail.sent.length, 1);
+  assertFalse(fail.sent[0].body.text.includes('Autopilot'));
 });
