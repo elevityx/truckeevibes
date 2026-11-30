@@ -67,12 +67,16 @@ describe('.github/workflows/ingest.yml (S1.10, A4-1)', () => {
 describe('bot page (S1.13 step 6)', () => {
   const page = () => readFileSync(join(REPO_ROOT, 'src', 'app', 'bot', 'page.tsx'), 'utf8');
   const plain = () => page().replace(/<\/?code>/g, '').replace(/`/g, '').replace(/\s+/g, ' ');
-  it('says exactly: We honor Crawl-delay and never fetch faster than one request per second per host.', () => {
-    expect(plain()).toContain('We honor Crawl-delay and never fetch faster than one request per second per host.');
+  it('says exactly: We honor Crawl-delay on every source our crawler reads and never fetch faster than one request per second per host.', () => {
+    expect(plain()).toContain(
+      'We honor Crawl-delay on every source our crawler reads and never fetch faster than one request per second per host.',
+    );
   });
   it('keeps the earlier wording (AC-M0-11/19) and the page stays text-only', () => {
     expect(page()).toContain('At most 1 request per second per host.');
-    expect(page()).toContain('Conditional requests avoid downloading an unchanged page again.');
+    expect(page()).toContain(
+      'On sources our crawler reads, conditional requests avoid downloading an unchanged page again.',
+    );
     expect(page()).not.toMatch(/\bcosts?\b/i);
     expect(page()).not.toMatch(/useState|use client/);
   });
