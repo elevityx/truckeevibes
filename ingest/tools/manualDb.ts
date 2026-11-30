@@ -20,7 +20,10 @@ export async function sql<T = Record<string, unknown>>(text: string): Promise<T[
   writeFileSync(f, text, { mode: 0o600 });
   try {
     const { stdout } = await run(SUPABASE, ['db', 'query', '--linked', '--output-format', 'json', '-f', f], { maxBuffer: 16 * 1024 * 1024 });
-    return (JSON.parse(stdout) as { rows?: T[] }).rows ?? [];
+    const doc: unknown = JSON.parse(stdout);
+    const rows = Array.isArray(doc) ? doc : (doc && typeof doc === 'object' ? (doc as { rows?: unknown }).rows : undefined);
+    if (!Array.isArray(rows)) throw new Error('supabase_bad_output');
+    return rows as T[];
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
