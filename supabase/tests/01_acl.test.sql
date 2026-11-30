@@ -44,13 +44,14 @@ select is(
      from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname in ('public', 'private') and c.relkind in ('r', 'p') order by 1),
   (select array_agg(x order by x) from unnest(array[
+     'private.autopilot_control', 'private.autopilot_log', 'private.autopilot_reports',
      'private.blocked_terms', 'private.ingest_grants', 'private.ingest_nonces', 'private.lights_mirror', 'private.lights_mirror_holds',
      'private.lights_mirror_runs', 'private.notify_log',
      'public.admins', 'public.areas', 'public.categories', 'public.event_categories', 'public.event_changes', 'public.events',
      'public.geocode_usage', 'public.held_runs', 'public.owner_activity', 'public.regions', 'public.review_cards', 'public.series',
      'public.source_event_versions', 'public.source_events', 'public.source_runs', 'public.sources', 'public.suppressions',
      'public.venues']) x),
-  'M0 + M1 + W1 tables in public + private are exactly the expected set (25)');
+  'M0 + M1 + W1 + Autopilot M1 tables in public + private are exactly the expected set (28)');
 select has_extension('pg_trgm', 'pg_trgm extension is installed');
 select has_extension('pg_cron', 'pg_cron extension is installed');
 select has_extension('pg_net', 'pg_net extension is installed');
@@ -132,10 +133,11 @@ select is(cardinality(pg_temp.fn_list('authenticated', 'public')), 22, 'AC-W1-17
 select is(pg_temp.fn_list('service_role', 'public'),
   -- collate "C": the have side sorts format(proname, ...) text, which inherits proname's C collation
   (select array_agg(x order by x collate "C") from unnest(array[
+     'svc_autopilot_claim(bigint)', 'svc_autopilot_mark(bigint, text, text)', 'svc_autopilot_state()',
      'svc_cluster_and_publish(integer)', 'svc_ingest_batch(text, jsonb, jsonb)', 'svc_ingest_nonce(text)', 'svc_issue_run_grants()',
      'svc_manual_grant(text)', 'svc_manual_grant_requested(text)', 'svc_set_venue_geocode(uuid, double precision, double precision, text)',
      'svc_weekly_report()']) x),
-  'AC-M1-05 service_role EXECUTE in public is exactly the eight svc_* routines (Sources V2 adds svc_manual_grant_requested)');
+  'AC-M1-05 / Autopilot AC-M1-02 service_role EXECUTE in public is exactly the eleven svc_* routines (Sources V2 adds svc_manual_grant_requested; Autopilot M1 adds the three svc_autopilot_*)');
 select is(pg_temp.fn_list('service_role', 'private'), '{}'::text[], 'service_role executes nothing in private');
 select is(pg_temp.fn_list('anon', 'private'), '{}'::text[], 'anon executes nothing in private');
 select is(pg_temp.fn_list('authenticated', 'private'), '{}'::text[], 'authenticated executes nothing in private');
