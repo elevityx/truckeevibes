@@ -1,11 +1,13 @@
 // AC-R1b-07
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+const join_ = (p: string) => join(process.cwd(), p);
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { VibeEvent } from '@/lib/data/types';
 import { EventRow, shortVenue } from './EventRow';
+import { timeParts, timeText } from './when';
 
 const TZ = 'America/Los_Angeles';
 const base = {
@@ -48,6 +50,29 @@ describe('AC-R1b-07 EventRow', () => {
     expect(h).toContain('Example Ale Works');
     expect(h).not.toContain('Example Public House');
     expect(h).toContain('Truckee');
+  });
+});
+
+describe('UI fix 2026-11-30: the time column stacks long times', () => {
+  const join = (t: string) => timeParts(t).map((p) => p.sep + p.text).join('');
+  it('timeParts splits a nightly run into date range / nightly / clock span', () => {
+    expect(timeParts('Nov 4 – Dec 18 · nightly 2:30–5 pm').map((p) => p.text)).toEqual(['Nov 4 – Dec 18', 'nightly', '2:30–5 pm']);
+    expect(timeParts('Through Nov 1 · until 3 pm').map((p) => p.text)).toEqual(['Through Nov 1', 'until 3 pm']);
+    for (const t of ['10:30–11:30 am', 'All day', 'Time not listed', 'Through Nov 1', '9 pm–Sat 1 am']) expect(timeParts(t)).toEqual([{ sep: '', text: t }]);
+    for (const t of ['Nov 4 – Dec 18 · nightly 2:30–5 pm', 'Through Nov 1 · until 3 pm', 'Oct 2 – Nov 1 · nightly 6 pm–midnight', '6:30 pm']) expect(join(t)).toBe(t);
+  });
+  it('a multi-day row renders the pieces, and the visible text equals timeText (label-in-name)', () => {
+    const e = { ...base, startsAt: '2026-11-04T22:30:00Z', endsAt: '2026-12-19T01:00:00Z' };
+    const h = html(e);
+    expect(timeText(e, TZ)).toBe('Nov 4 – Dec 18 · nightly 2:30–5 pm');
+    expect(h).toContain('<span class="tp">Nov 4 – Dec 18</span><span class="tsep"> · </span><span class="tp">nightly</span><span class="tsep"> </span><span class="tp">2:30–5\u00a0pm</span>');
+    const t = /<span class="t">(.*?)<span class="phn">/.exec(h)![1].replace(/<[^>]+>/g, '').replace(/\u00a0/g, ' ');
+    expect(t).toBe('Nov 4 – Dec 18 · nightly 2:30–5 pm');
+  });
+  it('desktop CSS lets the time column wrap (no nowrap) and stacks the pieces', () => {
+    const css = readFileSync(join_('src/components/list/list.css'), 'utf8');
+    expect(css).not.toMatch(/\.drow \.t\{[^}]*white-space:nowrap/);
+    expect(css).toContain('.drow .t .tp{display:block}');
   });
 });
 

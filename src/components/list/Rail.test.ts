@@ -37,10 +37,11 @@ describe('AC-R1b-05 Rail', () => {
     expect(k).toContain('Schools 0');
     expect(k.slice(0, 4)).toEqual(['Food & drink 23', 'Nightlife 22', 'Arts 11', 'Music 10']);
   });
-  it('Calendars we read lists the active names and links All sources', () => {
-    expect(doc).toContain('Calendars we read');
-    expect(doc).toContain('Example Source A · Example Source B · Example Source C · Example Source D');
-    expect(doc).toMatch(/<a href="\/sources\/">All sources<\/a>/);
+  it('no sources list in the rail (2026-11-30: sources live in the footer and on /sources/)', () => {
+    expect(doc).not.toContain('Calendars we read');
+    expect(doc).not.toContain('Example Source A');
+    expect(doc).not.toContain('href="/sources/"');
+    expect([...doc.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map((m) => m[1])).toEqual(['Area', 'Kind']);
   });
   it('carries the land acknowledgement', () => expect(doc).toContain('Truckee sits on the ancestral homeland of the Washoe (Wašiw) people.'));
 });

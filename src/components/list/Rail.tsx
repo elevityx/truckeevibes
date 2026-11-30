@@ -4,14 +4,14 @@ import type { Area } from '@/lib/data/types';
 import { AREAS, AREA_LABELS, type FilterState } from '@/lib/filters/state';
 
 interface Props {
-  counts: Pick<BuildCounts, 'areas' | 'kinds' | 'sources'>;
+  counts: Pick<BuildCounts, 'areas' | 'kinds'>;
   filters: FilterState;
   /** false = counts unknown: none are shown. Default true. */
   known?: boolean;
   onChange(next: FilterState): void;
 }
 
-/** The desktop rail (>= 1024 px): Area checkboxes with live counts, the Kind list, the calendars we read, the land acknowledgement. */
+/** The desktop rail (>= 1024 px): Area checkboxes with live counts, the Kind list, the land acknowledgement. */
 export default function Rail({ counts, filters, known = true, onChange }: Props) {
   const toggle = (a: Area) =>
     onChange({ ...filters, areas: filters.areas.includes(a) ? filters.areas.filter((x) => x !== a) : AREAS.filter((x) => x === a || filters.areas.includes(x)) });
@@ -50,13 +50,6 @@ export default function Rail({ counts, filters, known = true, onChange }: Props)
             </li>
           ))}
         </ul>
-      </div>
-      <div>
-        <h3 className="eyebrow">Calendars we read</h3>
-        <p className="small">
-          {counts.sources.activeNames.length > 0 && `${counts.sources.activeNames.join(' · ')}. `}
-          <a href="/sources/">All sources</a>
-        </p>
       </div>
       <p className="small">Truckee sits on the ancestral homeland of the Washoe (Wašiw) people.</p>
     </aside>
