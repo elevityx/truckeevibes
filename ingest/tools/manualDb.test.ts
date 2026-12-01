@@ -61,3 +61,41 @@ describe('sql() parses supabase db query --output-format json', () => {
     await expect(sql('select 1')).rejects.toThrow('supabase_bad_output');
   });
 });
+
+describe('AC-B3A-07 curlHttp CurlResult shape', () => {
+  let curlArgs: typeof import('./manualDb').curlArgs;
+  let curlHttp: typeof import('./manualDb').curlHttp;
+  const logs: string[] = [];
+  beforeAll(async () => {
+    ({ curlArgs, curlHttp } = await import('./manualDb'));
+  });
+
+  it('curlArgs uses redirect_url write-out and optional -A', () => {
+    const base = curlArgs({ method: 'GET', url: 'https://example.test/x', headers: {} }, '/tmp/out');
+    expect(base).toContain('%{http_code} %{redirect_url}');
+    expect(base.join(' ')).not.toContain('TruckeeVibesBot');
+    const withUa = curlArgs({ method: 'GET', url: 'https://example.test/x', headers: {} }, '/tmp/out', undefined, 30, 'TruckeeVibesBot/1.0');
+    expect(withUa).toContain('-A');
+    expect(withUa).toContain('TruckeeVibesBot/1.0');
+    const wi = withUa.indexOf('-w');
+    const ai = withUa.indexOf('-A');
+    expect(ai).toBeGreaterThanOrEqual(0);
+    expect(wi).toBeGreaterThan(ai);
+    expect(withUa[wi + 1]).toBe('%{http_code} %{redirect_url}');
+    expect(withUa[withUa.length - 1]).toBe('https://example.test/x');
+  });
+
+  it('returns status, body, complete, truncated, location, exit', async () => {
+    execFileMock.mockImplementationOnce((...args: unknown[]) => {
+      const cb = args[args.length - 1] as ExecCb;
+      cb(Object.assign(new Error('timeout'), { code: 28, stdout: '200' }), '200', '');
+    });
+    const http = curlHttp('/tmp/tv-curl-test', false, (l) => logs.push(l));
+    const r = await http({ method: 'GET', url: 'https://example.test/', headers: {} });
+    expect(r).toMatchObject({ status: 200, complete: false, truncated: false, exit: 28 });
+    expect(r.body).toBeDefined();
+    expect(r.location).toBeUndefined();
+    expect(logs.some((l) => l.startsWith('curl exit '))).toBe(true);
+    expect(logs.some((l) => l.includes('example.test'))).toBe(false);
+  });
+});

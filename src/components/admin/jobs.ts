@@ -64,7 +64,7 @@ export function runNowLabel(b: IngestBatch): string | null {
   if (b.runNow.length === 0) return null;
   const parts = b.runNow.map((slug) => {
     const r = b.runs.find((x) => x.slug === slug);
-    if (r) return `${slug} (${r.status}, ${r.found} found)`;
+    if (r) return `${slug} (${r.status}, ${r.found} found${r.errorCode ? `, ${r.errorCode}` : ''})`;
     return `${slug} (${b.pending > 0 ? 'being read' : 'no result recorded'})`;
   });
   return `Run now: ${parts.join(', ')}`;
@@ -85,7 +85,7 @@ export function rebuildReason(r: GhRebuildRun): string | null {
 
 export function manualText(m: ManualRead): string {
   const head = `${m.slug}${m.requested ? ' · requested' : ''}`;
-  if (m.run) return `${head} · ${m.run.status}, ${m.run.found} found`;
+  if (m.run) return `${head} · ${m.run.status}, ${m.run.found} found${m.run.errorCode ? ` · ${m.run.errorCode}` : ''}`;
   return `${head} · ${m.state === 'reading' ? 'being read' : 'no result recorded'}`;
 }
 

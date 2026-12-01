@@ -203,6 +203,21 @@ describe('manualText', () => {
     expect(manualText(m({ state: 'reading' }))).toBe('bar-of-america · being read');
     expect(manualText(m({ state: 'no_result', requested: true }))).toBe('bar-of-america · requested · no result recorded');
   });
+  it('AC-B3A-26 parse_error appends staff-only errorCode', () => {
+    const run = { slug: 'palisades-tahoe', status: 'parse_error', found: 0, new: 0, changed: 0, errorCode: 'robots_disallowed', finishedAt: iso(5) };
+    expect(manualText(m({ slug: 'palisades-tahoe', run }))).toBe('palisades-tahoe · parse_error, 0 found · robots_disallowed');
+    expect(manualText(m({ slug: 'palisades-tahoe', run: { ...run, errorCode: null } }))).toBe('palisades-tahoe · parse_error, 0 found');
+  });
+});
+
+describe('AC-B3A-26 runNowLabel errorCode', () => {
+  it('includes error code when present on the matching run', () => {
+    const b = batch(2, {
+      runNow: ['palisades-tahoe'],
+      runs: [{ slug: 'palisades-tahoe', status: 'parse_error', found: 0, new: 0, changed: 0, errorCode: 'robots_disallowed', finishedAt: iso(5) }],
+    });
+    expect(runNowLabel(b)).toBe('Run now: palisades-tahoe (parse_error, 0 found, robots_disallowed)');
+  });
 });
 
 describe('stampText (pending -> expired -> served, the runNowView order)', () => {

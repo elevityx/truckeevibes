@@ -37,9 +37,12 @@ export function lit(s: string): string {
 }
 
 export interface CurlReq { method: 'GET' | 'POST'; url: string; headers: Record<string, string>; form?: Record<string, string> }
+export interface CurlResult { status: number; body: string; complete: boolean; truncated: boolean; location?: string; exit: number }
 /** Plain curl with curl's own default user agent (owner decision): -q (no curlrc), https only, no -L, no retry, 30 s (TDRPD 60 s), 5 MB. */
-export function curlArgs(req: CurlReq, out: string, jar?: string, maxTime = 30): string[] {
-  const args = ['-q', '-sS', '--max-time', String(maxTime), '--max-filesize', '5000000', '--proto', '=https', '-o', out, '-w', '%{http_code}'];
+export function curlArgs(req: CurlReq, out: string, jar?: string, maxTime = 30, ua?: string): string[] {
+  const args = ['-q', '-sS', '--max-time', String(maxTime), '--max-filesize', '5000000', '--proto', '=https', '-o', out];
+  if (ua) args.push('-A', ua);
+  args.push('-w', '%{http_code} %{redirect_url}');
   if (jar) args.push('-b', join(jar, 'cookies'), '-c', join(jar, 'cookies'));
   for (const [k, v] of Object.entries(req.headers)) {
     if (!/^[A-Za-z0-9-]+$/.test(k) || /[\r\n]/.test(v)) throw new Error('bad_header');
@@ -51,20 +54,24 @@ export function curlArgs(req: CurlReq, out: string, jar?: string, maxTime = 30):
 }
 
 /** `log` gets one line per curl error (the exit code only: no URL, V11). */
-export function curlHttp(dir: string, useJar: boolean, log: (s: string) => void = () => {}, maxTime = 30) {
-  return async (req: CurlReq): Promise<{ status: number; body: string }> => {
+export function curlHttp(dir: string, useJar: boolean, log: (s: string) => void = () => {}, maxTime = 30, _ua?: string) {
+  return async (req: CurlReq): Promise<CurlResult> => {
     const out = join(dir, 'body');
     // On a curl error (timeout, size cap) keep the HTTP status and the partial body, so a 403/429 still trips the kill switch.
     let code = '';
-    try { code = (await run('curl', curlArgs(req, out, useJar ? dir : undefined, maxTime), { maxBuffer: 1024 * 1024 })).stdout; } catch (e) {
+    let exit = 0;
+    try { code = (await run('curl', curlArgs(req, out, useJar ? dir : undefined, maxTime, _ua), { maxBuffer: 1024 * 1024 })).stdout; } catch (e) {
       code = String((e as { stdout?: unknown }).stdout ?? '');
-      log(`curl exit ${String((e as { code?: unknown }).code ?? '?')}`);
+      exit = typeof (e as { code?: unknown }).code === 'number' ? (e as { code: number }).code : -1;
+      log(`curl exit ${String(exit)}`);
     }
     let body = '';
     try { body = readFileSync(out, 'utf8').slice(0, 5_000_000); } catch { body = ''; }
     rmSync(out, { force: true });
-    const status = /^\d{3}$/.test(code.trim()) ? Number(code.trim()) : 0;
-    return { status, body };
+    const parts = code.trim().split(/\s+/);
+    const status = /^\d{3}$/.test(parts[0] ?? '') ? Number(parts[0]) : 0;
+    const location = parts[1] ? parts.slice(1).join(' ') : undefined;
+  return { status, body, complete: exit === 0, truncated: exit === 63, location, exit };
   };
 }
 

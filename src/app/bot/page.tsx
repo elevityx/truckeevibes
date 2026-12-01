@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Footer from '@/components/layout/Footer';
 import Header from '@/components/layout/Header';
+import { listNames, OWNER_DECISION_SOURCES } from '@/lib/ownerDecisionSources';
 
 export const metadata: Metadata = {
   title: 'About the TruckeeVibes crawler',
@@ -8,8 +9,15 @@ export const metadata: Metadata = {
   alternates: { canonical: '/bot/' },
 };
 
+const mwf = (ua: 'bot' | 'curl') => OWNER_DECISION_SOURCES.filter((s) => s.ua === ua && s.frequency === 'mwf').map((s) => s.name);
+const weekly = (ua: 'bot' | 'curl') => OWNER_DECISION_SOURCES.filter((s) => s.ua === ua && s.frequency === 'weekly').map((s) => s.name);
+
 // Static server component: no data, no client JS.
 export default function BotPage() {
+  const curlMwf = listNames(mwf('curl'));
+  const curlWeekly = listNames(weekly('curl'));
+  const botMwf = listNames(mwf('bot'));
+  const botWeekly = listNames(weekly('bot'));
   return (
     <>
       <Header current="bot" />
@@ -23,7 +31,7 @@ export default function BotPage() {
         <h2 className="h2">Who we are</h2>
         <p>Our scheduled crawler identifies itself with this user agent:</p>
         <p className="card"><code>TruckeeVibesBot/1.0 (+https://truckeevibes.com/bot/)</code></p>
-        <p>Six venues listed below are the exception: we read them with plain curl and its default user agent.</p>
+        <p>Sources we read by the owner&apos;s decision are listed below; most use this user agent, and a few older ones use plain curl.</p>
 
         <h2 className="h2">What we fetch</h2>
         <ul>
@@ -46,12 +54,14 @@ export default function BotPage() {
           <li>We store facts only (title, time, place, link). We write our own short descriptions, link back to the organizer, and never copy images.</li>
         </ul>
 
-        <h2 className="h2">Venues we read by the owner&apos;s decision</h2>
+        <h2 className="h2">Sources we read by the owner&apos;s decision</h2>
         <p>
-          These six are read with plain curl at most a few times a week, at least 6 seconds between requests, without reading robots.txt or sending conditional requests.
+          Read by the owner&apos;s decision with our crawler&apos;s user agent, honoring robots.txt: {botMwf} (up to three times a week)
+          {botWeekly ? ` and ${botWeekly} (weekly)` : ''}. We keep facts only (title, date, time, place and a link back), never descriptions, images or contact details. If a site refuses a request, sends us to a waiting room or its robots.txt disallows us, we stop, record it and do not retry.
         </p>
         <p>
-          Six venues restrict automated reading on their sites: Bar of America, Diamond Peak, FiftyFifty Brewing, IVGID, Tahoe National Brewing and the Truckee Donner Recreation and Park District class catalog. The owner of TruckeeVibes decided to list their events anyway, so we read them on a schedule: the five venue calendars up to three times a week, the park district catalog once a week, and on any day a read is requested in our admin. These reads use plain curl with its default user agent, wait at least 6 seconds between requests, never log in and never change the user agent to look like a browser. If a venue refuses a request, we stop, record it and do not retry. Any of them can ask us to stop at the address below.
+          These sources restrict automated reading on their sites: {curlMwf}
+          {curlWeekly ? ` and ${curlWeekly}` : ''}. The owner of TruckeeVibes decided to list their events anyway. These sources use plain curl with its default user agent, wait at least 6 seconds between requests, never log in and never change the user agent to look like a browser. If a source refuses a request, we stop, record it and do not retry. Any of them can ask us to stop at the address below.
         </p>
 
         <h2 className="h2">Ask us to stop</h2>

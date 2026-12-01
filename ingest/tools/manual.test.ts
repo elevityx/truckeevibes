@@ -156,6 +156,34 @@ describe('manual_elfsight (AC-M1-02)', () => {
   });
 });
 
+describe('AC-B3A-12 honest manual_elfsight (Clair Tappaan)', () => {
+  const CLAIR = {
+    mapper: 'manual_elfsight', readMode: 'honest', tz: 'America/Los_Angeles', town: 'Norden', widget: 'w1',
+    feedUrl: 'https://core.service.elfsight.com/p/boot/?w=w1', link: 'https://www.clairtappaanlodge.com/events-lake-tahoe/',
+    locationIds: ['c5ff5efb-4eaa-4c13-a637-26dc56621a70'],
+    venue: { name: 'Clair Tappaan Lodge', address: '19940 Donner Pass Rd, Norden, CA 95724', lat: 39.317461, lng: -120.352414 },
+  };
+  const clairNow = new Date('2026-11-30T20:00:00Z');
+  it('clair-elfsight.json yields one timed item at 18:00 America/Los_Angeles without endsAt', () => {
+    const r = mapElfsight(fixture('manual/clair-elfsight.json'), CLAIR, clairNow);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0].title).toBe("Norman's 13");
+    expect(r.items[0].startsAt).toBe('2026-12-06T02:00:00Z');
+    expect(r.items[0].endsAt).toBeUndefined();
+    expect(r.dropped.other_venue).toBeGreaterThanOrEqual(1);
+    expect(r.dropped.repeating).toBeGreaterThanOrEqual(1);
+    expect(r.dropped.date_unparsed).toBeGreaterThanOrEqual(1);
+  });
+  it('missing locationIds throws config_elfsight_locations', () => {
+    const bad = { ...CLAIR, locationIds: undefined as unknown as string[] };
+    expect(() => mapElfsight(fixture('manual/clair-elfsight.json'), bad, clairNow)).toThrow(/locationIds|config_elfsight/);
+  });
+  it('FiftyFifty honest path unchanged (no readMode)', () => {
+    const r = mapElfsight(fx('fiftyfifty-elfsight.json'), FF, NOW);
+    expect(r.items.length).toBeGreaterThan(0);
+  });
+});
+
 describe('manual_squarespace (AC-M1-03)', () => {
   const base = JSON.parse(fx('tahoe-national.json')) as { upcoming: Record<string, unknown>[] };
   it('7 upcoming rows with ms times, link on the same host, venue and coordinates from the row', () => {

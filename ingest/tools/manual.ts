@@ -4,9 +4,11 @@
 // `ingest/adapters/index.ts` (the scheduled registry); this registry is the only way to read them.
 import { adapter as tribe } from '../adapters/tribe';
 import { addDays, decodeUtf8, localDate, makeEvent, sha256Hex, tzOf, dedupe } from '../adapters/common';
+import { validClock, validDate } from '../core/facts';
 import { parseIcs } from '../adapters/ics';
 import type { FetchKind, FetchOut, PoliteFetch } from '../core/politeFetch';
 import { isValidZone, toUtcFromLocal, validateSourceEvent } from '../core/normalize';
+import { mapAlterra, mapParksCa } from './manualHtml';
 import { applyNotices } from '../core/notices';
 import { applySourceDefaults, stripMembersOnly } from '../run';
 import { isBlocked } from './rec1';
@@ -132,13 +134,18 @@ export function mapGcal(text: string, cfg: Record<string, unknown>, now: Date) {
 /** DR-M4 manual_elfsight: the Event Calendar widget's boot JSON; one-off dated events only. */
 export function mapElfsight(text: string, cfg: Record<string, unknown>, now: Date) {
   const wid = str(cfg.widget);
-  if (!/^[0-9a-f-]{36}$/.test(wid)) throw new Error('config_widget');
+  if (!/^[0-9a-z-]{1,64}$/i.test(wid)) throw new Error('config_widget');
   let events: unknown;
   try {
     const j = JSON.parse(text) as { data?: { widgets?: Record<string, { data?: { settings?: { events?: unknown } } }> } };
     events = j.data?.widgets?.[wid]?.data?.settings?.events;
   } catch { throw new ManualLayout(); }
   if (!Array.isArray(events)) throw new ManualLayout();
+  const honest = cfg.readMode === 'honest';
+  const locIds = honest
+    ? (Array.isArray(cfg.locationIds) ? cfg.locationIds.filter((x): x is string => typeof x === 'string' && x.length > 0) : [])
+    : [];
+  if (honest && locIds.length === 0) throw new Error('config_elfsight_locations');
   const tz0 = tzOf(cfg);
   const link = httpsUrl(cfg.link);
   if (!link) throw new Error('config_link');
@@ -151,18 +158,28 @@ export function mapElfsight(text: string, cfg: Record<string, unknown>, now: Dat
   const items: SourceEvent[] = [];
   const D = /^\d{4}-\d{2}-\d{2}$/, T = /^([01]\d|2[0-3]):[0-5]\d$/;
   for (const raw of events) {
-    const e = (raw && typeof raw === 'object' ? raw : {}) as { id?: unknown; name?: unknown; start?: { type?: unknown; date?: unknown; time?: unknown }; end?: { type?: unknown; date?: unknown; time?: unknown }; timeZone?: unknown; repeatPeriod?: unknown };
+    const e = (raw && typeof raw === 'object' ? raw : {}) as {
+      id?: unknown; name?: unknown; location?: unknown;
+      schedule?: { type?: unknown; start?: unknown; end?: unknown };
+      start?: { type?: unknown; date?: unknown; time?: unknown }; end?: { type?: unknown; date?: unknown; time?: unknown };
+      timeZone?: unknown; repeatPeriod?: unknown;
+    };
     const id = str(e.id), name = str(e.name).trim();
     if (!/^[0-9a-z-]{1,64}$/i.test(id) || !name) { drop('invalid'); continue; }
+
     if (e.repeatPeriod !== 'noRepeat') { drop('repeating'); continue; }
-    const st = e.start?.type, et = e.end?.type;
-    if ((st !== 'date' && st !== 'datetime') || st !== et) { drop('type_unsupported'); continue; }
-    const tz = isValidZone(str(e.timeZone)) ? str(e.timeZone) : tz0;
+    if (honest) {
+      const locs = Array.isArray(e.location) ? e.location.map((x) => String(x)) : [];
+      if (!locs.some((x) => locIds.includes(x))) { drop('other_venue'); continue; }
+    }
+    const startType = e.start?.type, endType = e.end?.type;
+    if ((startType !== 'date' && startType !== 'datetime') || startType !== endType) { drop('type_unsupported'); continue; }
+    const tz = honest ? tz0 : (isValidZone(str(e.timeZone)) ? str(e.timeZone) : tz0);
     const sd = str(e.start?.date), ed = str(e.end?.date);
-    if (!D.test(sd) || !D.test(ed) || ed < sd) { drop('date_unparsed'); continue; }
+    if (!D.test(sd) || !validDate(sd) || !D.test(ed) || !validDate(ed) || ed < sd) { drop('date_unparsed'); continue; }
     if (ed < today || sd > last) { drop('out_of_window'); continue; }
     const key = `elfsight:${wid}#${id}`;
-    if (st === 'date') {
+    if (startType === 'date') {
       if (sd < today) { drop('past'); continue; } // the database refuses a start more than a day back (PR review P2-1)
       // Elfsight's all-day end date is inclusive; the database wants an exclusive end (review P1-6).
       if (ed > addDays(sd, 14)) { drop('long_range'); continue; }
@@ -172,14 +189,19 @@ export function mapElfsight(text: string, cfg: Record<string, unknown>, now: Dat
       items.push(makeEvent({ externalKey: key, title: name, startsAt: mid, allDay: true, startDate: sd, endDate: addDays(ed, 1), tz, url: link, venueName: vName, family: 'elfsight', hints: hintsOf(cfg) }));
       continue;
     }
-    if (!T.test(str(e.start?.time)) || !T.test(str(e.end?.time))) { drop('time_unparsed'); continue; }
+    const st = str(e.start?.time), et = str(e.end?.time);
+    if (!T.test(st) || !validClock(st) || !T.test(et) || !validClock(et)) { drop('time_unparsed'); continue; }
     const s = toUtcFromLocal(sd, str(e.start?.time), tz);
     const en = toUtcFromLocal(ed, str(e.end?.time), tz);
     if (s === 'dst_gap' || en === 'dst_gap') { drop('dst_gap'); continue; }
     const span = Date.parse(en) - Date.parse(s);
-    if (!(span > 0 && span <= 12 * 3_600_000)) { drop('implausible_time'); continue; }
     if (Date.parse(s) < now.getTime()) { drop('past'); continue; }
     if (Date.parse(s) > winEnd) { drop('out_of_window'); continue; }
+    if (honest && span === 0) {
+      items.push(makeEvent({ externalKey: key, title: name, startsAt: s, allDay: false, tz, url: link, venueName: vName, family: 'elfsight', hints: hintsOf(cfg) }));
+      continue;
+    }
+    if (!(span > 0 && span <= 12 * 3_600_000)) { drop('implausible_time'); continue; }
     items.push(makeEvent({ externalKey: key, title: name, startsAt: s, endsAt: en, allDay: false, tz, url: link, venueName: vName, family: 'elfsight', hints: hintsOf(cfg) }));
   }
   return finish(items, dropped, text);
@@ -224,18 +246,26 @@ export function mapSquarespace(text: string, cfg: Record<string, unknown>, now: 
 }
 
 type Mapper = (text: string, cfg: Record<string, unknown>, now: Date) => AdapterResult & { dropped: Record<string, number> };
-const ONE_URL: Record<string, Mapper> = { manual_gcal: mapGcal, manual_elfsight: mapElfsight, manual_squarespace: mapSquarespace };
+type FetchKindMap = 'feed' | 'html';
+const ONE_URL: Record<string, { map: Mapper; kind: FetchKindMap }> = {
+  manual_gcal: { map: mapGcal, kind: 'feed' },
+  manual_elfsight: { map: mapElfsight, kind: 'feed' },
+  manual_squarespace: { map: mapSquarespace, kind: 'feed' },
+  manual_alterra: { map: mapAlterra, kind: 'html' },
+  manual_parks_ca: { map: mapParksCa, kind: 'html' },
+};
 
 /** The adapter for a manual source: `config.mapper` names one of the single-URL mappers, or the family is Tribe (existing adapter). */
 export function manualAdapter(source: GrantOut['source']): Adapter {
   const name = str(source.config.mapper);
   if (Object.prototype.hasOwnProperty.call(ONE_URL, name)) {
+    const entry = ONE_URL[name];
     return {
       family: source.family, version: `${name}.1`,
       async fetch(ctx: AdapterCtx) {
-        const res = await ctx.fetch(str(source.config.feedUrl), { kind: 'feed' });
+        const res = await ctx.fetch(str(source.config.feedUrl), { kind: entry.kind });
         if (res.status !== 200) return { items: [], status: 'http_error', httpStatus: res.status };
-        return ONE_URL[name](decodeUtf8(res.body), source.config, ctx.now);
+        return entry.map(decodeUtf8(res.body), source.config, ctx.now);
       },
     };
   }

@@ -53,6 +53,15 @@ describe('AC-R1b-07 EventRow', () => {
   });
 });
 
+describe('AC-B3A-09 sentinel-free render', () => {
+  const bad = ['SENTINEL', 'sentinel@example.test', 'sentinel%40example.test', '530-555-0142', 'img.example.test'];
+  const clean = { ...base, title: 'Chalet Dinner', venue: 'Alpine Base Area', town: 'Olympic Valley', url: 'https://www.palisadestahoe.com/events/x' };
+  it('EventRow markup contains none of the per-field sentinels', () => {
+    const h = html(clean);
+    for (const s of bad) expect(h).not.toContain(s);
+  });
+});
+
 describe('UI fix 2026-11-30: the time column stacks long times', () => {
   const join = (t: string) => timeParts(t).map((p) => p.sep + p.text).join('');
   it('timeParts splits a nightly run into date range / nightly / clock span', () => {
