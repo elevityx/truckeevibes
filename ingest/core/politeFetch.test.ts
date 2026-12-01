@@ -702,3 +702,65 @@ describe('AC-K-10 / AC-K-11 LibCal family: path guard, robots and floor (Spec_Ki
     expect(computeAiBotsBlocked(LC_ROBOTS)).toBe(true);
   });
 });
+
+describe('AC-CG-14 exact-host family (Washoe LibCal)', () => {
+  const WC_ROBOTS = fixture('libcal/washoe-robots.txt');
+  const wcSrc = () => source({ slug: 'libcal-incline', allowed_hosts: ['events.washoecountylibrary.us'], allowed_methods: ['feed'], page_cap: 3 });
+  const FEED = 'https://events.washoecountylibrary.us/rss.php?cid=12809&m=month';
+  function wc(handler: (u: URL) => Response | undefined = () => undefined) {
+    const clock = makeClock();
+    const net = fakeNet((u) => handler(u) ?? (u.pathname === '/robots.txt' ? text(WC_ROBOTS) : text('<rss/>')), clock.now);
+    const pf = createPoliteFetch(wcSrc(), { fetch: net.fetch, now: clock.now, sleep: clock.sleep });
+    return { pf, net, clock };
+  }
+
+  it('familyOf: exact Washoe host; child and look-alike undefined; libcal.com unchanged', () => {
+    expect(familyOf('events.washoecountylibrary.us')).toBe('events.washoecountylibrary.us');
+    expect(familyOf('child.events.washoecountylibrary.us')).toBeUndefined();
+    expect(familyOf('events.washoecountylibrary.us.evil.test')).toBeUndefined();
+    expect(familyOf('placer.libcal.com')).toBe('libcal.com');
+  });
+  it('the feed URL answers 200; requests are exactly [robots, feed]; two feed requests are >= 10 000 ms apart', async () => {
+    const a = wc();
+    expect((await a.pf(FEED, { kind: 'feed' })).status).toBe(200);
+    expect(a.net.urls()).toEqual(['https://events.washoecountylibrary.us/robots.txt', FEED]);
+    const b = wc();
+    await b.pf(FEED, { kind: 'feed' });
+    await b.pf('https://events.washoecountylibrary.us/rss.php?cid=12810&m=month', { kind: 'feed' });
+    const at = b.net.calls.filter((c) => c.url.includes('rss.php')).map((c) => c.at);
+    expect(at[1] - at[0]).toBeGreaterThanOrEqual(10000);
+  });
+  it('child host on initial request -> host_not_allowed, 0 calls', async () => {
+    const t = wc();
+    expect(await code(t.pf('https://child.events.washoecountylibrary.us/rss.php?cid=12809&m=month', { kind: 'feed' }))).toBe('host_not_allowed');
+    expect(t.net.calls).toHaveLength(0);
+  });
+  it.each([
+    'https://child.events.washoecountylibrary.us/rss.php?cid=12809&m=month',
+    'https://events.washoecountylibrary.us.evil.test/rss.php?cid=12809&m=month',
+    'http://events.washoecountylibrary.us/rss.php?cid=12809&m=month',
+  ])('redirect to bad host -> redirect_blocked; target never requested (%s)', async (to) => {
+    const t = wc((u) => (u.pathname === '/rss.php' && u.hostname === 'events.washoecountylibrary.us' ? redirect(to) : undefined));
+    expect(await code(t.pf(FEED, { kind: 'feed' }))).toBe('redirect_blocked');
+    expect(t.net.urls().some((u) => u === to || u.startsWith('http://events.') || u.includes('.evil.'))).toBe(false);
+  });
+  it('calendar path -> path_not_allowed', async () => {
+    const t = wc();
+    expect(await code(t.pf('https://events.washoecountylibrary.us/calendar?cid=12809', { kind: 'feed' }))).toBe('path_not_allowed');
+  });
+  it('robots redirect to child -> robots_blocked', async () => {
+    const t = wc((u) => (u.pathname === '/robots.txt' ? redirect('https://child.events.washoecountylibrary.us/robots.txt') : undefined));
+    expect(await code(t.pf(FEED, { kind: 'feed' }))).toBe('robots_blocked');
+  });
+  it('denied paths -> path_not_allowed, 0 calls', async () => {
+    for (const p of ['/ajax/calendar/list?c=-1', '/event/1', '/rss.php?cid=1&m=all', '/process_x']) {
+      const t = wc();
+      expect(await code(t.pf(`https://events.washoecountylibrary.us${p}`, { kind: 'feed' })), p).toBe('path_not_allowed');
+      expect(t.net.calls, p).toHaveLength(0);
+    }
+  });
+  it('washoe robots sha256 and ai_bots_blocked', () => {
+    expect(createHash('sha256').update(WC_ROBOTS).digest('hex')).toBe('2a450735c2681370644e280bed76c551eb784eee2e9e8b54f0279ac7b8100a67');
+    expect(computeAiBotsBlocked(WC_ROBOTS)).toBe(true);
+  });
+});

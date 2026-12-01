@@ -28,7 +28,8 @@ export class FetchError extends Error {
  * delay and disallows `/fs/` (where its ICS export lives); Tahoe Donner's disallows its calendar action views and the ai1ec exporter,
  * and our guard also keeps us off its RSS feed and the WordPress API. Crystal Bay Casino (A14) is limited to its one WP REST event route.
  */
-export interface HostFamily { floorMs: number; deny: RegExp; rules: { path: RegExp; search: RegExp }[] }
+/** `exactHost`: only this exact host is in the family and allowed; no subdomain suffix match. */
+export interface HostFamily { floorMs: number; exactHost?: boolean; deny: RegExp; rules: { path: RegExp; search: RegExp }[] }
 export const HOST_FAMILIES: Record<string, HostFamily> = {
   'ttusd.org': {
     floorMs: 5000,
@@ -69,11 +70,23 @@ export const HOST_FAMILIES: Record<string, HostFamily> = {
       { path: /^\/rss\.php$/, search: /^\?cid=\d{1,6}&m=month(?:&cam=\d{1,6})?$/ },
     ],
   },
+  // Coverage Gaps B2 (#78): Washoe County Library's LibCal on its own domain. Same robots (crawl-delay 10, Disallow /process_) and
+  // the same read as libcal.com, but exact host only: the request host and every redirect hop must equal it.
+  'events.washoecountylibrary.us': {
+    floorMs: 10000, exactHost: true,
+    deny: /^\/(?:process_|ajax|ical_subscribe|calendar|event)/,
+    rules: [
+      { path: /^\/robots\.txt$/, search: /^$/ },
+      { path: /^\/rss\.php$/, search: /^\?cid=\d{1,6}&m=month(?:&cam=\d{1,6})?$/ },
+    ],
+  },
 };
+
+const isExact = (k: string) => Object.hasOwn(HOST_FAMILIES, k) && HOST_FAMILIES[k].exactHost === true;
 
 export function familyOf(host: string): string | undefined {
   const h = host.toLowerCase();
-  return Object.keys(HOST_FAMILIES).find((f) => h === f || h.endsWith(`.${f}`));
+  return Object.keys(HOST_FAMILIES).find((f) => h === f || (!HOST_FAMILIES[f].exactHost && h.endsWith(`.${f}`)));
 }
 export const spacingKey = (host: string): string => familyOf(host) ?? host.toLowerCase();
 
@@ -146,7 +159,10 @@ export function createPoliteFetch(source: PoliteSource, deps: PoliteDeps): Polit
   const robots = new Map<string, RobotsEntry>();
   let pages = 0;
 
-  const hostAllowed = (h: string) => source.allowed_hosts.some((a) => { const x = a.toLowerCase(); return h === x || h.endsWith(`.${x}`); });
+  const hostAllowed = (h: string) => source.allowed_hosts.some((a) => {
+    const x = a.toLowerCase();
+    return h === x || (!isExact(x) && h.endsWith(`.${x}`));
+  });
   const signal = () => deps.timeoutSignal?.(TIMEOUT_MS) ?? AbortSignal.timeout(TIMEOUT_MS);
 
   function legalGate(kind: FetchKind) {

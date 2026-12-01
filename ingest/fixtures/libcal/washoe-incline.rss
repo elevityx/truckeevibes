@@ -1,0 +1,676 @@
+<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:atom="https://www.w3.org/2005/Atom" xmlns:libcal="https://libcal.com/rss_xmlns.php"><channel><title>Washoe County Library Events: Events</title><link>https://events.washoecountylibrary.us</link><atom:link href="https://events.washoecountylibrary.us/rss.php?m=month&amp;cid=12809&amp;cat=&amp;cam=1941&amp;audience=&amp;tag=&amp;uid=0" rel="self" type="application/rss+xml" /><description>Feed for Events in the coming month.</description><managingEditor>events@example.invalid (Events Admin)</managingEditor><webMaster>support@example.invalid (Support)</webMaster><language>en</language>
+<item>
+<title>Sample Program 01</title>
+<link>https://events.washoecountylibrary.us/event/17270313</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category><category>Education</category><category>Story Time</category>
+<guid>https://events.washoecountylibrary.us/event/17270313</guid>
+<libcal:eventid>17270313</libcal:eventid>
+<libcal:date>2026-12-01</libcal:date>
+<libcal:start>10:30:00</libcal:start>
+<libcal:end>11:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1660084975.png</libcal:feat_image>
+<libcal:audience>Kids</libcal:audience>
+</item>
+<item>
+<title>Sample Program 02</title>
+<link>https://events.washoecountylibrary.us/event/17270086</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Computers &#x26; Technology</category><category>How-To</category>
+<guid>https://events.washoecountylibrary.us/event/17270086</guid>
+<libcal:eventid>17270086</libcal:eventid>
+<libcal:date>2026-12-01</libcal:date>
+<libcal:start>11:00:00</libcal:start>
+<libcal:end>16:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1644445475.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+<item>
+<title>Sample Program 03</title>
+<link>https://events.washoecountylibrary.us/event/17010559</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category>
+<guid>https://events.washoecountylibrary.us/event/17010559</guid>
+<libcal:eventid>17010559</libcal:eventid>
+<libcal:date>2026-12-01</libcal:date>
+<libcal:start>18:00:00</libcal:start>
+<libcal:end>19:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/misc/3419/events/19946/2026_05_22_10_56_42.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+<item>
+<title>Sample Program 04</title>
+<link>https://events.washoecountylibrary.us/event/17884848</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Community</category><category>Holiday</category><category>Performance</category><category>Pioneer Center Golden Encore</category>
+<guid>https://events.washoecountylibrary.us/event/17884848</guid>
+<libcal:eventid>17884848</libcal:eventid>
+<libcal:date>2026-12-01</libcal:date>
+<libcal:start>18:00:00</libcal:start>
+<libcal:end>19:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://d2jv02qf7xgjwx.cloudfront.net/customers/4452/images/RetroRadioDolls.png</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience><libcal:audience>Seniors</libcal:audience><libcal:audience>Kids</libcal:audience><libcal:audience>Teens</libcal:audience>
+</item>
+<item>
+<title>Sample Program 05</title>
+<link>https://events.washoecountylibrary.us/event/17270703</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Arts &#x26; Crafts</category><category>Community</category><category>How-To</category><category>Maker</category>
+<guid>https://events.washoecountylibrary.us/event/17270703</guid>
+<libcal:eventid>17270703</libcal:eventid>
+<libcal:date>2026-12-02</libcal:date>
+<libcal:start>15:00:00</libcal:start>
+<libcal:end>17:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>true</libcal:registrations>
+<libcal:seats>8</libcal:seats>
+<libcal:attending>6</libcal:attending>
+<libcal:waitlist>true</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/misc/3419/events/19946/2026_07_16_10_54_17.jpg</libcal:feat_image>
+<libcal:audience>Seniors</libcal:audience>
+</item>
+<item>
+<title>Sample Program 06</title>
+<link>https://events.washoecountylibrary.us/event/17270594</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category><category>Story Time</category>
+<guid>https://events.washoecountylibrary.us/event/17270594</guid>
+<libcal:eventid>17270594</libcal:eventid>
+<libcal:date>2026-12-03</libcal:date>
+<libcal:start>10:30:00</libcal:start>
+<libcal:end>11:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1660084975.png</libcal:feat_image>
+<libcal:audience>Kids</libcal:audience>
+</item>
+<item>
+<title>Sample Program 07</title>
+<link>https://events.washoecountylibrary.us/event/17280989</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Arts &#x26; Crafts</category><category>Community</category><category>How-To</category><category>Maker</category>
+<guid>https://events.washoecountylibrary.us/event/17280989</guid>
+<libcal:eventid>17280989</libcal:eventid>
+<libcal:date>2026-12-03</libcal:date>
+<libcal:start>16:00:00</libcal:start>
+<libcal:end>17:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>true</libcal:registrations>
+<libcal:seats>8</libcal:seats>
+<libcal:attending>6</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/misc/3419/events/19946/2026_07_16_17_01_02.png</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience><libcal:audience>Kids</libcal:audience><libcal:audience>Teens</libcal:audience>
+</item>
+<item>
+<title>Sample Program 08</title>
+<link>https://events.washoecountylibrary.us/event/17270108</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Computers &#x26; Technology</category><category>How-To</category>
+<guid>https://events.washoecountylibrary.us/event/17270108</guid>
+<libcal:eventid>17270108</libcal:eventid>
+<libcal:date>2026-12-04</libcal:date>
+<libcal:start>11:00:00</libcal:start>
+<libcal:end>16:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1644445475.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+<item>
+<title>Sample Program 09</title>
+<link>https://events.washoecountylibrary.us/event/17038698</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category><category>Story Time</category>
+<guid>https://events.washoecountylibrary.us/event/17038698</guid>
+<libcal:eventid>17038698</libcal:eventid>
+<libcal:date>2026-12-07</libcal:date>
+<libcal:start>10:30:00</libcal:start>
+<libcal:end>22:50:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1692742840.jpg</libcal:feat_image>
+<libcal:audience>Babies &#x26; Toddlers</libcal:audience>
+</item>
+<item>
+<title>Sample Program 10</title>
+<link>https://events.washoecountylibrary.us/event/17270314</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category><category>Education</category><category>Story Time</category>
+<guid>https://events.washoecountylibrary.us/event/17270314</guid>
+<libcal:eventid>17270314</libcal:eventid>
+<libcal:date>2026-12-08</libcal:date>
+<libcal:start>10:30:00</libcal:start>
+<libcal:end>11:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1660084975.png</libcal:feat_image>
+<libcal:audience>Kids</libcal:audience>
+</item>
+<item>
+<title>Sample Program 11</title>
+<link>https://events.washoecountylibrary.us/event/17270087</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Computers &#x26; Technology</category><category>How-To</category>
+<guid>https://events.washoecountylibrary.us/event/17270087</guid>
+<libcal:eventid>17270087</libcal:eventid>
+<libcal:date>2026-12-08</libcal:date>
+<libcal:start>11:00:00</libcal:start>
+<libcal:end>16:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1644445475.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+<item>
+<title>Sample Program 12</title>
+<link>https://events.washoecountylibrary.us/event/17010560</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category>
+<guid>https://events.washoecountylibrary.us/event/17010560</guid>
+<libcal:eventid>17010560</libcal:eventid>
+<libcal:date>2026-12-08</libcal:date>
+<libcal:start>18:00:00</libcal:start>
+<libcal:end>19:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/misc/3419/events/19946/2026_05_22_10_56_42.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+<item>
+<title>Sample Program 13</title>
+<link>https://events.washoecountylibrary.us/event/17522091</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Arts &#x26; Crafts</category><category>Community</category><category>Holiday</category>
+<guid>https://events.washoecountylibrary.us/event/17522091</guid>
+<libcal:eventid>17522091</libcal:eventid>
+<libcal:date>2026-12-09</libcal:date>
+<libcal:start>16:00:00</libcal:start>
+<libcal:end>17:30:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>true</libcal:registrations>
+<libcal:seats>75</libcal:seats>
+<libcal:attending>20</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/misc/3419/events/19946/2026_08_06_15_44_18.jpg</libcal:feat_image>
+<libcal:audience>Kids</libcal:audience>
+</item>
+<item>
+<title>Sample Program 14</title>
+<link>https://events.washoecountylibrary.us/event/17270109</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Computers &#x26; Technology</category><category>How-To</category>
+<guid>https://events.washoecountylibrary.us/event/17270109</guid>
+<libcal:eventid>17270109</libcal:eventid>
+<libcal:date>2026-12-11</libcal:date>
+<libcal:start>11:00:00</libcal:start>
+<libcal:end>16:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1644445475.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+<item>
+<title>Sample Program 15</title>
+<link>https://events.washoecountylibrary.us/event/17270315</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category><category>Education</category><category>Story Time</category>
+<guid>https://events.washoecountylibrary.us/event/17270315</guid>
+<libcal:eventid>17270315</libcal:eventid>
+<libcal:date>2026-12-15</libcal:date>
+<libcal:start>10:30:00</libcal:start>
+<libcal:end>11:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1660084975.png</libcal:feat_image>
+<libcal:audience>Kids</libcal:audience>
+</item>
+<item>
+<title>Sample Program 16</title>
+<link>https://events.washoecountylibrary.us/event/17270088</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Computers &#x26; Technology</category><category>How-To</category>
+<guid>https://events.washoecountylibrary.us/event/17270088</guid>
+<libcal:eventid>17270088</libcal:eventid>
+<libcal:date>2026-12-15</libcal:date>
+<libcal:start>11:00:00</libcal:start>
+<libcal:end>16:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1644445475.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+<item>
+<title>Sample Program 17</title>
+<link>https://events.washoecountylibrary.us/event/17010561</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category>
+<guid>https://events.washoecountylibrary.us/event/17010561</guid>
+<libcal:eventid>17010561</libcal:eventid>
+<libcal:date>2026-12-15</libcal:date>
+<libcal:start>18:00:00</libcal:start>
+<libcal:end>19:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/misc/3419/events/19946/2026_05_22_10_56_42.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+<item>
+<title>Sample Program 18</title>
+<link>https://events.washoecountylibrary.us/event/17270766</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Arts &#x26; Crafts</category><category>Community</category><category>How-To</category><category>Maker</category>
+<guid>https://events.washoecountylibrary.us/event/17270766</guid>
+<libcal:eventid>17270766</libcal:eventid>
+<libcal:date>2026-12-16</libcal:date>
+<libcal:start>15:00:00</libcal:start>
+<libcal:end>17:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>true</libcal:registrations>
+<libcal:seats>8</libcal:seats>
+<libcal:attending>2</libcal:attending>
+<libcal:waitlist>true</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/misc/3419/events/19946/2026_07_16_11_02_41.jpg</libcal:feat_image>
+<libcal:audience>Seniors</libcal:audience>
+</item>
+<item>
+<title>Sample Program 19</title>
+<link>https://events.washoecountylibrary.us/event/15997716</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Animals</category><category>Books &#x26; Reading</category>
+<guid>https://events.washoecountylibrary.us/event/15997716</guid>
+<libcal:eventid>15997716</libcal:eventid>
+<libcal:date>2026-12-16</libcal:date>
+<libcal:start>16:00:00</libcal:start>
+<libcal:end>17:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>true</libcal:registrations>
+<libcal:seats>15</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>true</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/15851/1635376364.jpg</libcal:feat_image>
+<libcal:audience>Kids</libcal:audience>
+</item>
+<item>
+<title>Sample Program 20</title>
+<link>https://events.washoecountylibrary.us/event/17270596</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category><category>Story Time</category>
+<guid>https://events.washoecountylibrary.us/event/17270596</guid>
+<libcal:eventid>17270596</libcal:eventid>
+<libcal:date>2026-12-17</libcal:date>
+<libcal:start>10:30:00</libcal:start>
+<libcal:end>11:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1660084975.png</libcal:feat_image>
+<libcal:audience>Kids</libcal:audience>
+</item>
+<item>
+<title>Sample Program 21</title>
+<link>https://events.washoecountylibrary.us/event/17270672</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Arts &#x26; Crafts</category><category>Community</category><category>How-To</category>
+<guid>https://events.washoecountylibrary.us/event/17270672</guid>
+<libcal:eventid>17270672</libcal:eventid>
+<libcal:date>2026-12-17</libcal:date>
+<libcal:start>15:00:00</libcal:start>
+<libcal:end>17:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/data/feat_img/3419/12809/1723062749.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience><libcal:audience>Seniors</libcal:audience>
+</item>
+<item>
+<title>Sample Program 22</title>
+<link>https://events.washoecountylibrary.us/event/17270110</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Computers &#x26; Technology</category><category>How-To</category>
+<guid>https://events.washoecountylibrary.us/event/17270110</guid>
+<libcal:eventid>17270110</libcal:eventid>
+<libcal:date>2026-12-18</libcal:date>
+<libcal:start>11:00:00</libcal:start>
+<libcal:end>16:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1644445475.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+<item>
+<title>Sample Program 23</title>
+<link>https://events.washoecountylibrary.us/event/17270316</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category><category>Education</category><category>Story Time</category>
+<guid>https://events.washoecountylibrary.us/event/17270316</guid>
+<libcal:eventid>17270316</libcal:eventid>
+<libcal:date>2026-12-22</libcal:date>
+<libcal:start>10:30:00</libcal:start>
+<libcal:end>11:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1660084975.png</libcal:feat_image>
+<libcal:audience>Kids</libcal:audience>
+</item>
+<item>
+<title>Sample Program 24</title>
+<link>https://events.washoecountylibrary.us/event/17270089</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Computers &#x26; Technology</category><category>How-To</category>
+<guid>https://events.washoecountylibrary.us/event/17270089</guid>
+<libcal:eventid>17270089</libcal:eventid>
+<libcal:date>2026-12-22</libcal:date>
+<libcal:start>11:00:00</libcal:start>
+<libcal:end>16:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1644445475.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+<item>
+<title>Sample Program 25</title>
+<link>https://events.washoecountylibrary.us/event/17010562</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category>
+<guid>https://events.washoecountylibrary.us/event/17010562</guid>
+<libcal:eventid>17010562</libcal:eventid>
+<libcal:date>2026-12-22</libcal:date>
+<libcal:start>18:00:00</libcal:start>
+<libcal:end>19:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/misc/3419/events/19946/2026_05_22_10_56_42.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+<item>
+<title>Sample Program 26</title>
+<link>https://events.washoecountylibrary.us/event/17270597</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category><category>Story Time</category>
+<guid>https://events.washoecountylibrary.us/event/17270597</guid>
+<libcal:eventid>17270597</libcal:eventid>
+<libcal:date>2026-12-24</libcal:date>
+<libcal:start>10:30:00</libcal:start>
+<libcal:end>11:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1660084975.png</libcal:feat_image>
+<libcal:audience>Kids</libcal:audience>
+</item>
+<item>
+<title>CANCELLED Sample Program 27</title>
+<link>https://events.washoecountylibrary.us/event/15406242</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Art</category><category>Arts &#x26; Crafts</category>
+<guid>https://events.washoecountylibrary.us/event/15406242</guid>
+<libcal:eventid>15406242</libcal:eventid>
+<libcal:date>2026-12-24</libcal:date>
+<libcal:start>15:00:00</libcal:start>
+<libcal:end>17:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location>Meeting Room</libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>true</libcal:registrations>
+<libcal:seats>8</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/data/feat_img/3419/12809/1723062749.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience><libcal:audience>Seniors</libcal:audience>
+</item>
+<item>
+<title>Sample Program 28</title>
+<link>https://events.washoecountylibrary.us/event/17355112</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Art</category><category>Arts &#x26; Crafts</category><category>Community</category><category>Education</category>
+<guid>https://events.washoecountylibrary.us/event/17355112</guid>
+<libcal:eventid>17355112</libcal:eventid>
+<libcal:date>2026-12-28</libcal:date>
+<libcal:start>14:00:00</libcal:start>
+<libcal:end>16:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location>Meeting Room</libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>true</libcal:registrations>
+<libcal:seats>15</libcal:seats>
+<libcal:attending>1</libcal:attending>
+<libcal:waitlist>true</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/data/feat_img/3419/19946/1762216706.jpg</libcal:feat_image>
+<libcal:audience>Kids</libcal:audience>
+</item>
+<item>
+<title>Sample Program 29</title>
+<link>https://events.washoecountylibrary.us/event/17270317</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category><category>Education</category><category>Story Time</category>
+<guid>https://events.washoecountylibrary.us/event/17270317</guid>
+<libcal:eventid>17270317</libcal:eventid>
+<libcal:date>2026-12-29</libcal:date>
+<libcal:start>10:30:00</libcal:start>
+<libcal:end>11:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1660084975.png</libcal:feat_image>
+<libcal:audience>Kids</libcal:audience>
+</item>
+<item>
+<title>Sample Program 30</title>
+<link>https://events.washoecountylibrary.us/event/17270090</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Computers &#x26; Technology</category><category>How-To</category>
+<guid>https://events.washoecountylibrary.us/event/17270090</guid>
+<libcal:eventid>17270090</libcal:eventid>
+<libcal:date>2026-12-29</libcal:date>
+<libcal:start>11:00:00</libcal:start>
+<libcal:end>16:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://lcimages.s3.amazonaws.com/data/feat_img/3419/12809/1644445475.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+<item>
+<title>Sample Program 31</title>
+<link>https://events.washoecountylibrary.us/event/17355113</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Art</category><category>Arts &#x26; Crafts</category><category>Community</category><category>Education</category>
+<guid>https://events.washoecountylibrary.us/event/17355113</guid>
+<libcal:eventid>17355113</libcal:eventid>
+<libcal:date>2026-12-29</libcal:date>
+<libcal:start>14:00:00</libcal:start>
+<libcal:end>16:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location>Meeting Room</libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>true</libcal:registrations>
+<libcal:seats>15</libcal:seats>
+<libcal:attending>1</libcal:attending>
+<libcal:waitlist>true</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/data/feat_img/3419/19946/1762216706.jpg</libcal:feat_image>
+<libcal:audience>Kids</libcal:audience>
+</item>
+<item>
+<title>Sample Program 32</title>
+<link>https://events.washoecountylibrary.us/event/17010563</link>
+<description>&lt;strong&gt;Synthetic&lt;/strong&gt;</description>
+<category>Books &#x26; Reading</category><category>Community</category>
+<guid>https://events.washoecountylibrary.us/event/17010563</guid>
+<libcal:eventid>17010563</libcal:eventid>
+<libcal:date>2026-12-29</libcal:date>
+<libcal:start>18:00:00</libcal:start>
+<libcal:end>19:00:00</libcal:end>
+<libcal:description>&lt;p&gt;Synthetic description.&lt;/p&gt;</libcal:description>
+<libcal:campus>Incline Village Library</libcal:campus>
+<libcal:location></libcal:location>
+<libcal:presenter></libcal:presenter>
+<libcal:registrations>false</libcal:registrations>
+<libcal:seats>0</libcal:seats>
+<libcal:attending>0</libcal:attending>
+<libcal:waitlist>false</libcal:waitlist>
+<libcal:feat_image>https://d68g328n4ug0e.cloudfront.net/misc/3419/events/19946/2026_05_22_10_56_42.jpg</libcal:feat_image>
+<libcal:audience>Adults</libcal:audience>
+</item>
+
+</channel>
+</rss>

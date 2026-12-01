@@ -1,4 +1,5 @@
-// LibCal RSS adapter (Spec_Kids_Live K1). Reads one public library month feed (`rss.php?cid=…&m=month[&cam=…]`) and keeps the facts of each
+// LibCal RSS adapter (Spec_Kids_Live K1). Hosts: `*.libcal.com` and the exact custom LibCal host `events.washoecountylibrary.us` (Coverage Gaps #78).
+// Reads one public library month feed (`rss.php?cid=…&m=month[&cam=…]`) and keeps the facts of each
 // item at the configured branch. Kids and family come only from the organizer's audience labels (DR-K3), carried as reserved `audience:*`
 // hints that only the `rss_libcal` category map resolves. The description is used for classification only and never stored; images are
 // never read. Every grammar fails closed: a malformed item is dropped and counted, and a feed that is mostly malformed fails the run.
@@ -8,7 +9,7 @@ import { addDays, decodeUtf8, dedupe, localDate, makeEvent, sha256Hex } from './
 import { isValidZone, plainText, toUtcFromLocal } from '../core/normalize';
 
 const KEYS = new Set(['feedUrl', 'campus', 'tz', 'venueName', 'address', 'town', 'lat', 'lng']);
-const FEED_URL = /^https:\/\/[a-z0-9-]+\.libcal\.com\/rss\.php\?cid=\d{1,6}&m=month(?:&cam=\d{1,6})?$/;
+const FEED_URL = /^https:\/\/(?:[a-z0-9-]+\.libcal\.com|events\.washoecountylibrary\.us)\/rss\.php\?cid=\d{1,6}&m=month(?:&cam=\d{1,6})?$/;
 const MAX_BODY = 1_048_576;
 const MAX_ITEMS = 300;
 const CLASSIFIER_CAP = 4000;
