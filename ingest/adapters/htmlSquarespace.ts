@@ -125,8 +125,10 @@ function parseVenue(articleHtml: string, cfg: SquarespaceConfig): { venueName?: 
         lng: cfg.venue.lng,
       };
     }
+    // Its own place: named after the card's town (as the cfg fallback is), never a street line; geocoded from the address.
     const parts = address.split(',').map((s) => s.trim()).filter(Boolean);
-    return { venueName: parts[0], address, town: parts.length >= 3 ? parts[1] : undefined };
+    const town = parts.slice(0, -1).find((s) => !/\d/.test(s) && !/^[A-Z]{2}$/.test(s));
+    return { venueName: town, address, town };
   }
   return { address };
 }
@@ -302,7 +304,7 @@ export function parseSquarespaceList(html: string, cfg: SquarespaceConfig, now: 
       tz,
       venueName: venue.venueName,
       address: venue.address,
-      town: venue.town ?? cfg.venue?.town,
+      town: venue.town,
       lat: venue.lat,
       lng: venue.lng,
       url,

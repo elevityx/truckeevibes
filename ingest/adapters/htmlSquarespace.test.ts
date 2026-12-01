@@ -308,7 +308,16 @@ describe('Amendment R4 (Bugbot on #86): venue fallback and q= decoding', () => {
     expect(it0?.address).toBe('8318 N Lake Blvd, Kings Beach, CA, 96143');
     expect(it0?.lat).toBeUndefined();
     expect(it0?.lng).toBeUndefined();
-    expect(it0?.venueName).not.toBe('Tahoe City');
+    expect(it0?.venueName).toBe('Kings Beach');
+    expect(it0?.town).toBe('Kings Beach');
+  });
+
+  it('an unnamed card with only a street line and no town gets no venue name, town or pin from cfg', () => {
+    const r = parseSquarespaceList(page(card('st', 'Sample Street Only', '2027-02-14', mapLi('8318 N Lake Blvd'))), cfg(), new Date(NOW));
+    const it0 = r.items.find((i) => i.title === 'Sample Street Only');
+    expect(it0?.venueName).toBeUndefined();
+    expect(it0?.town).toBeUndefined();
+    expect(it0?.lat).toBeUndefined();
   });
 
   it('an unnamed card whose address equals cfg.venue.address keeps the fallback pin', () => {
