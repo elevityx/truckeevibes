@@ -25,7 +25,8 @@ select lives_ok($$insert into public.sources (slug, name, homepage_url, allowed_
 select throws_ok($$insert into public.sources (slug, name, homepage_url, allowed_hosts, family, class) values ('k1-bogus', 'Bogus', 'https://example.test/', array['example.test'], 'rss_bogus', 'municipal')$$,
   '23514', null, 'the family CHECK still refuses an unknown family');
 
--- grants are issued for the three libraries (enabled, permitted, recheck in the future, due)
+-- grants are issued for the four libraries (enabled, permitted, recheck in the future, due)
+update public.sources set next_due_at = now() where slug like 'libcal-%';
 select is((select count(*) from jsonb_array_elements(public.svc_issue_run_grants() -> 'grants') g where g #>> '{source,slug}' like 'libcal-%'), 4::bigint,
   'each of the four libraries gets a run grant');
 

@@ -317,8 +317,10 @@ select pg_temp.eq($$private.area_for(39.1677134::double precision, -120.1451812:
 
 -- AC-CG-18 grants and public list
 update public.sources set next_due_at = now() where slug in ('libcal-incline', 'visit-tahoe-city');
-select pg_temp.t($$(select count(*) from jsonb_array_elements(public.svc_issue_run_grants() -> 'grants') g where g #>> '{source,slug}' = 'libcal-incline') = 1$$, 'AC-CG-18 libcal-incline gets a run grant');
-select pg_temp.t($$(select count(*) from jsonb_array_elements(public.svc_issue_run_grants() -> 'grants') g where g #>> '{source,slug}' = 'visit-tahoe-city') = 1$$, 'AC-CG-18 visit-tahoe-city gets a run grant');
+create temp table cg18_grants as
+  select g #>> '{source,slug}' as slug from jsonb_array_elements(public.svc_issue_run_grants() -> 'grants') g;
+select pg_temp.t($$(select count(*) from cg18_grants where slug = 'libcal-incline') = 1$$, 'AC-CG-18 libcal-incline gets a run grant');
+select pg_temp.t($$(select count(*) from cg18_grants where slug = 'visit-tahoe-city') = 1$$, 'AC-CG-18 visit-tahoe-city gets a run grant');
 select pg_temp.t($$(select allowed_methods from public.sources where slug = 'libcal-incline') = array['feed']::text[]$$, 'AC-CG-18 libcal-incline allowed_methods feed');
 select pg_temp.t($$(select allowed_methods from public.sources where slug = 'visit-tahoe-city') = array['api']::text[]$$, 'AC-CG-18 visit-tahoe-city allowed_methods api');
 select pg_temp.t($$(select count(*) from public.list_sources_public() p where p.name = 'Tahoe City Downtown Association' and p.homepage_url = 'https://visittahoecity.org/events/' and p.status = 'active') = 1$$, 'AC-CG-18 public list shows Tahoe City Downtown Association as active');
@@ -333,9 +335,9 @@ select pg_temp.eq($$(select count(distinct cluster_id) from public.source_events
 select pg_temp.eq($$(select count(*) from (
   select cluster_id from public.source_events se join public.sources s on s.id = se.source_id where s.slug = 'visit-tahoe-city' and se.source_status = 'live' group by cluster_id having count(*) = 2
 ) x)$$, '3', 'AC-CG-19 two rows per cluster');
-select pg_temp.eq($$(select count(*) from public.events e join public.source_events se on se.cluster_id = e.id join public.sources s on s.id = se.source_id
+select pg_temp.eq($$(select count(distinct e.id) from public.events e join public.source_events se on se.cluster_id = e.id join public.sources s on s.id = se.source_id
   where s.slug = 'visit-tahoe-city' and se.source_status = 'live' and e.area = 'tahoe_city_west_shore' and not e.time_known and e.status = 'pending')$$, '3', 'AC-CG-19 pending all-day events in tahoe_city_west_shore');
-select pg_temp.eq($$(select count(*) from public.review_cards c join public.events e on e.id = c.event_id join public.source_events se on se.cluster_id = e.id join public.sources s on s.id = se.source_id
+select pg_temp.eq($$(select count(distinct c.id) from public.review_cards c join public.events e on e.id = c.event_id join public.source_events se on se.cluster_id = e.id join public.sources s on s.id = se.source_id
   where s.slug = 'visit-tahoe-city' and se.source_status = 'live' and c.kind = 'event' and c.status = 'open')$$, '3', 'AC-CG-19 one open event card each');
 
 -- AC-CG-19b owner-rule publish (B2.9 + Amendment 1)
@@ -358,7 +360,7 @@ select pg_temp.owner_bulk_tcda();
 select pg_temp.eq($$(select count(*) from public.event_changes ec where ec.decided_by = 'rule:owner_bulk_approve' and ec.event_id in (select id from tcda_ids where id in (select distinct se.cluster_id from public.source_events se join public.sources s on s.id = se.source_id where s.slug = 'visit-tahoe-city')))$$, '2', 'AC-CG-19b second owner run adds no audit rows');
 select pg_temp.rb('tcda2', 'visit-tahoe-city', pg_temp.tcda_items());
 select pg_temp.cluster_all();
-select pg_temp.eq($$(select count(*) from public.events e join public.source_events se on se.cluster_id = e.id join public.sources s on s.id = se.source_id
+select pg_temp.eq($$(select count(distinct e.id) from public.events e join public.source_events se on se.cluster_id = e.id join public.sources s on s.id = se.source_id
   where s.slug = 'visit-tahoe-city' and se.source_status = 'live' and e.status = 'published')$$, '2', 'AC-CG-19b published events stay published after re-ingest');
 
 select * from finish();
