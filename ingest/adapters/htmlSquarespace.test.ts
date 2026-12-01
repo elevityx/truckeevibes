@@ -289,3 +289,45 @@ describe('AC-B3B-07 createPoliteFetch scheduled path', () => {
     expect(pf.urls()).toEqual(['https://www.tahoesnowfest.org/robots.txt']);
   });
 });
+describe('Amendment R4 (Bugbot on #86): venue fallback and q= decoding', () => {
+  const card = (slug: string, title: string, day: string, meta: string) => `<article class="eventlist-event eventlist-event--upcoming">
+  <h1 class="eventlist-title"><a href="/events/${slug}" class="eventlist-title-link">${title}</a></h1>
+  <ul class="eventlist-meta event-meta">
+    <li class="eventlist-meta-item eventlist-meta-date event-meta-item"><time class="event-date" datetime="${day}">${day}</time></li>
+    <li class="eventlist-meta-item eventlist-meta-time event-meta-item"><time class="event-time-localized-start" datetime="${day}">5:00 PM</time></li>
+    ${meta}
+  </ul>
+</article>`;
+  const page = (...cards: string[]) => `<!DOCTYPE html><html><body><div class="eventlist eventlist--upcoming">${cards.join('\n')}</div></body></html>`;
+  const mapLi = (q: string) => `<li class="eventlist-meta-item eventlist-meta-address event-meta-item"><a href="http://maps.google.com?q=${q}" class="eventlist-meta-address-maplink">(map)</a></li>`;
+
+  it('an unnamed card with its own different address keeps it and gets no fallback pin or name', () => {
+    const r = parseSquarespaceList(page(card('kb', 'Sample Kings Beach Night', '2027-02-10', mapLi('8318 N Lake Blvd, Kings Beach, CA, 96143 United States'))), cfg(), new Date(NOW));
+    const it0 = r.items.find((i) => i.title === 'Sample Kings Beach Night');
+    expect(it0).toBeDefined();
+    expect(it0?.address).toBe('8318 N Lake Blvd, Kings Beach, CA, 96143');
+    expect(it0?.lat).toBeUndefined();
+    expect(it0?.lng).toBeUndefined();
+    expect(it0?.venueName).not.toBe('Tahoe City');
+  });
+
+  it('an unnamed card whose address equals cfg.venue.address keeps the fallback pin', () => {
+    const r = parseSquarespaceList(page(card('tc', 'Sample Same Address', '2027-02-11', mapLi('tahoe city,  CA 96145'))), cfg(), new Date(NOW));
+    const it0 = r.items.find((i) => i.title === 'Sample Same Address');
+    expect(it0?.lat).toBe(cfg().venue!.lat);
+    expect(it0?.lng).toBe(cfg().venue!.lng);
+    expect(it0?.venueName).toBe('Tahoe City');
+    // The real SnowFest "Street Faire" card says "Tahoe City, CA" (no ZIP): still the same place.
+    const r2 = parseSquarespaceList(page(card('sf', 'Sample No Zip', '2027-02-11', mapLi('Tahoe City, CA'))), cfg(), new Date(NOW));
+    expect(r2.items.find((i) => i.title === 'Sample No Zip')?.lat).toBe(cfg().venue!.lat);
+  });
+
+  it('invalid percent-encoding in q= does not abort the list', () => {
+    const html = page(
+      card('bad', 'Sample Bad Encoding', '2027-02-12', `<li class="eventlist-meta-item eventlist-meta-address event-meta-item">Sample Hall<a href="http://maps.google.com?q=50%25 off%ZZ Main St" class="eventlist-meta-address-maplink">(map)</a></li>`),
+      card('ok', 'Sample Fine Card', '2027-02-13', ''),
+    );
+    const r = parseSquarespaceList(html, cfg(), new Date(NOW));
+    expect(r.items.map((i) => i.title).sort()).toEqual(['Sample Bad Encoding', 'Sample Fine Card']);
+  });
+});

@@ -84,3 +84,18 @@ describe('identity', () => {
     expect(adapter.version).toBe('html_webflow.1');
   });
 });
+describe('Amendment R4 (Bugbot on #86): page link in either attribute order', () => {
+  const item = (name: string, date: string, anchor: string) =>
+    `<div role="listitem" class="w-dyn-item"><div data-rc="item"><div data-rc="name">${name}</div><div data-rc="date">${date}</div><div data-rc="cat">Nordic</div>${anchor}</div></div>`;
+  const page = (...items: string[]) =>
+    `<!DOCTYPE html><html><body><div class="w-dyn-list"><div role="list" class="w-dyn-items">${items.join('')}</div></div></body></html>`;
+  it('reads href when it comes before data-rc="page"', () => {
+    const html = page(
+      item('Sample Href First', 'December 20, 2026', '<a href="/href-first" data-rc="page">Event page</a>'),
+      item('Sample Rc First', 'December 21, 2026', '<a data-rc="page" href="/rc-first">Event page</a>'),
+    );
+    const r = parseWebflowList(html, cfg, new Date(NOW));
+    expect(r.items.find((i) => i.title === 'Sample Href First')?.url).toBe('https://www.asctrainingcenter.org/href-first');
+    expect(r.items.find((i) => i.title === 'Sample Rc First')?.url).toBe('https://www.asctrainingcenter.org/rc-first');
+  });
+});

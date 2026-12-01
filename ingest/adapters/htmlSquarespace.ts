@@ -97,7 +97,12 @@ function parseVenue(articleHtml: string, cfg: SquarespaceConfig): { venueName?: 
   if (map) {
     const raw = map[1];
     const qm = /[?&]q=([^"&]+)/i.exec(raw);
-    const q = qm ? decodeURIComponent(qm[1].replace(/\+/g, ' ')) : '';
+    let q = '';
+    if (qm) {
+      const rawQ = qm[1].replace(/\+/g, ' ');
+      // Amendment R4: invalid percent-encoding keeps the raw text instead of aborting the list (facts.ts stays byte-identical).
+      try { q = decodeURIComponent(rawQ); } catch { q = rawQ; }
+    }
     if (q) address = plainText(q).replace(/\s+United States\s*$/i, '').replace(/\s+/g, ' ').trim();
   }
   if (!address) {
@@ -110,15 +115,25 @@ function parseVenue(articleHtml: string, cfg: SquarespaceConfig): { venueName?: 
     return { venueName, address, town: cfg.venue?.town };
   }
   if (cfg.venue) {
-    return {
-      venueName: cfg.venue.name,
-      address: address ?? cfg.venue.address,
-      town: cfg.venue.town,
-      lat: cfg.venue.lat,
-      lng: cfg.venue.lng,
-    };
+    // Amendment R4: the fallback pin and name apply only when the card has no address or the same address as cfg.venue.
+    if (!address || sameAddress(address, cfg.venue.address)) {
+      return {
+        venueName: cfg.venue.name,
+        address: address ?? cfg.venue.address,
+        town: cfg.venue.town,
+        lat: cfg.venue.lat,
+        lng: cfg.venue.lng,
+      };
+    }
+    const parts = address.split(',').map((s) => s.trim()).filter(Boolean);
+    return { venueName: parts[0], address, town: parts.length >= 3 ? parts[1] : undefined };
   }
   return { address };
+}
+
+function sameAddress(a: string, b: string | undefined): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/[\s,]+/g, ' ').replace(/\s\d{5}(?:-\d{4})?$/, '').trim();
+  return b !== undefined && norm(a) === norm(b);
 }
 
 function ownLink(href: string, host: string, base: string, listUrl: string): string {

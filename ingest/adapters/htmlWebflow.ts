@@ -55,10 +55,15 @@ function field(block: string, attr: string, rc: string): string[] {
 }
 
 function links(block: string, attr: string, rc: string): string[] {
-  const re = new RegExp(`<a ${attr}="${rc}"[^>]*href="([^"]*)"`, 'gi');
+  // Amendment R4: the anchor's attributes may come in either order.
+  const anchors = block.match(/<a\s[^>]*>/gi) ?? [];
+  const hasRc = new RegExp(`\\s${attr}="${rc}"`, 'i');
   const out: string[] = [];
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(block))) out.push(m[1]);
+  for (const a of anchors) {
+    if (!hasRc.test(a)) continue;
+    const h = /\shref="([^"]*)"/i.exec(a);
+    if (h) out.push(h[1]);
+  }
   return out;
 }
 
