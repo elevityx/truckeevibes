@@ -74,7 +74,7 @@ export function renderWeekly(r: WeeklyReport, site: string, autopilot?: string):
     ['Published without a human', pct],
     ['Published by rule (auto / strict)', `${num(r.published_by_rule_7d?.publish)} / ${num(r.published_by_rule_7d?.strict_auto)}`],
     ['Held runs pending', num(r.held_runs_pending)],
-    ['Sources moved to link-only by budget, 7 days', num(r.link_only_by_budget_7d)],
+    ['Source budget alerts, 7 days', num(r.link_only_by_budget_7d)],
     ['Rejected as out of region, 7 days', num(r.rejected_out_of_region_7d)],
     ['Geocode lookups this month', `${num(r.geocode_month?.units)} of ${num(r.geocode_month?.cap)}`],
   ];
