@@ -8,7 +8,7 @@ import { decodeEntities, toUtcFromLocal, validateSourceEvent } from '../core/nor
 import type { SourceEvent } from '../types';
 
 export interface Rec1Venue { match: string; name: string; address?: string; lat: number; lng: number }
-export interface Rec1Config { catalogUrl: string; tz: string; town: string; venues: Rec1Venue[] }
+export interface Rec1Config { catalogUrl: string; tz: string; town: string; venues: Rec1Venue[]; tabs?: string[]; readMode?: string }
 export interface Session { id: string; name: string; features: Record<string, string>; flags: Record<string, unknown>; group?: { id: string; name: string } }
 
 export const REQUEST_BUDGET = 80; // K3.1 (DR-K3.1-2): four youth tabs plus their deferred activity groups
@@ -301,14 +301,14 @@ const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
 const shape = (): never => { throw new Rec1Fail('layout_changed'); };
 
 /** The chosen youth tab ids and how many tabs were skipped. Any bad tab id voids the list; none of the four = layout_changed. */
-export function chooseTabs(json: unknown): { ids: string[]; skipped: number } {
+export function chooseTabs(json: unknown, labels: readonly string[] = YOUTH_TABS): { ids: string[]; skipped: number } {
   const ids = collectTabIds(json);
   if (ids.length === 0) shape();
   const tabs = (Array.isArray(json) ? json : (json as { tabs: unknown[] }).tabs) as Record<string, unknown>[];
   // K3.1 r2-2: each of the four youth labels exactly once (a renamed, missing or doubled tab is layout_changed), in getTabs order.
-  const chosen = tabs.filter((t) => typeof t.label === 'string' && YOUTH_TABS.includes(tabKey(t.label)));
+  const chosen = tabs.filter((t) => typeof t.label === 'string' && labels.includes(tabKey(t.label)));
   const keys = chosen.map((t) => tabKey(t.label as string));
-  if (chosen.length !== YOUTH_TABS.length || new Set(keys).size !== YOUTH_TABS.length) shape();
+  if (chosen.length !== labels.length || new Set(keys).size !== labels.length) shape();
   return { ids: chosen.map((t) => String(t.id)), skipped: tabs.length - chosen.length };
 }
 
@@ -401,7 +401,7 @@ export function toSession(rec: unknown): Session {
 export interface HttpReq { method: 'GET' | 'POST'; url: string; headers: Record<string, string>; form?: Record<string, string> }
 export interface ReadDeps { http(req: HttpReq): Promise<{ status: number; body: string }>; now(): number; sleep(ms: number): Promise<void> }
 export interface ReadOut {
-  status: 'ok' | 'site_block' | 'http_error' | 'layout_changed' | 'incomplete'; sessions: Session[]; raw?: Record<string, string>;
+  status: 'ok' | 'site_block' | 'http_error' | 'layout_changed' | 'incomplete' | string; sessions: Session[]; raw?: Record<string, string>;
   requests: number; httpStatus?: number; notes?: Record<string, number>;
 }
 /** Where the JSON answers come from: the network (runRead) or a saved read (`--from`). `left()` is the request budget left. */
@@ -411,7 +411,7 @@ export interface JsonSource { tabs(): Promise<string>; tab(t: string, p: number)
  * DR-K3.1-2/5: tabs -> youth tabs (paged) -> each deferred activity group (paged). Blocks and HTTP errors propagate at once; a shape
  * failure is remembered and the read goes on, so the saved raw is complete for `--from`; the result is then layout_changed.
  */
-export async function collect(src: JsonSource, raw: Record<string, string> = {}): Promise<Omit<ReadOut, 'requests' | 'httpStatus'>> {
+export async function collect(src: JsonSource, raw: Record<string, string> = {}, labels: readonly string[] = YOUTH_TABS): Promise<Omit<ReadOut, 'requests' | 'httpStatus'>> {
   const notes: Record<string, number> = { tabs_skipped: 0, groups_skipped: 0, groups_repeated: 0, groups: 0, plan: 0 };
   const skippedIds = new Set<string>();
   let bad = false;
@@ -420,7 +420,7 @@ export async function collect(src: JsonSource, raw: Record<string, string> = {})
   const refs: { tab: string; ref: GroupRef }[] = [];
   raw['tabs.json'] = await src.tabs();
   let tabs: string[];
-  try { const c = chooseTabs(parse(raw['tabs.json'])); tabs = c.ids; notes.tabs_skipped = c.skipped; } catch (e) { if (e instanceof Rec1Fail) return { status: 'layout_changed', sessions: [], raw, notes }; throw e; }
+  try { const c = chooseTabs(parse(raw['tabs.json']), labels); tabs = c.ids; notes.tabs_skipped = c.skipped; } catch (e) { if (e instanceof Rec1Fail) return { status: 'layout_changed', sessions: [], raw, notes }; throw e; }
   for (const tab of tabs) {
     for (let p = 1; ; p++) {
       if (src.left() <= 0) return { status: 'incomplete', sessions: [], raw, notes };
@@ -481,14 +481,17 @@ export async function collect(src: JsonSource, raw: Record<string, string> = {})
   return finish({ status: 'ok' as const, sessions: [...seen.values()], raw, notes });
 }
 
-/** DR-K3-4/5 + K3.1: page, tabs, youth tabs, deferred groups; <= 80 requests, >= 6 s apart; stop at once on a block. */
-export async function runRead(cfg: Rec1Config, deps: ReadDeps): Promise<ReadOut> {
+/** DR-K3-4/5 + K3.1: page, tabs, youth tabs, deferred groups; <= budget requests, >= 6 s apart; stop at once on a block. */
+export async function runRead(cfg: Rec1Config, deps: ReadDeps & { budget?: number; tabs?: string[]; raw?: Record<string, string> }): Promise<ReadOut> {
   if (!CATALOG_URL.test(cfg.catalogUrl)) throw new Error('config_rec1_invalid');
+  const budget = Math.min(deps.budget ?? REQUEST_BUDGET, REQUEST_BUDGET);
+  const tabLabels = deps.tabs ?? cfg.tabs?.map((t) => tabKey(t)) ?? YOUTH_TABS;
+  const honest = cfg.readMode === 'honest';
   let requests = 0;
   let retries = 0;
   let last = -Infinity;
   async function call(req: HttpReq, json: boolean): Promise<string> {
-    if (requests >= REQUEST_BUDGET) throw new Error('budget');
+    if (requests >= budget) throw new Error('budget');
     const wait = last + SPACING_MS - deps.now();
     if (wait > 0) await deps.sleep(wait);
     last = deps.now();
@@ -496,33 +499,37 @@ export async function runRead(cfg: Rec1Config, deps: ReadDeps): Promise<ReadOut>
     let r = await deps.http(req);
     // K3.1 r6: Rec1 sometimes takes > 30 s on one group (curl exit 28 in reads 2 and 4, different groups). A transport failure (no HTTP
     // status) is retried once after 30 s, at most 3 times a read, inside the budget. Any HTTP status, block or challenge is never retried.
-    if (r.status === 0 && retries < MAX_RETRIES && requests < REQUEST_BUDGET) {
+    if (r.status === 0 && retries < MAX_RETRIES && requests < budget) {
       retries++;
       await deps.sleep(RETRY_WAIT_MS);
       last = deps.now();
       requests++;
       r = await deps.http(req);
     }
+    if (honest && r.status === 0) throw { code: 'transport_incomplete' as const, httpStatus: 0 };
     if (isBlocked(r.status, r.body)) throw Object.assign(new Rec1Fail('site_block'), { httpStatus: r.status });
     if (r.status !== 200) throw Object.assign(new Rec1Fail('http_error'), { httpStatus: r.status });
     if (json) { try { JSON.parse(r.body); } catch { throw new Rec1Fail('site_block'); } }
     return r.body;
   }
-  const raw: Record<string, string> = {}; // filled as answers arrive, so a failed read keeps what it got
+  const raw: Record<string, string> = deps.raw ?? {}; // filled as answers arrive, so a failed read keeps what it got (also when it throws)
   try {
     const page = extractPage(await call({ method: 'GET', url: cfg.catalogUrl, headers: { Accept: 'text/html' } }, false));
     const xhr = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-KEY': page.csrfKey, 'X-CSRF-TOKEN': page.csrfToken };
     const base = `${cfg.catalogUrl}/`;
     const okId = (s: string) => { if (!/^\d{1,12}$/.test(s)) throw new Rec1Fail('layout_changed'); return s; };
     const src: JsonSource = {
-      left: () => REQUEST_BUDGET - requests,
+      left: () => budget - requests,
       tabs: () => call({ method: 'GET', url: `${base}getTabs/${page.key}`, headers: xhr }, true),
       tab: (t, p) => call({ method: 'POST', url: `${base}getItems/${page.key}/${okId(t)}`, headers: xhr, form: { page: String(p) } }, true),
       group: (t, g, p) => call({ method: 'POST', url: `${base}getActivitySessions/${page.key}/${okId(t)}/${okId(g)}`, headers: xhr, form: { page: String(p) } }, true),
     };
-    const out = await collect(src, raw);
+    const out = await collect(src, raw, tabLabels);
     return { ...out, requests };
   } catch (e) {
+    if (e && typeof e === 'object' && 'code' in e && (e as { code: string }).code === 'transport_incomplete') {
+      return { status: 'transport_incomplete', sessions: [], raw, requests, httpStatus: (e as { httpStatus?: number }).httpStatus };
+    }
     if (e instanceof Rec1Fail) return { status: e.code, sessions: [], raw, requests, httpStatus: (e as { httpStatus?: number }).httpStatus };
     throw e;
   }

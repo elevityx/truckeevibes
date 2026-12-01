@@ -25,15 +25,7 @@ export function displayUrl(url: string): string {
   }
 }
 
-/** Public source names with `manual_only` (the crawler does not read them; the operator does). Matches `public.sources.name`. */
-const OWNER_DECISION_NAMES = new Set([
-  'Bar of America',
-  'Diamond Peak',
-  'FiftyFifty Brewing',
-  'Incline Village GID',
-  'Tahoe National Brewing',
-  'Truckee Donner Recreation & Park District programs',
-]);
+import { OWNER_DECISION_NAMES } from '@/lib/ownerDecisionSources';
 
 const SCHEDULED_ACTIVE_LABEL = 'Read every morning';
 const OWNER_DECISION_LABEL = "Read a few times a week (owner's decision)";

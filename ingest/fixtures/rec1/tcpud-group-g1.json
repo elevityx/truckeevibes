@@ -1,0 +1,4 @@
+{"itemCount":2,"errors":[],"items":[
+ {"id":"61001","type":"session","text":"Youth Learn to Skate","price":"$90.00","description":"Synthetic.","features":[{"name":"dates","value":"12/05/2026 - 12/19/2026"},{"name":"days","value":"Sat"},{"name":"times","value":"10:00 AM - 11:00 AM"},{"name":"ageGender","value":"5y - 12y"},{"name":"location","value":"Tahoe City Winter Sports Park Ice Rink"},{"name":"spots","value":"8"}]},
+ {"id":"61002","type":"session","text":"Youth Skate Club","features":[{"name":"dates","value":"12/06/2026"},{"name":"times","value":"1:00 PM - 2:30 PM"},{"name":"ageGender","value":"8y - 14y"},{"name":"location","value":"Ice Rink (call 530-555-0142)"},{"name":"spots","value":"4"}]}
+]}

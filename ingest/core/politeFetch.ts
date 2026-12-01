@@ -4,7 +4,7 @@ import robotsParser from 'robots-parser';
 import { createSpacer, type Spacer } from './rateLimit';
 
 export const USER_AGENT = 'TruckeeVibesBot/1.0 (+https://truckeevibes.com/bot/)';
-const ROBOTS_TOKEN = 'TruckeeVibesBot';
+export const ROBOTS_TOKEN = 'TruckeeVibesBot';
 const MAX_HOPS = 5;
 const MAX_BODY = 5 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
@@ -141,7 +141,7 @@ export function computeAiBotsBlocked(robotsText: string): boolean {
 }
 
 /** Crawl-delay seconds: the LARGEST of our group, the `*` group and any line before the first User-agent line (A6-1). */
-function crawlDelayOf(text: string, parser: ReturnType<typeof robotsParser>): number {
+export function crawlDelayOf(text: string, parser: ReturnType<typeof robotsParser>): number {
   const v = (x: unknown) => (typeof x === 'number' && !Number.isNaN(x) && x >= 0 ? x : 0);
   let pre = 0;
   for (const line of text.split(/\r?\n/)) {

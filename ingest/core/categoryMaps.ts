@@ -77,6 +77,8 @@ export const CATEGORY_MAPS: Record<string, Record<string, string>> = {
     ...COMMON, snowshoe: 'outdoors', 'downhill ski resort': 'outdoors', 'cross country ski center': 'outdoors', 'tahoe donner trails': 'outdoors',
     'family events': 'family', 'kids programming': 'kids',
   },
+  alterra_events: { ...COMMON, 'music and entertainment': 'music', 'local community': 'community', 'competitions and races': 'sports', apres: 'nightlife' },
+  parks_ca_cards: { ...COMMON },
 };
 
 const slugForm = (l: string) => l.replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
