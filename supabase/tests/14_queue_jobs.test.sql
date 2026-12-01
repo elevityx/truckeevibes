@@ -352,14 +352,17 @@ select pg_temp.x('postgres', $$update public.review_cards set created_at = now()
 select pg_temp.x('postgres', $$update public.review_cards set created_at = now() - interval '10 days' where id in (
    select c.id from public.review_cards c join public.source_events se on se.cluster_id = c.event_id where se.source_id = (select id from public.sources where slug = 'qb-2') and c.kind = 'event' order by c.id limit 4)$$);
 select pg_temp.eq($$(select count(*) from public.review_cards where source_id = (select id from public.sources where slug = 'qb-1') and kind = 'event')$$, '12', 'fixture: 12 cards carry the source id (6 in each 7-day window after backdating)');
+create temp table qb0 as select pg_temp.snap($q$public.sources$q$) s;
+select ok((select s ~ '^[0-9a-f]{32}$' from qb0), 'AC-M1-36 (#71) the sources snapshot is a hash, not an error');
 select is(pg_temp.x('postgres', $$select private.queue_budget()$$), 'OK', 'AC-M1-36 private.queue_budget() runs');
-select pg_temp.eq($$(select trust::text from public.sources where slug = 'qb-1')$$, 'link_only', 'AC-M1-36 6 cards in each of the two windows -> trust link_only');
-select pg_temp.eq($$(select count(*) from public.review_cards where source_id = (select id from public.sources where slug = 'qb-1') and kind = 'event' and status = 'open')$$, '0', 'AC-M1-36 ... its open event cards are closed');
-select pg_temp.eq($$(select count(*) from public.review_cards where source_id = (select id from public.sources where slug = 'qb-1') and kind = 'event' and decision = 'source_budget')$$, '12', 'AC-M1-36 ... all 12 formerly open cards (6 per window) closed with decision source_budget');
-select pg_temp.eq($$(select count(*) from public.review_cards where source_id = (select id from public.sources where slug = 'qb-1') and kind = 'source_budget' and status = 'open')$$, '1', 'AC-M1-36 ... and exactly one open source_budget card');
-select pg_temp.eq($$(select trust::text from public.sources where slug = 'qb-2')$$, 'review', 'AC-M1-36 6 cards then 4 -> unchanged');
+select pg_temp.t($$(select pg_temp.snap('public.sources') = s from qb0)$$, 'AC-M1-36 (#71) queue_budget() writes no sources row (row hash unchanged)');
+select pg_temp.eq($$(select trust::text from public.sources where slug = 'qb-1')$$, 'review', 'AC-M1-36 (#71) 6 person cards in each window -> trust unchanged');
+select pg_temp.eq($$(select count(*) from public.review_cards where source_id = (select id from public.sources where slug = 'qb-1') and kind = 'event' and status = 'open')$$, '12', 'AC-M1-36 (#71) ... and no card is closed');
+select pg_temp.eq($$(select count(*) from public.review_cards where source_id = (select id from public.sources where slug = 'qb-1') and kind = 'source_budget' and status = 'open')$$, '1', 'AC-M1-36 (#71) ... exactly one open source_budget alert');
+select pg_temp.eq($$(select count(*) from public.review_cards where source_id = (select id from public.sources where slug = 'qb-2') and kind = 'source_budget')$$, '0', 'AC-M1-36 6 cards then 4 -> no alert');
 select pg_temp.x('postgres', $$select private.queue_budget()$$);
-select pg_temp.eq($$(select count(*) from public.review_cards where source_id = (select id from public.sources where slug = 'qb-1') and kind = 'source_budget')$$, '1', 'AC-M1-36 a source already link_only is skipped (still one source_budget card)');
+select pg_temp.eq($$(select count(*) from public.review_cards where source_id = (select id from public.sources where slug = 'qb-1') and kind = 'source_budget')$$, '1', 'AC-M1-36 (#71) a second run within 7 days adds no second alert');
+select pg_temp.t($$(select pg_temp.snap('public.sources') = s from qb0)$$, 'AC-M1-36 (#71) ... and still writes no sources row');
 
 -- AC-M1-37: held runs ---------------------------------------------------------------------------------------------------------------------------
 create function pg_temp.anomaly_items(p_slug text, p_set text, p_first jsonb default null) returns jsonb language sql as $$

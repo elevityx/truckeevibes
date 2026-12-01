@@ -118,7 +118,7 @@ function Card({ card, open, busy, error, now, onToggle, onDecide }: CardProps) {
             </div>
           )}
           {card.heldRun && <HeldRunCard run={card.heldRun} />}
-          {card.kind === 'source_budget' && <p>This source produced more cards than its weekly limit, so it stays listed as link-only until you review it.</p>}
+          {card.kind === 'source_budget' && <p>This source raised more review cards than its weekly limit two weeks in a row. It is still being read; if the cards are noise, change its trust on the Sources tab.</p>}
           <label className="lbl">
             Reason (optional)
             <input className="field" type="text" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />

@@ -348,3 +348,12 @@ Deno.test('AC-M2a-04 weekly adds Autopilot row; still sends when autopilotState 
   assertEquals(fail.sent.length, 1);
   assertFalse(fail.sent[0].body.text.includes('Autopilot'));
 });
+
+Deno.test('Coverage Gaps #71 the weekly email names budget alerts, not link-only moves (text and HTML)', async () => {
+  const handle = await load();
+  const f = fake({ now: THU_0707_PST });
+  await handle(post({ kind: 'weekly' }), ENV, f.deps);
+  const { text, html } = f.sent[0].body;
+  assertStringIncludes(text, 'Source budget alerts, 7 days: 0');
+  for (const part of [text, html]) assertFalse(part.includes('link-only by budget'));
+});
