@@ -25,10 +25,11 @@ export function displayUrl(url: string): string {
   }
 }
 
-import { OWNER_DECISION_NAMES } from '@/lib/ownerDecisionSources';
+import { OWNER_DECISION_NAMES, SCHEDULED_OWNER_DECISION_SOURCE_NAMES } from '@/lib/ownerDecisionSources';
 
 const SCHEDULED_ACTIVE_LABEL = 'Read every morning';
 const OWNER_DECISION_LABEL = "Read a few times a week (owner's decision)";
+const SCHEDULED_OWNER_DECISION_LABEL = "Read on schedule (owner's decision)";
 
 const GROUPS: { status: Status; title: string; blurb: string; label: string; tone: string }[] = [
   { status: 'active', title: 'Calendars we read', blurb: 'We read these on a schedule and list what they publish, with a link back.', label: SCHEDULED_ACTIVE_LABEL, tone: 'active' },
@@ -95,7 +96,13 @@ export default function SourceGroups({ initial }: { initial: SnapshotSource[] })
                 <StatusRow
                   key={s.homepageUrl + s.name}
                   s={s}
-                  label={g.status === 'active' && OWNER_DECISION_NAMES.has(s.name) ? OWNER_DECISION_LABEL : g.label}
+                  label={
+                    g.status === 'active' && SCHEDULED_OWNER_DECISION_SOURCE_NAMES.has(s.name)
+                      ? SCHEDULED_OWNER_DECISION_LABEL
+                      : g.status === 'active' && OWNER_DECISION_NAMES.has(s.name)
+                        ? OWNER_DECISION_LABEL
+                        : g.label
+                  }
                   tone={g.tone}
                 />
               ))}

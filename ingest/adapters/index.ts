@@ -9,6 +9,8 @@ import { adapter as htmlTahoeDonner } from './htmlTahoeDonner';
 import { adapter as wprestCrystalBay } from './wprestCrystalBay';
 import { adapter as curatedDates } from './curatedDates';
 import { adapter as rssLibcal } from './rssLibcal';
+import { adapter as htmlSquarespace } from './htmlSquarespace';
+import { adapter as htmlWebflow } from './htmlWebflow';
 
 export const adapters: Record<string, Adapter> = {
   [tribe.family]: tribe,
@@ -20,4 +22,6 @@ export const adapters: Record<string, Adapter> = {
   [wprestCrystalBay.family]: wprestCrystalBay,
   [curatedDates.family]: curatedDates,
   [rssLibcal.family]: rssLibcal,
+  [htmlSquarespace.family]: htmlSquarespace,
+  [htmlWebflow.family]: htmlWebflow,
 };

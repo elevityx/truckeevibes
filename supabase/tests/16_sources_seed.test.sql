@@ -255,8 +255,8 @@ select pg_temp.t($$(select config -> 'filter' -> 'excludeCategorySlugs' = '["att
   'AC-M1-61 (A5-1) ... jsonb equality with the exact array');
 select pg_temp.eq($$(select string_agg(k, ',' order by k) from public.sources s, jsonb_object_keys(s.config -> 'filter') k where s.slug = 'visit-lake-tahoe')$$,
   'excludeCategorySlugs,maxDurationDays,maxItems,towns,windowDays', 'AC-M1-61 (A5-1) the filter key set is exactly {windowDays, towns, maxDurationDays, excludeCategorySlugs, maxItems}');
-select pg_temp.eq($$(select count(*) from public.sources where slug in (select slug from expect) and slug not in ('diamond-peak', 'ivgid') and terms_note !~ '^Terms review \d{4}-\d{2}-\d{2}: [a-z_]+\.$')$$, '0',
-  'AC-M1-61 (A5-10) every M1 source terms_note matches the neutral pattern');
+select pg_temp.eq($$(select count(*) from public.sources where slug in (select slug from expect) and slug not in ('diamond-peak', 'ivgid', 'arts-for-the-schools') and terms_note !~ '^Terms review \d{4}-\d{2}-\d{2}: [a-z_]+\.$')$$, '0',
+  'AC-B3B-13 / AC-M1-61 (A5-10) every M1 source terms_note matches the neutral pattern (arts-for-the-schools uses the B3b owner-decision note)');
 select pg_temp.eq($$(select count(*) from public.sources where slug in (select slug from expect) and terms_note is not null)$$, '9', 'AC-M1-61 (A5-10) ... and all 9 M1 sources have a terms_note');
 
 select * from finish();
