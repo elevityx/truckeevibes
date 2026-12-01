@@ -229,6 +229,57 @@ describe('AC-K-07 config', () => {
   });
 });
 
+describe('AC-CG-12 / AC-CG-13 Incline Village (Washoe custom host)', () => {
+  const NOW_INCLINE = Date.parse('2026-11-30T20:00:00Z');
+  const WASHOE_FEED = 'https://events.washoecountylibrary.us/rss.php?cid=12809&m=month&cam=1941';
+  const inclineCfg = {
+    feedUrl: WASHOE_FEED, campus: 'Incline Village Library',
+    tz: 'America/Los_Angeles', venueName: 'Incline Village Library', address: '845 Alder Ave, Incline Village, NV 89451',
+    town: 'Incline Village', lat: 39.250886, lng: -119.956547,
+  };
+  const inclineHarness = (cfg: Record<string, unknown> = inclineCfg, host = 'events.washoecountylibrary.us') => {
+    const clock = makeClock(NOW_INCLINE);
+    const body = fixture('libcal/washoe-incline.rss');
+    const net = fakeNet((u) => {
+      if (u.pathname === '/robots.txt') return text(fixture('libcal/washoe-robots.txt'));
+      return text(body, 200, { 'content-type': 'application/rss+xml' });
+    }, clock.now);
+    const src = source({ slug: 'libcal-incline', family: 'rss_libcal', config: cfg, allowed_hosts: [host], allowed_methods: ['feed'], page_cap: 1 });
+    const pf = createPoliteFetch(src, { fetch: net.fetch, now: clock.now, sleep: clock.sleep });
+    return { run: () => adapter.fetch({ source: src, fetch: pf, now: new Date(NOW_INCLINE) }), net };
+  };
+
+  it('fixture: ok, 32 items, config venue on every row, keys and kids 13', async () => {
+    const h = inclineHarness();
+    const r = await h.run();
+    expect(r.status).toBe('ok');
+    expect(r.items).toHaveLength(32);
+    expect(r.filtered ?? 0).toBe(0);
+    for (const i of r.items) {
+      expect(i.venueName).toBe(inclineCfg.venueName);
+      expect(i.address).toBe(inclineCfg.address);
+      expect([i.lat, i.lng]).toEqual([inclineCfg.lat, inclineCfg.lng]);
+      expect(i.url).toMatch(/^https:\/\/events\.washoecountylibrary\.us\/event\/\d+$/);
+      expect(i.externalKey).toMatch(/^libcal:events\.washoecountylibrary\.us#\d+$/);
+      expect(JSON.stringify(i)).not.toContain('Synthetic description');
+    }
+    expect(new Set(r.items.map((i) => i.externalKey)).size).toBe(32);
+    expect(r.items.filter((i) => i.categoriesHint.includes('kids'))).toHaveLength(13);
+    expect(h.net.urls()).toEqual(['https://events.washoecountylibrary.us/robots.txt', WASHOE_FEED]);
+  });
+
+  it('config_libcal_invalid for bad feed URLs and wrong allowed_hosts', async () => {
+    const bad = async (cfg: Record<string, unknown>, host = 'events.washoecountylibrary.us') => {
+      await expect(inclineHarness(cfg, host).run()).rejects.toThrow('config_libcal_invalid');
+    };
+    await bad({ ...inclineCfg, feedUrl: 'https://child.events.washoecountylibrary.us/rss.php?cid=12809&m=month' });
+    await bad({ ...inclineCfg, feedUrl: 'https://events.washoecountylibrary.us.evil.test/rss.php?cid=12809&m=month' });
+    await bad({ ...inclineCfg, feedUrl: 'http://events.washoecountylibrary.us/rss.php?cid=12809&m=month' });
+    await bad({ ...inclineCfg, feedUrl: 'https://events.washoecountylibrary.us/rss.php?cid=12809&m=month&audience=1' });
+    await bad(inclineCfg, 'placer.libcal.com');
+  });
+});
+
 describe('AC-K-08 status', () => {
   it('304 is not_modified; 500 is http_error', async () => {
     const nm = await harness(() => new Response(null, { status: 304 })).run();

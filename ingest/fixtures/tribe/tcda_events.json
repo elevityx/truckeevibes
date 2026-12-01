@@ -1,0 +1,127 @@
+{
+  "events": [
+    {
+      "id": 987729,
+      "url": "https://events.example.test/event/sample-stroll/2026-12-04/",
+      "title": "Sample Winter Stroll",
+      "description": "<p>SYNTHETIC-DESCRIPTION-SENTINEL</p>",
+      "all_day": true,
+      "start_date": "2026-12-04 00:00:00",
+      "end_date": "2026-12-04 23:59:59",
+      "utc_start_date": "2026-12-04 08:00:00",
+      "utc_end_date": "2026-12-05 07:59:59",
+      "timezone": "America/Los_Angeles",
+      "cost": "",
+      "categories": [],
+      "venue": {
+        "venue": "Example Plaza",
+        "city": "Tahoe City",
+        "geo_lat": 39.1677134,
+        "geo_lng": -120.1451812
+      }
+    },
+    {
+      "id": 988036,
+      "url": "https://events.example.test/event/sample-stroll-1204/",
+      "title": "Sample Winter Stroll Dec. 4, 2026",
+      "description": "<p>SYNTHETIC-DESCRIPTION-SENTINEL</p>",
+      "all_day": true,
+      "start_date": "2026-12-04 00:00:00",
+      "end_date": "2026-12-04 23:59:59",
+      "utc_start_date": "2026-12-04 08:00:00",
+      "utc_end_date": "2026-12-05 07:59:59",
+      "timezone": "America/Los_Angeles",
+      "cost": "",
+      "categories": [],
+      "venue": {
+        "venue": "Example Plaza",
+        "city": "Tahoe City",
+        "geo_lat": 39.1677134,
+        "geo_lng": -120.1451812
+      }
+    },
+    {
+      "id": 988027,
+      "url": "https://events.example.test/event/sample-stroll/2026-12-11/",
+      "title": "Sample Winter Stroll",
+      "description": "<p>SYNTHETIC-DESCRIPTION-SENTINEL</p>",
+      "all_day": true,
+      "start_date": "2026-12-11 00:00:00",
+      "end_date": "2026-12-11 23:59:59",
+      "utc_start_date": "2026-12-11 08:00:00",
+      "utc_end_date": "2026-12-12 07:59:59",
+      "timezone": "America/Los_Angeles",
+      "cost": "",
+      "categories": [],
+      "venue": {
+        "venue": "Example Plaza",
+        "city": "Tahoe City",
+        "geo_lat": 39.1677134,
+        "geo_lng": -120.1451812
+      }
+    },
+    {
+      "id": 988046,
+      "url": "https://events.example.test/event/sample-stroll-1211/",
+      "title": "Sample Winter Stroll Dec. 11, 2026",
+      "description": "<p>SYNTHETIC-DESCRIPTION-SENTINEL</p>",
+      "all_day": true,
+      "start_date": "2026-12-11 00:00:00",
+      "end_date": "2026-12-11 23:59:59",
+      "utc_start_date": "2026-12-11 08:00:00",
+      "utc_end_date": "2026-12-12 07:59:59",
+      "timezone": "America/Los_Angeles",
+      "cost": "",
+      "categories": [],
+      "venue": {
+        "venue": "Example Plaza",
+        "city": "Tahoe City",
+        "geo_lat": 39.1677134,
+        "geo_lng": -120.1451812
+      }
+    },
+    {
+      "id": 988028,
+      "url": "https://events.example.test/event/sample-stroll/2026-12-18/",
+      "title": "Sample Winter Stroll",
+      "description": "<p>SYNTHETIC-DESCRIPTION-SENTINEL</p>",
+      "all_day": true,
+      "start_date": "2026-12-18 00:00:00",
+      "end_date": "2026-12-18 23:59:59",
+      "utc_start_date": "2026-12-18 08:00:00",
+      "utc_end_date": "2026-12-19 07:59:59",
+      "timezone": "America/Los_Angeles",
+      "cost": "",
+      "categories": [],
+      "venue": {
+        "venue": "Example Plaza",
+        "city": "Tahoe City",
+        "geo_lat": 39.1677134,
+        "geo_lng": -120.1451812
+      }
+    },
+    {
+      "id": 988058,
+      "url": "https://events.example.test/event/sample-stroll-1218/",
+      "title": "Sample Winter Stroll Dec. 18, 2026",
+      "description": "<p>SYNTHETIC-DESCRIPTION-SENTINEL</p>",
+      "all_day": true,
+      "start_date": "2026-12-18 00:00:00",
+      "end_date": "2026-12-18 23:59:59",
+      "utc_start_date": "2026-12-18 08:00:00",
+      "utc_end_date": "2026-12-19 07:59:59",
+      "timezone": "America/Los_Angeles",
+      "cost": "",
+      "categories": [],
+      "venue": {
+        "venue": "Example Plaza",
+        "city": "Tahoe City",
+        "geo_lat": 39.1677134,
+        "geo_lng": -120.1451812
+      }
+    }
+  ],
+  "rest_url": "https://events.example.test/wp-json/tribe/events/v1/events",
+  "total": 6,
+  "total_pages": 1
+}

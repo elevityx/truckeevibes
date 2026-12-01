@@ -3,7 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { adapter } from './tribe';
 import { classifyObserver } from './common';
-import { DESC_SENTINEL, fakePolite, fixture, SOURCE_EVENT_KEYS, source } from '../testing/fakes';
+import { DESC_SENTINEL, fakeNet, fakePolite, fixture, makeClock, SOURCE_EVENT_KEYS, source, text } from '../testing/fakes';
+import { createPoliteFetch } from '../core/politeFetch';
+import { applySourceDefaults } from '../run';
 
 const NOW = new Date('2026-10-15T19:00:00Z'); // 2026-10-15 12:00 in Los Angeles
 const BASE = 'https://events.example.test';
@@ -202,5 +204,66 @@ describe('tribe: vlt_categories.json (AC-M1-166)', () => {
     expect(cats('707')).toBe('');
     expect(by('707').priceKind).toBe('unknown');
     expect(unmapped).toEqual([]);
+  });
+});
+
+describe('AC-CG-16 Tahoe City Downtown (tcda_events.json)', () => {
+  const TC_NOW = Date.parse('2026-11-30T20:00:00Z');
+  const TC_BASE = 'https://visittahoecity.org';
+  const tcCfg = { base: TC_BASE, tz: 'America/Los_Angeles', defaultCategories: ['community'] };
+  const tcSrc = source({
+    slug: 'visit-tahoe-city', family: 'tribe', config: tcCfg, allowed_hosts: ['visittahoecity.org'],
+    allowed_methods: ['api'], page_cap: 2,
+  });
+  function tcRun() {
+    const clock = makeClock(TC_NOW);
+    const net = fakeNet((u) => {
+      if (u.pathname === '/robots.txt') return new Response(null, { status: 204 });
+      return text(fixture('tribe/tcda_events.json'), 200, { 'content-type': 'application/json' });
+    }, clock.now);
+    const pf = createPoliteFetch({ ...tcSrc, ingest_disposition: 'permitted', terms_recheck_at: '2027-12-01T00:00:00Z' },
+      { fetch: net.fetch, now: clock.now, sleep: clock.sleep });
+    return { run: () => adapter.fetch({ source: tcSrc, fetch: pf, now: new Date(TC_NOW) }), pf, net };
+  }
+
+  it('ok, six all-day items on three days with venue geo', async () => {
+    const { run } = tcRun();
+    const r = await run();
+    expect(r.status).toBe('ok');
+    expect(r.items).toHaveLength(6);
+    expect(r.items.every((i) => i.allDay)).toBe(true);
+    const days = new Set(r.items.map((i) => i.startDate));
+    expect(days).toEqual(new Set(['2026-12-04', '2026-12-11', '2026-12-18']));
+    expect(r.items.filter((i) => i.startDate === '2026-12-04')).toHaveLength(2);
+    for (const i of r.items) {
+      expect(i.endDate).toBe(i.startDate === '2026-12-04' ? '2026-12-05' : i.startDate === '2026-12-11' ? '2026-12-12' : '2026-12-19');
+      expect(i.lat).toBe(39.1677134);
+      expect(i.lng).toBe(-120.1451812);
+      expect(i.town).toBe('Tahoe City');
+      expect(i.venueName).toBe('Example Plaza');
+    }
+  });
+  it('requests robots then the Tribe API for the fixture window', async () => {
+    const { run, net } = tcRun();
+    await run();
+    expect(net.urls()).toEqual([
+      `${TC_BASE}/robots.txt`,
+      `${TC_BASE}/wp-json/tribe/events/v1/events?start_date=2026-11-30&end_date=2027-03-30&per_page=50&page=1`,
+    ]);
+  });
+  it('robots 204 -> allowed hash e3b0c442…', async () => {
+    const { pf } = tcRun();
+    await pf.fetchRobots('visittahoecity.org');
+    expect(pf.robotsInfo('visittahoecity.org')).toEqual({
+      hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+      aiBotsBlocked: false,
+    });
+  });
+  it('applySourceDefaults adds community and cat:default', async () => {
+    const r = await tcRun().run();
+    expect(r.items.every((i) => i.categoriesHint.length === 0)).toBe(true);
+    const d = applySourceDefaults(r.items[0], tcCfg);
+    expect(d.categoriesHint).toEqual(['community']);
+    expect(d.tagReasons).toContain('cat:default');
   });
 });
