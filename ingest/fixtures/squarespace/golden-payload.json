@@ -1,0 +1,53 @@
+[
+  {
+    "externalKey": "sqs:www.tahoesnowfest.org#/events/golden-sample",
+    "title": "Golden Sample Night",
+    "startsAt": "2027-03-29T02:00:00Z",
+    "allDay": false,
+    "timeKnown": true,
+    "tz": "America/Los_Angeles",
+    "categoriesHint": [
+      "nightlife"
+    ],
+    "rawSummaryLength": 0,
+    "priceKind": "unknown",
+    "age": "unknown",
+    "endsAt": "2027-03-29T04:00:00Z",
+    "venueName": "Golden Hall",
+    "tagReasons": [
+      "cat:title_kw",
+      "price:unknown",
+      "age:unknown"
+    ],
+    "address": "100 Golden Way Truckee, CA, 96161",
+    "town": "Tahoe City",
+    "url": "https://www.tahoesnowfest.org/events/golden-sample"
+  },
+  {
+    "externalKey": "sqs:www.tahoesnowfest.org#/events/golden-fallback",
+    "title": "Golden Fallback Morning",
+    "startsAt": "2027-03-29T07:00:00Z",
+    "allDay": true,
+    "timeKnown": false,
+    "tz": "America/Los_Angeles",
+    "categoriesHint": [
+      "community"
+    ],
+    "rawSummaryLength": 0,
+    "priceKind": "unknown",
+    "age": "unknown",
+    "startDate": "2027-03-29",
+    "endDate": "2027-03-30",
+    "venueName": "Tahoe City",
+    "tagReasons": [
+      "price:unknown",
+      "age:unknown",
+      "cat:default"
+    ],
+    "address": "Tahoe City, CA 96145",
+    "town": "Tahoe City",
+    "lat": 39.1677134,
+    "lng": -120.1451812,
+    "url": "https://www.tahoesnowfest.org/events/golden-fallback"
+  }
+]

@@ -110,6 +110,29 @@ describe('AC-R1c-CO6 tile corner radius', () => {
   });
 });
 
+describe('AC-B3B-19 B3b sentinel render', () => {
+  // The golden payload is the batch the real runner submits for the contaminated fixture and the payload pgTAP 41 stores
+  // (htmlSquarespace.test.ts); every item is rendered with every one of its fields, no hand-written stand-in.
+  const golden = JSON.parse(readFileSync(join_('ingest/fixtures/squarespace/golden-payload.json'), 'utf8')) as Record<string, unknown>[];
+  const asEvent = (g: Record<string, unknown>, i: number): Partial<VibeEvent> => ({
+    id: `golden-${i}`, slug: `golden-${i}`, title: g.title as string, startsAt: g.startsAt as string, endsAt: (g.endsAt as string) ?? null,
+    allDay: g.allDay as boolean, startDate: (g.startDate as string) ?? null, endDate: (g.endDate as string) ?? null, timeKnown: g.timeKnown as boolean,
+    venue: g.venueName as string, address: g.address as string, town: g.town as string, lat: (g.lat as number) ?? null, lng: (g.lng as number) ?? null,
+    url: g.url as string, categories: g.categoriesHint as string[], priceKind: g.priceKind as VibeEvent['priceKind'], age: g.age as VibeEvent['age'],
+    sources: ['North Lake Tahoe SnowFest'],
+  });
+
+  it('EventRow markup of every golden item omits every sentinel token', () => {
+    expect(golden.length).toBe(2);
+    for (const [i, g] of golden.entries()) {
+      const h = html(asEvent(g, i));
+      for (const bad of ['SENTINEL', 'sentinel@example.test', 'sentinel%40example.test', '530-555-0142', 'img.example.test', 'SYNTHETIC']) expect(h).not.toContain(bad);
+      expect(h).toContain(g.title as string);
+      expect(h).toContain(shortVenue(g.venueName as string));
+    }
+  });
+});
+
 describe('AC-M1-133 (r4) Members only badge', () => {
   it('renders next to the other tags when categories include members-only, and not otherwise', () => {
     const on = html({ categories: ['food-drink', 'members-only'], priceKind: 'free' });

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Footer from '@/components/layout/Footer';
 import Header from '@/components/layout/Header';
-import { listNames, OWNER_DECISION_SOURCES } from '@/lib/ownerDecisionSources';
+import { listNames, OWNER_DECISION_SOURCES, SCHEDULED_OWNER_DECISION_SOURCES } from '@/lib/ownerDecisionSources';
 
 export const metadata: Metadata = {
   title: 'About the TruckeeVibes crawler',
@@ -54,6 +54,11 @@ export default function BotPage() {
           <li>We store facts only (title, time, place, link). We write our own short descriptions, link back to the organizer, and never copy images.</li>
         </ul>
 
+        <h2 className="h2">Calendars we read by the owner&apos;s decision</h2>
+        <p>
+          Four scheduled page readers (North Lake Tahoe SnowFest, Sierra State Parks Foundation, Auburn Ski Club Training Center and Arts for the Schools) are listed after the owner accepted Squarespace&apos;s Acceptable Use Policy §1.6 on crawling (2026-11-30). Our crawler reads their public list pages with{' '}
+          <code>TruckeeVibesBot/1.0</code>, honors robots.txt, and follows each source&apos;s cadence ({SCHEDULED_OWNER_DECISION_SOURCES.map((s) => `${s.name} ${s.cadence}`).join('; ')}).
+        </p>
         <h2 className="h2">Sources we read by the owner&apos;s decision</h2>
         <p>
           Read by the owner&apos;s decision with our crawler&apos;s user agent, honoring robots.txt: {botMwf} (up to three times a week)
