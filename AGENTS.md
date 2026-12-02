@@ -26,7 +26,7 @@ npm run db:reset
 npm run db:test    # pgTAP
 npm run db:test:rest # PostgREST-level manifest test (needs the running local stack; env from `supabase status -o env`)
 npm run test:visual # fixture build (`build:fixture` points the Supabase URL at serve-out's local `/__sb/` stub, scripts/fixture-supabase.mjs, so e2e mocks the real RPC calls with page.route) + Playwright visual checks (phone and desktop, light and dark; also builds the empty and error state variants into out-empty/ and out-error/; includes e2e/interactions.spec.ts); needs `npx playwright install chromium`
-npm run test:lhci  # Lighthouse (mobile, median of 3) on test:visual's out/; needs Chrome (set CHROME_PATH locally)
+npm run test:lhci  # Lighthouse (mobile, median of 3) on the visual fixture re-dated to today, then a fresh build; needs Chrome (set CHROME_PATH locally). Replaces out/; test:budget rebuilds it
 npm run test:budget # 700-event fixture build: gzipped home HTML <= 100 KiB, <= 300 embedded rows; rebuilds out/
 npm run check:repo # secret scan, workflow rules, fixture size, no raw HTML, tokens up to date
 npm run ingest     # ingest entry point
