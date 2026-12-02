@@ -7,7 +7,7 @@ const NOW = new Date('2026-10-15T15:00:00Z'); // Thu Oct 15, 8:00 am PDT
 
 /** Routes covered so far. `admin` keeps its own look, so its focus ring is its own --focus token. */
 const VARIANT = { empty: 'http://127.0.0.1:4174', error: 'http://127.0.0.1:4175' }; // R1b state builds (e2e/global-setup.mjs)
-/** Step (e) ring assertion: WebKit projects and routes where Tab outline does not match (issue#119). */
+/** Step (e) ring assertion: WebKit projects and routes where Tab outline does not match (issue 119). */
 const WEBKIT_RING_FIXME = new Set([
   'phone-webkit-light:home',
   'phone-webkit-light:home-sheet',
@@ -109,7 +109,7 @@ for (const r of ROUTES) {
 
     // (e) one Tab focuses an element with a 3px solid ring in the river color (admin: its own --focus color)
     if (WEBKIT_RING_FIXME.has(`${info.project.name}:${r.name}`)) {
-      test.fixme(true, 'Playwright WebKit: Tab does not report CSS outline on first Tab issue#119');
+      test.fixme(true, 'Playwright WebKit: Tab does not report CSS outline on first Tab (issue 119)');
       return;
     }
     await page.keyboard.press('Tab');

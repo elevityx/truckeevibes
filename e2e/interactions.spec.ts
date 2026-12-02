@@ -79,7 +79,7 @@ test.describe('AC-R1c-11 the event sheet', () => {
   });
 
   test('focus returns to the event row after each close path', async ({ page }, info) => {
-    test.fixme(info.project.name.includes('webkit'), 'WebKit does not restore focus to event row after sheet dismiss issue#120');
+    test.fixme(info.project.name.includes('webkit'), 'WebKit does not restore focus to event row after sheet dismiss (issue 120)');
     await open(page);
     const r = row(page);
     const reopen = async () => {
