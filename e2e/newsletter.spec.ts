@@ -78,28 +78,30 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 
     const dialog = page.getByRole('dialog', { name: 'Get our picks by email' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveClass(/\bin\b/);
-    // The sheet slides in over the motion tokens: wait until it rests against the viewport's bottom-right corner.
-    await expect
-      .poll(() => page.evaluate(() => {
-        const r = document.querySelector('.sheet')!.getBoundingClientRect();
-        return Math.round(r.right) === window.innerWidth && Math.round(r.bottom) === window.innerHeight;
-      }))
-      .toBe(true);
-    const m = await page.evaluate(() => {
-      const sheet = document.querySelector('.sheet') as HTMLElement;
-      const scrim = document.querySelector('.scrim') as HTMLElement;
-      const r = sheet.getBoundingClientRect();
-      return {
-        pos: getComputedStyle(sheet).position,
-        z: getComputedStyle(sheet).zIndex,
-        scrim: scrim ? getComputedStyle(scrim).position : null,
-        right: Math.round(r.right),
-        bottom: Math.round(r.bottom),
-        w: Math.round(r.width),
-        vw: window.innerWidth,
-        vh: window.innerHeight,
-      };
-    });
+    // The sheet slides in over the motion tokens: measure until it rests against the viewport's bottom-right corner.
+    // One evaluate per attempt, so the corner check and the asserted numbers come from the same frame (WebKit after a
+    // viewport resize could pass a separate poll and then read a different innerHeight; issue 138).
+    const measure = () =>
+      page.evaluate(() => {
+        const sheet = document.querySelector('.sheet') as HTMLElement;
+        const scrim = document.querySelector('.scrim') as HTMLElement;
+        const r = sheet.getBoundingClientRect();
+        return {
+          pos: getComputedStyle(sheet).position,
+          z: getComputedStyle(sheet).zIndex,
+          scrim: scrim ? getComputedStyle(scrim).position : null,
+          right: Math.round(r.right),
+          bottom: Math.round(r.bottom),
+          w: Math.round(r.width),
+          vw: window.innerWidth,
+          vh: window.innerHeight,
+        };
+      });
+    let m = await measure();
+    for (let i = 0; i < 30 && (m.right !== m.vw || m.bottom !== m.vh); i++) {
+      await page.waitForTimeout(100);
+      m = await measure();
+    }
     expect(m.pos).toBe('fixed');
     expect(m.z).toBe('50');
     expect(m.scrim).toBe('fixed');
