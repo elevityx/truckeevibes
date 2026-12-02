@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { parseSnapshot } from '@/components/list/snapshot';
 import { applyFilters, withSpan } from '@/lib/filters/predicates';
 import { EMPTY_FILTERS } from '@/lib/filters/state';
+import { listBySlug } from '@/lib/lists';
 import DayGroup, { planDays } from './DayGroup';
 
 const TZ = 'America/Los_Angeles';
@@ -89,10 +90,11 @@ describe('Today chip at the Pacific midnight boundary', () => {
 
 describe('active list row tones', () => {
   it('active music colors every glyph tone-music', () => {
+    const music = applyFilters(all, EMPTY_FILTERS, NOW, TZ).filter((e) => listBySlug('music')!.match(e));
     const h = strip(
       renderToStaticMarkup(
         createElement(DayGroup, {
-          events: applyFilters(all, EMPTY_FILTERS, NOW, TZ),
+          events: music,
           tz: TZ,
           now: NOW,
           fillEmpty: true,

@@ -704,7 +704,7 @@ test.describe('Brand refresh: days and rows', () => {
       expect(after.length).toBeGreaterThan(0);
       expect(after.every((t) => t.length === 1 && t[0] === 'tone-music')).toBe(true);
     } else {
-      await expect(page.locator('.drow .glyph')).toBeHidden();
+      await expect(page.locator('.drow .glyph:visible')).toHaveCount(0);
       await expect(page.locator('.drow .chev').first()).toBeVisible();
     }
   });
@@ -731,11 +731,14 @@ test.describe('Brand refresh: days and rows', () => {
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(250);
     const gap = await page.evaluate(() => {
-      const rows = [...document.querySelectorAll('.day .rows > li')].filter((li) => li.querySelector('.drow'));
-      if (rows.length < 2) return null;
-      const a = rows[0].getBoundingClientRect();
-      const b = rows[1].getBoundingClientRect();
-      return Math.round(b.top - a.bottom);
+      for (const day of document.querySelectorAll('.day')) {
+        const rows = [...day.querySelectorAll('.rows > li')].filter((li) => li.querySelector('.drow'));
+        if (rows.length < 2) continue;
+        const a = rows[0].getBoundingClientRect();
+        const b = rows[1].getBoundingClientRect();
+        return Math.round(b.top - a.bottom);
+      }
+      return null;
     });
     expect(gap).toBe(6);
     const title = await page.locator('.drow .i strong').first().evaluate((el) => {

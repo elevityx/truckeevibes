@@ -63,6 +63,16 @@ export function listBySlug(s: string): ListDef | null {
   return LISTS.find((l) => l.slug === s) ?? null;
 }
 
+export type RowTone = Exclude<ListSlug, 'all'> | 'other';
+/** Row icon color order on All (RQ2): audience lists first, Family friendly last as the broadest. */
+export const ROW_TONE_ORDER: readonly Exclude<ListSlug, 'all'>[] = ['kids', '21-plus', 'art', 'music', 'outdoors', 'food-drink', 'family'];
+/** The list whose ink colors this row's icon: the picked list when one is picked (and the row matches it); on All, the first match in ROW_TONE_ORDER; else null (Other). */
+export function rowList(e: VibeEvent, active: ListSlug): Exclude<ListSlug, 'all'> | null {
+  if (active !== 'all' && listBySlug(active)?.match(e)) return active;
+  for (const s of ROW_TONE_ORDER) if (listBySlug(s)!.match(e)) return s;
+  return null;
+}
+
 export function countLists(events: readonly VibeEvent[]): Record<ListSlug, number> {
   const out = {} as Record<ListSlug, number>;
   for (const l of LISTS) out[l.slug] = events.filter((e) => l.match(e)).length;

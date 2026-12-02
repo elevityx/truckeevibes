@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import type { VibeEvent } from '@/lib/data/types';
+import { rowList, type ListSlug } from '@/lib/lists';
 import { addDays, dayLabel, localDate, longDay, monthDay, startOfDay } from '@/lib/time/pacific';
+import DateChip from './DateChip';
 import { EventRow } from './EventRow';
 
 /** The Later section shows this many rows before "Show the rest". */
@@ -50,6 +52,8 @@ interface Props {
   fillEmpty: boolean;
   /** Ids of Our picks: their rows carry the "Our pick" tag. */
   pickedIds?: ReadonlySet<string>;
+  /** The picked list (row tones). Default 'all'. */
+  active?: ListSlug;
   onOpen(id: string): void;
 }
 
@@ -57,6 +61,7 @@ export function DayHead({ date, count, today, tz }: { date: string; count: numbe
   const iso = new Date(startOfDay(date, tz) + 12 * 3_600_000).toISOString();
   return (
     <div className="dayh">
+      <DateChip iso={iso} tz={tz} variant="day" today={today} />
       <h2 className="gh">
         <span className="dsk">{today ? `Today · ${longDay(iso, tz)}` : longDay(iso, tz)}</span>
         <span className="phn">{today ? `Today · ${dayLabel(iso, tz)}` : dayLabel(iso, tz)}</span>
@@ -69,7 +74,7 @@ export function DayHead({ date, count, today, tz }: { date: string; count: numbe
 /** The day-by-day list: seven day groups, then "Later". */
 const NO_PICKS: ReadonlySet<string> = new Set();
 
-export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PICKS, onOpen }: Props) {
+export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PICKS, active = 'all', onOpen }: Props) {
   const [all, setAll] = useState(false);
   const plan = planDays(events, { now, tz, fillEmpty });
   const today = localDate(now, tz);
@@ -92,7 +97,7 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
             <ul className="rows">
               {d.events.map((e) => (
                 <li key={e.id}>
-                  <EventRow e={e} tz={tz} picked={pickedIds.has(e.id)} onOpen={onOpen} />
+                  <EventRow e={e} tz={tz} picked={pickedIds.has(e.id)} tone={rowList(e, active) ?? 'other'} onOpen={onOpen} />
                 </li>
               ))}
             </ul>
@@ -116,7 +121,7 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
                 <ul className="rows">
                   {g.rows.map((e) => (
                     <li key={e.id}>
-                      <EventRow e={e} tz={tz} picked={pickedIds.has(e.id)} onOpen={onOpen} />
+                      <EventRow e={e} tz={tz} picked={pickedIds.has(e.id)} tone={rowList(e, active) ?? 'other'} onOpen={onOpen} />
                     </li>
                   ))}
                 </ul>
