@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
+import { openWhen } from './finder';
 
 const NOW = new Date('2026-10-15T15:00:00Z'); // Thu Oct 15, 8:00 am PDT
 
@@ -37,8 +38,9 @@ const WEBKIT_RING_FIXME = new Set([
   'phone360-webkit-dark:home',
 ]);
 
-const ROUTES: { path: string; name: string; admin?: boolean; hydrate?: boolean }[] = [
+const ROUTES: { path: string; name: string; admin?: boolean; hydrate?: boolean; open?: boolean }[] = [
   { path: '/', name: 'home', hydrate: true },
+  { path: '/', name: 'home-open', open: true },
   { path: '/?free=1&when=date:2026-10-17', name: 'home-noresults' },
   { path: '/?event=00000000-0000-4000-8000-000000000005', name: 'home-sheet' },
   { path: '/?q=nothing-matches-this', name: 'home-nosearch' },
@@ -71,6 +73,7 @@ for (const r of ROUTES) {
     await page.waitForLoadState('networkidle');
     await expect(page.locator('h1, .adm').first()).toBeVisible();
     if (r.name.startsWith('home')) await page.waitForTimeout(250); // let the clock tick and the URL filters apply after hydration
+    if (r.open) await openWhen(page);
 
     mkdirSync('e2e-artifacts', { recursive: true });
     await page.screenshot({ path: `e2e-artifacts/${r.name}-${info.project.name}.png`, fullPage: true });
@@ -102,8 +105,14 @@ for (const r of ROUTES) {
     expect(await page.evaluate(() => (window as unknown as { __csp: number }).__csp)).toBe(0);
     expect(problems).toEqual([]);
 
-    // (f) hydration: a When pill responds (list pages)
+    // (f) hydration: phone When disclosure, then a When pill responds (list pages)
     if (r.hydrate) {
+      const t = page.locator('button.whenbtn');
+      if (await t.isVisible()) {
+        await expect(t).toHaveAttribute('aria-expanded', 'false');
+        await t.click();
+        await expect(t).toHaveAttribute('aria-expanded', 'true');
+      }
       const pill = page.getByRole('button', { name: /^Today/ });
       await expect(pill).toHaveAttribute('aria-pressed', 'false');
       await pill.click();
@@ -215,7 +224,7 @@ test.describe('AC-R1b-CO2 footer links', () => {
 });
 
 test.describe('R1b home layout', () => {
-  test('tiles: 8 in order, 4 columns from 760 px and 2 below; Kids shows a count (AC-K-41)', async ({ page }, info) => {
+  test('tiles: 8 in order, 4 columns from 760 px, one swipe row below', async ({ page }, info) => {
     await page.clock.install({ time: NOW });
     await page.goto('/');
     const tiles = page.locator('[aria-label="Lists"] .tile');
@@ -223,7 +232,14 @@ test.describe('R1b home layout', () => {
     await expect(tiles.nth(4)).not.toContainText('Soon');
     await expect(tiles.nth(4)).toContainText(/\d/);
     const lefts = await tiles.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
-    expect(new Set(lefts).size).toBe(info.project.name.startsWith('phone') ? 2 : 4);
+    if (info.project.name.startsWith('phone')) {
+      expect(new Set(lefts).size).toBe(1);
+      const row = page.locator('[aria-label="Lists"]');
+      const sw = await row.evaluate((el) => el.scrollWidth > el.clientWidth);
+      expect(sw).toBe(true);
+    } else {
+      expect(new Set(lefts).size).toBe(4);
+    }
   });
   test('a tile toggles the in-page list and back (no navigation)', async ({ page }) => {
     await page.clock.install({ time: NOW });
@@ -748,5 +764,371 @@ test.describe('Brand refresh: days and rows', () => {
     });
     expect(title.fs).toBe('16px');
     expect(title.lh).toBe('20px');
+  });
+});
+
+const isPhoneProject = (name: string) => name.startsWith('phone');
+
+test.describe('Brand refresh: phone header B', () => {
+  test.beforeEach(async ({ page }, info) => {
+    test.skip(!isPhoneProject(info.project.name), 'phone projects only');
+    await page.clock.install({ time: NOW });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(250);
+  });
+
+  test('BR-P1 closed layout', async ({ page }) => {
+    const m = await page.evaluate(() => {
+      const search = document.querySelector('.srow-p .search')!;
+      const when = document.querySelector('button.whenbtn')!;
+      const tiles = [...document.querySelectorAll('[aria-label="Lists"] .tile')] as HTMLElement[];
+      const row = document.querySelector('[aria-label="Lists"]') as HTMLElement;
+      const lbl = document.querySelector('.tiles-lbl')!;
+      const all = document.querySelector('[aria-label="Lists"] .tile.on') as HTMLElement;
+      const csRow = getComputedStyle(row);
+      const mask = csRow.maskImage !== 'none' ? csRow.maskImage : csRow.webkitMaskImage;
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--river)';
+      document.documentElement.appendChild(probe);
+      const river = getComputedStyle(probe).color;
+      probe.style.color = 'var(--wash)';
+      const wash = getComputedStyle(probe).color;
+      probe.remove();
+      const allCs = getComputedStyle(all);
+      const nCs = getComputedStyle(all.querySelector('.n')!);
+      return {
+        searchTop: search.getBoundingClientRect().top,
+        whenTop: when.getBoundingClientRect().top,
+        searchH: search.getBoundingClientRect().height,
+        whenH: when.getBoundingClientRect().height,
+        tileTops: tiles.map((t) => t.getBoundingClientRect().top),
+        snap: csRow.scrollSnapType,
+        padL: csRow.scrollPaddingLeft,
+        padR: csRow.scrollPaddingRight,
+        mask,
+        rowClass: row.className,
+        lblW: lbl.getBoundingClientRect().width,
+        allBorder: allCs.borderColor,
+        allBg: allCs.backgroundColor,
+        allShadow: allCs.boxShadow,
+        nColor: nCs.color,
+        river,
+        wash,
+      };
+    });
+    expect(Math.abs(m.searchTop - m.whenTop)).toBeLessThanOrEqual(2);
+    expect(m.searchH).toBeGreaterThanOrEqual(44);
+    expect(m.whenH).toBeGreaterThanOrEqual(44);
+    expect(new Set(m.tileTops).size).toBe(1);
+    expect(m.snap).toContain('x');
+    expect(m.padL).toBe('48px');
+    expect(m.padR).toBe('64px');
+    expect(m.mask).not.toBe('none');
+    expect(m.rowClass).not.toMatch(/\b(mid|end)\b/);
+    expect(m.lblW).toBeLessThanOrEqual(1);
+    await expect(page.getByRole('paragraph').filter({ hasText: 'Pick a list' })).toHaveCount(1);
+    expect(m.allBorder).toBe(m.river);
+    expect(m.allBg).toBe(m.wash);
+    expect(m.allShadow).toContain('inset');
+    expect(m.allShadow).toContain('-3px');
+    expect(m.nColor).toBe(m.river);
+    const row = page.locator('[aria-label="Lists"]');
+    await row.evaluate((el) => {
+      el.scrollLeft = 100;
+    });
+    await expect.poll(() => row.evaluate((el) => el.className), { timeout: 1000 }).toMatch(/\bmid\b/);
+    await row.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    await expect.poll(() => row.evaluate((el) => el.className), { timeout: 1000 }).toMatch(/\bend\b/);
+  });
+
+  test('BR-P2 disclosure', async ({ page }, info) => {
+    const t = page.locator('button.whenbtn');
+    await expect(t).toHaveAttribute('aria-expanded', 'false');
+    await expect(t).toHaveAttribute('aria-controls', 'find-panel');
+    const panelDisplay = await page.locator('#find-panel').evaluate((el) => getComputedStyle(el).display);
+    expect(panelDisplay).toBe('none');
+    expect(await page.getByRole('button', { name: /^Today/ }).count()).toBe(0);
+    await t.focus();
+    await page.keyboard.press('Space');
+    await expect(t).toHaveAttribute('aria-expanded', 'true');
+    expect(await page.locator('#find-panel').evaluate((el) => getComputedStyle(el).display)).not.toBe('none');
+    expect(await page.evaluate(() => document.activeElement?.classList.contains('whenbtn'))).toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(t).toHaveAttribute('aria-expanded', 'false');
+    expect(await page.evaluate(() => document.activeElement?.classList.contains('whenbtn'))).toBe(true);
+    await t.click();
+    await page.keyboard.press('Escape');
+    await expect(t).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('BR-P3 bands', async ({ page }) => {
+    await openWhen(page);
+    const bands = await page.evaluate(() => {
+      const probe = (v: string, prop: 'color' | 'backgroundColor') => {
+        const p = document.createElement('span');
+        p.style[prop] = `var(--${v})`;
+        document.documentElement.appendChild(p);
+        const c = getComputedStyle(p)[prop];
+        p.remove();
+        return c;
+      };
+      const lists = document.querySelector('.find.open .tiles-sec') as HTMLElement;
+      const dates = document.querySelector('.b-dates') as HTMLElement;
+      const filters = document.querySelector('.b-filters') as HTMLElement;
+      const lblLists = document.querySelector('.find.open .tiles-lbl') as HTMLElement;
+      const lblWhen = document.querySelector('.b-dates .band-lbl') as HTMLElement;
+      const lblQf = document.querySelector('.b-filters .band-lbl') as HTMLElement;
+      const toggle = document.querySelector('button.whenbtn[aria-expanded="true"] .cv') as HTMLElement;
+      const readLbl = (el: HTMLElement) => {
+        const cs = getComputedStyle(el);
+        return {
+          text: el.textContent?.trim() ?? '',
+          textTransform: cs.textTransform,
+          fontSize: cs.fontSize,
+          letterSpacing: cs.letterSpacing,
+          color: cs.color,
+        };
+      };
+      const vw = document.documentElement.clientWidth;
+      const bandEdge = (el: HTMLElement) => ({ left: el.getBoundingClientRect().left, w: el.getBoundingClientRect().width });
+      const chipBg = getComputedStyle(document.querySelector('.b-filters .chip')!).backgroundColor;
+      const surf = probe('surface', 'backgroundColor');
+      const tCs = getComputedStyle(document.querySelector('button.whenbtn[aria-expanded="true"]')!);
+      const cv = getComputedStyle(toggle).transform;
+      return {
+        listsBg: getComputedStyle(lists).backgroundColor,
+        datesBg: getComputedStyle(dates).backgroundColor,
+        filtersBg: getComputedStyle(filters).backgroundColor,
+        bandLists: probe('band-lists', 'backgroundColor'),
+        bandDates: probe('band-dates', 'backgroundColor'),
+        bandFilters: probe('band-filters', 'backgroundColor'),
+        lblLists: readLbl(lblLists),
+        lblWhen: readLbl(lblWhen),
+        lblQf: readLbl(lblQf),
+        river: probe('river', 'color'),
+        inkMuted: probe('ink-muted', 'color'),
+        pine: probe('pine', 'color'),
+        listsEdge: bandEdge(lists),
+        datesEdge: bandEdge(dates),
+        filtersEdge: bandEdge(filters),
+        vw,
+        chipBg,
+        surf,
+        toggleBg: tCs.backgroundColor,
+        toggleBorder: tCs.borderColor,
+        wash: probe('wash', 'backgroundColor'),
+        riverB: probe('river', 'backgroundColor'),
+        cv,
+      };
+    });
+    expect(bands.listsBg).toBe(bands.bandLists);
+    expect(bands.datesBg).toBe(bands.bandDates);
+    expect(bands.filtersBg).toBe(bands.bandFilters);
+    expect(bands.lblLists.text.toUpperCase()).toBe('PICK A LIST');
+    expect(bands.lblWhen.text).toBe('When');
+    expect(bands.lblQf.text).toBe('Quick filters');
+    expect(bands.lblLists.textTransform).toBe('uppercase');
+    for (const lbl of [bands.lblLists, bands.lblWhen, bands.lblQf]) {
+      expect(lbl.fontSize).toBe('12px');
+      expect(Math.abs(parseFloat(lbl.letterSpacing) - 0.12 * parseFloat(lbl.fontSize))).toBeLessThanOrEqual(0.05);
+    }
+    expect(bands.lblLists.color).toBe(bands.river);
+    expect(bands.lblWhen.color).toBe(bands.inkMuted);
+    expect(bands.lblQf.color).toBe(bands.pine);
+    expect(Math.round(bands.listsEdge.left)).toBe(0);
+    expect(Math.round(bands.datesEdge.left)).toBe(0);
+    expect(Math.round(bands.filtersEdge.left)).toBe(0);
+    expect(Math.abs(bands.listsEdge.w - bands.vw)).toBeLessThanOrEqual(1);
+    expect(bands.chipBg).toBe(bands.surf);
+    expect(bands.toggleBg).toBe(bands.wash);
+    expect(bands.toggleBorder).toBe(bands.riverB);
+    const rot = bands.cv.match(/matrix\(([^)]+)\)/);
+    expect(rot).toBeTruthy();
+    const nums = rot![1].split(',').map((x) => Math.round(parseFloat(x.trim()) * 1e10) / 1e10);
+    expect(nums[0]).toBe(-1);
+    expect(nums[3]).toBe(-1);
+  });
+
+  test('BR-P4 picked chip into view', async ({ page }) => {
+    await page.locator('[aria-label="Lists"]').evaluate((el) => {
+      el.scrollLeft = 0;
+    });
+    await page.evaluate(() => (document.querySelectorAll('[aria-label="Lists"] .tile')[7] as HTMLElement).click());
+    await expect.poll(async () => {
+      return page.evaluate(() => {
+        const row = document.querySelector('[aria-label="Lists"]') as HTMLElement;
+        const chip = document.querySelectorAll('[aria-label="Lists"] .tile')[7] as HTMLElement;
+        const rr = row.getBoundingClientRect();
+        const cr = chip.getBoundingClientRect();
+        const end = row.classList.contains('end');
+        const okRight = end ? cr.right <= rr.right + 0.5 : cr.right <= rr.right - 56 + 0.5;
+        return okRight && window.scrollY === 0;
+      });
+    }, { timeout: 2000 }).toBe(true);
+  });
+
+  test('BR-P5 keyboard and fades', async ({ page, browserName }) => {
+    const chipClearance = async () => {
+      await expect.poll(
+        async () =>
+          page.evaluate(() => {
+            const row = document.querySelector('[aria-label="Lists"]') as HTMLElement;
+            const chip = document.activeElement as HTMLElement;
+            if (!chip?.classList.contains('tile')) return false;
+            const rr = row.getBoundingClientRect();
+            const cr = chip.getBoundingClientRect();
+            const mid = row.classList.contains('mid') || row.classList.contains('end');
+            const end = row.classList.contains('end');
+            const leftFade = mid ? 40 : 0;
+            const rightFade = end ? 0 : 56;
+            return cr.left - 6 >= rr.left + leftFade - 0.5 && cr.right + 6 <= rr.right - rightFade + 0.5 && cr.top - 6 >= rr.top && cr.bottom + 6 <= rr.bottom;
+          }),
+        { timeout: 1000 },
+      ).toBe(true);
+    };
+    const search = page.locator('.srow-p .search input');
+    await search.focus();
+    let key = 'Tab';
+    await page.keyboard.press(key);
+    if (browserName === 'webkit' && !(await page.evaluate(() => document.activeElement?.classList.contains('whenbtn')))) {
+      await search.focus();
+      key = 'Alt+Tab';
+      test.info().annotations.push({ type: 'fixme', description: 'WebKit Tab skips buttons; walked with Alt+Tab #119' });
+      await page.keyboard.press(key);
+    }
+    await expect(page.locator('button.whenbtn')).toBeFocused();
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press(key);
+      await chipClearance();
+    }
+    await page.keyboard.press(key);
+    const inside = await page.evaluate(() => {
+      const find = document.querySelector('section.find')!;
+      const el = document.activeElement;
+      return el !== null && find.contains(el);
+    });
+    expect(inside).toBe(false);
+    const row = page.locator('[aria-label="Lists"]');
+    await row.evaluate((el) => {
+      el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+    });
+    await expect.poll(() => row.evaluate((el) => el.classList.contains('mid')), { timeout: 1000 }).toBe(true);
+    await page.locator('[aria-label="Lists"] .tile').nth(3).focus();
+    await page.keyboard.press(`Shift+${key}`);
+    await chipClearance();
+    await openWhen(page);
+    await search.focus();
+    await page.keyboard.press(key);
+    await expect(page.locator('button.whenbtn')).toBeFocused();
+    for (let i = 0; i < 8; i++) await page.keyboard.press(key);
+    const openNames = ['Today 1', 'Tonight', 'Weekend 5', 'Next 7 days 9'];
+    for (const n of openNames) {
+      await page.keyboard.press(key);
+      await expect(page.getByRole('button', { name: n })).toBeFocused();
+    }
+    await page.keyboard.press(key);
+    await expect(page.locator('input[type="date"]')).toBeFocused();
+    for (const n of ['Free 0', 'Kids 1', 'Truckee 22', 'Incline 13', 'More areas']) {
+      await page.keyboard.press(key);
+      await expect(page.getByRole('button', { name: new RegExp(`^${n.replace(' ', '\\s')}`) })).toBeFocused();
+    }
+  });
+
+  test.describe('BR-P6 reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+    test('instant scroll and no transitions', async ({ page }) => {
+      const cv = await page.locator('.whenbtn .cv').evaluate((el) => getComputedStyle(el).transitionDuration);
+      const tile = await page.locator('[aria-label="Lists"] .tile').first().evaluate((el) => getComputedStyle(el).transitionDuration);
+      expect(cv).toBe('0s');
+      expect(tile).toBe('0s');
+      await page.locator('[aria-label="Lists"]').evaluate((el) => {
+        el.scrollLeft = 0;
+      });
+      const t0 = Date.now();
+      await page.evaluate(() => (document.querySelectorAll('[aria-label="Lists"] .tile')[7] as HTMLElement).click());
+      await expect.poll(
+        async () =>
+          page.evaluate(() => {
+            const row = document.querySelector('[aria-label="Lists"]') as HTMLElement;
+            const chip = document.querySelectorAll('[aria-label="Lists"] .tile')[7] as HTMLElement;
+            const rr = row.getBoundingClientRect();
+            const cr = chip.getBoundingClientRect();
+            return cr.left >= rr.left && cr.right <= rr.right;
+          }),
+        { timeout: 300 },
+      ).toBe(true);
+      expect(Date.now() - t0).toBeLessThan(400);
+    });
+  });
+
+  test('BR-P7 fold', async ({ page }, info) => {
+    await page.goto('/?when=7d');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(250);
+    const m = await page.evaluate(() => {
+      const find = document.querySelector('section.find') as HTMLElement;
+      const day = document.querySelector('.day') as HTMLElement;
+      return {
+        findH: find.getBoundingClientRect().height,
+        findBottom: find.getBoundingClientRect().bottom,
+        dayTop: day.getBoundingClientRect().top,
+      };
+    });
+    expect(Math.abs(m.findH - 109)).toBeLessThanOrEqual(2);
+    expect(Math.abs(m.dayTop - m.findBottom - 16)).toBeLessThanOrEqual(2);
+    test.info().annotations.push({ type: 'first-event-top', description: String(Math.round(m.dayTop)) });
+  });
+
+  test('BR-P8 one search state', async ({ page }) => {
+    const search = page.locator('.srow-p .search input');
+    await search.fill('Sunday');
+    await page.waitForTimeout(300);
+    const vals = await page.locator('input[type="search"]').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+    expect(vals).toEqual(['Sunday', 'Sunday']);
+    await expect(page).toHaveURL(/q=Sunday/);
+  });
+
+  test('AC-S5-Q1-01 When hint', async ({ page }) => {
+    await page.goto('/?free=1&when=weekend');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(250);
+    await expect(page.getByRole('button', { name: 'When 2 filters on' })).toBeVisible();
+  });
+});
+
+test.describe('Brand refresh: phone header B desktop neutral', () => {
+  test('BR-P9 desktop neutral', async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('desktop'), 'desktop only');
+    await page.clock.install({ time: NOW });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(250);
+    await page.evaluate(() => document.querySelector('section.find')!.classList.add('open'));
+    const m = await page.evaluate(() => {
+      const band = getComputedStyle(document.querySelector('.band')!);
+      const panel = getComputedStyle(document.querySelector('.fpanel')!);
+      const lbl = getComputedStyle(document.querySelector('.band-lbl')!);
+      const ts = getComputedStyle(document.querySelector('.find.open .tiles-sec')!);
+      const s = document.querySelector('.search:not(.srch-d)')!.getBoundingClientRect();
+      const t = [...document.querySelectorAll<HTMLElement>('.lp .pill')].find((el) => /^Today/.test(el.textContent ?? ''))!.getBoundingClientRect();
+      const sw = document.querySelector('.switches')!.getBoundingClientRect();
+      return {
+        band: band.display,
+        panel: panel.display,
+        lbl: lbl.display,
+        tilesBg: ts.backgroundColor,
+        topDiff: Math.abs(s.top - t.top),
+        swBelow: sw.top > s.bottom,
+      };
+    });
+    expect(m.band).toBe('contents');
+    expect(m.panel).toBe('contents');
+    expect(m.lbl).toBe('none');
+    expect(['rgba(0, 0, 0, 0)', 'transparent']).toContain(m.tilesBg);
+    expect(m.topDiff).toBeLessThanOrEqual(4);
+    expect(m.swBelow).toBe(true);
   });
 });

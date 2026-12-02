@@ -1,5 +1,6 @@
 // R1c interactions: the date picker, the event sheet (close paths, focus return, width, reduced motion), the filter sheet, search and Kind.
 import { expect, test, type Page } from '@playwright/test';
+import { openWhen } from './finder';
 
 const NOW = new Date('2026-10-15T15:00:00Z'); // Thu Oct 15, 8:00 am PDT
 const PICKED = '00000000-0000-4000-8000-000000000005';
@@ -19,6 +20,7 @@ const isPhone = (name: string) => name.startsWith('phone');
 
 test('AC-R1c-04 the date input is bounded to today..today+120 and sets when=date:', async ({ page }) => {
   await open(page);
+  await openWhen(page);
   const input = page.locator('input[type="date"]');
   await expect(input).toHaveAttribute('min', '2026-10-15');
   await expect(input).toHaveAttribute('max', '2027-02-12');
@@ -187,11 +189,13 @@ test.describe('AC-R1c-14 the filter sheet (phone)', () => {
   });
   test('"Show 1 event" when one matches', async ({ page }) => {
     await open(page, '/?when=7d&kids=1');
+    await openWhen(page);
     await page.getByRole('button', { name: 'More areas' }).click(); // a one-row page never scrolls the finder away
     await expect(page.getByRole('dialog', { name: 'Filters' }).getByRole('button', { name: 'Show 1 event', exact: true })).toBeVisible();
   });
   test('Kind chips and the Kids switch change the count; More areas opens the sheet', async ({ page }) => {
     await open(page, '/?when=7d');
+    await openWhen(page);
     await page.getByRole('button', { name: 'More areas' }).click();
     const sheet = page.getByRole('dialog', { name: 'Filters' });
     await sheet.getByRole('button', { name: 'Music', exact: true }).click();
@@ -217,6 +221,7 @@ test.describe('the finder', () => {
   });
   test('pill counts: Today 1, Next 7 days 9 (This weekend 5 on desktop)', async ({ page }, info) => {
     await open(page);
+    await openWhen(page);
     await expect(page.getByRole('button', { name: 'Today 1' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Next 7 days 9' })).toBeVisible();
     await expect(page.getByRole('button', { name: isPhone(info.project.name) ? 'Weekend 5' : 'This weekend 5' })).toBeVisible();
@@ -234,10 +239,11 @@ test.describe('the finder', () => {
     await expect(page).toHaveURL(/cat=music/);
     await expect(page.locator('aside.rail li label', { hasText: /^Music/ }).locator('input')).toBeChecked();
   });
-  test('phone: Free / Kids / area chips with counts', async ({ page }, info) => {
+  test('phone: Quick filters chips with counts', async ({ page }, info) => {
     test.skip(!isPhone(info.project.name), 'phone only');
     await open(page);
-    const row = page.getByRole('group', { name: 'Narrow it down' });
+    await openWhen(page);
+    const row = page.getByRole('group', { name: 'Quick filters' });
     await expect(row.getByRole('button')).toHaveText(['Free 0', 'Kids 1', 'Truckee 22', 'Incline 13', 'More areas']);
     await row.getByRole('button', { name: 'Truckee 22' }).click();
     await expect(page).toHaveURL(/area=truckee/);
