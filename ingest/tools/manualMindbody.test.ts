@@ -272,3 +272,11 @@ describe('AC-B4-13 golden parity: pgTAP 42 payload equals the real mapper output
     expect(golden).toHaveLength(4);
   });
 });
+
+describe('AC-B4-03 hidden cancelled label inside the name (Bugbot on #106)', () => {
+  it('a .bw-session__canceled node nested in .bw-session__name never reaches the title, and the session is not cancelled', () => {
+    const html = '<div class="bw-widget__day"><div class="bw-session" data-bw-widget-mbo-class-id="7301"><div class="bw-session__time"><time class="hc_starttime" datetime="2026-12-05T13:00"></time><time class="hc_endtime" datetime="2026-12-05T13:30"></time></div><div class="bw-session__name"><span class="bw-session__type">Public Tour - </span>Public Tour - Come Check Out the Space<div class="bw-session__canceled">Cancelled</div></div></div></div>';
+    const r = mapMindbody(body(JSON.stringify({ class_sessions: html, calendar: '', filters: '{}' })), ROUND_CFG, NOW);
+    expect(r.items.map((i) => [i.title, i.cancelled ?? false])).toEqual([['Public Tour - Come Check Out the Space', false]]);
+  });
+});

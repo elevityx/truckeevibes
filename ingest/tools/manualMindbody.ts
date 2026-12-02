@@ -80,7 +80,7 @@ function typeLabel(el: cheerio.Cheerio<AnyNode>): string {
 
 function rawName(el: cheerio.Cheerio<AnyNode>): string {
   const clone = el.find('.bw-session__name').first().clone();
-  clone.find('.bw-session__type').remove();
+  clone.find('.bw-session__type, .bw-session__canceled').remove(); // a hidden "Cancelled" label must never reach the title (Bugbot on #106)
   return plainText(clone.text()).replace(/\s+/g, ' ').trim();
 }
 
