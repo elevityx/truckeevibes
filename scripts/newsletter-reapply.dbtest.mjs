@@ -1,4 +1,6 @@
-// Spec_Newsletter §9.4 / AC-X-01 (N1): the newsletter migration re-applies cleanly and preserves §9.4 fixture state.
+// Spec_Newsletter §9.4 / AC-X-01 (N1 + N2 + N3): newsletter migrations re-apply cleanly and preserve §9.4 fixture state
+// (settings, subscriber, one ordinary issue, one rehearsal issue with a send row); catalog = columns+defaults, RLS flags, constraints, triggers, indexes, function
+// signatures+bodies+config, EXECUTE ACLs and the newsletter cron jobs.
 // Run with `npm run db:test:reapply` (node:test) against a freshly reset local stack. Every case runs in a transaction that is rolled back.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,9 +16,13 @@ const mk = () => new pg.Client({
   user: decodeURIComponent(u.username), password: decodeURIComponent(u.password) || 'postgres', connectionTimeoutMillis: 5000,
 });
 const dir = join(REPO_ROOT, 'supabase', 'migrations');
-const file = readdirSync(dir).find((f) => f.endsWith('_newsletter.sql'));
-const SQL = file ? readFileSync(join(dir, file), 'utf8') : '';
+const nlFiles = readdirSync(dir)
+  .filter((f) => /^20261202000[123]00_newsletter/.test(f))
+  .sort();
+const SQL = nlFiles.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n\n');
 
+const N2 = nlFiles.some((f) => f.includes('00200'));
+const N3 = nlFiles.some((f) => f.includes('00300'));
 const SEED_EMAIL = 'reapply-seed@example.test';
 const REH_EMAIL = 'rehearse-owner@example.test';
 
@@ -26,28 +32,45 @@ const SVC_NL = [
   'svc_nl_peek_unsub', 'svc_nl_prepare', 'svc_nl_provider_event', 'svc_nl_release', 'svc_nl_set_prefs',
   'svc_nl_subscribe', 'svc_nl_suppress', 'svc_nl_undo', 'svc_nl_unsubscribe', 'svc_nl_wake_due', 'svc_nl_worker_begin',
 ];
+// N3 (§9.1): six more service_role RPCs (27 in all)
+const SVC_NL_N3 = ['svc_nl_issue_claim', 'svc_nl_issue_due', 'svc_nl_issue_finalize', 'svc_nl_issue_skip', 'svc_nl_materialize', 'svc_nl_store_payload'];
+const SVC_EXPECTED = [...SVC_NL, ...(N3 ? SVC_NL_N3 : [])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
+const NL_FN = `((n.nspname = 'private' and (p.proname like 'nl\\_%' escape '\\' or p.proname in ('run_newsletter_send', 'run_newsletter', 'set_nl_secret')))
+        or (n.nspname = 'public' and (p.proname like 'svc\\_nl\\_%' escape '\\' or p.proname like 'public\\_nl\\_%' escape '\\' or p.proname = 'admin_nl_stats')))`;
 const CATALOG_SQL = `
-  select coalesce(md5(string_agg(line, E'\\n' order by line)), '-') as snap from (
-    select 'col|' || c.table_schema || '|' || c.table_name || '|' || c.column_name || '|' || c.data_type || '|' || c.is_nullable as line
+  select coalesce(md5(string_agg(line, E'\\n' order by line)), '-') as snap, count(*)::int as n from (
+    select 'col|' || c.table_name || '|' || c.column_name || '|' || c.data_type || '|' || c.is_nullable || '|' || coalesce(c.column_default, '-') as line
       from information_schema.columns c
-     where c.table_schema = 'private' and c.table_name like 'nl_%'
+     where c.table_schema = 'private' and c.table_name like 'nl\\_%' escape '\\'
     union all
-    select 'idx|' || indexname || '|' || indexdef from pg_indexes where schemaname = 'private' and tablename like 'nl_%'
+    select 'tbl|' || c.relname || '|' || c.relrowsecurity || '|' || c.relforcerowsecurity
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'private' and c.relkind = 'r' and c.relname like 'nl\\_%' escape '\\'
     union all
-    select 'fn|' || n.nspname || '|' || p.proname || '|' || pg_get_function_identity_arguments(p.oid)
+    select 'con|' || t.relname || '|' || co.conname || '|' || pg_get_constraintdef(co.oid)
+      from pg_constraint co join pg_class t on t.oid = co.conrelid join pg_namespace n on n.oid = t.relnamespace
+     where n.nspname = 'private' and t.relname like 'nl\\_%' escape '\\'
+    union all
+    select 'trg|' || t.relname || '|' || tg.tgname || '|' || pg_get_triggerdef(tg.oid)
+      from pg_trigger tg join pg_class t on t.oid = tg.tgrelid join pg_namespace n on n.oid = t.relnamespace
+     where not tg.tgisinternal and n.nspname = 'private' and t.relname like 'nl\\_%' escape '\\'
+    union all
+    select 'idx|' || indexname || '|' || indexdef from pg_indexes where schemaname = 'private' and tablename like 'nl\\_%' escape '\\'
+    union all
+    select 'fn|' || n.nspname || '|' || p.proname || '|' || pg_get_function_identity_arguments(p.oid) || '|' || md5(p.prosrc) || '|' || p.prosecdef
+           || '|' || coalesce(array_to_string(p.proconfig, ','), '-')
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where (n.nspname = 'private' and (p.proname like 'nl\\_%' escape '\\' or p.proname in ('run_newsletter_send', 'set_nl_secret')))
-        or (n.nspname = 'public' and (p.proname like 'svc\\_nl\\_%' escape '\\' or p.proname like 'public\\_nl\\_%' escape '\\' or p.proname = 'admin_nl_stats'))
+     where ${NL_FN}
     union all
     select 'acl|' || n.nspname || '.' || p.proname || '|' || r.rolname || '|' || x.privilege_type
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace,
            lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
       join pg_roles r on r.oid = x.grantee
-     where x.privilege_type = 'EXECUTE'
-       and ((n.nspname = 'public' and (p.proname like 'svc\\_nl\\_%' escape '\\' or p.proname like 'public\\_nl\\_%' escape '\\' or p.proname = 'admin_nl_stats'))
-            or (n.nspname = 'private' and (p.proname like 'nl\\_%' escape '\\' or p.proname in ('run_newsletter_send', 'set_nl_secret'))))
+     where x.privilege_type = 'EXECUTE' and ${NL_FN}
        and r.rolname in ('anon', 'authenticated', 'service_role', 'postgres')
+    union all
+    select 'cron|' || jobname || '|' || schedule || '|' || command from cron.job where jobname in ('tv-newsletter-send', 'tv-newsletter')
   ) s`;
 
 async function inTx(fn) {
@@ -61,8 +84,8 @@ async function inTx(fn) {
   }
 }
 
-/** §9.4 fixture: non-default settings and one subscriber row (never touched by the migration body). */
-async function seedReplayState(c) {
+/** §9.4 fixture: non-default settings, one subscriber, and (N2) one ordinary issue with picks and owner state. */
+async function seedReplayState(c, { n2 = true } = {}) {
   await c.query(`update private.nl_settings set limit_day = 500, enroll_open = true,
       rehearsal_hashes = array[extensions.digest($1::text, 'sha256')::bytea] where id = 1`, [REH_EMAIL]);
   await c.query(`insert into private.nl_subscribers (email, email_hash, status, source, token_version, wording_version)
@@ -71,7 +94,28 @@ async function seedReplayState(c) {
   await c.query(`insert into private.nl_prefs (subscriber_id, weekly, monthly)
     select s.id, true, true from private.nl_subscribers s where s.email = $1
     on conflict (subscriber_id) do nothing`, [SEED_EMAIL]);
+  if (!n2) return;
+  await c.query(`update private.nl_settings set weekly_send_time = '17:00' where id = 1`);
+  await c.query(`insert into private.nl_issues (kind, code, rehearsal, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
+      fb_lock_at, fb_send_at, fb_cutoff_at, status, revision, owner_ok_revision, intro)
+    values ('weekly', 'W-2030-01-07', false, '2030-01-07', '2030-01-14', '2030-01-05 12:30Z', '2030-01-07 01:00Z', '2030-01-07 02:00Z',
+      '2030-01-07 06:00Z', '2030-01-07 14:30Z', '2030-01-07 15:00Z', '2030-01-07 19:00Z', 'proposed', 3, 3, 'Seeded issue intro.')`);
+  await c.query(`insert into private.nl_pick_journal (issue_id, revision, op, by, at)
+    select id, 3, 'propose', 'sql', '2030-01-05 12:30Z' from private.nl_issues where code = 'W-2030-01-07'`);
+  if (!N3) return;
+  // N3: one rehearsal issue with one send row holding a stored payload
+  await c.query(`insert into private.nl_issues (kind, code, rehearsal, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
+      fb_lock_at, fb_send_at, fb_cutoff_at, status, revision, locked_at)
+    values ('weekly', 'W-2030-01-07-R1', true, '2030-01-07', '2030-01-14', '2030-01-06 10:00Z', '2030-01-06 10:00Z', '2030-01-06 10:02Z',
+      '2030-01-06 12:00Z', '2030-01-06 10:00Z', '2030-01-06 10:02Z', '2030-01-06 12:00Z', 'sending', 3, '2030-01-06 10:00Z')`);
+  await c.query(`insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, payload_text, gate_ok_hash)
+    select i.id, s.id, 1, 'queued', 1, '{"to":"x"}', extensions.digest(convert_to('{"to":"x"}', 'UTF8'), 'sha256')
+      from private.nl_issues i, private.nl_subscribers s where i.code = 'W-2030-01-07-R1' and s.email = $1`, [SEED_EMAIL]);
 }
+
+const ISSUE_ROWS = `(select coalesce(string_agg(row_to_json(i)::text, '|' order by i.code), '-') from private.nl_issues i)
+      || '|' || (select coalesce(string_agg(row_to_json(j)::text, '|' order by j.id), '-') from private.nl_pick_journal j)`
+  + (N3 ? ` || '|' || (select coalesce(string_agg(row_to_json(x)::text, '|' order by x.id), '-') from private.nl_sends x)` : '');
 
 async function settingsSnap(c) {
   const { rows } = await c.query(`select limit_day::int, enroll_open, cardinality(rehearsal_hashes)::int as rh
@@ -83,27 +127,35 @@ async function dataMd5(c) {
   const { rows } = await c.query(`select coalesce(md5(
       (select row_to_json(s)::text from private.nl_settings s where id = 1) || '|' ||
       (select coalesce(string_agg(t::text, '|' order by t::text), '-') from private.nl_subscribers t) || '|' ||
-      (select coalesce(string_agg(p::text, '|' order by p::text), '-') from private.nl_prefs p)
+      (select coalesce(string_agg(p::text, '|' order by p::text), '-') from private.nl_prefs p) ||
+      ${N2 ? `'|' || ${ISSUE_ROWS}` : "''"}
     ), '-') as h`);
   return rows[0].h;
 }
 
 async function catalogSnap(c) {
   const { rows } = await c.query(CATALOG_SQL);
-  return rows[0].snap;
+  return rows[0];
 }
 
 async function cronSnapExceptNewsletter(c) {
   const { rows } = await c.query(`select coalesce(json_agg(row_to_json(j) order by j.jobname), '[]'::json) as snap
-      from (select jobname, schedule, command from cron.job where jobname is distinct from 'tv-newsletter-send') j`);
+      from (select jobname, schedule, command from cron.job
+             where jobname is distinct from 'tv-newsletter-send' and jobname is distinct from 'tv-newsletter') j`);
   return rows[0].snap;
 }
 
-async function assertGrantsAndCron(c, { requireSeed = true } = {}) {
+async function assertGrantsAndCron(c, { requireSeed = true, n2 = false } = {}) {
   const cron = await c.query(`select count(*)::int n from cron.job j
       where j.jobname = 'tv-newsletter-send' and j.schedule = '* * * * *'
         and j.command like '%private.run_newsletter_send()%'`);
   assert.equal(cron.rows[0].n, 1, 'tv-newsletter-send * * * * *');
+  if (n2) {
+    const nl = await c.query(`select count(*)::int n from cron.job j
+        where j.jobname = 'tv-newsletter' and j.schedule = '*/5 * * * *'
+          and j.command like '%private.run_newsletter()%'`);
+    assert.equal(nl.rows[0].n, 1, 'tv-newsletter */5 * * * *');
+  }
 
   const anonNl = await c.query(`select coalesce(json_agg(p.proname order by p.proname), '[]'::json) v
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -115,8 +167,8 @@ async function assertGrantsAndCron(c, { requireSeed = true } = {}) {
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname like 'svc\\_nl\\_%' escape '\\'
        and has_function_privilege('service_role', p.oid, 'EXECUTE')`);
-  assert.deepEqual(svc.rows[0].v, SVC_NL);
-  assert.equal(svc.rows[0].v.length, 21);
+  assert.deepEqual(svc.rows[0].v, SVC_EXPECTED);
+  assert.equal(svc.rows[0].v.length, N3 ? 27 : 21);
 
   const anonSvc = await c.query(`select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname like 'svc\\_nl\\_%' escape '\\'
@@ -129,57 +181,67 @@ async function assertGrantsAndCron(c, { requireSeed = true } = {}) {
   }
 }
 
-/** Simulate upgrade from b3c1328: drop N1 objects, then apply the migration (pre-N1 catalog captured first). */
-async function dropNewsletterN1(c) {
-  await c.query(`select cron.unschedule(jobid) from cron.job where jobname = 'tv-newsletter-send'`);
-  await c.query(`drop table if exists private.nl_worker, private.nl_alerts, private.nl_provider_events,
-      private.nl_mail_reservations, private.nl_mail_budget, private.nl_outbox, private.nl_abuse_counters,
-      private.nl_suppressions, private.nl_consent_log, private.nl_challenges, private.nl_prefs,
-      private.nl_subscribers, private.nl_settings cascade`);
-  await c.query(`drop function if exists public.admin_nl_stats()`);
-  for (const fn of SVC_NL) {
-    await c.query(`drop function if exists public.${fn} cascade`);
-  }
-  await c.query(`drop function if exists public.public_nl_enroll_open() cascade`);
-  await c.query(`drop function if exists public.public_nl_next_sends() cascade`);
+/** Simulate upgrade from b3c1328: drop every N1 and N2 object (tables, functions, cron jobs), so both files apply from scratch. */
+async function dropNewsletter(c) {
+  await c.query(`select cron.unschedule(jobid) from cron.job where jobname in ('tv-newsletter-send', 'tv-newsletter')`);
+  await c.query(`do $$
+    declare r record;
+    begin
+      for r in select c.oid::regclass as t from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                where n.nspname = 'private' and c.relkind = 'r' and c.relname like 'nl\\_%' escape '\\' loop
+        execute 'drop table if exists ' || r.t || ' cascade';
+      end loop;
+      for r in select p.oid::regprocedure as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                where ${NL_FN} loop
+        execute 'drop function if exists ' || r.f || ' cascade';
+      end loop;
+    end $$`);
 }
 
 before(async () => {
-  assert.ok(file, 'no migration named *_newsletter.sql');
+  assert.ok(nlFiles.length >= 1, 'no migration named 20261202000100_newsletter.sql');
   const c = mk();
   try { await c.connect(); await c.query('select 1'); } catch { throw new Error(`db_unreachable ${u.hostname}:${u.port}`); }
   await c.end();
 });
 after(() => {});
 
-test('(a) AC-X-01: apply twice after §9.4 seed; catalog unchanged; settings and subscriber unchanged; cron and grants match N1', async () => {
+test('(a) AC-X-01: apply twice after the §9.4 seed; catalog identical before and after each replay; seeded state preserved', async () => {
   await inTx(async (c) => {
-    await seedReplayState(c);
+    await seedReplayState(c, { n2: N2 });
     const cronBefore = await cronSnapExceptNewsletter(c);
     const catalog0 = await catalogSnap(c);
+    const snap0 = await dataMd5(c);
+    const s0 = await settingsSnap(c);
+    assert.ok(catalog0.n > 200, `catalog snapshot too small (${catalog0.n} lines)`);
     await c.query(SQL);
     const catalog1 = await catalogSnap(c);
-    const s1 = await settingsSnap(c);
-    assert.equal(s1.limit_day, 500);
-    assert.equal(s1.enroll_open, true);
-    assert.equal(s1.rh, 1);
-    const snap1 = await dataMd5(c);
+    assert.deepEqual(catalog1, catalog0, 'catalog identical after the first replay');
+    assert.deepEqual(await settingsSnap(c), s0);
+    assert.equal(await dataMd5(c), snap0, 'settings, subscriber, prefs, issue and journal rows unchanged by the first replay');
     await c.query(SQL);
-    const catalog2 = await catalogSnap(c);
-    const s2 = await settingsSnap(c);
-    assert.deepEqual(s2, s1);
-    const snap2 = await dataMd5(c);
-    assert.equal(snap2, snap1);
-    assert.deepEqual(catalog1, catalog2, 'catalog identical after second apply');
-    const cronAfter = await cronSnapExceptNewsletter(c);
-    assert.deepEqual(cronAfter, cronBefore, 'pre-existing cron jobs unchanged');
-    await assertGrantsAndCron(c);
+    assert.deepEqual(await catalogSnap(c), catalog0, 'catalog identical after the second replay');
+    assert.equal(await dataMd5(c), snap0, 'state unchanged by the second replay');
+    assert.equal(s0.limit_day, 500);
+    if (N2) {
+      const i = await c.query(`select status, revision, owner_ok_revision, intro from private.nl_issues where code = 'W-2030-01-07'`);
+      assert.deepEqual(i.rows[0], { status: 'proposed', revision: 3, owner_ok_revision: 3, intro: 'Seeded issue intro.' });
+      const w = await c.query(`select weekly_send_time::text from private.nl_settings where id = 1`);
+      assert.equal(w.rows[0].weekly_send_time, '17:00:00', 'N2 schedule setting preserved');
+    }
+    if (N3) {
+      const r = await c.query(`select x.state, x.payload_text from private.nl_sends x join private.nl_issues i on i.id = x.issue_id
+          where i.code = 'W-2030-01-07-R1'`);
+      assert.deepEqual(r.rows, [{ state: 'queued', payload_text: '{"to":"x"}' }], 'N3 rehearsal send row preserved');
+    }
+    assert.deepEqual(await cronSnapExceptNewsletter(c), cronBefore, 'pre-existing cron jobs unchanged');
+    await assertGrantsAndCron(c, { n2: N2 });
   });
 });
 
 test('(b) a changed settings limit_day is rejected with newsletter_state when the self-check is present', async () => {
   await inTx(async (c) => {
-    await seedReplayState(c);
+    await seedReplayState(c, { n2: N2 });
     await c.query(`update private.nl_settings set limit_day = 1 where id = 1`);
     const err = await c.query(SQL).then(() => null, (e) => e);
     if (!SQL.includes('newsletter_state')) {
@@ -191,17 +253,19 @@ test('(b) a changed settings limit_day is rejected with newsletter_state when th
   });
 });
 
-test('(c) AC-X-01 upgrade-from-b3c1328: drop N1, apply twice; catalog stable on re-apply', async () => {
+test('(c) AC-X-01 upgrade from b3c1328: no newsletter objects, apply twice; catalog equals the clean install', async () => {
   await inTx(async (c) => {
-    await dropNewsletterN1(c);
+    const clean = await catalogSnap(c);
+    const cronBefore = await cronSnapExceptNewsletter(c);
+    await dropNewsletter(c);
+    const gone = await c.query(`select count(*)::int n from pg_class cl join pg_namespace n on n.oid = cl.relnamespace
+        where n.nspname = 'private' and cl.relname like 'nl\\_%' escape '\\' and cl.relkind = 'r'`);
+    assert.equal(gone.rows[0].n, 0, 'upgrade base has no newsletter tables');
     await c.query(SQL);
-    const cat1 = await catalogSnap(c);
+    assert.deepEqual(await catalogSnap(c), clean, 'upgrade catalog equals the clean install');
     await c.query(SQL);
-    const cat2 = await catalogSnap(c);
-    assert.equal(cat1, cat2);
-    const cron = await c.query(`select count(*)::int n from cron.job j
-        where j.jobname = 'tv-newsletter-send' and j.schedule = '* * * * *'`);
-    assert.equal(cron.rows[0].n, 1);
-    await assertGrantsAndCron(c, { requireSeed: false });
+    assert.deepEqual(await catalogSnap(c), clean, 'upgrade catalog stable on re-apply');
+    assert.deepEqual(await cronSnapExceptNewsletter(c), cronBefore, 'pre-existing cron jobs unchanged');
+    await assertGrantsAndCron(c, { requireSeed: false, n2: N2 });
   });
 });

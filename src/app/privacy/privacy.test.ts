@@ -18,7 +18,7 @@ describe('AC-N0-04 /privacy/ copy', () => {
   const text = pageText();
 
   it('shows the consent wording version constant', () => {
-    expect(WORDING_VERSION).toBe('privacy-2026-12');
+    expect(WORDING_VERSION).toBe('privacy-2026-12-b');
     expect(text).toContain(WORDING_VERSION);
   });
 
@@ -31,7 +31,9 @@ describe('AC-N0-04 /privacy/ copy', () => {
     'Resend',
     'Turnstile',
     'Cloudflare Web Analytics',
-    'not on newsletter pages',
+    'every page',
+    'cookieless',
+    'clears them before',
     'keyed code',
     'never the IP address itself',
     'hourly counters',
@@ -43,6 +45,10 @@ describe('AC-N0-04 /privacy/ copy', () => {
   ]) {
     it(`mentions: ${needle}`, () => expect(text).toContain(needle));
   }
+
+  it('does not say Web Analytics is off on newsletter pages (§16.16)', () => {
+    expect(text).not.toContain('not on newsletter pages');
+  });
 
   it('does not describe deferred interest or click tracking as something we collect', () => {
     const lower = text.toLowerCase();

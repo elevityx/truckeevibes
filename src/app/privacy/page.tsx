@@ -37,7 +37,9 @@ export default function PrivacyPage() {
               <li>Resend is our email processor. It sends and delivers our mail.</li>
               <li>Cloudflare Turnstile runs the bot check when you subscribe.</li>
               <li>
-                Cloudflare Web Analytics measures traffic on the main site. It is not on newsletter pages.
+                Cloudflare Web Analytics measures traffic on every page, including newsletter pages. It is
+                cookieless. It never sees the link codes in those emails because the newsletter page clears them
+                before any other script runs.
               </li>
             </ul>
 

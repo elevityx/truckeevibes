@@ -27,6 +27,12 @@ export default defineConfig({
     // 360 in WebKit: only the protocol routes for home and the header-B suite (scroll width, taps, axe, keyboard), not every spec again.
     { name: 'phone360-webkit-light', grep: PHONE360_WEBKIT, use: { ...phone360, browserName: 'webkit', colorScheme: 'light' } },
     { name: 'phone360-webkit-dark', grep: PHONE360_WEBKIT, use: { ...phone360, browserName: 'webkit', colorScheme: 'dark' } },
+    // §16.16 AC-N1-47: WebKit (Chromium is covered by the projects above).
+    {
+      name: 'webkit-newsletter-analytics',
+      testMatch: /newsletter-analytics\.spec\.ts/,
+      use: { browserName: 'webkit', ...desktop },
+    },
   ],
   webServer: process.env.PW_BASE_URL ? undefined : { command: 'node scripts/serve-out.mjs --port 4173', port: 4173, reuseExistingServer: !process.env.CI },
 });

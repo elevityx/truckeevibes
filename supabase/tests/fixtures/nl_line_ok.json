@@ -1,0 +1,19 @@
+{
+  "ok": [
+    "Bass legend live.",
+    "Sun 6 pm at Crystal Bay, Truckee.",
+    "A fine community gathering at the park.",
+    "Free kids art hour downtown."
+  ],
+  "bad": [
+  "SHORT",
+  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "Visit https://evil.example.test for tickets",
+    "50% off tickets!!",
+    "BIG SALE TODAY",
+    "Sponsored by acme",
+    "Buy now at the door",
+    "x < y",
+    "www.evil.example.test"
+  ]
+}

@@ -47,13 +47,15 @@ select is(
      'private.autopilot_control', 'private.autopilot_log', 'private.autopilot_reports',
      'private.blocked_terms', 'private.ingest_grants', 'private.ingest_nonces', 'private.lights_mirror', 'private.lights_mirror_holds',
      'private.lights_mirror_runs', 'private.nl_abuse_counters', 'private.nl_alerts', 'private.nl_challenges', 'private.nl_consent_log',
-     'private.nl_mail_budget', 'private.nl_mail_reservations', 'private.nl_outbox', 'private.nl_prefs', 'private.nl_provider_events',
-     'private.nl_settings', 'private.nl_subscribers', 'private.nl_suppressions', 'private.nl_worker', 'private.notify_log',
+     'private.nl_issues', 'private.nl_lock_snapshots', 'private.nl_mail_budget', 'private.nl_mail_reservations', 'private.nl_outbox',
+     'private.nl_owner_buzz', 'private.nl_pick_exclusions', 'private.nl_pick_journal', 'private.nl_picks', 'private.nl_prefs',
+     'private.nl_provider_events', 'private.nl_sends', 'private.nl_sent_snapshots', 'private.nl_settings', 'private.nl_subscribers', 'private.nl_suppressions',
+     'private.nl_worker', 'private.notify_log',
      'public.admins', 'public.areas', 'public.categories', 'public.event_categories', 'public.event_changes', 'public.events',
      'public.geocode_usage', 'public.held_runs', 'public.owner_activity', 'public.regions', 'public.review_cards', 'public.series',
      'public.source_event_versions', 'public.source_events', 'public.source_runs', 'public.sources', 'public.suppressions',
      'public.venues']) x),
-  'M0 + M1 + W1 + Autopilot M1 + Newsletter N1 tables in public + private are exactly the expected set (41)');
+  'M0 + M1 + W1 + Autopilot M1 + Newsletter N1 + N2 issue tables + N3 nl_sends in public + private are exactly the expected set (49)');
 select has_extension('pg_trgm', 'pg_trgm extension is installed');
 select has_extension('pg_cron', 'pg_cron extension is installed');
 select has_extension('pg_net', 'pg_net extension is installed');
@@ -141,13 +143,14 @@ select is(pg_temp.fn_list('service_role', 'public'),
      'svc_cluster_and_publish(integer)', 'svc_ingest_batch(text, jsonb, jsonb)', 'svc_ingest_nonce(text)', 'svc_issue_run_grants()',
      'svc_manual_grant(text)',      'svc_manual_grant_requested(text)', 'svc_nl_budget_reserve(text, text)', 'svc_nl_challenge_peek(bytea)', 'svc_nl_confirm(bytea)',
      'svc_nl_delete(uuid, integer, timestamp with time zone)', 'svc_nl_fresh_link(uuid, integer, bytea)', 'svc_nl_get_prefs(uuid, integer, timestamp with time zone)',
-     'svc_nl_mark(text, uuid, text, text, text, integer)', 'svc_nl_outbox_claim(uuid, integer)', 'svc_nl_outbox_fill(uuid, text)',
+     'svc_nl_issue_claim(uuid, uuid, integer)', 'svc_nl_issue_due()', 'svc_nl_issue_finalize(uuid)', 'svc_nl_issue_skip(uuid, text)',
+     'svc_nl_mark(text, uuid, text, text, text, integer)', 'svc_nl_materialize(uuid, text)', 'svc_nl_outbox_claim(uuid, integer)', 'svc_nl_outbox_fill(uuid, text)',
      'svc_nl_pause(uuid, integer, timestamp with time zone, integer)', 'svc_nl_peek_unsub(uuid, integer)', 'svc_nl_prepare(text, uuid)',
      'svc_nl_provider_event(text, text, text, bytea[], text, text)', 'svc_nl_release(uuid)', 'svc_nl_set_prefs(uuid, integer, timestamp with time zone, jsonb)',
-     'svc_nl_subscribe(text, jsonb, text, bytea, bytea)', 'svc_nl_suppress(bytea, text)', 'svc_nl_undo(uuid, integer, uuid)',
+     'svc_nl_store_payload(text, uuid, text, bytea)', 'svc_nl_subscribe(text, jsonb, text, bytea, bytea)', 'svc_nl_suppress(bytea, text)', 'svc_nl_undo(uuid, integer, uuid)',
      'svc_nl_unsubscribe(uuid, integer, timestamp with time zone, boolean)', 'svc_nl_wake_due()', 'svc_nl_worker_begin(uuid)',
      'svc_set_venue_geocode(uuid, double precision, double precision, text)', 'svc_weekly_report()']) x),
-  'AC-M1-05 / Autopilot AC-M1-02 / Newsletter N1 service_role EXECUTE in public is exactly the thirty-two svc_* routines');
+  'AC-M1-05 / Autopilot AC-M1-02 / Newsletter N1 + N3 service_role EXECUTE in public is exactly the thirty-eight svc_* routines');
 select is(pg_temp.fn_list('service_role', 'private'), '{}'::text[], 'service_role executes nothing in private');
 select is(pg_temp.fn_list('anon', 'private'), '{}'::text[], 'anon executes nothing in private');
 select is(pg_temp.fn_list('authenticated', 'private'), '{}'::text[], 'authenticated executes nothing in private');
