@@ -1,4 +1,5 @@
 import Lockup from '@/components/brand/Lockup';
+import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import { SISTER_SITES } from '@/config/features';
 
 function Site({ name, href }: { name: string; href: string | null }) {
@@ -17,6 +18,7 @@ export default function Footer() {
             <a href="/about/">About</a>
             <a href="/sources/#add">Add your calendar</a>
             <a href="/bot/">Our bot</a>
+            <NewsletterEntry kind="footer" />
           </nav>
         </div>
         <p className="small">

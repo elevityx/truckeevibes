@@ -7,6 +7,7 @@ import FinderBar from '@/components/home/FinderBar';
 import { finderCounts } from '@/components/home/finderCounts';
 import Hero from '@/components/home/Hero';
 import PicksRow from '@/components/home/PicksRow';
+import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import Tiles from '@/components/home/Tiles';
 import { supabaseConfigured } from '@/config/public-env';
 import { areaCounts, kindCounts, type BuildCounts } from '@/lib/data/firstPaint';
@@ -223,6 +224,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
           />
         </div>
         {active === 'all' && nActive === 0 && view === 'list' && <PicksRow picks={livePicks} tz={TZ} onOpen={open} />}
+        {active === 'all' && <NewsletterEntry kind="banner" />}
       </div>
 
       <div className="wrap cols">

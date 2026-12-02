@@ -7,15 +7,16 @@ interface Props {
   onToken(t: string): void;
   onExpire?(): void;
   resetKey?: number;
+  action?: string;
 }
 
 /** Changing `resetKey` remounts the widget, which gives a fresh token. */
-export default function Turnstile({ onToken, onExpire, resetKey = 0 }: Props) {
+export default function Turnstile({ onToken, onExpire, resetKey = 0, action }: Props) {
   return (
     <TurnstileWidget
       key={resetKey}
       siteKey={publicEnv.turnstileSiteKey}
-      options={{ theme: 'dark', size: 'flexible' }}
+      options={{ theme: 'dark', size: 'flexible', ...(action ? { action } : {}) }}
       onSuccess={onToken}
       onExpire={onExpire}
     />

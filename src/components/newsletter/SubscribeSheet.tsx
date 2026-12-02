@@ -1,0 +1,138 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Sheet from '@/components/ui/Sheet';
+import Turnstile from '@/components/ui/Turnstile';
+import type { NlEmailPrefs, NlSource } from '@/lib/data/newsletter';
+import { nlSubscribe } from '@/lib/data/newsletter';
+import EmailsChoice from './EmailsChoice';
+import { MailGlyph, PrivacyFine } from './parts';
+import './newsletter.css';
+
+interface Props {
+  source: NlSource;
+  onClose(): void;
+}
+
+type Step = 'form' | 'bot' | 'sending' | 'done';
+
+const DEFAULT_PREFS: NlEmailPrefs = { weekly: true, monthly: true };
+
+/** Screen 1–2: subscribe by email with Turnstile (§4.7). */
+export default function SubscribeSheet({ source, onClose }: Props) {
+  const [email, setEmail] = useState('');
+  const [curated, setCurated] = useState(true);
+  const [prefs, setPrefs] = useState<NlEmailPrefs>(DEFAULT_PREFS);
+  const [step, setStep] = useState<Step>('form');
+  const [reset, setReset] = useState(0);
+  const tokenRef = useRef('');
+  const submittedEmail = useRef('');
+
+  const submit = () => {
+    if (!email.trim() || step !== 'form') return;
+    submittedEmail.current = email.trim();
+    setStep('bot');
+  };
+
+  const onToken = useCallback((t: string) => {
+    tokenRef.current = t;
+    setStep('sending');
+  }, []);
+
+  useEffect(() => {
+    if (step !== 'sending') return;
+    let live = true;
+    const token = tokenRef.current;
+    const activePrefs = curated
+      ? { weekly: true, monthly: true }
+      : prefs;
+    void nlSubscribe(submittedEmail.current, token, source, activePrefs)
+      .then(() => live && setStep('done'))
+      .catch(() => live && setStep('done'))
+      .finally(() => {
+        tokenRef.current = '';
+        setReset((n) => n + 1);
+      });
+    return () => {
+      live = false;
+    };
+  }, [step, source, curated, prefs]);
+
+  return (
+    <Sheet label="Get our picks by email" onClose={onClose}>
+      <div className="nl-sb">
+        {step === 'done' ? (
+          <>
+            <div className="center">
+              <MailGlyph />
+            </div>
+            <h2 className="center">Check your email</h2>
+            <p className="center lede">
+              We sent a confirmation link to <b>{submittedEmail.current}</b>. Tap <b>Confirm</b> in that email and the picks start this Sunday.
+            </p>
+            <p className="center lede">Nothing there in a few minutes? Check spam or Promotions.</p>
+            <button type="button" className="btn primary" onClick={onClose}>
+              Back to events
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="eyebrow">Free · email only</p>
+            <h2>Get our picks by email</h2>
+            <p className="lede">
+              The best events around Truckee and North Lake Tahoe, picked by a local. No account, no password.
+            </p>
+            <label className={`choice${curated ? ' def' : ''}`}>
+              <input
+                type="checkbox"
+                checked={curated}
+                onChange={() => setCurated((c) => !c)}
+                aria-describedby="nl-curated-desc"
+              />
+              <span>
+                <b>Curated picks</b>
+                <span id="nl-curated-desc" className="lede">
+                  {' '}
+                  Sunday evenings: our 5–7 best events for the coming week, after our latest sweep of events. Plus once a month: the month ahead.
+                </span>
+              </span>
+            </label>
+            <details>
+              <summary>More options (optional)</summary>
+              <p className="eyebrow" style={{ marginTop: 4 }}>
+                Emails
+              </p>
+              <EmailsChoice value={prefs} onChange={setPrefs} idPrefix="nl-sheet" />
+            </details>
+            <label className="eyebrow" htmlFor="nl-email">
+              Your email
+            </label>
+            <input
+              id="nl-email"
+              className="field"
+              type="email"
+              autoComplete="email"
+              value={email}
+              style={{ marginTop: 6 }}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            {step === 'bot' || step === 'sending' ? (
+              <div className="turnstile-wrap">
+                <Turnstile
+                  onToken={onToken}
+                  onExpire={() => setStep('form')}
+                  resetKey={reset}
+                  action="subscribe"
+                />
+              </div>
+            ) : null}
+            <button type="button" className="btn primary" disabled={!email.trim() || step !== 'form'} onClick={submit}>
+              {step === 'sending' ? 'Subscribing…' : 'Subscribe'}
+            </button>
+            <PrivacyFine />
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}

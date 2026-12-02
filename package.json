@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "node --run snapshot && next build",
+    "build": "node --run snapshot && next build && node scripts/patch-newsletter-head.mjs",
     "snapshot": "tsx scripts/build-snapshot.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
