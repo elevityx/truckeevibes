@@ -32,6 +32,32 @@ afterEach(async () => {
 });
 
 describe('AC-N1-45 Unsubscribed page', () => {
+  it('shows done with Undo hidden when undo_token is null', async () => {
+    const unsub = vi.mocked((await import('@/lib/data/newsletter')).nlManageUnsubscribe);
+    unsub.mockResolvedValue({ ok: true });
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => { root!.render(createElement(UnsubApp)); });
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.textContent).toContain("You're unsubscribed");
+    expect(box.querySelectorAll('button').some((b) => b.textContent?.includes('Undo'))).toBe(false);
+  });
+
+  it('renders done for an undo credential on peek', async () => {
+  const data = await import('@/lib/data/newsletter');
+  vi.mocked(data.nlManagePeek).mockResolvedValue({ ok: true, kind: 'undo' });
+  sessionStorage.setItem('nl:cred', 't=undo-token');
+  box = document.createElement('div');
+  document.body.appendChild(box);
+  root = createRoot(box);
+  await act(async () => { root!.render(createElement(UnsubApp)); });
+  await act(async () => { await Promise.resolve(); });
+  expect(box.textContent).toContain("You're unsubscribed");
+});
+
   it('offers fresh link, not manage controls, with only an unsub credential', async () => {
     box = document.createElement('div');
     document.body.appendChild(box);

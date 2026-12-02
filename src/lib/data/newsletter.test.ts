@@ -1,0 +1,100 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const rpc = vi.fn();
+
+vi.mock('@/config/public-env', () => ({
+  publicEnv: { supabaseUrl: 'https://example.supabase.co', supabaseKey: 'pk', turnstileSiteKey: '', siteUrl: 'https://truckeevibes.com' },
+  supabaseConfigured: () => true,
+}));
+vi.mock('@/lib/supabase/client', () => ({
+  getSupabase: () => ({ rpc }),
+}));
+
+import {
+  nlEnrollOpen,
+  nlManageConfirm,
+  nlManageUndo,
+  nlManageUnsubscribe,
+} from './newsletter';
+
+describe('nlEnrollOpen (AC-N1-46, Amendment N1d-1 #1)', () => {
+  afterEach(() => {
+    rpc.mockReset();
+  });
+
+  it('returns true when the RPC returns true', async () => {
+    rpc.mockResolvedValue({ data: true, error: null });
+    await expect(nlEnrollOpen()).resolves.toBe(true);
+  });
+
+  it('returns false when the RPC returns false', async () => {
+    rpc.mockResolvedValue({ data: false, error: null });
+    await expect(nlEnrollOpen()).resolves.toBe(false);
+  });
+
+  it('returns false when the RPC errors', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'down' } });
+    await expect(nlEnrollOpen()).resolves.toBe(false);
+  });
+
+  it('dedupes concurrent enroll checks to one RPC per page load', async () => {
+    rpc.mockResolvedValue({ data: true, error: null });
+    await Promise.all([nlEnrollOpen(), nlEnrollOpen(), nlEnrollOpen()]);
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not treat ?nlfixture=1 as enrollment open', async () => {
+    rpc.mockResolvedValue({ data: false, error: null });
+    window.history.pushState({}, '', '/?nlfixture=1');
+    await expect(nlEnrollOpen()).resolves.toBe(false);
+    expect(rpc).toHaveBeenCalledWith('public_nl_enroll_open');
+    window.history.pushState({}, '', '/');
+  });
+});
+
+describe('manage response contract (§16.6 item 2)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('nlManageConfirm reads prefs_token only, not token', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ ok: true, token: 'wrong' }),
+      }),
+    );
+    await expect(nlManageConfirm('c=abc')).resolves.toEqual({ ok: false, code: 'forbidden' });
+  });
+
+  it('nlManageUndo returns prefs_token from the response', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ ok: true, prefs_token: 'fresh-prefs' }),
+      }),
+    );
+    await expect(nlManageUndo('t=undo')).resolves.toEqual({ ok: true, prefsToken: 'fresh-prefs' });
+  });
+
+  it('nlManageUnsubscribe reads undo_token only', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ ok: true, undo_token: 'undo-tok' }),
+      }),
+    );
+    await expect(nlManageUnsubscribe('t=prefs')).resolves.toEqual({ ok: true, undoToken: 'undo-tok' });
+  });
+});

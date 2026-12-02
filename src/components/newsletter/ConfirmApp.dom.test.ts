@@ -63,4 +63,13 @@ describe('AC-N1-44 Confirm page', () => {
     expect(box.textContent).toContain("You're in");
     expect(box.textContent).toContain('Your first picks arrive this Sunday evening.');
   });
+
+  it('links to plain /newsletter/manage/ without a token in the URL', async () => {
+    await mount();
+    await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
+    await act(async () => { await Promise.resolve(); });
+    const link = box.querySelector<HTMLAnchorElement>('a.btn.primary')!;
+    expect(link.getAttribute('href')).toBe('/newsletter/manage/');
+    expect(link.getAttribute('href')).not.toMatch(/[#?]t=/);
+  });
 });

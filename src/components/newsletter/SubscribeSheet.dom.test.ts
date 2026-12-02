@@ -71,6 +71,59 @@ describe('AC-N1-43 Subscribe sheet copy and toggles', () => {
     });
     expect(box.textContent).toContain('Check your email');
   });
+
+  it('sends Weekly/Monthly toggles, not a separate curated override', async () => {
+    await mount();
+    const details = box.querySelector('details')!;
+    await act(async () => {
+      details.open = true;
+      details.dispatchEvent(new Event('toggle', { bubbles: true }));
+    });
+    const monthly = details.querySelector<HTMLInputElement>('#nl-sheet-monthly')!;
+    await act(async () => { monthly.click(); });
+    const curated = box.querySelector<HTMLInputElement>('label.choice input')!;
+    await act(async () => { curated.click(); });
+    const email = box.querySelector<HTMLInputElement>('#nl-email')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setValue.call(email, 'you@example.test');
+      email.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
+    await act(async () => { box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(subscribe).toHaveBeenCalledWith(
+      'you@example.test',
+      'tok',
+      'sheet',
+      { weekly: false, monthly: false },
+    );
+  });
+
+  it('styles the email field (.nl-sb .field)', () => {
+    const input = box.querySelector<HTMLInputElement>('#nl-email')!;
+    expect(input.classList.contains('field')).toBe(true);
+    const border = getComputedStyle(input).borderTopWidth;
+    expect(Number.parseFloat(border)).toBeGreaterThan(0);
+    expect(getComputedStyle(input).color).not.toBe('');
+  });
+
+  for (const status of [403, 413, 500] as const) {
+    it(`shows Check your email after subscribe HTTP ${status}`, async () => {
+      subscribe.mockRejectedValueOnce(Object.assign(new Error('network'), { status }));
+      await mount();
+      const email = box.querySelector<HTMLInputElement>('#nl-email')!;
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      await act(async () => {
+        setValue.call(email, 'you@example.test');
+        email.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
+      await act(async () => { box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click(); });
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      expect(box.textContent).toContain('Check your email');
+    });
+  }
 });
 
 describe('AC-N1-44 subscribe does not POST before Turnstile', () => {
