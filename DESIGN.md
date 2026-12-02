@@ -1,6 +1,6 @@
 # TruckeeVibes design rules (DESIGN.md)
 
-**Revision**: 2 (Brand Kit v2, 2026-12-01) · **Tokens**: `src/styles/tokens.json` version 2 · **Status**: approved look; the UI still runs revision 1 until the redesign ships through Plan → Spec.
+**Revision**: 3 (brand refresh build S1, 2026-12-02) · **Tokens**: `src/styles/tokens.json` version 2 (sha in `tokens.test.ts`) · **Status**: approved look; the UI still runs revision 1 until the redesign ships through Plan → Spec.
 
 This file is the rulebook for how truckeevibes.com looks. It does not change any UI by itself.
 
@@ -83,16 +83,6 @@ Daylight is the default and the brand's face; After dark follows `prefers-color-
 | Food & drink | `cocoa` | `tint-food` |
 | Other / no list | `ink` | `surface-raised` |
 
-## Approved sizes not yet in tokens.json
-The approved combo uses a few sizes that differ from the revision-1 type and space tokens. They are part of the approved look; the redesign Spec adds them to `tokens.json` (with a new sha pin) before any component uses them. Until then the tokens stay as they are.
-
-| What | Approved look | Token today |
-|---|---|---|
-| Row title | 16/20 | `row-title` 16.5/20 |
-| Date-chip day numeral | 22 px display 800 (18 on phone) | `date-day` 21 px text 700 |
-| Gap between rows in a day | 6 px | `space-2` 8 px |
-| Event row radius | 10 px (`radius-md`) | `radius-lg` usage says 16 px for rows |
-
 ## Type
 Display **Bricolage Grotesque** (OFL; opsz 12–96, wdth 75–100, wght 200–800) for the wordmark, hero, titles, day heads and big counts. Text **Atkinson Hyperlegible Next** (OFL) for everything else. Both self-hosted (see Learnings: never fetch Google css2 at build). Counts and times always use `font-variant-numeric: tabular-nums`.
 
@@ -101,6 +91,7 @@ Display **Bricolage Grotesque** (OFL; opsz 12–96, wdth 75–100, wght 200–80
 | wordmark | 24 phone, 26 desktop header (40 large) | 800 | width 90, −0.02em |
 | hero | 36/38 phone, 44/46 desktop | 800 | −0.02em, `text-wrap: balance` |
 | h1 / h2 | 32/36 · 24/28 | 800 · 700 | display |
+| date day | 22/22 desktop, 18/18 phone | 800 | display, tabular |
 | day head | 18 phone, 20/24 desktop | 700 | display, 2 px `ink` rule below |
 | list count | 20 phone, 25 desktop | 600 | display, wdth 75, opsz 24, tabular, `ink-muted` (river when selected) |
 | body | 16/24 | 400 | measure about 65 ch |
@@ -112,8 +103,8 @@ Display **Bricolage Grotesque** (OFL; opsz 12–96, wdth 75–100, wght 200–80
 | tag | 11.5/17 | 700 | caps, 0.04em |
 
 ## Space, radius, shadow, motion
-- Space: `space-1` 4 … `space-12` 48 (multiples of 4, plus the 6 px row gap listed above). Tight inside groups, generous between sections. Page max 1120 px, 16 px gutter. Breakpoints 760 (desktop type, finder row, row time column) and 1024 (rail).
-- Radius: `radius-sm` 4 for the search field, When buttons, quick-filter chips, phone list chips and tags; `radius-md` 10 for rows, date chips, notices; `radius-lg` 16 for the rail and cards; `radius-pill` for buttons and the Menu button; `radius-sheet` for sheets.
+- Space: `space-1` 4 … `space-12` 48 (multiples of 4); `space-row` 6 px between event rows in a day group. Tight inside groups, generous between sections. Page max 1120 px, 16 px gutter. Breakpoints 760 (desktop type, finder row, row time column) and 1024 (rail).
+- Radius: `radius-sm` 4 for the search field, When buttons, quick-filter chips, phone list chips and tags; `radius-chip-sm` 8 for the phone date chip; `radius-md` 10 for rows, date chips, notices; `radius-lg` 16 for the rail and cards; `radius-pill` for buttons and the Menu button; `radius-sheet` for sheets.
 - Shadow: rows and cards use a line, never a shadow. `shadow-sheet` for sheets, `shadow-float` for the one floating phone control.
 - Motion: 180 ms `cubic-bezier(0,0,.2,1)`; row hover 120 ms; the menu and sheets slide; nothing loops; `prefers-reduced-motion` removes every transition.
 
@@ -123,7 +114,7 @@ Display **Bricolage Grotesque** (OFL; opsz 12–96, wdth 75–100, wght 200–80
 | Lock-up | Ridge badge (white disc, ink ring, river ridge, alpenglow sun) + wordmark; 30 px badge phone, 34 px desktop; 10 px gap; min 44 px tall link. Badge alone for favicon (≥ 16 px). |
 | Header | `ground` background, 1 px `line-strong` bottom. Desktop 88 px tall with text links (Sources, About; 15/700, underline 2 px on hover). Phone 70 px with a Menu button (pill, 1 px `line-strong`, menu mark); its panel is `surface` with a `line-strong` edge. |
 | List index (desktop and phone ≥ 760) | "Pick a list" (15/700). Ruled grid: 4 columns desktop (64 px rows), 2 columns below 760 (48 px), `line-strong` rules, no card. Icon 23/19 px in the list ink; count right-aligned. Hover `wash`; pressed `surface-raised`; selected `wash` + inset 3 px `river` underline + river text and count. |
-| Search bar | 44 px, `surface`, 1.5 px `line-strong`, `radius-sm`, 20 px search icon, placeholder "Search 210 events" (live count) in `ink-muted`. Hover river outline; focus ring river. No card around the finder; 1 px `line` below it. |
+| Search bar | 44 px, `surface`, 1.5 px `line-strong`, `radius-sm`, 20 px search icon, text 16 px (iOS Safari zooms on focus below 16 px; the hidden Pick-a-date input is 16 px for the same reason), placeholder "Search 210 events" (live count) in `ink-muted`. Hover river outline; focus ring river. No card around the finder; 1 px `line` below it. |
 | When buttons | Today (count), Tonight, This weekend / Weekend (count), Next 7 days (count), Pick a date. 44 px, `radius-sm`, `surface`, 1.5 px `line-strong`; count 400 tabular `ink-muted`. Pressed: `river` fill, `on-river` text. Desktop one row; phone wraps. |
 | Quick filters (phone) | Free, Kids, then towns with counts; same chip as When; a sideways row. Desktop uses the Free / Kids OK switches and the rail. |
 | Phone header B, closed | Row 1: search (flex) + When toggle (44 px, calendar icon + chevron). Row 2: the eight lists as one horizontal swipe row of 44 px chips (icon + name + count), scroll-snap, a 56 px edge fade showing more; the picked chip scrolls into view. 177 px of controls; first event at 433 px on 390 × 844. |
@@ -153,5 +144,6 @@ Neighborly, plain-spoken, lively. Sentence case, facts first, under 20 words, no
 ## Changelog
 | Date | Rev | Change |
 |---|---|---|
+| 2026-12-02 | 3 | Approved sizes moved into tokens.json: row-title 16/20, date-day 22/800 (display), date-day-sm 18, list-count 25 / list-count-sm 20, group-head-sm 18/22, band-label 12/16, space-row 6 px, radius-chip-sm 8. New sha. Event-sheet numeral 42 → 44 px. |
 | 2026-12-01 | 2 | Brand Kit v2. Approved combo + phone header B. New tokens: `wash`, `band-lists`, `band-dates`, `band-filters` (palette mixes), `lupine`, `lake`, `cocoa`, `aspen-ink`, seven `tint-*`. D's calendar sand mapped to `surface-raised`. No UI change in this revision. |
 | 2026-10-17 | 1 | Baseline: Daylight / After dark palette, Bricolage + Atkinson, logo B (ridge badge). |

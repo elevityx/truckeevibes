@@ -1,7 +1,7 @@
 // Visual check protocol (VC): each web PR appends its routes and states here.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 
 const NOW = new Date('2026-10-15T15:00:00Z'); // Thu Oct 15, 8:00 am PDT
 
@@ -45,6 +45,7 @@ const ROUTES: { path: string; name: string; admin?: boolean; hydrate?: boolean }
   { path: '/about/', name: 'about' },
   { path: '/sources/', name: 'sources' },
   { path: '/bot/', name: 'bot' },
+  { path: '/privacy/', name: 'privacy' },
   { path: '/admin/', name: 'admin', admin: true },
 ];
 
@@ -154,7 +155,7 @@ test.describe('Amendment R1a-1 canvas alignment', () => {
       if (info.project.name.startsWith('phone')) expect(Math.round(h1)).toBe(16);
     });
   }
-  test('AC-R1a-17 /sources/: flat rows, 2px ink group heads, raised current pill', async ({ page }, info) => {
+  test('AC-R1a-17 /sources/: flat rows, 2px ink group heads, underlined current link', async ({ page }, info) => {
     await page.goto('/sources/');
     if (info.project.name.startsWith('phone')) await page.locator('header summary').click(); // the links sit in the menu on phones
     const rows = await page.locator('.srcrow').evaluateAll((els) => els.map((e) => ({ r: getComputedStyle(e).borderTopLeftRadius, bg: getComputedStyle(e).backgroundColor })));
@@ -174,14 +175,16 @@ test.describe('Amendment R1a-1 canvas alignment', () => {
     expect(heads).toHaveLength(3);
     for (const h of heads) expect(h).toEqual({ w: '2px', c: h.ink, ink: h.ink });
     const cur = await page.locator('header a[aria-current="page"]:visible').first().evaluate((el) => {
-      const probe = document.createElement('span');
-      probe.style.color = 'var(--surface-raised)';
-      document.body.appendChild(probe);
-      const want = getComputedStyle(probe).color;
-      probe.remove();
-      return { bg: getComputedStyle(el).backgroundColor, want };
+      const cs = getComputedStyle(el);
+      return {
+        textDecorationLine: cs.textDecorationLine,
+        textDecorationThickness: cs.textDecorationThickness,
+        backgroundColor: cs.backgroundColor,
+      };
     });
-    expect(cur.bg).toBe(cur.want);
+    expect(cur.textDecorationLine).toContain('underline');
+    expect(cur.textDecorationThickness).toBe('2px');
+    expect(['rgba(0, 0, 0, 0)', 'transparent']).toContain(cur.backgroundColor);
   });
 });
 
@@ -299,4 +302,297 @@ test.describe('AC-R1b-15 the Filters button never covers a control (phone)', () 
       expect(await overlaps()).toEqual([]);
     });
   }
+});
+
+async function tokenColor(page: Page, name: string) {
+  return page.evaluate((n) => {
+    const probe = document.createElement('span');
+    probe.style.color = `var(--${n})`;
+    document.documentElement.appendChild(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  }, name);
+}
+
+test.describe('Brand refresh: desktop', () => {
+  test('BR-H1 header hairline and nav height', async ({ page }, info) => {
+    await page.goto('/');
+    const desk = info.project.name.startsWith('desktop');
+    const m = await page.evaluate((d) => {
+      const hdr = document.querySelector('.site-header') as HTMLElement;
+      const nav = document.querySelector('.nav') as HTMLElement;
+      const cs = hdr ? getComputedStyle(hdr) : null;
+      return {
+        borderBottomWidth: cs?.borderBottomWidth ?? '',
+        borderBottomColor: cs?.borderBottomColor ?? '',
+        hdrWidth: hdr?.getBoundingClientRect().width ?? 0,
+        clientWidth: document.documentElement.clientWidth,
+        navHeight: nav?.getBoundingClientRect().height ?? 0,
+        wantNav: d ? 88 : 70,
+      };
+    }, desk);
+    expect(m.borderBottomWidth).toBe('1px');
+    expect(m.borderBottomColor).toBe(await tokenColor(page, 'line-strong'));
+    expect(Math.abs(m.hdrWidth - m.clientWidth)).toBeLessThanOrEqual(1);
+    expect(Math.abs(m.navHeight - m.wantNav)).toBeLessThanOrEqual(1);
+  });
+
+  test('BR-H2 nav links and menu panel', async ({ page }, info) => {
+    await page.goto('/');
+    const desk = info.project.name.startsWith('desktop');
+    if (desk) {
+      const links = await page.locator('.nav-links a:not(.btn)').evaluateAll((els) =>
+        els.map((el) => {
+          const cs = getComputedStyle(el);
+          const box = el.getBoundingClientRect();
+          return { fontSize: cs.fontSize, fontWeight: cs.fontWeight, bg: cs.backgroundColor, w: box.width, h: box.height };
+        }),
+      );
+      expect(links.length).toBeGreaterThan(0);
+      for (const l of links) {
+        expect(l.fontSize).toBe('15px');
+        expect(l.fontWeight).toBe('700');
+        expect(['rgba(0, 0, 0, 0)', 'transparent']).toContain(l.bg);
+        expect(l.w).toBeGreaterThanOrEqual(44);
+        expect(l.h).toBeGreaterThanOrEqual(44);
+      }
+    } else {
+      const sum = await page.locator('header summary').evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const after = getComputedStyle(el, '::after');
+        return {
+          borderTopWidth: cs.borderTopWidth,
+          radius: parseFloat(cs.borderRadius),
+          afterBorderTop: after.borderTopWidth,
+        };
+      });
+      expect(sum.borderTopWidth).toBe('1px');
+      expect(sum.radius).toBeGreaterThanOrEqual(22);
+      expect(sum.afterBorderTop).toBe('2px');
+      await page.locator('header summary').click();
+      const panel = await page.locator('details.menu[open] nav').evaluate((el) => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--surface)';
+        document.body.appendChild(probe);
+        const surface = getComputedStyle(probe).color;
+        probe.style.color = 'var(--wash)';
+        const wash = getComputedStyle(probe).color;
+        probe.remove();
+        const cs = getComputedStyle(el);
+        const sumBg = getComputedStyle((el.parentElement as HTMLElement).querySelector('summary')!).backgroundColor;
+        return { width: el.getBoundingClientRect().width, radius: cs.borderRadius, shadow: cs.boxShadow, bg: cs.backgroundColor, surface, sumBg, wash };
+      });
+      expect(Math.round(panel.width)).toBe(190);
+      expect(panel.radius).toBe('0px');
+      expect(panel.shadow).toBe('none');
+      expect(panel.bg).toBe(panel.surface);
+      expect(panel.sumBg).toBe(panel.wash);
+    }
+  });
+
+  test('BR-H3 lock-up sizes on / and /about/', async ({ page }, info) => {
+    const desk = info.project.name.startsWith('desktop');
+    for (const path of ['/', '/about/']) {
+      await page.goto(path);
+      const m = await page.locator('header .lock:not(.sm)').first().evaluate((el) => {
+        const badge = el.querySelector('.lock-badge') as HTMLElement;
+        const wm = el.querySelector('.wm') as HTMLElement;
+        const br = badge.getBoundingClientRect();
+        return { bw: Math.round(br.width), bh: Math.round(br.height), wm: getComputedStyle(wm).fontSize };
+      });
+      if (desk) {
+        expect(m.bw).toBe(34);
+        expect(m.bh).toBe(34);
+        expect(m.wm).toBe('26px');
+      } else {
+        expect(m.bw).toBe(30);
+        expect(m.bh).toBe(30);
+        expect(m.wm).toBe('24px');
+      }
+    }
+  });
+
+  test('BR-I1 desktop list index grid', async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('desktop'), 'desktop only');
+    await page.clock.install({ time: NOW });
+    await page.goto('/');
+    const lists = page.locator('[aria-label="Lists"]');
+    const ls = await lists.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { borderTopWidth: cs.borderTopWidth, borderTopColor: cs.borderTopColor };
+    });
+    expect(ls.borderTopWidth).toBe('1px');
+    expect(ls.borderTopColor).toBe(await tokenColor(page, 'line-strong'));
+    const heights = await page.locator('[aria-label="Lists"] .tile').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    for (const h of heights) expect(h).toBeGreaterThanOrEqual(64);
+    const on = await page.locator('[aria-label="Lists"] .tile.on').first().evaluate((el) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--wash)';
+      document.body.appendChild(probe);
+      const wash = getComputedStyle(probe).color;
+      probe.style.color = 'var(--river)';
+      const river = getComputedStyle(probe).color;
+      probe.remove();
+      const cs = getComputedStyle(el);
+      return { shadow: cs.boxShadow, bg: cs.backgroundColor, color: cs.color, wash, river };
+    });
+    expect(on.shadow).toContain('inset');
+    expect(on.shadow).toContain('-3px');
+    expect(on.bg).toBe(on.wash);
+    expect(on.color).toBe(on.river);
+    const nSize = await page.locator('[aria-label="Lists"] .tile .n').first().evaluate((el) => getComputedStyle(el).fontSize);
+    expect(nSize).toBe('25px');
+    const glyphW = await page.locator('[aria-label="Lists"] .tile .glyph').first().evaluate((el) => el.getBoundingClientRect().width);
+    expect(Math.round(glyphW)).toBe(23);
+    const artColor = await page.locator('[aria-label="Lists"] .tile .glyph.ink-art').first().evaluate((el) => getComputedStyle(el).color);
+    expect(artColor).toBe(await tokenColor(page, 'lupine'));
+  });
+
+  test('BR-I2 count face tabular condensed', async ({ page }) => {
+    await page.clock.install({ time: NOW });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(250);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      const n = document.querySelector('.tile .n') as HTMLElement;
+      const fs = getComputedStyle(n).fontSize;
+      const tileFam = getComputedStyle(n).fontFamily;
+      const first = tileFam.split(',')[0].trim().replace(/^["']|["']$/g, '');
+      await document.fonts.load(`600 ${fs} ${first}`, '0123456789');
+    });
+    const m = await page.evaluate(() => {
+      const norm = (s: string) => s.replace(/["']/g, '').replace(/\s+/g, '').toLowerCase();
+      const fam = getComputedStyle(document.documentElement).getPropertyValue('--font-count').trim();
+      const n = document.querySelector('.tile .n') as HTMLElement;
+      const tileFam = getComputedStyle(n).fontFamily;
+      const tileFs = getComputedStyle(n).fontSize;
+      const first = fam.split(',')[0].trim().replace(/^["']|["']$/g, '');
+      const loaded = document.fonts.check(`600 ${tileFs} ${tileFam.split(',')[0].trim().replace(/^["']|["']$/g, '')}`);
+      const nEl = document.querySelector('.tile .n') as HTMLElement;
+      const csN = getComputedStyle(nEl);
+      const host = document.createElement('span');
+      host.style.visibility = 'hidden';
+      host.style.position = 'absolute';
+      host.style.display = 'inline-block';
+      host.style.fontFamily = csN.fontFamily;
+      host.style.fontSize = csN.fontSize;
+      host.style.fontWeight = csN.fontWeight;
+      host.style.fontVariantNumeric = csN.fontVariantNumeric;
+      const a = document.createElement('span');
+      a.textContent = '1111';
+      const b = document.createElement('span');
+      b.textContent = '8888';
+      host.append(a, b);
+      document.body.append(host);
+      const w1 = a.getBoundingClientRect().width;
+      const w8 = b.getBoundingClientRect().width;
+      const disp = document.createElement('span');
+      disp.textContent = '8888';
+      disp.style.fontSize = tileFs;
+      disp.style.fontFamily = 'var(--font-display)';
+      disp.style.position = 'absolute';
+      disp.style.visibility = 'hidden';
+      document.body.append(disp);
+      const wDisp = disp.getBoundingClientRect().width;
+      host.remove();
+      disp.remove();
+      return { fam, tileFam, normFam: norm(tileFam), normFirst: norm(first), loaded, w1, w8, wDisp };
+    });
+    expect(m.fam.length).toBeGreaterThan(0);
+    const firstFromVar = m.fam.split(',')[0].trim().replace(/^["']|["']$/g, '');
+    const firstFromTile = m.tileFam.split(',')[0].trim().replace(/^["']|["']$/g, '');
+    expect(firstFromTile).toBe(firstFromVar);
+    expect(Math.abs(m.w8 - m.w1)).toBeLessThanOrEqual(0.5);
+    expect(m.w8).toBeLessThan(0.85 * m.wDisp);
+    expect(m.loaded).toBe(true);
+  });
+
+  test('BR-F1 search and finder layout', async ({ page }, info) => {
+    await page.clock.install({ time: NOW });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(250);
+    const inputSize = await page.locator('input[type=search]').evaluate((el) => getComputedStyle(el).fontSize);
+    expect(inputSize).toBe('16px');
+    const search = await page.locator('.search').evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { borderTopWidth: cs.borderTopWidth, radius: cs.borderRadius, dpr: devicePixelRatio };
+    });
+    // Authored 1.5px (DESIGN: search, When pills, chips); Chromium's used value snaps it to 1px at every DPR,
+    // WebKit keeps 1.5px from DPR 2. Pin both the used value per engine and the authored rule.
+    expect(search.borderTopWidth).toBe(info.project.name.includes('webkit') && search.dpr >= 2 ? '1.5px' : '1px');
+    const listCss = readFileSync('src/components/list/list.css', 'utf8');
+    expect(listCss).toMatch(/\.search\{[^}]*border:1\.5px solid var\(--line-strong\)/);
+    expect(listCss).toMatch(/\.lp \.pill,\.lp \.chip\{[^}]*border:1\.5px solid var\(--line-strong\)/);
+    expect(search.radius).toBe('4px');
+    if (info.project.name.startsWith('desktop')) {
+      const row = await page.evaluate(() => {
+        const s = document.querySelector('.search')!.getBoundingClientRect();
+        const t = [...document.querySelectorAll<HTMLButtonElement>('.lp .pill')].find((el) => /^Today/.test(el.textContent ?? ''))!.getBoundingClientRect();
+        const sw = document.querySelector('.switches')!.getBoundingClientRect();
+        const find = document.querySelector('section.find') as HTMLElement;
+        const cs = getComputedStyle(find);
+        return {
+          topDiff: Math.abs(s.top - t.top),
+          swBelow: sw.top > s.bottom,
+          bg: cs.backgroundColor,
+          borderBottom: cs.borderBottomWidth,
+        };
+      });
+      expect(row.topDiff).toBeLessThanOrEqual(4);
+      expect(row.swBelow).toBe(true);
+      expect(['rgba(0, 0, 0, 0)', 'transparent']).toContain(row.bg);
+      expect(row.borderBottom).toBe('1px');
+      const line = await tokenColor(page, 'line');
+      const findBorder = await page.locator('section.find').evaluate((el) => getComputedStyle(el).borderBottomColor);
+      expect(findBorder).toBe(line);
+    }
+  });
+
+  test('BR-F2 When pill pressed styles', async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('desktop'), 'desktop only');
+    await page.clock.install({ time: NOW });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(250);
+    const pill = page.locator('.when-in button.pill').filter({ hasText: 'Today' });
+    await pill.click();
+    await expect(pill).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(250);
+    const m = await pill.evaluate((pressed) => {
+      const probe = document.createElement('span');
+      const on = (n: string) => {
+        probe.style.color = `var(--${n})`;
+        document.documentElement.appendChild(probe);
+        const c = getComputedStyle(probe).color;
+        probe.remove();
+        return c;
+      };
+      const un = [...document.querySelectorAll<HTMLElement>('.when-in button.pill[aria-pressed="false"]')].find((el) => el.querySelector('.n'));
+      const pcs = getComputedStyle(pressed);
+      const ncs = getComputedStyle(pressed.querySelector('.n')!);
+      const uncs = getComputedStyle(un!.querySelector('.n')!);
+      return {
+        bg: pcs.backgroundColor,
+        river: on('river'),
+        nColor: ncs.color,
+        onRiver: on('on-river'),
+        unN: uncs.color,
+        inkMuted: on('ink-muted'),
+        radius: pcs.borderRadius,
+      };
+    });
+    expect(m.bg).toBe(m.river);
+    expect(m.nColor).toBe(m.onRiver);
+    expect(m.unN).toBe(m.inkMuted);
+    expect(m.radius).toBe('4px');
+  });
+
+  test('BR-F3 Pick-a-date input font size', async ({ page }) => {
+    await page.goto('/');
+    const fs = await page.locator('.datepick input').evaluate((el) => getComputedStyle(el).fontSize);
+    expect(fs).toBe('16px');
+  });
 });
