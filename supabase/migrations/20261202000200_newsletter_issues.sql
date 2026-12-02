@@ -421,13 +421,13 @@ end $$;
 
 create or replace function private.nl_select_fits(p_issue uuid, p_event uuid, p_picked uuid[]) returns boolean
 language plpgsql stable security definer set search_path = '' as $$
-declare iss private.nl_issues; c record; n int;
+declare iss private.nl_issues; c record; picked_el uuid;
 begin
   select * into c from private.nl_candidates(p_issue) x where x.event_id = p_event;
   if not found or c.excluded is not null then return false; end if;
   select * into iss from private.nl_issues where id = p_issue;
-  foreach n in array coalesce(p_picked, '{}'::uuid[]) loop
-    if n = p_event then return false; end if;
+  foreach picked_el in array coalesce(p_picked, '{}'::uuid[]) loop
+    if picked_el = p_event then return false; end if;
   end loop;
   if exists (select 1 from unnest(c.cats) cat where (
       select count(*) from unnest(p_picked) pid join private.nl_candidates(p_issue) pc on pc.event_id = pid
@@ -456,7 +456,7 @@ end $$;
 
 create or replace function private.nl_select(p_issue uuid)
 returns table(event_id uuid, rank int, headline boolean)
-language plpgsql stable security definer set search_path = '' as $$
+language plpgsql volatile security definer set search_path = '' as $$
 declare
   iss private.nl_issues; target int; r record; picked uuid[] := '{}'; fits boolean; ev uuid;
   lock_ts timestamptz; i int := 0;
@@ -465,6 +465,7 @@ begin
   if not found then return; end if;
   lock_ts := private.nl_issue_effective_lock(iss);
   target := case iss.kind when 'weekly' then 7 else 12 end;
+  drop table if exists pool;
   create temp table pool on commit drop as
     select c.* from private.nl_candidates(p_issue) c where c.excluded is null
      order by c.score desc, c.starts_at asc, c.event_id asc;
@@ -480,16 +481,16 @@ begin
             where p.issue_id = p_issue and p.chosen_by = 'owner' and e.status = 'published' and e.merged_into is null
             order by p.rank loop
     picked := array_append(picked, r.event_id);
-    delete from pool where event_id = r.event_id;
+    delete from pool po where po.event_id = r.event_id;
   end loop;
   if not exists (select 1 from unnest(picked) pid join private.nl_candidates(p_issue) c on c.event_id = pid where c.cats && '{kids,family}') then
     for r in select * from pool where cats && '{kids,family}' order by score desc, starts_at, event_id loop
-      if private.nl_select_fits(p_issue, r.event_id, picked) then picked := array_append(picked, r.event_id); delete from pool where event_id = r.event_id; exit; end if;
+      if private.nl_select_fits(p_issue, r.event_id, picked) then picked := array_append(picked, r.event_id); delete from pool po where po.event_id = r.event_id; exit; end if;
     end loop;
   end if;
   if not exists (select 1 from unnest(picked) pid join public.events e on e.id = pid where e.price_kind = 'free') then
     for r in select * from pool where price_kind = 'free' order by score desc, starts_at, event_id loop
-      if private.nl_select_fits(p_issue, r.event_id, picked) then picked := array_append(picked, r.event_id); delete from pool where event_id = r.event_id; exit; end if;
+      if private.nl_select_fits(p_issue, r.event_id, picked) then picked := array_append(picked, r.event_id); delete from pool po where po.event_id = r.event_id; exit; end if;
     end loop;
   end if;
   while (select count(distinct cat) from unnest(picked) pid join private.nl_candidates(p_issue) c on c.event_id = pid, unnest(c.cats) cat) < 3 loop
@@ -501,7 +502,7 @@ begin
       end if;
     end loop;
     exit when ev is null;
-    picked := array_append(picked, ev); delete from pool where event_id = ev;
+    picked := array_append(picked, ev); delete from pool po where po.event_id = ev;
   end loop;
   while (select count(distinct c.town) from unnest(picked) pid join private.nl_candidates(p_issue) c on c.event_id = pid) < 2 loop
     ev := null;
@@ -511,7 +512,7 @@ begin
       end if;
     end loop;
     exit when ev is null;
-    picked := array_append(picked, ev); delete from pool where event_id = ev;
+    picked := array_append(picked, ev); delete from pool po where po.event_id = ev;
   end loop;
   while coalesce(array_length(picked, 1), 0) < target loop
     ev := null;
@@ -519,7 +520,7 @@ begin
       if private.nl_select_fits(p_issue, r.event_id, picked) then ev := r.event_id; exit; end if;
     end loop;
     exit when ev is null;
-    picked := array_append(picked, ev); delete from pool where event_id = ev;
+    picked := array_append(picked, ev); delete from pool po where po.event_id = ev;
   end loop;
   return query
     select p.eid, row_number() over (order by c.start_day, c.starts_at, p.eid)::int,
@@ -608,6 +609,28 @@ begin
         insert into private.nl_pick_exclusions (issue_id, event_id) values (iss.id, ev) on conflict do nothing;
         insert into private.nl_pick_journal (issue_id, revision, op, event_id, by) values (iss.id, iss.revision, 'drop', ev, 'owner');
         bump := true;
+      when 'swap' then
+        l := op ->> 'letter';
+        select p.event_id into ev from private.nl_picks p where p.issue_id = iss.id and p.letter = l;
+        if ev is null then return '{"ok":false,"code":"bad_letter"}'::jsonb; end if;
+        delete from private.nl_picks where issue_id = iss.id and letter = l;
+        insert into private.nl_pick_exclusions (issue_id, event_id) values (iss.id, ev) on conflict do nothing;
+        insert into private.nl_pick_journal (issue_id, revision, op, event_id, by) values (iss.id, iss.revision, 'drop', ev, 'owner');
+        ev := (op ->> 'event_id')::uuid;
+        if not exists (select 1 from public.events e where e.id = ev and e.status = 'published' and e.merged_into is null
+                       and e.start_day >= iss.period_start and e.start_day < iss.period_end) then
+          return '{"ok":false,"code":"bad_event"}'::jsonb;
+        end if;
+        if exists (select 1 from private.nl_picks where issue_id = iss.id and event_id = ev) then
+          return '{"ok":false,"code":"bad_event"}'::jsonb;
+        end if;
+        delete from private.nl_pick_exclusions where issue_id = iss.id and event_id = ev;
+        insert into private.nl_picks (issue_id, event_id, letter, rank, line, chosen_by, content_class, line_by, score, reason)
+        values (iss.id, ev, l, 99, private.nl_template_line(ev), 'owner', 'editorial', 'sql',
+                (select score from private.nl_candidates(iss.id) c where c.event_id = ev),
+                (select reason from private.nl_candidates(iss.id) c where c.event_id = ev));
+        insert into private.nl_pick_journal (issue_id, revision, op, event_id, by) values (iss.id, iss.revision, 'swap', ev, 'owner');
+        bump := true;
       when 'add' then
         ev := (op ->> 'event_id')::uuid;
         if not exists (select 1 from public.events e where e.id = ev and e.status = 'published' and e.merged_into is null
@@ -660,7 +683,7 @@ end $$;
 create or replace function private.nl_lock_issue(p_issue uuid, p_manual boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare i private.nl_issues; at timestamptz; f numeric; prop jsonb; rev int; s private.nl_settings;
-  snap jsonb;
+  snap jsonb; invis uuid;
 begin
   lock table private.nl_issues in row exclusive mode;
   select * into i from private.nl_issues where id = p_issue for update;
@@ -675,6 +698,14 @@ begin
     perform set_config('nl.locking', 'off', true);
     if coalesce((prop ->> 'ok')::boolean, false) = false then return prop; end if;
     select * into i from private.nl_issues where id = p_issue;
+    for invis in select p.event_id from private.nl_picks p
+                 join public.events e on e.id = p.event_id
+                where p.issue_id = p_issue and p.chosen_by = 'owner'
+                  and (e.status <> 'published' or e.merged_into is not null) loop
+      delete from private.nl_picks where issue_id = p_issue and event_id = invis;
+      insert into private.nl_pick_journal (issue_id, revision, op, event_id, by)
+        values (p_issue, i.revision, 'drop_invisible', invis, 'sql');
+    end loop;
     if (select count(*) from private.nl_picks where issue_id = p_issue) < 3 then
       update private.nl_issues set status = 'skipped', skip_reason = 'thin', fresh_ratio = round(f::numeric, 3) where id = p_issue;
       return '{"ok":true,"status":"skipped","reason":"thin"}'::jsonb;
@@ -751,7 +782,7 @@ begin
   end loop;
   for r in select * from private.nl_issues i where not i.rehearsal and i.status in ('planned','proposed')
             and private.nl_issue_effective_lock(i) <= private.nl_now() loop
-    cutoff := private.nl_issue_effective_cutoff(r);
+    cutoff := case when r.stage = 'primary' then r.cutoff_at else r.fb_cutoff_at end;
     if private.nl_now() >= cutoff then
       update private.nl_issues set status = 'skipped', skip_reason = 'late' where id = r.id and status in ('planned','proposed');
     else
@@ -814,7 +845,8 @@ begin
             where not i.rehearsal and i.status in ('proposed','locked','sending') loop
     extra := extra || jsonb_build_array(jsonb_build_object(
       'kind', r.kind, 'stage', r.stage,
-      'w_start', private.nl_issue_effective_send(r), 'w_end', private.nl_issue_effective_cutoff(r)));
+      'w_start', case when r.stage = 'primary' then r.send_at else r.fb_send_at end,
+      'w_end', case when r.stage = 'primary' then r.cutoff_at else r.fb_cutoff_at end));
     if r.stage = 'primary' and r.first_attempt_at is null then
       extra := extra || jsonb_build_array(jsonb_build_object(
         'kind', r.kind, 'stage', 'fallback', 'w_start', r.fb_send_at, 'w_end', r.fb_cutoff_at));
@@ -825,7 +857,8 @@ begin
               and private.nl_issue_effective_cutoff(i) > nowz - ms loop
     extra := extra || jsonb_build_array(jsonb_build_object(
       'kind', r.kind, 'stage', r.stage,
-      'w_start', private.nl_issue_effective_send(r), 'w_end', private.nl_issue_effective_cutoff(r)));
+      'w_start', case when r.stage = 'primary' then r.send_at else r.fb_send_at end,
+      'w_end', case when r.stage = 'primary' then r.cutoff_at else r.fb_cutoff_at end));
   end loop;
   return extra;
 end $$;
