@@ -845,13 +845,12 @@ select pg_temp.clock('2028-05-01 12:00:20Z');
 select is(pg_temp.prep((select y2 from ry), current_setting('nl.w1')), 'send_off',
   'Amendment N3a-2 #2 the next invocation (1/334 now) still honors the recorded stop: no ordinary send');
 select is((select st from (select pg_temp.st(y2) st from ry) z), 'queued', 'Amendment N3a-2 #2 ... the row waits queued');
-select is(pg_temp.x('postgres', 'select private.nl_complaint_check()'), 'OK', 'Amendment N3a-2 #2 the complaint check runs at 1/334');
-select is((select count(*)::int from private.nl_alerts where dedupe_key = 'complaints_stop:2028-05-01'), 1,
-  'Amendment N3a-2 #2 ... and never clears the stop');
-update private.nl_settings set send_on = true where id = 1;
 select is(pg_temp.x('postgres', 'select private.run_newsletter_send()'), 'OK', 'Amendment N3a-2 #2 the next cron tick runs');
 select is((select send_on from private.nl_settings where id = 1), false, 'Amendment N3a-2 #2 ... and applies send_on := false (no finalize needed)');
 select is(pg_temp.prep((select y3 from ry), current_setting('nl.w1')), 'send_off', 'Amendment N3a-2 #2 ... still no ordinary send');
+select is(pg_temp.x('postgres', 'select private.nl_complaint_check()'), 'OK', 'Amendment N3a-2 #2 the complaint check runs at 1/334');
+select is((select count(*)::int || '|' || (select send_on from private.nl_settings where id = 1)::text from private.nl_alerts
+            where dedupe_key = 'complaints_stop:2028-05-01'), '1|false', 'Amendment N3a-2 #2 ... and never clears the stop');
 -- the owner reopens: the stop is cleared; 1/334 is below the stop rate, so sending resumes
 select pg_temp.clock('2028-05-01 12:00:40Z');
 update private.nl_settings set send_on = true where id = 1;

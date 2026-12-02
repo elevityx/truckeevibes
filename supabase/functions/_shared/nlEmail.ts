@@ -75,9 +75,6 @@ export function lineOk(t: unknown): boolean {
 function escA(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
-function unescA(s: string): string {
-  return s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-}
 
 const dayUtc = (d: string) => new Date(`${d}T00:00:00Z`);
 function fmtDay(d: string, o: Intl.DateTimeFormatOptions): string {
@@ -228,14 +225,34 @@ function normUrl(u: string): string | null {
 const AFF_KEY = /^(aff|affiliate|partner|ref|tag|irclickid|clickid)$/i;
 const FOOT_LAST = 'TruckeeVibes · truckeevibes.com · picked by a local, no ads';
 
-/** Every href attribute in the HTML in any of its three forms (double-quoted, single-quoted, unquoted), entity-decoded. */
-function htmlHrefs(html: string): string[] {
-  return [...html.matchAll(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+))/gi)]
-    .map((m) => unescA((m[1] ?? m[2] ?? m[3] ?? '').trim()));
+const NAMED_REF: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+/** An attribute value decoded the way HTML does for every character reference: decimal and hex, with or without the `;`
+ * (Amendment N3a-2 #3). The renderer escapes only `& < > " '`, so any other named reference cannot come from it: the value is
+ * then null and the gate refuses it rather than guess. */
+function decodeAttr(v: string): string | null {
+  let bad = false;
+  const out = v.replace(/&(?:#[xX]([0-9a-fA-F]+);?|#([0-9]+);?|([A-Za-z][A-Za-z0-9]*);?)/g, (m, hex, dec, name) => {
+    if (name !== undefined) {
+      const c = NAMED_REF[name];
+      if (c === undefined || !m.endsWith(';')) bad = true;
+      return c ?? m;
+    }
+    const n = hex !== undefined ? parseInt(hex, 16) : parseInt(dec, 10);
+    return n === 0 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff) ? '\ufffd' : String.fromCodePoint(n);
+  });
+  return bad ? null : out;
 }
 
-/** URL-like tokens in plain text: any `scheme://`, the non-hierarchical schemes mail clients act on, and bare `www.` hosts. */
-const TEXT_URL = /(?:\b[a-z][a-z0-9+.-]*:\/\/|\b(?:javascript|data|vbscript|mailto|tel|sms|file):|\bwww\.)[^\s<>"]*/gi;
+/** Every href attribute in the HTML in any of its three forms (double-quoted, single-quoted, unquoted), decoded like HTML. */
+function htmlHrefs(html: string): (string | null)[] {
+  return [...html.matchAll(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+))/gi)]
+    .map((m) => decodeAttr(m[1] ?? m[2] ?? m[3] ?? ''));
+}
+
+/** URL-like tokens in plain text: any `scheme://`; the special schemes in every form new URL() accepts (`https:/x`, `http:x`,
+ * backslashes; Amendment N3a-2 #3); the non-hierarchical schemes mail clients act on; and bare `www.` hosts. */
+const TEXT_URL = /(?:\b[a-z][a-z0-9+.-]*:\/\/|\b(?:https?|ftp|wss?|file|javascript|data|vbscript|mailto|tel|sms):|\bwww\.)[^\s<>"]*/gi;
 
 /** Content gate (§6.4 table). Throws Error('content_gate:<reason>'); returns when the rendered mail may be stored and sent. */
 export function assertContentGate(r: Rendered, g: { view: IssueView; site: string; fnHost: string; postal: string | null; commercial: boolean }): void {
@@ -255,7 +272,7 @@ export function assertContentGate(r: Rendered, g: { view: IssueView; site: strin
   const siteOrigin = new URL(g.site).origin;
   const fnOrigin = `https://${g.fnHost}`;
   const hrefs = htmlHrefs(r.html);
-  const parsed = hrefs.map((h) => { try { return new URL(h); } catch { return null; } });
+  const parsed = hrefs.map((h) => { if (h === null) return null; try { return new URL(h); } catch { return null; } });
   for (const u of parsed) {
     if (!u) fail('scheme');
     if (u!.protocol === 'https:') continue;

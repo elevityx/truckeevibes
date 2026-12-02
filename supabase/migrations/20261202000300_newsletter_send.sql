@@ -7,6 +7,8 @@
 -- store_payload, issue_skip, issue_finalize) and wake_due; 6 rehearsal issues; 7 issue retention; 8 admin stats; 9 grants.
 -- Global lock order (Amendment N3a-1 #2): settings row -> subscriber row -> send row. Every path that touches more than one of
 -- them takes them in that order (prepare, mark, provider events, finalize, the fences), so none of them can deadlock another.
+-- Amendment N3a-2: outbox reconciliation also takes the subscriber first; the provider-event replay never lets a later event wait on
+-- a lock while it holds an earlier event's rows; a complaint stop, once decided, persists until the owner reopens sending.
 
 -- 1 Table (§7.1): RLS enabled and forced, no grants.
 create table if not exists private.nl_sends (
@@ -28,6 +30,39 @@ create table if not exists private.nl_sends (
 create index if not exists nl_sends_claim_idx on private.nl_sends (issue_id, state, ord);
 create index if not exists nl_sends_subscriber_idx on private.nl_sends (subscriber_id);
 alter table private.nl_sends enable row level security; alter table private.nl_sends force row level security;
+
+-- 1b Complaint stop persistence (Amendment N3a-2 #2). A stop is pending while a complaints_stop alert exists that is not older than
+-- the owner's last reopen; send_reopened_at is stamped whenever send_on turns from false to true (nl_set_switches or any update).
+-- Nothing else writes it (nl_set_settings refuses unknown keys).
+alter table private.nl_settings add column if not exists send_reopened_at timestamptz null;
+
+create or replace function private.nl_settings_reopen() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.send_on and not old.send_on then new.send_reopened_at := private.nl_now(); end if;
+  return new;
+end $$;
+drop trigger if exists nl_settings_reopen on private.nl_settings;
+create trigger nl_settings_reopen before update of send_on on private.nl_settings
+  for each row execute function private.nl_settings_reopen();
+
+create or replace function private.nl_stop_pending(p_reopened timestamptz) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from private.nl_alerts a
+                  where a.kind = 'complaints_stop' and a.created_at >= coalesce(p_reopened, '-infinity'::timestamptz))
+$$;
+
+-- Records a stop decision as complaints_stop:<utc date>. A same-day alert from before the owner's last reopen is re-armed (new
+-- instant, both channel markers cleared) so the new stop is pending and the owner hears about it again.
+create or replace function private.nl_stop_record(p_c bigint, p_s bigint) returns void
+language sql security definer set search_path = '' as $$
+  insert into private.nl_alerts as a (dedupe_key, kind, detail, created_at)
+  values ('complaints_stop:' || (private.nl_now() at time zone 'UTC')::date, 'complaints_stop',
+          jsonb_build_object('complaints', p_c, 'sends', p_s), private.nl_now())
+  on conflict (dedupe_key) do update
+     set created_at = excluded.created_at, detail = excluded.detail, emailed_at = null, queued_at = null
+   where a.created_at < coalesce((select x.send_reopened_at from private.nl_settings x where x.id = 1), '-infinity'::timestamptz)
+$$;
 
 -- 2 Fences (§3.5). Every payload-erasing statement nulls payload_text and gate_ok_hash together (§7.1 check, r4.1 B1).
 create or replace function private.nl_fence_sends(p_sub uuid) returns integer
@@ -207,17 +242,18 @@ begin
   -- send switch (re-read here on every attempt): an ordinary row waits queued and becomes skipped_late at the cutoff
   if not s.send_on and not i.rehearsal then return '{"go":false,"code":"send_off"}'::jsonb; end if;
   -- §6.3 complaint stop, read at every ordinary authorization (Amendment N3a-1 #3): a crossing of 300 sends between complaint
-  -- events cannot slip through. The decision is recorded now (idempotent complaints_stop alert) and the row waits queued like
-  -- send_off; send_on := false is applied by nl_complaint_check at finalize and on complaint events, which take the settings row
-  -- first (this transaction holds it only for share, so it never upgrades it).
+  -- events cannot slip through. The decision is recorded now (complaints_stop alert) and the row waits queued like send_off;
+  -- send_on := false is applied by nl_complaint_check at finalize and on complaint events, or by run_newsletter_send on its next
+  -- tick, all of which take the settings row first (this transaction holds it only for share, so it never upgrades it). A stop
+  -- already decided is honored whatever the rate is now, until the owner reopens (Amendment N3a-2 #2).
   if not i.rehearsal then
+    if private.nl_stop_pending(s.send_reopened_at) then return '{"go":false,"code":"send_off"}'::jsonb; end if;
     select count(*) into v_c from private.nl_provider_events e
      where e.type = 'email.complained' and e.received_at > v_now - interval '30 days';
     if v_c > 0 then
       select count(*) into v_s from private.nl_sends x where x.state = 'sent' and x.done_at > v_now - interval '30 days';
       if v_s >= 300 and v_c * 1000 >= 3 * v_s then
-        perform private.nl_alert('complaints_stop:' || (v_now at time zone 'UTC')::date, 'complaints_stop',
-          jsonb_build_object('complaints', v_c, 'sends', v_s));
+        perform private.nl_stop_record(v_c, v_s);
         return '{"go":false,"code":"send_off"}'::jsonb;
       end if;
     end if;
@@ -332,17 +368,21 @@ end $$;
 -- 4 Complaint rate (§6.3): complaints received in 30 days ÷ issue rows sent in 30 days, only with ≥ 300 sends.
 -- ≥ 0.3% -> complaints_stop:<utc date> and send_on := false (the owner turns it back on); else ≥ 0.1% -> complaints_warn:<iso week>.
 -- Counts are read at the moment of the call. Callers that also hold subscriber or send rows (provider events, finalize) take the
--- settings row first; svc_nl_prepare records a stop it sees between these checks (Amendment N3a-1 #2, #3).
+-- settings row first; svc_nl_prepare records a stop it sees between these checks (Amendment N3a-1 #2, #3). A stop already decided
+-- (pending, Amendment N3a-2 #2) is applied as is: a later, lower rate never clears or overrides it.
 create or replace function private.nl_complaint_check() returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_now timestamptz := private.nl_now(); v_c bigint; v_s bigint;
 begin
+  if private.nl_stop_pending((select x.send_reopened_at from private.nl_settings x where x.id = 1)) then
+    update private.nl_settings set send_on = false, updated_at = v_now where id = 1 and send_on;
+    return;
+  end if;
   select count(*) into v_c from private.nl_provider_events e where e.type = 'email.complained' and e.received_at > v_now - interval '30 days';
   select count(*) into v_s from private.nl_sends x where x.state = 'sent' and x.done_at > v_now - interval '30 days';
   if v_s < 300 or v_c = 0 then return; end if;
   if v_c * 1000 >= 3 * v_s then
-    perform private.nl_alert('complaints_stop:' || (v_now at time zone 'UTC')::date, 'complaints_stop',
-      jsonb_build_object('complaints', v_c, 'sends', v_s));
+    perform private.nl_stop_record(v_c, v_s);
     update private.nl_settings set send_on = false, updated_at = v_now where id = 1 and send_on;
   elsif v_c * 1000 >= v_s then
     perform private.nl_alert('complaints_warn:' || to_char(v_now at time zone 'UTC', 'IYYY') || '-w' || to_char(v_now at time zone 'UTC', 'IW'),
@@ -352,7 +392,7 @@ end $$;
 
 -- Provider events (§4.4) for both refs: email.sent/delivered stamp provider_accepted_at and turn ambiguous into sent; a complaint
 -- suppresses and re-checks the complaint rate. Lock order (Amendment N3a-1 #2): the settings row first (a complaint may turn
--- send_on off; the replay loop applies many events in one transaction), then subscribers, then send rows.
+-- send_on off; the replay loop applies many events in one transaction), then subscribers, then outbox and send rows.
 create or replace function private.nl_apply_event(p_svix_id text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_now timestamptz := private.nl_now(); e private.nl_provider_events; h bytea; v_id uuid; v_sub uuid; v_cur uuid;
@@ -369,6 +409,14 @@ begin
     foreach h in array e.email_hashes loop perform private.nl_suppress_apply(h, 'bounce'); end loop;
   elsif e.type in ('email.sent', 'email.delivered') and e.send_ref ~ '^ob:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     v_id := substr(e.send_ref, 4)::uuid;
+    -- subscriber before the outbox row (Amendment N3a-2 #1): the row's subscriber, or for a challenge row the subscriber of the
+    -- challenge's address (delete removes both kinds of row while holding that subscriber)
+    select coalesce(o.subscriber_id, (select s.id from private.nl_subscribers s join private.nl_challenges c on c.email_hash = s.email_hash
+                                        where c.id = o.challenge_id))
+      into v_sub from private.nl_outbox o where o.id = v_id;
+    if v_sub is not null then
+      perform 1 from private.nl_subscribers x where x.id = v_sub for update;
+    end if;
     update private.nl_outbox o
        set provider_accepted_at = coalesce(o.provider_accepted_at, v_now),
            provider_id = coalesce(o.provider_id, e.provider_id),
@@ -470,7 +518,12 @@ declare
   v_picks jsonb := '[]'::jsonb; v_removed jsonb := '[]'::jsonb; v_listed uuid[] := '{}'; v_snap_ids uuid[]; v_hops int;
   v_view jsonb; v_n int; v_titles text[]; v_cc text; v_none jsonb := '{"rows":0,"view":null}'::jsonb; v_reason text;
 begin
-  if p_site is null or p_site !~ '^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$' then
+  -- host: DNS labels ending in a letter-led label, or a dotted-quad IPv4; port 0-65535 (what new URL() accepts; Amendment N3a-2 #3)
+  if p_site is null or p_site !~ '^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$'
+     or (substring(p_site from '^https?://([^:/]+)') !~ '^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$'
+         and substring(p_site from '^https?://([^:/]+)')
+             !~ '^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$')
+     or coalesce(substring(p_site from '^https?://[^:/]+:([0-9]{1,5})$')::int, 0) > 65535 then
     raise exception 'invalid_input' using errcode = '22023', detail = 'site';
   end if;
   if p_issue is null then return v_none; end if;
@@ -752,6 +805,64 @@ begin
     'provider_backlog', (select count(*) from private.nl_provider_events p where p.applied_at is null),
     'complaints_30d', (select count(*) from private.nl_suppressions z where z.reason = 'complaint' and z.at > v_now - interval '30 days'),
     'bounces_30d', (select count(*) from private.nl_suppressions z where z.reason = 'bounce' and z.at > v_now - interval '30 days'));
+end $$;
+
+-- 8b The cron entry point (§4.5), replacing the N1 version (Amendment N3a-2 #1, #2). Same steps as N1, plus:
+-- (0) a pending complaint stop is applied (send_on := false; settings row first), so it never waits for a finalize or a complaint;
+-- (1) replay: each event in its own savepoint, as before. A savepoint's row locks stay held until the transaction ends, so after
+-- the first event the loop waits at most lock_timeout = 50 ms for a lock; an event that cannot get one is left unapplied and
+-- uncounted for the next tick, and the loop stops there (no later event waits while earlier events' rows are held).
+create or replace function private.run_newsletter_send() returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_now timestamptz := private.nl_now(); v_today date := (private.nl_now() at time zone 'America/Los_Angeles')::date;
+  r record; v_wake jsonb; v_url text; v_key text; v_lt text := current_setting('lock_timeout'); v_first boolean := true;
+begin
+  update private.nl_settings x set send_on = false, updated_at = v_now
+   where x.id = 1 and x.send_on and private.nl_stop_pending(x.send_reopened_at);
+  for r in
+    select e.svix_id from private.nl_provider_events e where e.applied_at is null and e.apply_attempts < 10
+     order by e.received_at, e.svix_id limit 50
+  loop
+    begin
+      perform private.nl_apply_event(r.svix_id);
+    exception when lock_not_available then
+      exit;
+    when others then
+      update private.nl_provider_events set apply_error = 'apply_failed', apply_attempts = apply_attempts + 1 where svix_id = r.svix_id;
+    end;
+    if v_first then perform set_config('lock_timeout', '50ms', true); v_first := false; end if;
+  end loop;
+  perform set_config('lock_timeout', v_lt, true);
+  if exists (select 1 from private.nl_provider_events e where e.applied_at is null and e.received_at < v_now - interval '1 hour') then
+    perform private.nl_alert('provider_backlog:' || (v_now at time zone 'UTC')::date, 'provider_backlog', '{}'::jsonb);
+  end if;
+  begin
+    insert into private.nl_worker (id) values (1) on conflict (id) do nothing;
+    update private.nl_worker w set retention_day = v_today where w.id = 1 and (w.retention_day is null or w.retention_day < v_today);
+    if found then perform private.nl_retention(); end if;
+  exception when others then
+    perform private.nl_alert('retention_failed:' || v_today::text, 'retention_failed', '{}'::jsonb);
+    null;   -- the claim of today's run rolls back with the failed retention; the next minute tries again
+  end;
+  v_wake := public.svc_nl_wake_due();
+  if coalesce((v_wake ->> 'outbox')::integer, 0) + coalesce((v_wake ->> 'issues')::integer, 0) = 0 then return; end if;
+  select decrypted_secret into v_url from vault.decrypted_secrets where name = 'nl_function_url';
+  select decrypted_secret into v_key from vault.decrypted_secrets where name = 'nl_cron_secret';
+  if coalesce(v_url, '') = '' or coalesce(v_key, '') = '' then
+    perform private.nl_alert('send_config:' || (v_now at time zone 'UTC')::date::text, 'send_config',
+      jsonb_build_object('code', case when coalesce(v_url, '') = '' then 'url_missing' else 'secret_missing' end));
+    return;
+  end if;
+  if not private.nl_url_ok(v_url) then
+    perform private.nl_alert('send_config:' || (v_now at time zone 'UTC')::date::text, 'send_config', '{"code":"url_bad"}'::jsonb);
+    return;
+  end if;
+  perform net.http_post(
+    url := v_url,
+    headers := jsonb_build_object('Authorization', 'Bearer ' || v_key, 'Content-Type', 'application/json'),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 55000);
 end $$;
 
 -- 9 Grants (cumulative): deny everything, then the exact cumulative allowlist (N2 block + the six N3 svc_nl_* RPCs).
