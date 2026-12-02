@@ -33,14 +33,17 @@ function fake(opts: { now: string; resendStatus?: number }) {
   const logs: string[] = [];
   const calls: string[] = [];
   const deps = {
-    db: { weeklyReport: () => { calls.push('report'); return Promise.resolve(REPORT); } },
+    db: {
+      weeklyReport: () => { calls.push('report'); return Promise.resolve(REPORT); },
+      budgetReserve: () => Promise.resolve(true),
+    },
     fetch: (url: string | URL | Request, init?: RequestInit) => {
       const u = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url;
       sent.push({ url: u, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
       return Promise.resolve(new Response(JSON.stringify({ id: 'em_1' }), { status: opts.resendStatus ?? 200 }));
     },
     now: () => new Date(opts.now),
-    log: (l: string) => logs.push(l),
+    log: (c: string, n?: Record<string, number>) => logs.push(n ? `${c} ${JSON.stringify(n)}` : c),
   };
   return { sent, logs, calls, deps };
 }
@@ -197,6 +200,7 @@ function dailyFake(opts?: DailyFakeOpts) {
   const marks: { id: number; status: string; code: string }[] = [];
   const db = {
     weeklyReport: f.deps.db.weeklyReport,
+    budgetReserve: (_cls: string, _key: string) => Promise.resolve(true),
     claimReport: (id: number) => {
       f.calls.push(`claim:${id}`);
       return Promise.resolve(o.claim === undefined ? { subject: 'Subj', body_md: '# hi', day: '2026-11-30' } : o.claim);
@@ -360,6 +364,20 @@ Deno.test('AC-N1-39 budget exhausted -> no Resend, code budget in logs', async (
   assertEquals(res.status, 200);
   assertEquals(f.sent.length, 0);
   assertStringIncludes(f.logs.join('\n'), 'budget');
+});
+
+Deno.test('AC-N1-39 daily budget before claim', async () => {
+  const handle = await load();
+  const order: string[] = [];
+  const f = dailyFake({ claim: { subject: 'Daily', body_md: '# x', day: '2026-11-30' } });
+  f.db.budgetReserve = () => { order.push('budget'); return Promise.resolve(false); };
+  const orig = f.db.claimReport;
+  f.db.claimReport = (id: number) => { order.push('claim'); return orig(id); };
+  const res = await handle(post({ kind: 'daily', report: 5 }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 200);
+  assertStringIncludes(JSON.stringify(await res.json()), 'budget');
+  assertEquals(order, ['budget']);
+  assertEquals(f.sent.length, 0);
 });
 
 Deno.test('AC-N1-39 one reservation per idempotency key when sending', async () => {

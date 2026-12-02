@@ -85,4 +85,12 @@ Deno.test('AC-N1-30 bad_sig, expired, malformed, unknown_kid, allowExpired', asy
   const v01r = await verifyNl(RING, v01mal, NOW_S);
   assertEquals(v01r.ok, false);
   if (!v01r.ok) assertEquals(v01r.code, 'malformed');
+
+  const bigVer = await signNl(RING, { publicId: PID, version: 1_000_000_000, purpose: 'prefs', kid: 'k2', exp: NOW_S + 100 });
+  assertEquals((await verifyNl(RING, bigVer, NOW_S)).ok, true);
+
+  const extraDot = `${prefs}.extra.part`;
+  const extraR = await verifyNl(RING, extraDot, NOW_S);
+  assertEquals(extraR.ok, false);
+  if (!extraR.ok) assertEquals(extraR.code, 'malformed');
 });

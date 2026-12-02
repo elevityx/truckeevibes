@@ -4,9 +4,10 @@
   },
   "lint": { "rules": { "exclude": ["no-explicit-any"] } },
   "test": {
-    "include": ["supabase/functions/"],
+    "include": ["./**/*_test.ts", "./**/*.test.ts", "./config_newsletter_test.ts"],
     "permissions": {
-      "read": true
+      "read": true,
+      "env": true
     }
   }
 }
