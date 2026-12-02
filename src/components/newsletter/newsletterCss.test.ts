@@ -1,0 +1,30 @@
+// Amendment N1d-2 #4, #5, #7: newsletter and sheet stylesheets use only defined tokens; the sheet carries its own styles.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const defined = new Set(
+  [read('../../styles/tokens.css'), read('../../app/globals.css')].flatMap((t) => [...t.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1])),
+);
+const used = (css: string) => [...new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]))];
+
+describe('newsletter.css tokens', () => {
+  it('every var() it uses is defined in tokens.css or globals.css', () => {
+    expect(used(read('./newsletter.css')).filter((t) => !defined.has(t))).toEqual([]);
+  });
+});
+
+describe('Sheet styles travel with the Sheet component', () => {
+  it('Sheet.tsx imports its own stylesheet with .sheet, .scrim and .sheet.in', () => {
+    expect(read('../ui/Sheet.tsx')).toMatch(/import '\.\/sheet\.css';/);
+    const css = read('../ui/sheet.css');
+    for (const sel of ['.scrim{', '.sheet{', '.sheet.in{', '.grab{']) expect(css.replace(/\s+/g, '')).toContain(sel);
+    expect(used(css).filter((t) => !defined.has(t))).toEqual([]);
+  });
+
+  it('list.css no longer owns the shared sheet rules', () => {
+    const list = read('../list/list.css').replace(/\s+/g, '');
+    expect(list).not.toContain('.scrim{');
+    expect(list).not.toMatch(/(^|})\.sheet\{/);
+  });
+});

@@ -151,3 +151,30 @@ describe('AC-N1-44 subscribe does not POST before Turnstile', () => {
     expect(subscribe).toHaveBeenCalledOnce();
   });
 });
+
+describe('Amendment N1d-2 #7: one POST per submit', () => {
+  it('a toggle change while sending does not send a second POST', async () => {
+    let release: () => void = () => {};
+    subscribe.mockImplementationOnce(() => new Promise<void>((r) => { release = r; }));
+    await mount();
+    const email = box.querySelector<HTMLInputElement>('#nl-email')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setValue.call(email, 'you@example.test');
+      email.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
+    await act(async () => { box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    const monthly = box.querySelector<HTMLInputElement>('#nl-sheet-monthly')!;
+    expect(monthly.disabled || monthly.closest('fieldset')?.disabled).toBe(true);
+    await act(async () => { monthly.click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(subscribe).toHaveBeenLastCalledWith('you@example.test', 'tok', 'sheet', { weekly: true, monthly: true });
+    await act(async () => { release(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(box.textContent).toContain('Check your email');
+  });
+});
+

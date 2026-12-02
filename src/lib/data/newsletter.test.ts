@@ -14,6 +14,7 @@ vi.mock('@/lib/supabase/client', () => ({
 import {
   nlEnrollOpen,
   nlManageConfirm,
+  nlManagePeek,
   nlManageUndo,
   nlManageUnsubscribe,
   resetNlEnrollOpenCache,
@@ -52,6 +53,51 @@ describe('nlEnrollOpen (AC-N1-46, Amendment N1d-1 #1)', () => {
     await expect(nlEnrollOpen()).resolves.toBe(false);
     expect(rpc).toHaveBeenCalledWith('public_nl_enroll_open');
     window.history.pushState({}, '', '/');
+  });
+
+  it('ignores a NEXT_PUBLIC_NL_FIXTURE env (Amendment N1d-2 #2: no fixture flag in the bundle)', async () => {
+    vi.stubEnv('NEXT_PUBLIC_NL_FIXTURE', '1');
+    rpc.mockResolvedValue({ data: false, error: null });
+    await expect(nlEnrollOpen()).resolves.toBe(false);
+    expect(rpc).toHaveBeenCalledWith('public_nl_enroll_open');
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('challenge peek intent shape (Amendment N1d-2 #3)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const reply = (body: unknown) =>
+    vi.fn().mockResolvedValue({ ok: true, status: 200, headers: { get: () => null }, json: async () => body });
+
+  it('reads intent.prefs from the stored shape {"kind":"subscribe","prefs":{…}}', async () => {
+    vi.stubGlobal(
+      'fetch',
+      reply({ ok: true, masked: 'a•••@example.test', intent: { kind: 'subscribe', prefs: { weekly: false, monthly: true } } }),
+    );
+    await expect(nlManagePeek('c=abc')).resolves.toEqual({
+      ok: true,
+      kind: 'challenge',
+      masked: 'a•••@example.test',
+      intent: { weekly: false, monthly: true },
+    });
+  });
+
+  it('reads weekly-only from the exact stored shape', async () => {
+    vi.stubGlobal(
+      'fetch',
+      reply({ ok: true, masked: 'a•••@example.test', intent: { kind: 'subscribe', prefs: { weekly: true, monthly: false } } }),
+    );
+    const p = await nlManagePeek('c=abc');
+    expect(p).toMatchObject({ kind: 'challenge', intent: { weekly: true, monthly: false } });
+  });
+
+  it('defaults a missing prefs field to true, like the RPC coalesce', async () => {
+    vi.stubGlobal('fetch', reply({ ok: true, masked: 'a•••@example.test', intent: { kind: 'subscribe', prefs: { monthly: false } } }));
+    const p = await nlManagePeek('c=abc');
+    expect(p).toMatchObject({ kind: 'challenge', intent: { weekly: true, monthly: false } });
   });
 });
 
