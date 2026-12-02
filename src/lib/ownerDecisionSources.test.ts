@@ -51,7 +51,9 @@ describe('AC-B3A-27 ownerDecisionSources', () => {
       expect(line, slug).toBeTruthy();
       expect(line, slug).toContain('"readMode":"honest"');
     }
-    const honestSlugs = lines.filter((l) => l.includes('"readMode":"honest"')).map((l) => /values \('([a-z0-9-]+)',/.exec(l)?.[1]);
+    // insert lines name their slug; the B4 roundhouse config arrives by UPDATE (asserted below), so lines without `values ('` are not inserts
+    const honestSlugs = lines.filter((l) => l.includes('"readMode":"honest"') && /values \('/.test(l)).map((l) => /values \('([a-z0-9-]+)',/.exec(l)?.[1]);
+    expect(honestSlugs.length).toBe(5);
     for (const slug of honestSlugs) expect(botSlugs, String(slug)).toContain(slug);
     for (const slug of ['palisades-tahoe', 'donner-memorial-sp', 'clair-tappaan', 'tcpud-rec1', 'homewood']) {
       expect(botSlugs).toContain(slug);
