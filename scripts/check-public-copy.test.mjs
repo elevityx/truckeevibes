@@ -38,6 +38,19 @@ describe('check-public-copy (AC-M0-19)', () => {
   });
 });
 
+describe('AC-X-05 email addresses in supabase/src/scripts/e2e', () => {
+  it('flags a stray address under supabase/functions', () => {
+    const { status } = runScript(CHECK, makeRepo({ 'supabase/functions/x.ts': "const e = 'leak@evil.example';\n" }));
+    expect(status).toBe(1);
+  });
+  it('allows hello@truckeevibes.com and @example.test', () => {
+    const { status } = runScript(CHECK, makeRepo({
+      'supabase/functions/x.ts': "const a = 'hello@truckeevibes.com';\nconst b = 'z@example.test';\n",
+    }));
+    expect(status).toBe(0);
+  });
+});
+
 describe('bot page wording (AC-M0-19)', () => {
   const page = readFileSync(join(REPO_ROOT, 'src', 'app', 'bot', 'page.tsx'), 'utf8');
   it('has the exact conditional-requests sentence', () =>

@@ -349,6 +349,32 @@ Deno.test('AC-M2a-04 weekly adds Autopilot row; still sends when autopilotState 
   assertFalse(fail.sent[0].body.text.includes('Autopilot'));
 });
 
+Deno.test('AC-N1-39 budget exhausted -> no Resend, code budget in logs', async () => {
+  const handle = await load();
+  const f = fake({ now: THU_0707_PST });
+  f.deps.db = {
+  ...f.deps.db,
+    budgetReserve: (_cls: string, _key: string) => Promise.resolve(false),
+  };
+  const res = await handle(post({ kind: 'weekly' }), ENV, f.deps);
+  assertEquals(res.status, 200);
+  assertEquals(f.sent.length, 0);
+  assertStringIncludes(f.logs.join('\n'), 'budget');
+});
+
+Deno.test('AC-N1-39 one reservation per idempotency key when sending', async () => {
+  const handle = await load();
+  const reserves: string[] = [];
+  const f = fake({ now: THU_0707_PST });
+  f.deps.db = {
+    ...f.deps.db,
+    budgetReserve: (_cls: string, key: string) => { reserves.push(key); return Promise.resolve(true); },
+  };
+  await handle(post({ kind: 'weekly' }), ENV, f.deps);
+  assertEquals(reserves, ['rp:weekly:2026-11-05']);
+  assertEquals(f.sent.length, 1);
+});
+
 Deno.test('Coverage Gaps #71 the weekly email names budget alerts, not link-only moves (text and HTML)', async () => {
   const handle = await load();
   const f = fake({ now: THU_0707_PST });
