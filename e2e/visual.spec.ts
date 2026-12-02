@@ -1205,36 +1205,61 @@ test.describe('Amendment H1 fixed hero height', () => {
     await page.waitForLoadState('networkidle');
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(250);
-    const labels = ['Art', 'Music', '21+', 'Kids', 'Family friendly', 'Outdoors', 'Food & drink', 'All'];
+    const lists: [string, string][] = [
+      ['Art', 'Art around Truckee'],
+      ['Music', 'Music around Truckee'],
+      ['21+', '21+ around Truckee'],
+      ['Kids', "Kids' events around Truckee"],
+      ['Family friendly', 'Family friendly around Truckee'],
+      ['Outdoors', 'Outdoors around Truckee'],
+      ['Food & drink', 'Food & drink around Truckee'],
+      ['All', 'Around Truckee this week'],
+    ];
     const read = () =>
       page.evaluate(() => {
         const sec = document.querySelector('.hero-sec')!;
         const cur = sec.querySelector('.hero-cur') ?? sec;
+        const stack = sec.querySelector('.hero-stack');
         const shown = [...cur.querySelectorAll<HTMLElement>('h1, p')].filter((e) => getComputedStyle(e).display !== 'none');
+        const textBottom = Math.max(...shown.map((e) => e.getBoundingClientRect().bottom));
         return {
           h: sec.getBoundingClientRect().height,
           below: document.querySelector('.tiles-sec')!.getBoundingClientRect().top + window.scrollY,
-          // AC-H1-03: nothing is clipped (no clamp, no hidden overflow) and the visible head sits inside the block.
+          // AC-H1-03: nothing is clipped (no clamp, no hidden overflow) and the visible text ends inside the block.
           clipped: shown.some((e) => getComputedStyle(e).overflow !== 'visible' || getComputedStyle(e).webkitLineClamp !== 'none'),
-          inside: cur.getBoundingClientRect().bottom <= sec.getBoundingClientRect().bottom + 0.5,
+          inside: textBottom <= sec.getBoundingClientRect().bottom + 0.5,
+          // The copies overlap in one cell (not stacked in flow): their heights add up to far more than the cell.
+          overlap: stack ? [...stack.children].reduce((a, c) => a + c.getBoundingClientRect().height, 0) >= 2 * stack.getBoundingClientRect().height : false,
           sw: document.documentElement.scrollWidth,
           iw: window.innerWidth,
-          h1s: document.querySelectorAll('h1').length,
         };
       });
     const first = await read();
-    for (const l of labels) {
-      await page.locator('.tiles').getByRole('button', { name: new RegExp(`^${l.replace(/[+&]/g, (c) => `\\${c}`)}`) }).first().click();
+    for (const [label, title] of lists) {
+      await page.locator('.tiles').getByRole('button', { name: new RegExp(`^${label.replace(/[+&]/g, (c) => `\\${c}`)}`) }).first().click();
       await expect(page.locator('h1')).toHaveCount(1);
+      await expect(page.locator('h1')).toHaveText(title);
       const m = await read();
-      expect.soft(m.h, `${l}: hero height`).toBe(first.h);
-      expect.soft(m.below, `${l}: tiles top`).toBe(first.below);
-      expect.soft(m.clipped, `${l}: clipped text`).toBe(false);
-      expect.soft(m.inside, `${l}: head inside the block`).toBe(true);
-      expect.soft(m.sw, `${l}: sideways scroll`).toBe(m.iw);
+      expect.soft(m.h, `${label}: hero height`).toBe(first.h);
+      expect.soft(m.below, `${label}: tiles top`).toBe(first.below);
+      expect.soft(m.clipped, `${label}: clipped text`).toBe(false);
+      expect.soft(m.inside, `${label}: text inside the block`).toBe(true);
+      expect.soft(m.overlap, `${label}: copies share one cell`).toBe(true);
+      expect.soft(m.sw, `${label}: sideways scroll`).toBe(m.iw);
+      if (label === 'Music') {
+        // AC-H1-04 on a list (the home copy with the proof line is hidden now): 7 hidden copies, nothing focusable or read in them.
+        const ghosts = page.locator('.hero-ghost');
+        await expect(ghosts).toHaveCount(7);
+        expect(await ghosts.evaluateAll((els) => els.every((e) => e.getAttribute('aria-hidden') === 'true' && getComputedStyle(e).visibility === 'hidden'))).toBe(true);
+        await expect(page.locator('.hero-ghost a, .hero-ghost button, .hero-ghost [tabindex]')).toHaveCount(0);
+        const aria = await page.locator('.hero-sec').ariaSnapshot();
+        expect(aria).toContain('Music around Truckee');
+        // Exactly the eyebrow, the h1 and the lede: no hidden copy's text and no link reach the accessibility tree.
+        expect(aria.split('\n').map((l) => l.replace(/:.*$/, ''))).toEqual(['- paragraph', '- heading "Music around Truckee" [level=1]', '- paragraph']);
+        for (const hidden of ['Art around Truckee', 'Outdoors around Truckee', 'this week', 'local calendar', '- link']) expect(aria).not.toContain(hidden);
+        const axe = await new AxeBuilder({ page }).include('.hero-sec').analyze();
+        expect(axe.violations.map((v) => v.id)).toEqual([]);
+      }
     }
-    // AC-H1-04: the hidden copies are out of the accessibility tree and never focusable.
-    await expect(page.locator('.hero-ghost[aria-hidden="true"]')).toHaveCount(7);
-    expect(await page.locator('.hero-ghost').evaluateAll((els) => els.every((e) => getComputedStyle(e).visibility === 'hidden'))).toBe(true);
   });
 });

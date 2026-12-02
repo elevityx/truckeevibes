@@ -44,12 +44,13 @@ interface Props {
   activeSources: number;
 }
 
-function Proof({ h, k, mode }: { h: HeroCounts; k: number; mode: 'desktop' | 'phone' }) {
+/** `ghost`: the hidden height copy prints the link text without the anchor, so it holds nothing focusable. */
+function Proof({ h, k, mode, ghost }: { h: HeroCounts; k: number; mode: 'desktop' | 'phone'; ghost?: boolean }) {
   const p = proofParts(h, k, mode);
   return (
     <p className={`proof ${mode === 'desktop' ? 'dsk' : 'phn'}`}>
       {p.before}
-      {p.link && <a href="/sources/">{p.link}</a>}
+      {p.link && (ghost ? p.link : <a href="/sources/">{p.link}</a>)}
       {p.after}
     </p>
   );
@@ -62,8 +63,8 @@ function Head({ now, list, hero, activeSources, ghost }: { now: number; list: Li
     list.slug === 'all' ? (
       <>
         <H className="hero">{heroLine(now)}</H>
-        {hero && <Proof h={hero} k={activeSources} mode="desktop" />}
-        {hero && <Proof h={hero} k={activeSources} mode="phone" />}
+        {hero && <Proof h={hero} k={activeSources} mode="desktop" ghost={ghost} />}
+        {hero && <Proof h={hero} k={activeSources} mode="phone" ghost={ghost} />}
       </>
     ) : (
       <>
