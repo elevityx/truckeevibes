@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-/** sha256 of the approved design-token file: Brand Kit v2 (2026-12-01; DESIGN.md rev 2). Change it only with an owner-approved token change. */
-const DS_TOKENS_SHA256 = 'b069476a0274be6ed011584e33091728c75f3220c62e7ee3e9048374c9ff7941';
+/** sha256 of the approved design-token file: Brand refresh build S1 (2026-12; DESIGN.md rev 3). Change it only with an owner-approved token change. */
+const DS_TOKENS_SHA256 = 'f8b16f443c7cdc4b47282badffb01884510e7f38372051c39cad613ccbbb4ba7';
 
 const raw = readFileSync(join(process.cwd(), 'src/styles/tokens.json'));
 type Mix = { mix: string; percent: number; into: string } | { token: string };
