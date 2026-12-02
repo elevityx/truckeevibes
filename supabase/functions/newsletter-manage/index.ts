@@ -49,24 +49,29 @@ function b64urlToBytes(s: string): Uint8Array<ArrayBuffer> | null {
   } catch { return null; }
 }
 
+export type ParsedCred =
+  | { ok: true; kind: 'challenge' | 'prefs' | 'unsub' | 'undo'; raw: string; claims?: NlClaims }
+  | { ok: false; code: 'expired' | 'forbidden' };
+
 export async function parseCred(auth: string | null, ring: KeyRing | null, nowS: number, allowExpired = false):
-Promise<{ kind: 'challenge' | 'prefs' | 'unsub' | 'undo'; raw: string; claims?: NlClaims } | null> {
-  if (!auth?.startsWith('Nl ')) return null;
+Promise<ParsedCred> {
+  if (!auth?.startsWith('Nl ')) return { ok: false, code: 'forbidden' };
   const rest = auth.slice(3).trim();
   if (rest.startsWith('c=')) {
     const raw = rest.slice(2);
-    if (!raw) return null;
-    if (!b64urlToBytes(raw)) return null;
-    return { kind: 'challenge', raw };
+    if (!raw) return { ok: false, code: 'forbidden' };
+    if (!b64urlToBytes(raw)) return { ok: false, code: 'forbidden' };
+    return { ok: true, kind: 'challenge', raw };
   }
   if (rest.startsWith('t=')) {
     const token = rest.slice(2);
-    if (!ring) return null;
+    if (!ring) return { ok: false, code: 'forbidden' };
     const v = await verifyNl(ring, token, nowS, { allowExpired });
-    if (!v.ok) return null;
-    return { kind: v.c.purpose, raw: token, claims: v.c };
+    if (v.ok) return { ok: true, kind: v.c.purpose, raw: token, claims: v.c };
+    if (v.code === 'expired') return { ok: false, code: 'expired' };
+    return { ok: false, code: 'forbidden' };
   }
-  return null;
+  return { ok: false, code: 'forbidden' };
 }
 
 function mapPeek(out: Record<string, unknown>, purpose?: string): Record<string, unknown> {
@@ -152,8 +157,13 @@ export async function handle(req: Request, env: ManageEnv | null, deps: ManageDe
     if (!originOk(req, site)) return json(403, { error: 'forbidden' }, extra);
     if (url.searchParams.get('op') !== 'peek') return json(403, { error: 'forbidden' }, extra);
     const auth = req.headers.get('Authorization');
-    const cred = await parseCred(auth, env.ring, nowS, false);
-    if (!cred) return json(403, { error: 'forbidden' }, extra);
+    const parsed = await parseCred(auth, env.ring, nowS, false);
+    if (!parsed.ok) {
+      return parsed.code === 'expired'
+        ? json(200, { ok: false, code: 'expired' }, extra)
+        : json(403, { ok: false, code: 'forbidden' }, extra);
+    }
+    const cred = parsed;
     let out: Record<string, unknown>;
     try {
       if (cred.kind === 'challenge') {
@@ -167,7 +177,7 @@ export async function handle(req: Request, env: ManageEnv | null, deps: ManageDe
       } else if (cred.kind === 'undo') {
         out = mapPeek({}, 'undo');
       } else {
-        return json(403, { error: 'forbidden' }, extra);
+        return json(403, { ok: false, code: 'forbidden' }, extra);
       }
     } catch (e) {
       return rpcFail(e);
@@ -191,8 +201,14 @@ export async function handle(req: Request, env: ManageEnv | null, deps: ManageDe
   const op = typeof body.op === 'string' ? body.op : '';
   const auth = req.headers.get('Authorization');
   const allowExpired = op === 'fresh_link';
-  const cred = await parseCred(auth, env.ring, nowS, allowExpired);
-  if (!cred || !MATRIX[cred.kind]?.has(op)) {
+  const parsed = await parseCred(auth, env.ring, nowS, allowExpired);
+  if (!parsed.ok) {
+    return parsed.code === 'expired'
+      ? json(200, { ok: false, code: 'expired' }, extra)
+      : json(403, { ok: false, code: 'forbidden' }, extra);
+  }
+  const cred = parsed;
+  if (!MATRIX[cred.kind]?.has(op)) {
     deps.log('manage_forbidden', { calls: 0 });
     return json(403, { ok: false, code: 'forbidden' }, extra);
   }
