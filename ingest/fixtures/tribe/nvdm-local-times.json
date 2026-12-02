@@ -1,0 +1,37 @@
+{
+  "events": [
+    {
+      "id": 1001,
+      "url": "https://nvdm.example.test/event/leprechaun/",
+      "title": "15th Annual Leprechaun Race",
+      "description": "<p>SYNTHETIC</p>",
+      "all_day": false,
+      "start_date": "2027-03-14 08:30:00",
+      "end_date": "2027-03-14 10:00:00",
+      "utc_start_date": "2027-03-14 16:30:00",
+      "utc_end_date": "2027-03-14 18:00:00",
+      "timezone": "UTC-8",
+      "cost": "",
+      "categories": [{ "slug": "special-event", "name": "Special Event" }],
+      "venue": { "venue": "Reno City Plaza", "city": "Reno", "state": "NV" }
+    },
+    {
+      "id": 1002,
+      "url": "https://nvdm.example.test/event/winter-talk/",
+      "title": "Winter Science Talk",
+      "description": "<p>SYNTHETIC</p>",
+      "all_day": false,
+      "start_date": "2026-12-10 19:00:00",
+      "end_date": "2026-12-10 21:00:00",
+      "utc_start_date": "2026-12-11 03:00:00",
+      "utc_end_date": "2026-12-11 05:00:00",
+      "timezone": "America/Los_Angeles",
+      "cost": "",
+      "categories": [{ "slug": "lecture-series", "name": "Lecture" }],
+      "venue": { "venue": "The Discovery", "city": "Reno" }
+    }
+  ],
+  "rest_url": "https://nvdm.example.test/wp-json/tribe/events/v1/events",
+  "total": 2,
+  "total_pages": 1
+}

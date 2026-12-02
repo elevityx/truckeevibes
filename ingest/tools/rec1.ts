@@ -8,7 +8,7 @@ import { decodeEntities, toUtcFromLocal, validateSourceEvent } from '../core/nor
 import type { SourceEvent } from '../types';
 
 export interface Rec1Venue { match: string; name: string; address?: string; lat: number; lng: number }
-export interface Rec1Config { catalogUrl: string; tz: string; town: string; venues: Rec1Venue[]; tabs?: string[]; readMode?: string }
+export interface Rec1Config { catalogUrl: string; tz: string; town: string; venues: Rec1Venue[]; tabs?: string[]; readMode?: string; adultLocations?: string[] }
 export interface Session { id: string; name: string; features: Record<string, string>; flags: Record<string, unknown>; group?: { id: string; name: string } }
 
 export const REQUEST_BUDGET = 80; // K3.1 (DR-K3.1-2): four youth tabs plus their deferred activity groups
@@ -83,7 +83,13 @@ export function collectTabIds(json: unknown): string[] {
   return ids.every((id) => /^\d{1,10}$/.test(id)) ? ids : [];
 }
 
-const pick = (f: Record<string, string>, names: string[]) => names.map((n) => f[n]).find((x) => x !== undefined && x !== '') ?? '';
+const pick = (f: Record<string, string>, names: string[]) => {
+  for (const n of names) {
+    const v = f[fname(n)];
+    if (v !== undefined && v !== '') return v;
+  }
+  return '';
+};
 
 const YU = String.raw`(?:\s*y(?:rs?)?(?:\s*\d{1,2}\s*m)?|\s*(?:years?|yrs?))?`;
 const GENDER = String.raw`(?:\s*[/,]?\s*(?:coed|co-ed|male|female|boys|girls))?`;
@@ -241,6 +247,11 @@ export function mapSessions(sessions: Session[], cfg: Rec1Config, now: Date): Ma
   if (sessions.length === 0) throw new Rec1Fail('layout_changed');
   const agency = CATALOG_URL.exec(cfg.catalogUrl)?.[1];
   if (!agency) throw new Error('config_rec1_invalid');
+  const adult: RegExp[] = [];
+  for (const src of cfg.adultLocations ?? []) {
+    if (typeof src !== 'string' || src.length > 80) throw new Error('config_rec1_invalid');
+    try { adult.push(new RegExp(src, 'i')); } catch { throw new Error('config_rec1_invalid'); }
+  }
   const venues = cfg.venues.map((v) => ({ ...v, re: new RegExp(v.match, 'i') }));
   const today = localDate(now, cfg.tz);
   const last = addDays(today, WINDOW_DAYS);
@@ -252,7 +263,9 @@ export function mapSessions(sessions: Session[], cfg: Rec1Config, now: Date): Ma
     if (s.flags.featureConflict || s.flags.duplicateConflict) { drop('conflict'); continue; }
     const ages = parseAges(pick(s.features, ['agegender', 'ages', 'age', 'agerange', 'agegroup']));
     if (!ages) { drop('age_unparsed'); continue; }
-    if (ages.max > 17) { drop('not_youth'); continue; }
+    const loc = pick(s.features, ['location', 'locations', 'facility']);
+    const adultOk = adult.some((re) => re.test(loc));
+    if (ages.max > 17 && !adultOk) { drop('not_youth'); continue; }
     const avail = availability(s);
     if (avail === 'closed') { drop('full_or_closed'); continue; }
     if (avail === 'unknown') { drop('availability_unknown'); continue; }
@@ -268,9 +281,11 @@ export function mapSessions(sessions: Session[], cfg: Rec1Config, now: Date): Ma
     // K3.1 r4: one meeting longer than 10 h is a data-entry error (day camps run ~7 h) (seen: `12:05am-12:35pm` for a 12:05 PM swim class)
     if (endsAt !== 'dst_gap' && Date.parse(endsAt) - Date.parse(startsAt) > 10 * 3_600_000) { drop('time_implausible'); continue; }
     if (Date.parse(startsAt) <= now.getTime()) { drop('started'); continue; }
-    const loc = pick(s.features, ['location', 'locations', 'facility']);
     const v = venues.find((x) => x.re.test(loc));
     const title = programTitle(s.name, s.group?.name);
+    const hints: string[] = ages.max <= 17 && ages.min <= 12 ? ['audience:kids']
+      : ages.max > 17 && ages.min <= 12 ? ['audience:family'] : [];
+    const ageText = adultOk && ages.min >= 18 ? '18+' : undefined;
     // K3.1 r4: one row per program (group + cleaned title) at its earliest open meeting; Rec1 lists each time slot as a session
     const key = s.group && /^\d{1,12}$/.test(s.group.id) ? `rec1:${agency}#g${s.group.id}-${createHash('sha256').update(title.toLowerCase()).digest('hex').slice(0, 10)}` : `rec1:${agency}#${s.id}`;
     const prev = byKey.get(key);
@@ -279,7 +294,7 @@ export function mapSessions(sessions: Session[], cfg: Rec1Config, now: Date): Ma
     const e = makeEvent({
       externalKey: key, title, startsAt, endsAt: endsAt === 'dst_gap' ? undefined : endsAt, allDay: false, tz: cfg.tz,
       venueName: v ? v.name : loc || undefined, address: v?.address, town: cfg.town, lat: v?.lat, lng: v?.lng,
-      url: cfg.catalogUrl, hints: ages.min <= 12 ? ['audience:kids'] : [], family: 'rec1_catalog', seriesUid: meet.multi ? key : undefined,
+      url: cfg.catalogUrl, hints, ageText, family: 'rec1_catalog', seriesUid: meet.multi ? key : undefined,
     });
     const ok = validateSourceEvent(e);
     if ('invalid' in ok) { drop('invalid'); continue; }

@@ -300,6 +300,28 @@ describe('the curl fetch shim (AC-M1-05)', () => {
   });
 });
 
+describe('AC-B4-02 manual_mindbody multi path', () => {
+  it('dispatches manual_mindbody to the MULTI_URL adapter', () => {
+    const ad = manualAdapter(source({
+      slug: 'truckee-roundhouse',
+      family: 'mindbody_widget',
+      config: {
+        mapper: 'manual_mindbody',
+        widgetId: 'd2521324707',
+        weeks: 2,
+        tz: 'America/Los_Angeles',
+        link: 'https://www.truckeeroundhouse.org/classes',
+        venue: { name: 'Truckee Roundhouse', address: '12116 Chandelle Way, Truckee, CA 96161', lat: 39.32, lng: -120.15 },
+      },
+      allowed_hosts: ['widgets.mindbodyonline.com'],
+      allowed_methods: ['feed'],
+      page_cap: 4,
+    }));
+    expect(ad.version).toBe('manual_mindbody.1');
+    expect(ad.family).toBe('mindbody_widget');
+  });
+});
+
 describe('manualAdapter and postProcess', () => {
   it('maps config.mapper or Tribe; anything else throws', () => {
     expect(manualAdapter(src('a', 'ics', BOA)).version).toBe('manual_gcal.1');

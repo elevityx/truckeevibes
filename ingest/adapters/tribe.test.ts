@@ -5,6 +5,7 @@ import { adapter } from './tribe';
 import { classifyObserver } from './common';
 import { DESC_SENTINEL, fakeNet, fakePolite, fixture, makeClock, SOURCE_EVENT_KEYS, source, text } from '../testing/fakes';
 import { createPoliteFetch } from '../core/politeFetch';
+import { classify } from '../core/classify';
 import { applySourceDefaults } from '../run';
 
 const NOW = new Date('2026-10-15T19:00:00Z'); // 2026-10-15 12:00 in Los Angeles
@@ -265,5 +266,86 @@ describe('AC-CG-16 Tahoe City Downtown (tcda_events.json)', () => {
     const d = applySourceDefaults(r.items[0], tcCfg);
     expect(d.categoriesHint).toEqual(['community']);
     expect(d.tagReasons).toContain('cat:default');
+  });
+});
+
+const NVDM_CFG = {
+  base: 'https://nvdm.example.test',
+  tz: 'America/Los_Angeles',
+  localTimes: true,
+  defaultCategories: ['family', 'learning'],
+  ageTextByCategory: { 'adults-only': '18+' },
+  filter: { windowDays: 120, excludeCategorySlugs: ['holiday-hours'] },
+};
+const nvdmCtx = () => ({
+  source: source({ slug: 'nvdm-discovery', family: 'tribe', config: NVDM_CFG, allowed_hosts: ['nvdm.example.test'], allowed_methods: ['api'], page_cap: 2 }),
+  fetch: fakePolite(() => ({ body: fixture('tribe/nvdm-age.json') })).fetch as never,
+  now: new Date('2026-12-01T20:00:00Z'),
+});
+
+describe('AC-B4-24 ageTextByCategory (NVDM)', () => {
+  it('adults-only category -> 18_plus, no kids/family despite defaultCategories', async () => {
+    const r = await adapter.fetch(nvdmCtx());
+    const adults = r.items.find((i) => i.title === 'Sample Adults Night')!;
+    const c = classify(applySourceDefaults(adults, { family: 'tribe', config: NVDM_CFG, defaultCategories: NVDM_CFG.defaultCategories }));
+    expect(c.age).toBe('18_plus');
+    expect(c.categories).not.toContain('kids');
+    expect(c.categories).not.toContain('family');
+  });
+  it('21+ title wins over category map -> 21_plus', async () => {
+    const r = await adapter.fetch(nvdmCtx());
+    const band = r.items.find((i) => i.title === 'Sample Band 21+')!;
+    const c = classify(applySourceDefaults(band, { family: 'tribe', config: NVDM_CFG, defaultCategories: NVDM_CFG.defaultCategories }));
+    expect(c.age).toBe('21_plus');
+  });
+  it('family-labelled event without adults-only keeps family', async () => {
+    const r = await adapter.fetch(nvdmCtx());
+    const fam = r.items.find((i) => i.title === 'Sample Family Day')!;
+    const c = classify(applySourceDefaults(fam, { family: 'tribe', config: NVDM_CFG, defaultCategories: NVDM_CFG.defaultCategories }));
+    expect(c.categories).toContain('family');
+    expect(c.age).not.toBe('18_plus');
+  });
+  it('a Tribe source without ageTextByCategory matches the two-page fixture baseline', async () => {
+    const r = await adapter.fetch(ctx(twoPages(), cfg()));
+    const byKey = Object.fromEntries(r.items.map((i) => [i.externalKey, i]));
+    expect(Object.keys(byKey).sort()).toEqual(['101', '102', '103', '201']);
+    expect(byKey['101'].startsAt).toBe('2026-10-18T02:00:00Z');
+    expect(byKey['101'].endsAt).toBe('2026-10-18T04:00:00Z');
+    expect(byKey['102'].allDay).toBe(true);
+    expect(byKey['103'].priceText).toBe('Free');
+  });
+});
+
+describe('AC-B4-24 localTimes (NVDM fixed offset)', () => {
+  const locCfg = { ...cfg({ localTimes: true }), filter: { windowDays: 120 } };
+  const offCfg = { base: 'https://nvdm.example.test', tz: 'America/Los_Angeles', filter: { windowDays: 120 } };
+  const locCtx = () => ({
+    source: source({ slug: 'nvdm-discovery', family: 'tribe', config: locCfg, allowed_hosts: ['nvdm.example.test'], allowed_methods: ['api'], page_cap: 2 }),
+    fetch: fakePolite(() => ({ body: fixture('tribe/nvdm-local-times.json') })).fetch as never,
+    now: new Date('2026-12-01T20:00:00Z'),
+  });
+  const offCtx = () => ({
+    source: source({ slug: 'nvdm-discovery', family: 'tribe', config: offCfg, allowed_hosts: ['nvdm.example.test'], allowed_methods: ['api'], page_cap: 2 }),
+    fetch: fakePolite(() => ({ body: fixture('tribe/nvdm-local-times.json') })).fetch as never,
+    now: new Date('2026-12-01T20:00:00Z'),
+  });
+  it('DST local wall time uses America/Los_Angeles, not fixed UTC-8 (Leprechaun 08:30 -> 15:30Z)', async () => {
+    const r = await adapter.fetch(locCtx());
+    const race = r.items.find((i) => i.title === '15th Annual Leprechaun Race')!;
+    expect(race.startsAt).toBe('2027-03-14T15:30:00Z');
+    expect(race.endsAt).toBe('2027-03-14T17:00:00Z');
+  });
+  it('winter item is unchanged vs localTimes off', async () => {
+    const on = await adapter.fetch(locCtx());
+    const off = await adapter.fetch(offCtx());
+    const winterOn = on.items.find((i) => i.title === 'Winter Science Talk')!;
+    const winterOff = off.items.find((i) => i.title === 'Winter Science Talk')!;
+    expect(winterOn.startsAt).toBe(winterOff.startsAt);
+    expect(winterOn.startsAt).toBe('2026-12-11T03:00:00Z');
+  });
+  it('without localTimes key still prefers utc_*', async () => {
+    const r = await adapter.fetch(offCtx());
+    const race = r.items.find((i) => i.title === '15th Annual Leprechaun Race')!;
+    expect(race.startsAt).toBe('2027-03-14T16:30:00Z');
   });
 });
