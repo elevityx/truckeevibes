@@ -1,4 +1,5 @@
--- Newsletter N2 curation (Spec_Newsletter r4.2 §5, §9). Issue tables and schedule columns.
+-- Newsletter N2 curation (Spec_Newsletter r4.2 §5, §6.3, §9; Amendment N2a-1 §16.12). Issue tables, schedule columns, selection,
+-- owner operations, lock, projection and the tv-newsletter cron runner. Idempotent (§0 rule 5).
 alter table private.nl_settings
   add column if not exists weekly_send_time time not null default time '18:00',
   add column if not exists weekly_lock_lead interval not null default interval '1 hour',
@@ -227,61 +228,57 @@ begin
   return s;
 end $$;
 
+-- Send windows of a schedule: every Monday's weekly issue and every month whose send Wednesday falls in [p_from, p_from + p_days].
 create or replace function private.nl_schedule_windows(p_settings private.nl_settings, p_from date, p_days int)
-returns table(kind text, stage text, w_start timestamptz, w_end timestamptz)
-language plpgsql security definer set search_path = '' as $$
-declare d date; m date; t record; i int := 0; send_w date;
+returns table(kind text, stage text, period_start date, w_start timestamptz, w_end timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+declare d date; m date; t record; i int := 0;
 begin
   while i < p_days loop
     d := p_from + i;
-  if extract(dow from d) = 1 then
-    select * into t from private.nl_week_issue_times(p_settings, d);
-    kind := 'weekly'; stage := 'primary'; w_start := t.send_at; w_end := t.cutoff_at; return next;
-    kind := 'weekly'; stage := 'fallback'; w_start := t.fb_send_at; w_end := t.fb_cutoff_at; return next;
-  end if;
+    if extract(dow from d) = 1 then
+      select * into t from private.nl_week_issue_times(p_settings, d);
+      kind := 'weekly'; period_start := d;
+      stage := 'primary'; w_start := t.send_at; w_end := t.cutoff_at; return next;
+      stage := 'fallback'; w_start := t.fb_send_at; w_end := t.fb_cutoff_at; return next;
+    end if;
     i := i + 1;
   end loop;
   m := date_trunc('month', p_from)::date;
   for i in 0..14 loop
-    send_w := private.nl_month_send_wednesday(m);
-    if send_w between p_from and p_from + p_days then
+    if private.nl_month_send_wednesday(m) between p_from and p_from + p_days then
       select * into t from private.nl_month_issue_times(p_settings, m);
-      kind := 'monthly'; stage := 'primary'; w_start := t.send_at; w_end := t.cutoff_at; return next;
-      kind := 'monthly'; stage := 'fallback'; w_start := t.fb_send_at; w_end := t.fb_cutoff_at; return next;
+      kind := 'monthly'; period_start := m;
+      stage := 'primary'; w_start := t.send_at; w_end := t.cutoff_at; return next;
+      stage := 'fallback'; w_start := t.fb_send_at; w_end := t.fb_cutoff_at; return next;
     end if;
     m := (m + interval '1 month')::date;
   end loop;
 end $$;
 
+-- Collision check (§5.1). p_settings: the settings delta; p_extra: retained issues as {kind, period_start, w_start, w_end}
+-- (w_start/w_end null = the period is retained but contributes no window). The generated 400-day windows skip retained periods
+-- (nl_plan_issues never regenerates them). Only windows of different kinds are compared: a weekly and a monthly window
+-- collide when they overlap or their gap is below min_spacing (exactly min_spacing is fine). Windows are materialized once.
 create or replace function private.nl_schedule_ok(p_settings jsonb, p_extra jsonb default '[]'::jsonb) returns text
-language plpgsql security definer set search_path = '' as $$
-declare s private.nl_settings; r record; r2 record; gap interval;
+language plpgsql stable security definer set search_path = '' as $$
+declare s private.nl_settings; v_from date := (private.nl_now() at time zone 'America/Los_Angeles')::date; v_hit boolean;
 begin
   s := private.nl_settings_from_json(coalesce(p_settings, '{}'::jsonb));
-  for r in select * from private.nl_schedule_windows(s, (private.nl_now() at time zone 'America/Los_Angeles')::date, 400) w loop
-    for r2 in
-      select * from private.nl_schedule_windows(s, (private.nl_now() at time zone 'America/Los_Angeles')::date, 400) w2
-      where (w2.kind, w2.stage, w2.w_start, w2.w_end) is distinct from (r.kind, r.stage, r.w_start, r.w_end)
-    loop
-      if r.kind = r2.kind and r.stage = r2.stage then continue; end if;
-      if r.w_end <= r2.w_start then gap := r2.w_start - r.w_end;
-      elsif r2.w_end <= r.w_start then gap := r.w_start - r2.w_end;
-      else return 'collision'; end if;
-      if gap < s.min_spacing then return 'collision'; end if;
-    end loop;
-  end loop;
-  if jsonb_typeof(p_extra) = 'array' then
-    for r in select * from jsonb_to_recordset(p_extra) as x(kind text, stage text, w_start timestamptz, w_end timestamptz) loop
-      for r2 in select * from private.nl_schedule_windows(s, (private.nl_now() at time zone 'America/Los_Angeles')::date, 400) w loop
-        if r.kind = r2.kind and r.stage = r2.stage then continue; end if;
-        if r.w_end <= r2.w_start then gap := r2.w_start - r.w_end;
-        elsif r2.w_end <= r.w_start then gap := r.w_start - r2.w_end;
-        else return 'collision'; end if;
-        if gap < s.min_spacing then return 'collision'; end if;
-      end loop;
-    end loop;
-  end if;
-  return null;
+  with ret as (
+    select x.kind, x.period_start, x.w_start, x.w_end
+      from jsonb_to_recordset(case when jsonb_typeof(p_extra) = 'array' then p_extra else '[]'::jsonb end)
+           as x(kind text, period_start date, w_start timestamptz, w_end timestamptz)),
+  gen as (
+    select w.kind, w.w_start, w.w_end from private.nl_schedule_windows(s, v_from, 400) w
+     where not exists (select 1 from ret r where r.kind = w.kind and r.period_start = w.period_start)),
+  allw as materialized (
+    select r.kind, r.w_start, r.w_end from ret r where r.w_start is not null
+    union all select g.kind, g.w_start, g.w_end from gen g)
+  select exists (
+    select 1 from allw a join allw b on a.kind = 'weekly' and b.kind = 'monthly'
+     where a.w_start < b.w_end + s.min_spacing and b.w_start < a.w_end + s.min_spacing) into v_hit;
+  return case when v_hit then 'collision' end;
 end $$;
 
 create or replace function private.nl_eligible_sources() returns setof uuid
@@ -293,43 +290,42 @@ language sql stable security definer set search_path = '' as $$
      and cardinality(s.allowed_methods) > 0
 $$;
 
-create or replace function private.nl_source_cadence_h(cadence text) returns numeric
-language sql immutable security definer set search_path = '' as $$
-  select case cadence when '6h' then 6 when '12h' then 12 when '24h' then 24 when '168h' then 168 else 24 end
-$$;
-
+-- §5.4: each eligible source's latest ok/not_modified run at or before p_at (a later run never hides it).
 create or replace function private.nl_fresh(p_at timestamptz) returns numeric
 language plpgsql stable security definer set search_path = '' as $$
 declare n int; ok int; swept boolean;
 begin
-  select count(*)::int into n from private.nl_eligible_sources() es;
+  select count(*)::int,
+         (count(*) filter (where lr.fin > p_at - private.cadence_interval(s.cadence) - interval '1 hour'))::int,
+         coalesce(bool_or(lr.fin > p_at - interval '4 hours'), false)
+    into n, ok, swept
+    from public.sources s
+    left join lateral (
+      select max(r.finished_at) as fin from public.source_runs r
+       where r.source_id = s.id and r.status in ('ok','not_modified') and r.finished_at <= p_at) lr on true
+   where s.id in (select private.nl_eligible_sources());
   if n = 0 then return null; end if;
-  select exists (
-    select 1 from public.source_runs r
-      join public.sources s on s.id = r.source_id
-     where r.status in ('ok','not_modified')
-       and r.finished_at > p_at - interval '4 hours' and r.finished_at <= p_at
-       and s.id in (select private.nl_eligible_sources())
-  ) into swept;
   if not swept then return 0; end if;
-  select count(distinct s.id)::int into ok from public.sources s
-    join lateral (
-      select r.finished_at from public.source_runs r
-       where r.source_id = s.id and r.status in ('ok','not_modified')
-       order by r.finished_at desc limit 1
-    ) lr on true
-   where s.id in (select private.nl_eligible_sources())
-     and lr.finished_at > p_at - (private.nl_source_cadence_h(s.cadence) || ' hours')::interval - interval '1 hour'
-     and lr.finished_at <= p_at;
   return ok::numeric / n::numeric;
 end $$;
 
-create or replace function private.nl_line_ok(t text) returns boolean
+-- Content rules shared by blurb lines (10–160 chars) and owner buzz notes (1–80 chars).
+create or replace function private.nl_text_ok(t text) returns boolean
 language sql immutable security definer set search_path = '' as $$
-  select t is not null and char_length(t) between 10 and 160
+  select t is not null
      and t !~ '[<>]' and t !~* '(https?://|www\.)'
      and t !~* '\m(sale|discount|promo ?code|sponsored|buy now|deals?|coupon)\M'
      and t !~* '% off' and t !~ '!!' and t <> upper(t)
+$$;
+
+create or replace function private.nl_line_ok(t text) returns boolean
+language sql immutable security definer set search_path = '' as $$
+  select t is not null and char_length(t) between 10 and 160 and private.nl_text_ok(t)
+$$;
+
+create or replace function private.nl_note_ok(t text) returns boolean
+language sql immutable security definer set search_path = '' as $$
+  select t is not null and char_length(t) between 1 and 80 and private.nl_text_ok(t)
 $$;
 
 create or replace function private.nl_template_line(p_event_id uuid) returns text
@@ -344,6 +340,7 @@ begin
   else tm := ''; end if;
   select v.name into vname from public.venues v where v.id = e.venue_id;
   select coalesce(a.label, 'North Lake Tahoe') into alabel from public.areas a where a.slug = e.area;
+  alabel := coalesce(alabel, 'North Lake Tahoe');
   if vname is not null and e.time_known and not e.all_day then
     line := dy || ' ' || tm || ' at ' || vname || ', ' || alabel || '.';
   elsif vname is not null and e.all_day then
@@ -358,8 +355,6 @@ begin
   return line;
 end $$;
 
-
--- Fix nl_score_reason and candidates score (redefine).
 create or replace function private.nl_score_reason(p_event_id uuid, p_base int, p_buzz int) returns text
 language plpgsql stable security definer set search_path = '' as $$
 declare parts text[] := '{}'; e public.events; r text;
@@ -418,122 +413,142 @@ begin
     from scored s;
 end $$;
 
-
-create or replace function private.nl_select_fits(p_issue uuid, p_event uuid, p_picked uuid[]) returns boolean
-language plpgsql stable security definer set search_path = '' as $$
-declare iss private.nl_issues; c record; picked_el uuid;
+-- Cap check for nl_select's working table pg_temp.nl_sel (rows with picked = true are the selection so far, owner picks
+-- included): every category of the event stays at ≤ 2, its venue at ≤ 2, (monthly) its ISO week at ≤ 4, and at most 12
+-- picks in all (letters A–L).
+create or replace function private.nl_sel_fits(p_monthly boolean, p_event uuid) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+declare c record;
 begin
-  select * into c from private.nl_candidates(p_issue) x where x.event_id = p_event;
-  if not found or c.excluded is not null then return false; end if;
-  select * into iss from private.nl_issues where id = p_issue;
-  foreach picked_el in array coalesce(p_picked, '{}'::uuid[]) loop
-    if picked_el = p_event then return false; end if;
-  end loop;
-  if exists (select 1 from unnest(c.cats) cat where (
-      select count(*) from unnest(p_picked) pid join private.nl_candidates(p_issue) pc on pc.event_id = pid
-       where pc.cats @> array[cat]::text[] and not exists (
-         select 1 from private.nl_picks pk where pk.issue_id = p_issue and pk.event_id = pid and pk.chosen_by = 'owner')) >= 2
-    and not exists (select 1 from private.nl_picks pk where pk.issue_id = p_issue and pk.event_id = p_event and pk.chosen_by = 'owner')) then
+  select * into c from pg_temp.nl_sel s where s.event_id = p_event;
+  if not found or c.picked then return false; end if;
+  if (select count(*) from pg_temp.nl_sel s where s.picked) >= 12 then return false; end if;
+  if exists (select 1 from unnest(c.cats) cat
+              where (select count(*) from pg_temp.nl_sel s where s.picked and s.cats @> array[cat]) >= 2) then return false; end if;
+  if c.venue_id is not null and (select count(*) from pg_temp.nl_sel s where s.picked and s.venue_id = c.venue_id) >= 2 then return false; end if;
+  if p_monthly and (select count(*) from pg_temp.nl_sel s where s.picked and to_char(s.start_day, 'IYYY-IW') = to_char(c.start_day, 'IYYY-IW')) >= 4 then
     return false;
-  end if;
-  if c.venue_id is not null and exists (
-    select 1 from unnest(p_picked) pid join private.nl_candidates(p_issue) pc on pc.event_id = pid
-     where pc.venue_id = c.venue_id
-       and not exists (select 1 from private.nl_picks pk where pk.issue_id = p_issue and pk.event_id = pid and pk.chosen_by = 'owner')
-    having count(*) >= 2)
-     and not exists (select 1 from private.nl_picks pk where pk.issue_id = p_issue and pk.event_id = p_event and pk.chosen_by = 'owner') then
-    return false;
-  end if;
-  if iss.kind = 'monthly' then
-    if (select count(*) from unnest(p_picked) pid join private.nl_candidates(p_issue) pc on pc.event_id = pid
-         where to_char(pc.start_day, 'IYYY-IW') = to_char(c.start_day, 'IYYY-IW')) >= 4
-       and not exists (select 1 from private.nl_picks pk where pk.issue_id = p_issue and pk.event_id = p_event and pk.chosen_by = 'owner') then
-      return false;
-    end if;
   end if;
   return true;
 end $$;
 
+-- §5.6 selection. Leaves pg_temp.nl_sel (dropped at commit) holding every candidate with its pick state, score and reason.
 create or replace function private.nl_select(p_issue uuid)
 returns table(event_id uuid, rank int, headline boolean)
 language plpgsql volatile security definer set search_path = '' as $$
 declare
-  iss private.nl_issues; target int; r record; picked uuid[] := '{}'; fits boolean; ev uuid;
-  lock_ts timestamptz; i int := 0;
+  iss private.nl_issues; target int; monthly boolean; lock_ts timestamptz; r record; ev uuid; n int := 0;
 begin
-  select * into iss from private.nl_issues where id = p_issue;
+  select * into iss from private.nl_issues i where i.id = p_issue;
   if not found then return; end if;
   lock_ts := private.nl_issue_effective_lock(iss);
-  target := case iss.kind when 'weekly' then 7 else 12 end;
-  drop table if exists pool;
-  create temp table pool on commit drop as
-    select c.* from private.nl_candidates(p_issue) c where c.excluded is null
-     order by c.score desc, c.starts_at asc, c.event_id asc;
-  if iss.kind = 'monthly' then
-    delete from pool p where exists (
-      select 1 from private.nl_issues wi
-        join private.nl_sent_snapshots ss on ss.issue_id = wi.id,
-        lateral jsonb_array_elements(coalesce(ss.view -> 'picks', '[]'::jsonb)) elem(e)
-       where wi.kind = 'weekly' and not wi.rehearsal and wi.status = 'sent'
-         and wi.locked_at < lock_ts and (e ->> 'event_id')::uuid = p.event_id);
+  monthly := iss.kind = 'monthly';
+  target := case when monthly then 12 else 7 end;
+  if to_regclass('pg_temp.nl_sel') is not null then drop table pg_temp.nl_sel; end if;
+  create temp table nl_sel on commit drop as
+    select c.event_id, c.score, c.reason, c.cats, c.town, c.venue_id, c.starts_at, c.start_day, c.price_kind, c.excluded,
+           false as picked, 0 as seq, false as in_view, false as is_headline
+      from private.nl_candidates(p_issue) c;
+  -- monthly: events in the view of an ordinary weekly sent (finalized) before this monthly's lock leave the pool
+  if monthly then
+    update pg_temp.nl_sel s set excluded = 'weekly_sent'
+     where s.excluded is null and exists (
+       select 1 from private.nl_issues wi join private.nl_sent_snapshots ss on ss.issue_id = wi.id,
+              lateral jsonb_array_elements(coalesce(ss.view -> 'picks', '[]'::jsonb)) e(p)
+        where wi.kind = 'weekly' and not wi.rehearsal and wi.status = 'sent' and ss.finalized_at <= lock_ts
+          and e.p ->> 'event_id' = s.event_id::text);
+  else
+    -- weekly: events in the sent ordinary monthly view for their month are skipped by every step (headline rule below)
+    update pg_temp.nl_sel s set in_view = true
+     where exists (
+       select 1 from private.nl_issues mi join private.nl_sent_snapshots ss on ss.issue_id = mi.id,
+              lateral jsonb_array_elements(coalesce(ss.view -> 'picks', '[]'::jsonb)) e(p)
+        where mi.kind = 'monthly' and not mi.rehearsal and mi.status = 'sent'
+          and s.start_day >= mi.period_start and s.start_day < mi.period_end
+          and e.p ->> 'event_id' = s.event_id::text);
   end if;
-  for r in select p.event_id from private.nl_picks p join public.events e on e.id = p.event_id
-            where p.issue_id = p_issue and p.chosen_by = 'owner' and e.status = 'published' and e.merged_into is null
-            order by p.rank loop
-    picked := array_append(picked, r.event_id);
-    delete from pool po where po.event_id = r.event_id;
+  -- owner picks still in the window and published (they may exceed the caps and count toward them)
+  for r in select p.event_id from private.nl_picks p join pg_temp.nl_sel s on s.event_id = p.event_id
+            where p.issue_id = p_issue and p.chosen_by = 'owner' and s.excluded is distinct from 'not_published'
+            order by p.rank, p.event_id loop
+    n := n + 1;
+    update pg_temp.nl_sel s set picked = true, seq = n where s.event_id = r.event_id;
   end loop;
-  if not exists (select 1 from unnest(picked) pid join private.nl_candidates(p_issue) c on c.event_id = pid where c.cats && '{kids,family}') then
-    for r in select * from pool where cats && '{kids,family}' order by score desc, starts_at, event_id loop
-      if private.nl_select_fits(p_issue, r.event_id, picked) then picked := array_append(picked, r.event_id); delete from pool po where po.event_id = r.event_id; exit; end if;
+  -- needs: Kids/Family, then Free
+  if not exists (select 1 from pg_temp.nl_sel s where s.picked and s.cats && '{kids,family}'::text[]) then
+    for r in select s.event_id from pg_temp.nl_sel s where not s.picked and s.excluded is null and not s.in_view
+                and s.cats && '{kids,family}'::text[] order by s.score desc, s.starts_at, s.event_id loop
+      if private.nl_sel_fits(monthly, r.event_id) then
+        n := n + 1; update pg_temp.nl_sel s set picked = true, seq = n where s.event_id = r.event_id; exit;
+      end if;
     end loop;
   end if;
-  if not exists (select 1 from unnest(picked) pid join public.events e on e.id = pid where e.price_kind = 'free') then
-    for r in select * from pool where price_kind = 'free' order by score desc, starts_at, event_id loop
-      if private.nl_select_fits(p_issue, r.event_id, picked) then picked := array_append(picked, r.event_id); delete from pool po where po.event_id = r.event_id; exit; end if;
+  if not exists (select 1 from pg_temp.nl_sel s where s.picked and s.price_kind = 'free') then
+    for r in select s.event_id from pg_temp.nl_sel s where not s.picked and s.excluded is null and not s.in_view
+                and s.price_kind = 'free' order by s.score desc, s.starts_at, s.event_id loop
+      if private.nl_sel_fits(monthly, r.event_id) then
+        n := n + 1; update pg_temp.nl_sel s set picked = true, seq = n where s.event_id = r.event_id; exit;
+      end if;
     end loop;
   end if;
-  while (select count(distinct cat) from unnest(picked) pid join private.nl_candidates(p_issue) c on c.event_id = pid, unnest(c.cats) cat) < 3 loop
+  -- spread: at least 3 categories, then at least 2 towns
+  while (select count(distinct cat) from pg_temp.nl_sel s, unnest(s.cats) cat where s.picked) < 3 loop
     ev := null;
-    for r in select * from pool order by score desc, starts_at, event_id loop
-      if exists (select 1 from unnest(r.cats) cat where not exists (
-           select 1 from unnest(picked) pid join private.nl_candidates(p_issue) c on c.event_id = pid where c.cats @> array[cat])) then
-        if private.nl_select_fits(p_issue, r.event_id, picked) then ev := r.event_id; exit; end if;
+    for r in select s.event_id, s.cats from pg_temp.nl_sel s where not s.picked and s.excluded is null and not s.in_view
+              order by s.score desc, s.starts_at, s.event_id loop
+      if exists (select 1 from unnest(r.cats) cat
+                  where not exists (select 1 from pg_temp.nl_sel p where p.picked and p.cats @> array[cat]))
+         and private.nl_sel_fits(monthly, r.event_id) then
+        ev := r.event_id; exit;
       end if;
     end loop;
     exit when ev is null;
-    picked := array_append(picked, ev); delete from pool po where po.event_id = ev;
+    n := n + 1; update pg_temp.nl_sel s set picked = true, seq = n where s.event_id = ev;
   end loop;
-  while (select count(distinct c.town) from unnest(picked) pid join private.nl_candidates(p_issue) c on c.event_id = pid) < 2 loop
+  while (select count(distinct s.town) from pg_temp.nl_sel s where s.picked) < 2 loop
     ev := null;
-    for r in select * from pool order by score desc, starts_at, event_id loop
-      if not exists (select 1 from unnest(picked) pid join private.nl_candidates(p_issue) c on c.event_id = pid where c.town = r.town) then
-        if private.nl_select_fits(p_issue, r.event_id, picked) then ev := r.event_id; exit; end if;
+    for r in select s.event_id, s.town from pg_temp.nl_sel s where not s.picked and s.excluded is null and not s.in_view
+              order by s.score desc, s.starts_at, s.event_id loop
+      if not exists (select 1 from pg_temp.nl_sel p where p.picked and p.town = r.town)
+         and private.nl_sel_fits(monthly, r.event_id) then
+        ev := r.event_id; exit;
       end if;
     end loop;
     exit when ev is null;
-    picked := array_append(picked, ev); delete from pool po where po.event_id = ev;
+    n := n + 1; update pg_temp.nl_sel s set picked = true, seq = n where s.event_id = ev;
   end loop;
-  while coalesce(array_length(picked, 1), 0) < target loop
-    ev := null;
-    for r in select * from pool order by score desc, starts_at, event_id loop
-      if private.nl_select_fits(p_issue, r.event_id, picked) then ev := r.event_id; exit; end if;
-    end loop;
-    exit when ev is null;
-    picked := array_append(picked, ev); delete from pool po where po.event_id = ev;
+  -- fill: one walk of the pool in sort-key order (adding only tightens the caps, so a skipped event never fits later)
+  for r in select s.event_id from pg_temp.nl_sel s where not s.picked and s.excluded is null and not s.in_view
+            order by s.score desc, s.starts_at, s.event_id loop
+    exit when (select count(*) from pg_temp.nl_sel s where s.picked) >= target;
+    if private.nl_sel_fits(monthly, r.event_id) then
+      n := n + 1; update pg_temp.nl_sel s set picked = true, seq = n where s.event_id = r.event_id;
+    end if;
   end loop;
+  -- weekly headline: the single highest-scoring event of a sent monthly view, if it fits and the target is not reached
+  if not monthly then
+    select s.event_id into ev from pg_temp.nl_sel s where not s.picked and s.excluded is null and s.in_view
+     order by s.score desc, s.starts_at, s.event_id limit 1;
+    if ev is not null and (select count(*) from pg_temp.nl_sel s where s.picked) < target and private.nl_sel_fits(monthly, ev) then
+      n := n + 1; update pg_temp.nl_sel s set picked = true, seq = n, is_headline = true where s.event_id = ev;
+    end if;
+  end if;
   return query
-    select p.eid, row_number() over (order by c.start_day, c.starts_at, p.eid)::int,
-           coalesce((select pk.headline from private.nl_picks pk where pk.issue_id = p_issue and pk.event_id = p.eid), false)
-      from unnest(picked) p(eid)
-      join private.nl_candidates(p_issue) c on c.event_id = p.eid;
+    select s.event_id, (row_number() over (order by s.score desc, s.starts_at, s.event_id))::int, s.is_headline
+      from pg_temp.nl_sel s where s.picked;
 end $$;
 
+-- §5.7 proposal. Rebuilds the issue's picks from nl_select: letters by (start_day, starts_at, event_id), rank = sort-key position,
+-- owner rows keep chosen_by 'owner', an owner-written line is always kept, owner rows that are no longer visible are removed
+-- with a drop_invisible journal row.
 create or replace function private.nl_propose(p_issue uuid, p_by text, p_base_rev int, p_lines jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare i private.nl_issues; rebased boolean; r record; line text; picks jsonb := '[]'::jsonb; l char;
-  allow boolean; locking boolean := coalesce(current_setting('nl.locking', true), '') = 'on';
+declare i private.nl_issues; rebased boolean; r record; v_line text; v_line_by text; v_prefix text; v_old jsonb; v_o jsonb;
+  v_lines jsonb := case when jsonb_typeof(p_lines) = 'object' then p_lines else '{}'::jsonb end;
+  v_sel jsonb; picks jsonb; v_now timestamptz := private.nl_now();
+  locking boolean := coalesce(current_setting('nl.locking', true), '') = 'on';
 begin
+  if p_by is null or p_by not in ('sql', 'autopilot') then return '{"ok":false,"code":"bad_by"}'::jsonb; end if;
   lock table private.nl_issues in row exclusive mode;
   select * into i from private.nl_issues where id = p_issue for update;
   if not found then return '{"ok":false,"code":"unknown"}'::jsonb; end if;
@@ -541,52 +556,90 @@ begin
   if p_by = 'autopilot' and i.owner_ok_revision is not distinct from i.revision then
     return '{"ok":false,"code":"owner_ok"}'::jsonb;
   end if;
-  allow := i.status in ('planned','proposed') and (private.nl_now() < private.nl_issue_effective_lock(i) or locking);
-  if not allow then return '{"ok":false,"code":"locked"}'::jsonb; end if;
+  if not (i.status in ('planned','proposed') and (v_now < private.nl_issue_effective_lock(i) or locking)) then
+    return '{"ok":false,"code":"locked"}'::jsonb;
+  end if;
   rebased := p_base_rev is distinct from i.revision;
-  delete from private.nl_picks where issue_id = p_issue and chosen_by <> 'owner';
-  for r in select * from private.nl_select(p_issue) order by rank loop
-    select p.line into line from private.nl_picks p
-     where p.issue_id = p_issue and p.event_id = r.event_id and p.line_by = 'owner' and p.chosen_by = 'owner' limit 1;
-    if line is null then
-      if p_lines ? r.event_id::text and private.nl_line_ok(p_lines ->> r.event_id::text) then
-        line := p_lines ->> r.event_id::text;
-      elsif exists (select 1 from private.nl_picks p where p.issue_id = p_issue and p.event_id = r.event_id and private.nl_line_ok(p.line)) then
-        select p.line into line from private.nl_picks p where p.issue_id = p_issue and p.event_id = r.event_id limit 1;
-      else
-        line := private.nl_template_line(r.event_id);
+  select coalesce(jsonb_object_agg(p.event_id::text, jsonb_build_object('line', p.line, 'line_by', p.line_by, 'chosen_by', p.chosen_by)), '{}'::jsonb)
+    into v_old from private.nl_picks p where p.issue_id = p_issue;
+  select coalesce(jsonb_agg(jsonb_build_object('event_id', x.event_id, 'rank', x.rank, 'headline', x.headline)), '[]'::jsonb)
+    into v_sel from private.nl_select(p_issue) x;
+  for r in select p.event_id from private.nl_picks p
+            where p.issue_id = p_issue and p.chosen_by = 'owner'
+              and not exists (select 1 from jsonb_array_elements(v_sel) e where e ->> 'event_id' = p.event_id::text) loop
+    insert into private.nl_pick_journal (issue_id, revision, op, event_id, by, at)
+      values (p_issue, i.revision + 1, 'drop_invisible', r.event_id, 'sql', v_now);
+  end loop;
+  delete from private.nl_picks where issue_id = p_issue;
+  for r in select (x.e ->> 'event_id')::uuid as event_id, (x.e ->> 'rank')::int as rank, (x.e ->> 'headline')::boolean as headline,
+                  s.score, s.reason, s.start_day,
+                  row_number() over (order by s.start_day, s.starts_at, s.event_id) as pos
+             from jsonb_array_elements(v_sel) x(e) join pg_temp.nl_sel s on s.event_id = (x.e ->> 'event_id')::uuid loop
+    v_o := v_old -> r.event_id::text;
+    if v_o ->> 'line_by' = 'owner' then
+      v_line := v_o ->> 'line'; v_line_by := 'owner';
+    elsif private.nl_line_ok(v_lines ->> r.event_id::text) then
+      v_line := v_lines ->> r.event_id::text; v_line_by := p_by;
+    elsif private.nl_line_ok(v_o ->> 'line') then
+      v_line := v_o ->> 'line'; v_line_by := v_o ->> 'line_by';
+    else
+      v_line := private.nl_template_line(r.event_id); v_line_by := 'sql';
+    end if;
+    if r.headline and v_line_by <> 'owner' then
+      v_prefix := 'From the ' || to_char(r.start_day, 'FMMonth') || ' picks: ';
+      if left(v_line, char_length(v_prefix)) <> v_prefix then
+        v_line := case when char_length(v_prefix || v_line) <= 160 then v_prefix || v_line
+                       else left(v_prefix || private.nl_template_line(r.event_id), 160) end;
       end if;
     end if;
-    if r.headline then line := 'From the ' || to_char((select start_day from public.events where id = r.event_id), 'Month') || ' picks: ' || line; end if;
-    insert into private.nl_picks as pk (issue_id, event_id, letter, rank, line, chosen_by, content_class, line_by, headline, score, reason)
-    select p_issue, r.event_id, chr(64 + r.rank), r.rank, left(line, 160), p_by, 'editorial',
-           case when exists (select 1 from private.nl_picks p0 where p0.issue_id = p_issue and p0.event_id = r.event_id and p0.line_by = 'owner')
-                then 'owner' else p_by end,
-           r.headline, c.score, c.reason
-      from private.nl_candidates(p_issue) c where c.event_id = r.event_id
-    on conflict (issue_id, event_id) do update set
-      letter = excluded.letter, rank = excluded.rank, line = excluded.line, chosen_by = case when pk.chosen_by = 'owner' then 'owner' else excluded.chosen_by end,
-      line_by = excluded.line_by, headline = excluded.headline, score = excluded.score, reason = excluded.reason
-    where pk.chosen_by <> 'owner' or excluded.chosen_by = 'owner';
+    insert into private.nl_picks (issue_id, event_id, letter, rank, line, chosen_by, content_class, line_by, headline, score, reason)
+    values (p_issue, r.event_id, chr(64 + r.pos::int), r.rank, v_line,
+            case when v_o ->> 'chosen_by' = 'owner' then 'owner' else p_by end, 'editorial', v_line_by, r.headline, r.score, r.reason);
   end loop;
   update private.nl_issues set status = 'proposed', revision = revision + 1,
     counts = coalesce(counts, '{}'::jsonb) || jsonb_build_object('picks', (select count(*) from private.nl_picks where issue_id = p_issue))
    where id = p_issue returning * into i;
-  insert into private.nl_pick_journal (issue_id, revision, op, by) values (p_issue, i.revision, case when rebased then 'rebase' else 'propose' end, p_by);
-  for r in select p.letter, p.event_id, e.slug, e.title, e.start_day, e.starts_at, p.line, p.score, p.reason
-             from private.nl_picks p join public.events e on e.id = p.event_id
-            where p.issue_id = p_issue order by p.rank loop
-    picks := picks || jsonb_build_array(jsonb_build_object(
-      'letter', r.letter, 'event_id', r.event_id, 'slug', r.slug, 'title', r.title, 'start', r.start_day,
-      'line', r.line, 'score', r.score, 'reason', r.reason));
-  end loop;
+  insert into private.nl_pick_journal (issue_id, revision, op, by, at)
+    values (p_issue, i.revision, case when rebased then 'rebase' else 'propose' end, p_by, v_now);
+  select coalesce(jsonb_agg(jsonb_build_object('letter', p.letter, 'event_id', p.event_id, 'slug', e.slug, 'title', e.title,
+           'start', e.start_day, 'line', p.line, 'score', p.score, 'reason', p.reason) order by p.rank), '[]'::jsonb)
+    into picks from private.nl_picks p join public.events e on e.id = p.event_id where p.issue_id = p_issue;
   return jsonb_build_object('ok', true, 'revision', i.revision, 'rebased', rebased, 'picks', picks);
 end $$;
 
+-- Re-letter (start order) and re-rank (sort key) an issue's picks after owner edits; delete + insert so the unique letter
+-- constraint never sees an intermediate permutation. More than 12 picks cannot be lettered: raises NLE01 'full'.
+create or replace function private.nl_repack_picks(p_issue uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v jsonb;
+begin
+  select coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) into v from (
+    select p.issue_id, p.event_id, chr(64 + (row_number() over (order by e.start_day, e.starts_at, p.event_id))::int) as letter,
+           row_number() over (order by p.score desc, e.starts_at, p.event_id) as rank,
+           p.line, p.chosen_by, p.content_class, p.line_by, p.headline, p.score, p.reason
+      from private.nl_picks p join public.events e on e.id = p.event_id where p.issue_id = p_issue) x;
+  if jsonb_array_length(v) > 12 then raise exception 'full' using errcode = 'NLE01'; end if;
+  delete from private.nl_picks where issue_id = p_issue;
+  insert into private.nl_picks (issue_id, event_id, letter, rank, line, chosen_by, content_class, line_by, headline, score, reason)
+  select x.issue_id, x.event_id, x.letter, x.rank, x.line, x.chosen_by, x.content_class, x.line_by, x.headline, x.score, x.reason
+    from jsonb_to_recordset(v) as x(issue_id uuid, event_id uuid, letter text, rank smallint, line text, chosen_by text,
+                                    content_class text, line_by text, headline boolean, score int, reason text);
+end $$;
+
+create or replace function private.nl_issue_picks(p_issue uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('letter', p.letter, 'event_id', p.event_id, 'line', p.line, 'chosen_by', p.chosen_by,
+           'line_by', p.line_by, 'score', p.score, 'reason', p.reason) order by p.letter), '[]'::jsonb)
+    from private.nl_picks p where p.issue_id = p_issue
+$$;
+
+-- §5.7 owner operations. All ops or none: every refusal raises NLE01 inside one sub-transaction, which rolls back the earlier
+-- ops, and returns {"ok":false,"code":…,"op":<1-based index>}. The revision is bumped once, before the first op, when any op
+-- other than ok/lock is present, so an `ok` in the same call records the post-bump revision.
 create or replace function private.nl_edit_picks(p_code text, p_expected_rev int, p_ops jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare iss private.nl_issues; op jsonb; bump boolean := false; only_ok boolean := true; r record; ev uuid; l text; v_note text;
-  picks jsonb;
+declare iss private.nl_issues; v_op jsonb; v_i int := 0; v_ev uuid; v_old uuid; v_letter text; v_txt text; v_res jsonb;
+  v_bump boolean; v_done text; v_now timestamptz := private.nl_now(); v_code text;
 begin
   lock table private.nl_issues in row exclusive mode;
   select * into iss from private.nl_issues where code = p_code for update;
@@ -594,130 +647,130 @@ begin
   if iss.rehearsal then return '{"ok":false,"code":"rehearsal"}'::jsonb; end if;
   if iss.status not in ('planned','proposed') then return '{"ok":false,"code":"locked"}'::jsonb; end if;
   if p_expected_rev is distinct from iss.revision then
-    select coalesce(jsonb_agg(jsonb_build_object('letter', p.letter, 'event_id', p.event_id, 'line', p.line) order by p.rank), '[]'::jsonb)
-      into picks from private.nl_picks p where p.issue_id = iss.id;
-    return jsonb_build_object('ok', false, 'code', 'stale', 'revision', iss.revision, 'picks', picks);
+    return jsonb_build_object('ok', false, 'code', 'stale', 'revision', iss.revision, 'picks', private.nl_issue_picks(iss.id));
   end if;
-  for op in select * from jsonb_array_elements(coalesce(p_ops, '[]'::jsonb)) loop
-    if op ->> 'op' in ('drop','add','swap','line','buzz') then only_ok := false; end if;
-    case op ->> 'op'
-      when 'drop' then
-        l := op ->> 'letter';
-        select p.event_id into ev from private.nl_picks p where p.issue_id = iss.id and p.letter = l;
-        if ev is null then return '{"ok":false,"code":"bad_letter"}'::jsonb; end if;
-        delete from private.nl_picks where issue_id = iss.id and letter = l;
-        insert into private.nl_pick_exclusions (issue_id, event_id) values (iss.id, ev) on conflict do nothing;
-        insert into private.nl_pick_journal (issue_id, revision, op, event_id, by) values (iss.id, iss.revision, 'drop', ev, 'owner');
-        bump := true;
-      when 'swap' then
-        l := op ->> 'letter';
-        select p.event_id into ev from private.nl_picks p where p.issue_id = iss.id and p.letter = l;
-        if ev is null then return '{"ok":false,"code":"bad_letter"}'::jsonb; end if;
-        delete from private.nl_picks where issue_id = iss.id and letter = l;
-        insert into private.nl_pick_exclusions (issue_id, event_id) values (iss.id, ev) on conflict do nothing;
-        insert into private.nl_pick_journal (issue_id, revision, op, event_id, by) values (iss.id, iss.revision, 'drop', ev, 'owner');
-        ev := (op ->> 'event_id')::uuid;
-        if not exists (select 1 from public.events e where e.id = ev and e.status = 'published' and e.merged_into is null
-                       and e.start_day >= iss.period_start and e.start_day < iss.period_end) then
-          return '{"ok":false,"code":"bad_event"}'::jsonb;
+  if p_ops is null or jsonb_typeof(p_ops) <> 'array' or jsonb_array_length(p_ops) = 0 then
+    return '{"ok":false,"code":"bad_op","op":0}'::jsonb;
+  end if;
+  v_bump := exists (select 1 from jsonb_array_elements(p_ops) o where (o ->> 'op') is distinct from 'ok' and (o ->> 'op') is distinct from 'lock');
+  begin
+    if v_bump then
+      update private.nl_issues set revision = revision + 1 where id = iss.id returning * into iss;
+    end if;
+    for v_op in select value from jsonb_array_elements(p_ops) loop
+      v_i := v_i + 1;
+      if v_done is not null or jsonb_typeof(v_op) <> 'object' then
+        raise exception '%', case when v_done is not null then 'locked' else 'bad_op' end using errcode = 'NLE01';
+      end if;
+      if v_op ->> 'op' in ('drop', 'swap', 'line') then
+        v_letter := v_op ->> 'letter';
+        select p.event_id into v_old from private.nl_picks p where p.issue_id = iss.id and p.letter = v_letter;
+        if v_letter is null or v_old is null then raise exception 'bad_letter' using errcode = 'NLE01'; end if;
+      end if;
+      if v_op ->> 'op' in ('add', 'swap', 'buzz') then
+        v_txt := v_op ->> 'event_id';
+        v_ev := case when v_txt ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then v_txt::uuid end;
+        if v_ev is null or not exists (
+             select 1 from public.events e where e.id = v_ev and e.status = 'published' and e.merged_into is null
+                and e.start_day >= iss.period_start and e.start_day < iss.period_end) then
+          raise exception 'bad_event' using errcode = 'NLE01';
         end if;
-        if exists (select 1 from private.nl_picks where issue_id = iss.id and event_id = ev) then
-          return '{"ok":false,"code":"bad_event"}'::jsonb;
-        end if;
-        delete from private.nl_pick_exclusions where issue_id = iss.id and event_id = ev;
-        insert into private.nl_picks (issue_id, event_id, letter, rank, line, chosen_by, content_class, line_by, score, reason)
-        values (iss.id, ev, l, 99, private.nl_template_line(ev), 'owner', 'editorial', 'sql',
-                (select score from private.nl_candidates(iss.id) c where c.event_id = ev),
-                (select reason from private.nl_candidates(iss.id) c where c.event_id = ev));
-        insert into private.nl_pick_journal (issue_id, revision, op, event_id, by) values (iss.id, iss.revision, 'swap', ev, 'owner');
-        bump := true;
-      when 'add' then
-        ev := (op ->> 'event_id')::uuid;
-        if not exists (select 1 from public.events e where e.id = ev and e.status = 'published' and e.merged_into is null
-                       and e.start_day >= iss.period_start and e.start_day < iss.period_end) then
-          return '{"ok":false,"code":"bad_event"}'::jsonb;
-        end if;
-        if exists (select 1 from private.nl_picks where issue_id = iss.id and event_id = ev) then
-          return '{"ok":false,"code":"bad_event"}'::jsonb;
-        end if;
-        delete from private.nl_pick_exclusions where issue_id = iss.id and event_id = ev;
-        insert into private.nl_picks (issue_id, event_id, letter, rank, line, chosen_by, content_class, line_by, score, reason)
-        values (iss.id, ev, 'Z', 99, private.nl_template_line(ev), 'owner', 'editorial', 'sql',
-                (select score from private.nl_candidates(iss.id) c where c.event_id = ev),
-                (select reason from private.nl_candidates(iss.id) c where c.event_id = ev));
-        insert into private.nl_pick_journal (issue_id, revision, op, event_id, by) values (iss.id, iss.revision, 'add', ev, 'owner');
-        bump := true;
-      when 'line' then
-        l := op ->> 'letter';
-        if not private.nl_line_ok(op ->> 'text') then return '{"ok":false,"code":"bad_line"}'::jsonb; end if;
-        update private.nl_picks set line = (op ->> 'text'), line_by = 'owner' where issue_id = iss.id and letter = l;
-        if not found then return '{"ok":false,"code":"bad_letter"}'::jsonb; end if;
-        insert into private.nl_pick_journal (issue_id, revision, op, by) values (iss.id, iss.revision, 'line', 'owner');
-        bump := true;
-      when 'buzz' then
-        ev := (op ->> 'event_id')::uuid; v_note := op ->> 'note';
-        if char_length(v_note) < 1 or char_length(v_note) > 80 or v_note ~ '[<>]' then return '{"ok":false,"code":"bad_line"}'::jsonb; end if;
-        insert into private.nl_owner_buzz (issue_id, event_id, note) values (iss.id, ev, v_note)
-          on conflict (issue_id, event_id) do update set note = excluded.note;
-        insert into private.nl_pick_journal (issue_id, revision, op, event_id, by) values (iss.id, iss.revision, 'buzz', ev, 'owner');
-        bump := true;
-      when 'skip' then
-        update private.nl_issues set status = 'skipped', skip_reason = 'owner_skip' where id = iss.id;
-        insert into private.nl_pick_journal (issue_id, revision, op, by) values (iss.id, iss.revision, 'skip', 'owner');
-        return '{"ok":true,"status":"skipped"}'::jsonb;
-      when 'ok' then
-        update private.nl_issues set owner_ok_revision = revision where id = iss.id;
-        insert into private.nl_pick_journal (issue_id, revision, op, by) values (iss.id, iss.revision, 'ok', 'owner');
-      when 'lock' then
-        return private.nl_lock_issue(iss.id, true);
-      else return '{"ok":false,"code":"bad_op"}'::jsonb;
-    end case;
-  end loop;
-  if bump then
-    update private.nl_issues set revision = revision + 1 where id = iss.id returning revision into r;
-    iss.revision := r.revision;
-  elsif not only_ok then null; end if;
-  return jsonb_build_object('ok', true, 'revision', iss.revision);
+      end if;
+      case v_op ->> 'op'
+        when 'drop', 'swap' then
+          delete from private.nl_picks where issue_id = iss.id and event_id = v_old;
+          insert into private.nl_pick_exclusions (issue_id, event_id, at) values (iss.id, v_old, v_now) on conflict do nothing;
+          insert into private.nl_pick_journal (issue_id, revision, op, event_id, by, at) values (iss.id, iss.revision, 'drop', v_old, 'owner', v_now);
+          if v_op ->> 'op' = 'swap' then
+            if exists (select 1 from private.nl_picks where issue_id = iss.id and event_id = v_ev) then
+              raise exception 'bad_event' using errcode = 'NLE01';
+            end if;
+            delete from private.nl_pick_exclusions where issue_id = iss.id and event_id = v_ev;
+            insert into private.nl_picks (issue_id, event_id, letter, rank, line, chosen_by, content_class, line_by, score, reason)
+            select iss.id, v_ev, v_letter, 99, private.nl_template_line(v_ev), 'owner', 'editorial', 'sql', c.score, c.reason
+              from private.nl_candidates(iss.id) c where c.event_id = v_ev;
+            insert into private.nl_pick_journal (issue_id, revision, op, event_id, by, at) values (iss.id, iss.revision, 'swap', v_ev, 'owner', v_now);
+          end if;
+        when 'add' then
+          if exists (select 1 from private.nl_picks where issue_id = iss.id and event_id = v_ev) then
+            raise exception 'bad_event' using errcode = 'NLE01';
+          end if;
+          select l into v_letter from unnest(array['A','B','C','D','E','F','G','H','I','J','K','L']) l
+           where not exists (select 1 from private.nl_picks p where p.issue_id = iss.id and p.letter = l) order by l limit 1;
+          if v_letter is null then raise exception 'full' using errcode = 'NLE01'; end if;
+          delete from private.nl_pick_exclusions where issue_id = iss.id and event_id = v_ev;
+          insert into private.nl_picks (issue_id, event_id, letter, rank, line, chosen_by, content_class, line_by, score, reason)
+          select iss.id, v_ev, v_letter, 99, private.nl_template_line(v_ev), 'owner', 'editorial', 'sql', c.score, c.reason
+            from private.nl_candidates(iss.id) c where c.event_id = v_ev;
+          insert into private.nl_pick_journal (issue_id, revision, op, event_id, by, at) values (iss.id, iss.revision, 'add', v_ev, 'owner', v_now);
+        when 'line' then
+          if not private.nl_line_ok(v_op ->> 'text') then raise exception 'bad_line' using errcode = 'NLE01'; end if;
+          update private.nl_picks set line = v_op ->> 'text', line_by = 'owner' where issue_id = iss.id and event_id = v_old;
+          insert into private.nl_pick_journal (issue_id, revision, op, event_id, by, at) values (iss.id, iss.revision, 'line', v_old, 'owner', v_now);
+        when 'buzz' then
+          if not private.nl_note_ok(v_op ->> 'note') then raise exception 'bad_line' using errcode = 'NLE01'; end if;
+          insert into private.nl_owner_buzz (issue_id, event_id, note, at) values (iss.id, v_ev, v_op ->> 'note', v_now)
+            on conflict (issue_id, event_id) do update set note = excluded.note, at = excluded.at;
+          insert into private.nl_pick_journal (issue_id, revision, op, event_id, by, at) values (iss.id, iss.revision, 'buzz', v_ev, 'owner', v_now);
+        when 'skip' then
+          update private.nl_issues set status = 'skipped', skip_reason = 'owner_skip' where id = iss.id;
+          insert into private.nl_pick_journal (issue_id, revision, op, by, at) values (iss.id, iss.revision, 'skip', 'owner', v_now);
+          v_done := 'skip';
+        when 'ok' then
+          update private.nl_issues set owner_ok_revision = revision where id = iss.id;
+          insert into private.nl_pick_journal (issue_id, revision, op, by, at) values (iss.id, iss.revision, 'ok', 'owner', v_now);
+        when 'lock' then
+          insert into private.nl_pick_journal (issue_id, revision, op, by, at) values (iss.id, iss.revision, 'lock', 'owner', v_now);
+          v_res := private.nl_lock_issue(iss.id, true);
+          if not coalesce((v_res ->> 'ok')::boolean, false) then
+            raise exception '%', coalesce(v_res ->> 'code', 'locked') using errcode = 'NLE01';
+          end if;
+          v_done := 'lock';
+        else
+          raise exception 'bad_op' using errcode = 'NLE01';
+      end case;
+    end loop;
+    if v_done is distinct from 'lock' then perform private.nl_repack_picks(iss.id); end if;
+  exception when sqlstate 'NLE01' then
+    get stacked diagnostics v_code = message_text;
+    return jsonb_build_object('ok', false, 'code', v_code, 'op', v_i);
+  end;
+  select * into iss from private.nl_issues where id = iss.id;
+  if v_done = 'lock' then return v_res || jsonb_build_object('revision', iss.revision); end if;
+  return jsonb_build_object('ok', true, 'revision', iss.revision, 'status', iss.status, 'picks', private.nl_issue_picks(iss.id));
 end $$;
 
 create or replace function private.nl_lock_issue(p_issue uuid, p_manual boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare i private.nl_issues; at timestamptz; f numeric; prop jsonb; rev int; s private.nl_settings;
-  snap jsonb; invis uuid;
+declare i private.nl_issues; v_at timestamptz; f numeric; prop jsonb; rev int; s private.nl_settings; snap jsonb;
 begin
   lock table private.nl_issues in row exclusive mode;
   select * into i from private.nl_issues where id = p_issue for update;
   if not found then return '{"ok":false,"code":"unknown"}'::jsonb; end if;
   if i.rehearsal then return '{"ok":false,"code":"rehearsal"}'::jsonb; end if;
-  at := case when p_manual then private.nl_now() else private.nl_issue_effective_lock(i) end;
-  f := coalesce(private.nl_fresh(at), 0);
+  if i.status not in ('planned','proposed') then return '{"ok":false,"code":"locked"}'::jsonb; end if;
+  v_at := case when p_manual then private.nl_now() else private.nl_issue_effective_lock(i) end;
+  f := coalesce(private.nl_fresh(v_at), 0);
   if f >= 0.9 then
-    perform set_config('nl.locking', 'on', true);
     rev := i.revision;
+    perform set_config('nl.locking', 'on', true);
     prop := private.nl_propose(p_issue, 'sql', i.revision, '{}'::jsonb);
     perform set_config('nl.locking', 'off', true);
-    if coalesce((prop ->> 'ok')::boolean, false) = false then return prop; end if;
+    if not coalesce((prop ->> 'ok')::boolean, false) then return prop; end if;
     select * into i from private.nl_issues where id = p_issue;
-    for invis in select p.event_id from private.nl_picks p
-                 join public.events e on e.id = p.event_id
-                where p.issue_id = p_issue and p.chosen_by = 'owner'
-                  and (e.status <> 'published' or e.merged_into is not null) loop
-      delete from private.nl_picks where issue_id = p_issue and event_id = invis;
-      insert into private.nl_pick_journal (issue_id, revision, op, event_id, by)
-        values (p_issue, i.revision, 'drop_invisible', invis, 'sql');
-    end loop;
     if (select count(*) from private.nl_picks where issue_id = p_issue) < 3 then
-      update private.nl_issues set status = 'skipped', skip_reason = 'thin', fresh_ratio = round(f::numeric, 3) where id = p_issue;
+      update private.nl_issues set status = 'skipped', skip_reason = 'thin', fresh_ratio = round(f, 3) where id = p_issue;
       return '{"ok":true,"status":"skipped","reason":"thin"}'::jsonb;
     end if;
     select * into s from private.nl_settings where id = 1;
     if s.require_owner_ok and i.owner_ok_revision is distinct from rev then
-      update private.nl_issues set status = 'skipped', skip_reason = 'owner_not_ok', fresh_ratio = round(f::numeric, 3) where id = p_issue;
+      update private.nl_issues set status = 'skipped', skip_reason = 'owner_not_ok', fresh_ratio = round(f, 3) where id = p_issue;
       return '{"ok":true,"status":"skipped","reason":"owner_not_ok"}'::jsonb;
     end if;
-    select coalesce(jsonb_agg(jsonb_build_object('event_id', p.event_id, 'letter', p.letter, 'rank', p.rank, 'line', p.line, 'headline', p.headline) order by p.letter), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('event_id', p.event_id, 'letter', p.letter, 'rank', p.rank, 'line', p.line,
+                                                 'headline', p.headline) order by p.letter), '[]'::jsonb)
       into snap from private.nl_picks p where p.issue_id = p_issue;
-    update private.nl_issues set status = 'locked', locked_at = private.nl_now(), fresh_ratio = round(f::numeric, 3) where id = p_issue;
+    update private.nl_issues set status = 'locked', locked_at = private.nl_now(), fresh_ratio = round(f, 3) where id = p_issue;
     insert into private.nl_lock_snapshots (issue_id, revision, picks, locked_at)
       values (p_issue, i.revision, snap, private.nl_now())
       on conflict (issue_id) do update set revision = excluded.revision, picks = excluded.picks, locked_at = excluded.locked_at;
@@ -725,11 +778,12 @@ begin
   end if;
   if p_manual then return '{"ok":false,"code":"not_fresh"}'::jsonb; end if;
   if i.stage = 'primary' and i.first_attempt_at is null then
-    update private.nl_issues set stage = 'fallback', fresh_ratio = round(f::numeric, 3) where id = p_issue;
+    update private.nl_issues set stage = 'fallback', fresh_ratio = round(f, 3) where id = p_issue;
     return '{"ok":true,"stage":"fallback"}'::jsonb;
   end if;
-  update private.nl_issues set status = 'skipped', skip_reason = 'no_sweep', fresh_ratio = round(f::numeric, 3) where id = p_issue;
-  perform private.nl_alert('no_sweep:' || i.code, 'no_sweep', '{}'::jsonb);
+  update private.nl_issues set status = 'skipped', skip_reason = 'no_sweep', fresh_ratio = round(f, 3) where id = p_issue;
+  -- alert keys are lower case (nl_alerts.dedupe_key ~ '^[a-z0-9_:-]{3,80}$'); issue codes carry W/M
+  perform private.nl_alert('no_sweep:' || lower(i.code), 'no_sweep', jsonb_build_object('code', i.code));
   return '{"ok":true,"status":"skipped","reason":"no_sweep"}'::jsonb;
 end $$;
 
@@ -740,65 +794,112 @@ begin
   perform set_config('nl.retention', 'off', true);
 end $$;
 
+-- §6.3 projection (read-only; run_newsletter records the alerts it lists). Ordinary issues only; per issue the max over its
+-- possible stages (primary while stage is primary, fallback always); audience = active, kind pref on, not suppressed, not
+-- paused on the stage's Pacific send date; reports_day = ceil(average daily report usage over the last 14 UTC days).
 create or replace function private.nl_budget_projection() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare s private.nl_settings; d date; dem int; aud int; r record;
+declare s private.nl_settings; v_today date := (private.nl_now() at time zone 'UTC')::date; v_rep int; v_st jsonb;
+  v_days jsonb := '[]'::jsonb; v_months jsonb := '[]'::jsonb; v_alerts jsonb := '[]'::jsonb;
+  d date; m date; v_lo timestamptz; v_hi timestamptz; v_dem int; v_first timestamptz; v_dim int;
 begin
   select * into s from private.nl_settings where id = 1;
   if not found then return '{}'::jsonb; end if;
-  for d in select g::date from generate_series((private.nl_now() at time zone 'UTC')::date,
-      (private.nl_now() at time zone 'UTC')::date + 6, interval '1 day') g(d) loop
-    dem := s.confirm_cap_day + s.other_senders_day;
-    for r in select * from private.nl_issues i
-              where not i.rehearsal and i.status in ('planned','proposed','locked') loop
-      foreach aud in array array[
-        case when tstzrange(r.send_at, r.cutoff_at, '[)') && tstzrange(d::timestamptz, (d + 1)::timestamptz, '[)') then 1 else 0 end,
-        case when tstzrange(r.fb_send_at, r.fb_cutoff_at, '[)') && tstzrange(d::timestamptz, (d + 1)::timestamptz, '[)') then 1 else 0 end
-      ] loop
-        if aud = 1 then
-          dem := dem + (select count(*) from private.nl_subscribers sub join private.nl_prefs pr on pr.subscriber_id = sub.id
-                         where sub.status = 'active' and (sub.paused_until is null or sub.paused_until < d)
-                           and ((r.kind = 'weekly' and pr.weekly) or (r.kind = 'monthly' and pr.monthly)));
-        end if;
-      end loop;
-    end loop;
-    if dem >= (0.8 * s.limit_day)::int then
-      perform private.nl_alert('budget:' || d::text, 'budget', jsonb_build_object('demand', dem, 'limit', s.limit_day));
+  select coalesce(ceil(sum(b.used)::numeric / 14), 0)::int into v_rep from private.nl_mail_budget b
+   where b.period_kind = 'day' and b.class = 'report' and b.period >= v_today - 14 and b.period < v_today;
+  select coalesce(jsonb_agg(jsonb_build_object('id', st.id, 'send', st.send_at, 'cutoff', st.cutoff_at, 'n', (
+           select count(*) from private.nl_subscribers sub join private.nl_prefs pr on pr.subscriber_id = sub.id
+            where sub.status = 'active'
+              and case when st.kind = 'weekly' then pr.weekly else pr.monthly end
+              and not exists (select 1 from private.nl_suppressions x where x.email_hash = sub.email_hash)
+              and (sub.paused_until is null or sub.paused_until < (st.send_at at time zone 'America/Los_Angeles')::date)))), '[]'::jsonb)
+    into v_st
+    from (select i.id, i.kind, x.send_at, x.cutoff_at
+            from private.nl_issues i
+            cross join lateral (values (i.send_at, i.cutoff_at, i.stage = 'primary'), (i.fb_send_at, i.fb_cutoff_at, true)) x(send_at, cutoff_at, live)
+           where not i.rehearsal and i.status in ('planned','proposed','locked','sending') and x.live) st;
+  for d in select g::date from generate_series(v_today, v_today + 6, interval '1 day') g loop
+    v_lo := d::timestamp at time zone 'UTC'; v_hi := (d + 1)::timestamp at time zone 'UTC';
+    select coalesce(sum(mx), 0)::int, min(fs) into v_dem, v_first from (
+      select max(case when (w ->> 'send')::timestamptz < v_hi and (w ->> 'cutoff')::timestamptz > v_lo then (w ->> 'n')::int else 0 end) mx,
+             min((w ->> 'send')::timestamptz) filter (where (w ->> 'send')::timestamptz < v_hi and (w ->> 'cutoff')::timestamptz > v_lo) fs
+        from jsonb_array_elements(v_st) w group by w ->> 'id') z;
+    v_dem := v_dem + s.confirm_cap_day + s.other_senders_day + v_rep;
+    v_days := v_days || jsonb_build_array(jsonb_build_object('date', d, 'demand', v_dem, 'limit', s.limit_day));
+    if v_dem >= 0.8 * s.limit_day then
+      v_alerts := v_alerts || jsonb_build_array(jsonb_build_object('key', 'budget:' || d::text, 'kind', 'budget', 'demand', v_dem,
+        'limit', s.limit_day, 'text', 'Upgrade Resend to Pro ($20/mo) before '
+          || to_char(coalesce(v_first, v_lo) at time zone 'America/Los_Angeles', 'FMDay, FMMonth FMDD')));
     end if;
   end loop;
-  return '{}'::jsonb;
+  for m in select (date_trunc('month', v_today) + g * interval '1 month')::date from generate_series(0, 1) g loop
+    v_lo := m::timestamp at time zone 'UTC'; v_hi := (m + interval '1 month')::timestamp at time zone 'UTC';
+    v_dim := extract(day from (m + interval '1 month' - interval '1 day'))::int;
+    select coalesce(sum(mx), 0)::int, min(fs) into v_dem, v_first from (
+      select max(case when (w ->> 'send')::timestamptz < v_hi and (w ->> 'cutoff')::timestamptz > v_lo then (w ->> 'n')::int else 0 end) mx,
+             min((w ->> 'send')::timestamptz) filter (where (w ->> 'send')::timestamptz < v_hi and (w ->> 'cutoff')::timestamptz > v_lo) fs
+        from jsonb_array_elements(v_st) w group by w ->> 'id') z;
+    v_dem := v_dem + v_dim * (s.confirm_cap_day + v_rep) + s.other_senders_month;
+    v_months := v_months || jsonb_build_array(jsonb_build_object('month', to_char(m, 'YYYY-MM'), 'demand', v_dem, 'limit', s.limit_month));
+    if v_dem >= 0.8 * s.limit_month then
+      v_alerts := v_alerts || jsonb_build_array(jsonb_build_object('key', 'budget_month:' || to_char(m, 'YYYY-MM'), 'kind', 'budget_month',
+        'demand', v_dem, 'limit', s.limit_month, 'text', 'Upgrade Resend to Pro ($20/mo) before '
+          || to_char(coalesce(v_first, v_lo) at time zone 'America/Los_Angeles', 'FMDay, FMMonth FMDD')));
+    end if;
+  end loop;
+  return jsonb_build_object('generated_at', private.nl_now(), 'reports_day', v_rep, 'days', v_days, 'months', v_months, 'alerts', v_alerts);
 end $$;
 
+-- cron 'tv-newsletter'. Each issue's step runs in its own sub-transaction: a failure records a code-only alert
+-- issue_error:<code> and never stops the other issues, the projection or retention.
 create or replace function private.run_newsletter() returns void
 language plpgsql security definer set search_path = '' as $$
-declare r record; v_today date := (private.nl_now() at time zone 'America/Los_Angeles')::date; s private.nl_settings;
-  cutoff timestamptz;
+declare r record; v_now timestamptz := private.nl_now(); v_today date := (private.nl_now() at time zone 'America/Los_Angeles')::date;
+  s private.nl_settings; a jsonb; v_state text;
 begin
   lock table private.nl_issues in row exclusive mode;
-  perform private.nl_plan_issues();
-  for r in select * from private.nl_issues i where not i.rehearsal and i.status = 'planned'
-            and i.draft_at <= private.nl_now() and private.nl_now() < private.nl_issue_effective_lock(i) loop
-    perform private.nl_propose(r.id, 'sql', r.revision, '{}'::jsonb);
+  begin
+    perform private.nl_plan_issues();
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    perform private.nl_alert('plan_error:' || (v_now at time zone 'UTC')::date, 'plan_error', jsonb_build_object('sqlstate', v_state));
+  end;
+  for r in select i.id, i.code, i.revision from private.nl_issues i where not i.rehearsal and i.status = 'planned'
+            and i.draft_at <= v_now and v_now < private.nl_issue_effective_lock(i) order by i.code loop
+    begin
+      perform private.nl_propose(r.id, 'sql', r.revision, '{}'::jsonb);
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate;
+      perform private.nl_alert('issue_error:' || lower(r.code), 'issue_error', jsonb_build_object('step', 'draft', 'sqlstate', v_state));
+    end;
   end loop;
-  for r in select * from private.nl_issues i where not i.rehearsal and i.status in ('planned','proposed')
-            and private.nl_issue_effective_lock(i) <= private.nl_now() loop
-    cutoff := case when r.stage = 'primary' then r.cutoff_at else r.fb_cutoff_at end;
-    if private.nl_now() >= cutoff then
-      update private.nl_issues set status = 'skipped', skip_reason = 'late' where id = r.id and status in ('planned','proposed');
-    else
-      perform private.nl_lock_issue(r.id, false);
-    end if;
+  for r in select i.id, i.code, private.nl_issue_effective_cutoff(i) as cutoff from private.nl_issues i
+            where not i.rehearsal and i.status in ('planned','proposed') and private.nl_issue_effective_lock(i) <= v_now order by i.code loop
+    begin
+      if v_now >= r.cutoff then
+        update private.nl_issues set status = 'skipped', skip_reason = 'late' where id = r.id and status in ('planned','proposed');
+      else
+        perform private.nl_lock_issue(r.id, false);
+      end if;
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate;
+      perform private.nl_alert('issue_error:' || lower(r.code), 'issue_error', jsonb_build_object('step', 'lock', 'sqlstate', v_state));
+    end;
   end loop;
   select * into s from private.nl_settings where id = 1;
-  for r in select * from private.nl_issues i where not i.rehearsal and i.status = 'locked'
-            and private.nl_issue_effective_cutoff(i) <= private.nl_now() and i.materialized_at is null loop
-    if coalesce(s.send_on, false) then
-      update private.nl_issues set status = 'skipped', skip_reason = 'late' where id = r.id;
-    else
-      update private.nl_issues set status = 'skipped', skip_reason = 'send_off' where id = r.id;
-    end if;
-  end loop;
-  if extract(minute from private.nl_now()) < 5 then perform private.nl_budget_projection(); end if;
+  update private.nl_issues i set status = 'skipped',
+         skip_reason = case when i.rehearsal or coalesce(s.send_on, false) then 'late' else 'send_off' end
+   where i.status = 'locked' and private.nl_issue_effective_cutoff(i) <= v_now and i.materialized_at is null;
+  if extract(minute from v_now) < 5 then
+    begin
+      for a in select value from jsonb_array_elements(coalesce(private.nl_budget_projection() -> 'alerts', '[]'::jsonb)) loop
+        perform private.nl_alert(a ->> 'key', a ->> 'kind', jsonb_build_object('text', a ->> 'text', 'demand', a -> 'demand', 'limit', a -> 'limit'));
+      end loop;
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate;
+      perform private.nl_alert('budget_error:' || (v_now at time zone 'UTC')::date, 'budget_error', jsonb_build_object('sqlstate', v_state));
+    end;
+  end if;
   insert into private.nl_worker (id) values (1) on conflict (id) do nothing;
   update private.nl_worker w set issues_retention_day = v_today
    where w.id = 1 and (w.issues_retention_day is null or w.issues_retention_day < v_today);
@@ -818,50 +919,56 @@ language sql stable security definer set search_path = '' as $$
                  order by private.nl_issue_effective_send(i) limit 1))
 $$;
 
+-- §5.1 bounds: any lead in [0, 72 h], a lock lead not greater than its draft lead, any cutoff in (0, 12 h], *_fb_send in (0, 48 h],
+-- min_spacing in [1 h, 24 h], send times on a 5-minute boundary (whole minutes).
 create or replace function private.nl_schedule_bounds(s private.nl_settings) returns boolean
 language plpgsql immutable security definer set search_path = '' as $$
+declare v interval;
 begin
-  if s.weekly_lock_lead < interval '0' or s.weekly_lock_lead > interval '72 hours' then return false; end if;
-  if s.weekly_draft_lead < interval '0' or s.weekly_draft_lead > interval '72 hours' then return false; end if;
-  if s.weekly_lock_lead > s.weekly_draft_lead then return false; end if;
-  if s.weekly_cutoff <= interval '0' or s.weekly_cutoff > interval '12 hours' then return false; end if;
-  if s.weekly_fb_send <= interval '0' or s.weekly_fb_send > interval '48 hours' then return false; end if;
-  if s.monthly_lock_lead < interval '0' or s.monthly_lock_lead > interval '72 hours' then return false; end if;
-  if s.monthly_draft_lead < interval '0' or s.monthly_draft_lead > interval '72 hours' then return false; end if;
-  if s.monthly_lock_lead > s.monthly_draft_lead then return false; end if;
-  if s.monthly_cutoff <= interval '0' or s.monthly_cutoff > interval '12 hours' then return false; end if;
-  if s.monthly_fb_send <= interval '0' or s.monthly_fb_send > interval '48 hours' then return false; end if;
-  if s.min_spacing < interval '1 hour' or s.min_spacing > interval '24 hours' then return false; end if;
-  if extract(minute from s.weekly_send_time)::int % 5 <> 0 or extract(minute from s.monthly_send_time)::int % 5 <> 0 then return false; end if;
+  foreach v in array array[s.weekly_lock_lead, s.weekly_draft_lead, s.weekly_fb_lock_lead,
+                           s.monthly_lock_lead, s.monthly_draft_lead, s.monthly_fb_lock_lead] loop
+    if v is null or v < interval '0' or v > interval '72 hours' then return false; end if;
+  end loop;
+  if s.weekly_lock_lead > s.weekly_draft_lead or s.monthly_lock_lead > s.monthly_draft_lead then return false; end if;
+  foreach v in array array[s.weekly_cutoff, s.weekly_fb_cutoff, s.monthly_cutoff, s.monthly_fb_cutoff] loop
+    if v is null or v <= interval '0' or v > interval '12 hours' then return false; end if;
+  end loop;
+  foreach v in array array[s.weekly_fb_send, s.monthly_fb_send] loop
+    if v is null or v <= interval '0' or v > interval '48 hours' then return false; end if;
+  end loop;
+  if s.min_spacing is null or s.min_spacing < interval '1 hour' or s.min_spacing > interval '24 hours' then return false; end if;
+  if s.weekly_send_time is null or s.monthly_send_time is null
+     or extract(second from s.weekly_send_time) <> 0 or extract(second from s.monthly_send_time) <> 0
+     or extract(minute from s.weekly_send_time)::int % 5 <> 0 or extract(minute from s.monthly_send_time)::int % 5 <> 0 then
+    return false;
+  end if;
   return true;
 end $$;
 
+-- §5.1 transition union (r4 recheck F4), as nl_schedule_ok's p_extra:
+--   (a) ordinary proposed/locked/sending issues: the effective window, plus the fallback window while stage is primary and
+--       first_attempt_at is null;
+--   (b) ordinary sent/skipped issues whose effective window started and ended less than min_spacing before now (a skip
+--       before its window never sent anything and holds no window);
+--   every ordinary issue that is not planned also pins its (kind, period): nl_plan_issues will not regenerate it, so (c), the
+--   windows the new settings generate, skips those periods.
 create or replace function private.nl_schedule_transition_extra(p_new private.nl_settings) returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
-declare extra jsonb := '[]'::jsonb; r record; nowz timestamptz := private.nl_now(); ms interval;
-begin
-  ms := p_new.min_spacing;
-  for r in select * from private.nl_issues i
-            where not i.rehearsal and i.status in ('proposed','locked','sending') loop
-    extra := extra || jsonb_build_array(jsonb_build_object(
-      'kind', r.kind, 'stage', r.stage,
-      'w_start', case when r.stage = 'primary' then r.send_at else r.fb_send_at end,
-      'w_end', case when r.stage = 'primary' then r.cutoff_at else r.fb_cutoff_at end));
-    if r.stage = 'primary' and r.first_attempt_at is null then
-      extra := extra || jsonb_build_array(jsonb_build_object(
-        'kind', r.kind, 'stage', 'fallback', 'w_start', r.fb_send_at, 'w_end', r.fb_cutoff_at));
-    end if;
-  end loop;
-  for r in select * from private.nl_issues i
-            where not i.rehearsal and i.status in ('sent','skipped')
-              and private.nl_issue_effective_cutoff(i) > nowz - ms loop
-    extra := extra || jsonb_build_array(jsonb_build_object(
-      'kind', r.kind, 'stage', r.stage,
-      'w_start', case when r.stage = 'primary' then r.send_at else r.fb_send_at end,
-      'w_end', case when r.stage = 'primary' then r.cutoff_at else r.fb_cutoff_at end));
-  end loop;
-  return extra;
-end $$;
+language sql stable security definer set search_path = '' as $$
+  with iss as (
+    select i.*, private.nl_issue_effective_send(i) as es, private.nl_issue_effective_cutoff(i) as ec
+      from private.nl_issues i where not i.rehearsal and i.status <> 'planned'),
+  w as (
+    select kind, period_start, es as w_start, ec as w_end from iss where status in ('proposed','locked','sending')
+    union all
+    select kind, period_start, fb_send_at, fb_cutoff_at from iss
+     where status in ('proposed','locked','sending') and stage = 'primary' and first_attempt_at is null
+    union all
+    select kind, period_start, es, ec from iss
+     where status in ('sent','skipped') and es <= private.nl_now() and ec > private.nl_now() - p_new.min_spacing
+    union all
+    select kind, period_start, null, null from iss)
+  select coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'period_start', period_start, 'w_start', w_start, 'w_end', w_end)), '[]'::jsonb) from w
+$$;
 
 create or replace function private.nl_set_settings(p jsonb, p_by text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -869,7 +976,7 @@ declare k text; v jsonb; s private.nl_settings; merged private.nl_settings; v_ba
   sched_keys text[] := array['weekly_send_time','weekly_lock_lead','weekly_draft_lead','weekly_cutoff','weekly_fb_send',
     'weekly_fb_lock_lead','weekly_fb_cutoff','monthly_send_time','monthly_draft_lead','monthly_lock_lead','monthly_cutoff',
     'monthly_fb_send','monthly_fb_lock_lead','monthly_fb_cutoff','min_spacing'];
-  has_sched boolean := false; col text; extra jsonb; coll text;
+  has_sched boolean := false;
 begin
   if p_by is null or p_by !~ '^[a-z_]{2,20}$' then raise exception 'invalid_input' using errcode = '22023', detail = 'by'; end if;
   if p is null or jsonb_typeof(p) <> 'object' then return v_bad; end if;
@@ -896,12 +1003,17 @@ begin
   end loop;
   insert into private.nl_settings (id) values (1) on conflict (id) do nothing;
   select * into s from private.nl_settings where id = 1 for update;
-  merged := private.nl_settings_from_json(p);
+  begin
+    merged := private.nl_settings_from_json(p);           -- unparseable times/intervals → bad_setting before any write
+  exception when data_exception then
+    return v_bad;
+  end;
   if not private.nl_schedule_bounds(merged) then return v_bad; end if;
   if has_sched then
     lock table private.nl_issues in share row exclusive mode;
-    extra := private.nl_schedule_transition_extra(merged);
-    if private.nl_schedule_ok(p, extra) = 'collision' then return '{"ok":false,"code":"collision"}'::jsonb; end if;
+    if private.nl_schedule_ok(p, private.nl_schedule_transition_extra(merged)) = 'collision' then
+      return '{"ok":false,"code":"collision"}'::jsonb;
+    end if;
   end if;
   begin
     update private.nl_settings x set
@@ -924,21 +1036,12 @@ begin
       content_note_accepted_at = case when (p -> 'content_note_accepted_at') is not null
                                       then (p ->> 'content_note_accepted_at')::timestamptz else x.content_note_accepted_at end,
       wording_version = case when (p -> 'wording_version') is not null then p ->> 'wording_version' else x.wording_version end,
-      weekly_send_time = case when (p -> 'weekly_send_time') is not null then (p ->> 'weekly_send_time')::time else x.weekly_send_time end,
-      weekly_lock_lead = case when (p -> 'weekly_lock_lead') is not null then (p ->> 'weekly_lock_lead')::interval else x.weekly_lock_lead end,
-      weekly_draft_lead = case when (p -> 'weekly_draft_lead') is not null then (p ->> 'weekly_draft_lead')::interval else x.weekly_draft_lead end,
-      weekly_cutoff = case when (p -> 'weekly_cutoff') is not null then (p ->> 'weekly_cutoff')::interval else x.weekly_cutoff end,
-      weekly_fb_send = case when (p -> 'weekly_fb_send') is not null then (p ->> 'weekly_fb_send')::interval else x.weekly_fb_send end,
-      weekly_fb_lock_lead = case when (p -> 'weekly_fb_lock_lead') is not null then (p ->> 'weekly_fb_lock_lead')::interval else x.weekly_fb_lock_lead end,
-      weekly_fb_cutoff = case when (p -> 'weekly_fb_cutoff') is not null then (p ->> 'weekly_fb_cutoff')::interval else x.weekly_fb_cutoff end,
-      monthly_send_time = case when (p -> 'monthly_send_time') is not null then (p ->> 'monthly_send_time')::time else x.monthly_send_time end,
-      monthly_draft_lead = case when (p -> 'monthly_draft_lead') is not null then (p ->> 'monthly_draft_lead')::interval else x.monthly_draft_lead end,
-      monthly_lock_lead = case when (p -> 'monthly_lock_lead') is not null then (p ->> 'monthly_lock_lead')::interval else x.monthly_lock_lead end,
-      monthly_cutoff = case when (p -> 'monthly_cutoff') is not null then (p ->> 'monthly_cutoff')::interval else x.monthly_cutoff end,
-      monthly_fb_send = case when (p -> 'monthly_fb_send') is not null then (p ->> 'monthly_fb_send')::interval else x.monthly_fb_send end,
-      monthly_fb_lock_lead = case when (p -> 'monthly_fb_lock_lead') is not null then (p ->> 'monthly_fb_lock_lead')::interval else x.monthly_fb_lock_lead end,
-      monthly_fb_cutoff = case when (p -> 'monthly_fb_cutoff') is not null then (p ->> 'monthly_fb_cutoff')::interval else x.monthly_fb_cutoff end,
-      min_spacing = case when (p -> 'min_spacing') is not null then (p ->> 'min_spacing')::interval else x.min_spacing end,
+      weekly_send_time = merged.weekly_send_time, weekly_lock_lead = merged.weekly_lock_lead, weekly_draft_lead = merged.weekly_draft_lead,
+      weekly_cutoff = merged.weekly_cutoff, weekly_fb_send = merged.weekly_fb_send, weekly_fb_lock_lead = merged.weekly_fb_lock_lead,
+      weekly_fb_cutoff = merged.weekly_fb_cutoff, monthly_send_time = merged.monthly_send_time,
+      monthly_draft_lead = merged.monthly_draft_lead, monthly_lock_lead = merged.monthly_lock_lead, monthly_cutoff = merged.monthly_cutoff,
+      monthly_fb_send = merged.monthly_fb_send, monthly_fb_lock_lead = merged.monthly_fb_lock_lead,
+      monthly_fb_cutoff = merged.monthly_fb_cutoff, min_spacing = merged.min_spacing,
       updated_at = private.nl_now()
      where x.id = 1 returning * into s;
     if has_sched then
