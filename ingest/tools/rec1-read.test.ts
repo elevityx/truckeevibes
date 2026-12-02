@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { HONEST_UA } from './honest';
 import type { Rec1ReadDeps } from './rec1-read';
 import { fixture } from '../testing/fakes';
+import { runRead, type Rec1Config } from './rec1';
+import { curlArgs } from './manualDb';
 
 vi.mock('./manualDb', async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>();
@@ -382,6 +384,120 @@ describe('R3-6 the manual-read bridge carries the raw folder', () => {
 });
 
 // Amendment R3 item 7 (rereview finding 9): the HonestStop and HonestBlock paths print the count summary before returning.
+describe('AC-B4-25 TDRPD request plan unchanged with adultLocations', () => {
+  const venue = { match: 'community arts center', name: 'Truckee Community Arts Center', address: '10046 Church St, Truckee, CA 96161', lat: 39.328984576966, lng: -120.183398415446 };
+  const TDRPD_ROUTES: Array<[RegExp, string]> = [
+    [/\/robots\.txt$/, ''], [/\/catalog$/, 'rec1/catalog.html'], [/\/getTabs\//, 'rec1/tabs.json'],
+    [/\/getItems\/.*\/1001$/, 'rec1/items-1001.json'], [/\/getItems\/.*\/1002$/, 'rec1/items-1002.json'],
+    [/\/getItems\/.*\/1004$/, '{"hasMoreResults":false,"items":[]}'], [/\/getItems\/.*\/1005$/, '{"hasMoreResults":false,"items":[]}'],
+  ];
+  function tdrpdHarness(config: Record<string, unknown>, opts: { failOnce?: boolean } = {}) {
+    const curls: string[][] = [];
+    const source = { slug: 'tdrpd-rec1', family: 'rec1_catalog', page_cap: 80, allowed_hosts: ['secure.rec1.com'], allowed_methods: ['html', 'api'], config };
+    const f = fakeDeps({
+      sql: async () => [{ config, page_cap: 80, family: 'rec1_catalog', ok: true }],
+      manualGrant: (async () => ({ grant: 'g-tdrpd', source })) as Rec1ReadDeps['manualGrant'],
+    });
+    let failedOnce = false;
+    f.deps.curlHttp = (jar, _log, maxTime, ua) => {
+      return async (req) => {
+        // the real argument builder (manualDb.curlArgs), with placeholder output/jar paths
+        curls.push(curlArgs(req as never, 'OUT', jar ? 'JAR' : undefined, maxTime, ua));
+        f.httpLog.push({ url: req.url, ua });
+        // one transport timeout (curl exit 28, no status) on the first 1002 fetch: the reader must retry it once
+        if (opts.failOnce && !failedOnce && /\/getItems\/.*\/1002$/.test(req.url)) { failedOnce = true; return { status: 0, body: '', complete: false, exit: 28, truncated: false }; }
+        const hit = TDRPD_ROUTES.find(([re]) => re.test(req.url));
+        if (!hit) return { status: 404, body: '', complete: true, exit: 0, truncated: false };
+        if (hit[1] === '') return { status: 404, body: '', complete: true, exit: 0, truncated: false };
+        return { status: 200, body: hit[1].startsWith('{') ? hit[1] : fixture(hit[1]), complete: true, exit: 0, truncated: false };
+      };
+    };
+    return { ...f, curls };
+  }
+  async function runTdrpd(config: Record<string, unknown>, opts: { failOnce?: boolean } = {}) {
+    const h = tdrpdHarness(config, opts);
+    const code = await tdrpdMain([], h.deps);
+    return {
+      code,
+      logs: h.logs,
+      urls: h.httpLog.filter((e) => !e.url.endsWith('/robots.txt')).map((e) => e.url.replace(/^.*\/catalog/, 'catalog').replace(/\/[0-9a-f]{32}/, '/KEY')),
+      curls: h.curls,
+    };
+  }
+  it('adultLocations records the same request list, order, curl args, budget 80 as the legacy config', async () => {
+    const legacy = { catalogUrl: 'https://secure.rec1.com/CA/tdrpd/catalog', tz: 'America/Los_Angeles', town: 'Truckee', venues: [] as unknown[] };
+    const withAdult = { ...legacy, adultLocations: ['community arts center'], venues: [venue] };
+    const a = await runTdrpd(legacy);
+    const b = await runTdrpd(withAdult);
+    expect(a.code, a.logs.join('\n')).toBe(0);
+    expect(b.code, b.logs.join('\n')).toBe(0);
+    expect(a.urls).toEqual(b.urls);
+    expect(a.urls).toEqual([
+      'catalog', 'catalog/getTabs/KEY', 'catalog/getItems/KEY/1001', 'catalog/getItems/KEY/1002',
+      'catalog/getItems/KEY/1004', 'catalog/getItems/KEY/1005',
+    ]);
+    expect(a.urls.length).toBeLessThanOrEqual(80);
+    expect(a.curls).toEqual(b.curls);
+    expect(a.curls.every((c) => !c.includes('-A'))).toBe(true);
+    expect(a.curls.every((c) => c[0] === '-q')).toBe(true);
+    expect(a.curls.some((c) => c.some((x) => x.startsWith('--data-urlencode')) || c.includes('--data-urlencode'))).toBe(true);
+    expect(a.curls.every((c) => c[c.indexOf('--max-time') + 1] === '60')).toBe(true);
+  });
+  it('with adultLocations a transport timeout on a group fetch is retried exactly once, same as legacy (main path)', async () => {
+    const legacy = { catalogUrl: 'https://secure.rec1.com/CA/tdrpd/catalog', tz: 'America/Los_Angeles', town: 'Truckee', venues: [] as unknown[] };
+    const withAdult = { ...legacy, adultLocations: ['community arts center'], venues: [venue] };
+    const a = await runTdrpd(legacy, { failOnce: true });
+    const b = await runTdrpd(withAdult, { failOnce: true });
+    expect(a.code, a.logs.join('\n')).toBe(0);
+    expect(b.code, b.logs.join('\n')).toBe(0);
+    expect(b.urls.filter((u) => u.endsWith('/1002'))).toHaveLength(2);
+    expect(b.urls).toEqual(a.urls);
+    expect(b.curls).toEqual(a.curls);
+  });
+  it('a transport failure on a group fetch is retried once (runRead, same path rec1-read main uses)', async () => {
+    const REC1_CFG: Rec1Config = {
+      catalogUrl: 'https://secure.rec1.com/CA/tdrpd/catalog', tz: 'America/Los_Angeles', town: 'Truckee',
+      venues: [{ match: 'pool', name: 'Truckee Community Pool', address: '10939 Truckee Way, Truckee, CA 96161', lat: 39.3384825, lng: -120.1719775 }],
+    };
+    type Call = { method: string; url: string; at: number; form?: string };
+    let t = 0;
+    const calls: Call[] = [];
+    const deferredTab = {
+      errors: [], items: [], groups: [], hasMoreResults: false,
+      sections: [{ id: '1', name: 'Youth', order: 0, groups: [
+        { id: '301', name: 'Swim', type: 'activity', deferredLoading: true, itemCount: '12', items: [] },
+        { id: '302', name: 'Art', type: 'activity', deferredLoading: true, itemCount: '2', items: [] },
+      ] }],
+    };
+    const clay = [{ id: '200', text: 'Kids Clay Studio', features: [{ name: 'dates', value: '11/12/2026 - 12/10/2026' }, { name: 'times', value: '4:00 PM - 5:00 PM' }, { name: 'ageGender', value: '6y - 11y' }, { name: 'location', value: 'Steve Randall Community Recreation Center' }, { name: 'spots', value: '4' }] }];
+    const route = (c: Call) => {
+      if (c.url.endsWith('/catalog')) return { status: 200, body: fixture('rec1/catalog.html') };
+      if (c.url.includes('/getTabs/')) return { status: 200, body: fixture('rec1/tabs.json') };
+      if (c.url.includes('/getItems/')) return { status: 200, body: JSON.stringify(c.url.endsWith('/1001') ? deferredTab : { hasMoreResults: false, items: [] }) };
+      if (c.url.endsWith('/1001/301')) return { status: 200, body: JSON.stringify({ items: clay, itemCount: '1' }) };
+      if (c.url.endsWith('/1001/302')) return { status: 200, body: JSON.stringify({ items: clay, itemCount: '1' }) };
+      return { status: 404, body: '' };
+    };
+    let n = 0;
+    const deps = {
+      now: () => t,
+      sleep: async (ms: number) => { t += ms; },
+      http: async (req: { method: 'GET' | 'POST'; url: string; form?: Record<string, string> }) => {
+        const c = { method: req.method, url: req.url, at: t, form: req.form ? new URLSearchParams(req.form).toString() : undefined };
+        calls.push(c);
+        if (c.url.endsWith('/1001/302') && n++ === 0) return { status: 0, body: '' };
+        return route(c);
+      },
+    };
+    const r = await runRead(REC1_CFG, deps);
+    expect(r.status).toBe('ok');
+    const two = calls.filter((c) => c.url.endsWith('/1001/302'));
+    expect(two).toHaveLength(2);
+    expect(two[1].at - two[0].at).toBeGreaterThanOrEqual(30_000);
+    expect(two[0].method).toBe('POST');
+  });
+});
+
 describe('R3-7 stop and block receipts carry the counts', () => {
   const PFX = 'rec1-read tcpud-rec1: ';
   it('HonestStop (html-only grant): read status=<code> requests= robots= line and the batch line, then exit 1', async () => {

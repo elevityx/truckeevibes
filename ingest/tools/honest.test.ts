@@ -343,6 +343,27 @@ describe('AC-B3A-09 sentinel-free pipeline output (real main, fake deps)', () =>
 
 // Amendment R3 item 1: every B3a row ships at trust review (the replay gate does not authorize auto for Palisades; promote later
 // by migration after two clean live reads). The migration's rows block and pgTAP 40's re-application copy stay byte-identical.
+describe('AC-B4-27 honest client page_cap', () => {
+  it('a 5th content request on page_cap 4 throws HonestStop page_cap', async () => {
+    const { clock, http } = deps([
+      { url: 'r', res: { status: 200, body: fixture('honest/allow.txt'), complete: true, exit: 0 } },
+      { url: 'a', res: { status: 200, body: 'a', complete: true, exit: 0 } },
+      { url: 'b', res: { status: 200, body: 'b', complete: true, exit: 0 } },
+      { url: 'c', res: { status: 200, body: 'c', complete: true, exit: 0 } },
+      { url: 'd', res: { status: 200, body: 'd', complete: true, exit: 0 } },
+      { url: 'e', res: { status: 200, body: 'e', complete: true, exit: 0 } },
+    ]);
+    const client = createHonestClient(source({ slug: 'cap-probe', family: 'html', allowed_hosts: ['www.palisadestahoe.com'], allowed_methods: ['html'], page_cap: 4, config: {} }), { http, now: clock.now, sleep: clock.sleep });
+    await client.request({ method: 'GET', url: 'https://www.palisadestahoe.com/a', headers: {} });
+    await client.request({ method: 'GET', url: 'https://www.palisadestahoe.com/b', headers: {} });
+    await client.request({ method: 'GET', url: 'https://www.palisadestahoe.com/c', headers: {} });
+    await client.request({ method: 'GET', url: 'https://www.palisadestahoe.com/d', headers: {} });
+    await expect(client.request({ method: 'GET', url: 'https://www.palisadestahoe.com/e', headers: {} }))
+      .rejects.toMatchObject({ code: 'page_cap' });
+    expect(client.requests()).toBe(4);
+  });
+});
+
 describe('R3-1 B3a rows ship at trust review', () => {
   const rowsBlock = (text: string) => /-- BEGIN rows\n([\s\S]*?)\n-- END rows/.exec(text)?.[1];
   for (const slug of ['palisades-tahoe', 'donner-memorial-sp', 'clair-tappaan', 'tcpud-rec1']) {

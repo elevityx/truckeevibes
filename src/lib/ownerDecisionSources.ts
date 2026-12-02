@@ -12,6 +12,7 @@ export const OWNER_DECISION_SOURCES: readonly OwnerDecisionSource[] = [
   { slug: 'clair-tappaan', name: 'Clair Tappaan Lodge', frequency: 'mwf', ua: 'bot' },
   { slug: 'homewood', name: 'Homewood Mountain Resort', frequency: 'mwf', ua: 'bot' },
   { slug: 'tcpud-rec1', name: 'Tahoe City PUD programs', frequency: 'weekly', ua: 'bot' },
+  { slug: 'truckee-roundhouse', name: 'Truckee Roundhouse classes', frequency: 'mwf', ua: 'bot' },
 ];
 
 export const OWNER_DECISION_NAMES: ReadonlySet<string> = new Set(OWNER_DECISION_SOURCES.map((s) => s.name));

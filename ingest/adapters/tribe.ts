@@ -32,7 +32,17 @@ function filterOf(config: Record<string, unknown>): TribeFilter | undefined {
   return f && typeof f === 'object' && !Array.isArray(f) ? (f as TribeFilter) : undefined;
 }
 
-function toEvent(e: TribeEvent, tz: string): { item: SourceEvent; city: string; slugs: string[]; cats: Set<string>; startMs: number; endMs: number } | null {
+function ageTextByCategoryOf(config: Record<string, unknown>): Record<string, string> | undefined {
+  const m = config.ageTextByCategory;
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(m as Record<string, unknown>)) {
+    if (typeof v === 'string' && v.length > 0 && v.length <= 40) out[String(k).trim().toLowerCase()] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+function toEvent(e: TribeEvent, tz: string, ageByCat?: Record<string, string>, localTimes?: boolean): { item: SourceEvent; city: string; slugs: string[]; cats: Set<string>; startMs: number; endMs: number } | null {
   if (e.id === undefined || e.id === null || !e.start_date) return null;
   for (const st of [e.start_date, e.end_date, e.utc_start_date, e.utc_end_date]) if (st !== undefined && st !== null && !validTribeStamp(String(st))) return null;
   const venue = e.venue && !Array.isArray(e.venue) && typeof e.venue === 'object' ? (e.venue as TribeVenue) : undefined;
@@ -40,21 +50,39 @@ function toEvent(e: TribeEvent, tz: string): { item: SourceEvent; city: string; 
   const cats = new Set((e.categories ?? []).map((c) => String(c?.slug ?? '').trim().toLowerCase()).filter(Boolean));
   const allDay = e.all_day === true;
   const localStart = e.start_date.slice(0, 10);
-  let startsAt = utcIso(e.utc_start_date);
-  if (!startsAt) {
-    const r = toUtcFromLocal(localStart, (e.start_date.slice(11, 19) || '00:00:00'), tz);
-    if (r === 'dst_gap') return null;
-    startsAt = r;
+  let startsAt: string | undefined;
+  let endsAt: string | undefined;
+  if (localTimes && !allDay) {
+    const st = (e.start_date.slice(11, 19) || '00:00:00').slice(0, 5);
+    const sr = toUtcFromLocal(localStart, st, tz);
+    if (sr === 'dst_gap') return null;
+    startsAt = sr;
+    if (e.end_date) {
+      const endLocal = e.end_date.slice(0, 10);
+      const et = (e.end_date.slice(11, 19) || '00:00:00').slice(0, 5);
+      const er = toUtcFromLocal(endLocal, et, tz);
+      if (er === 'dst_gap') return null;
+      endsAt = er;
+    }
+  } else {
+    startsAt = utcIso(e.utc_start_date);
+    if (!startsAt) {
+      const r = toUtcFromLocal(localStart, (e.start_date.slice(11, 19) || '00:00:00'), tz);
+      if (r === 'dst_gap') return null;
+      startsAt = r;
+    }
+    endsAt = utcIso(e.utc_end_date);
   }
-  const endsAt = utcIso(e.utc_end_date);
   const description = typeof e.description === 'string' ? e.description : undefined;
+  const ageSlug = ageByCat ? slugs.map((s) => s.toLowerCase()).find((s) => s in ageByCat) : undefined;
+  const ageText = ageSlug ? ageByCat![ageSlug] : undefined;
   const item = makeEvent({
     externalKey: String(e.id), title: e.title ?? '', startsAt, endsAt, allDay,
     startDate: allDay ? localStart : undefined,
     endDate: allDay ? addDays((e.end_date ?? e.start_date).slice(0, 10), 1) : undefined,
     tz, venueName: venue?.venue, address: venue?.address, town: venue?.city,
     lat: num(venue?.geo_lat), lng: num(venue?.geo_lng), url: typeof e.url === 'string' ? e.url : undefined,
-    priceText: typeof e.cost === 'string' ? e.cost : undefined, hints: slugs, family: 'tribe',
+    priceText: typeof e.cost === 'string' ? e.cost : undefined, hints: slugs, ageText, family: 'tribe',
   }, description);
   const startMs = Date.parse(startsAt);
   const endMs = endsAt ? Date.parse(endsAt) : startMs;
@@ -71,6 +99,8 @@ export const adapter: Adapter = {
     if (!base) throw new Error('config_base_required');
     const tz = tzOf(config);
     const filter = filterOf(config);
+    const ageByCat = ageTextByCategoryOf(config);
+    const localTimes = config.localTimes === true;
     const today = localDate(now, tz);
     const windowDays = filter?.windowDays && filter.windowDays >= 1 && filter.windowDays <= 120 ? filter.windowDays : 120;
     const end = addDays(today, windowDays);
@@ -96,7 +126,7 @@ export const adapter: Adapter = {
     const towns = filter?.towns ? new Set(filter.towns.map((t) => String(t).trim().toLowerCase())) : undefined;
     const exclude = filter?.excludeCategorySlugs ? new Set(filter.excludeCategorySlugs.map((x) => String(x).trim().toLowerCase()).filter(Boolean)) : undefined;
     for (const e of events) {
-      const m = toEvent(e, tz);
+      const m = toEvent(e, tz, ageByCat, localTimes);
       if (!m) continue;
       if (filter) {
         if (towns && (m.city === '' || !towns.has(m.city))) { filtered++; continue; }

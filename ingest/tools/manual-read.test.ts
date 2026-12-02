@@ -28,13 +28,15 @@ vi.mock('./rec1', async (importOriginal) => {
 
 import type { ManualReadDeps } from './manual-read';
 
-type Main = (argv: string[], deps: Record<string, unknown>) => Promise<number>;
+type Main = (argv: string[], deps: ManualReadDeps) => Promise<number>;
 interface Rec { grant: unknown[][]; http: unknown[]; curlHttp: number; submit: unknown[][]; logs: string[]; events: string[] }
 interface Over {
   grant?: () => Promise<{ grant: string; source?: unknown; refused?: string }>;
   pending?: unknown[];
   sqlRows?: unknown[];
   curlHttp?: ManualReadDeps['curlHttp'];
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
 }
 
 function fakeDepsWithSql(o: Over = {}) {
@@ -59,7 +61,9 @@ function fakeDeps(o: Over = {}) {
       rec.logs.push(line);
       if (/refused slug=/.test(line)) rec.events.push('refused');
     },
-  };
+    ...(o.now ? { now: o.now } : {}),
+    ...(o.sleep ? { sleep: o.sleep } : {}),
+  } as ManualReadDeps;
   return { deps, rec };
 }
 
@@ -210,6 +214,170 @@ const BAR_SOURCE = {
   slug: 'bar-of-america',
   config: { family: 'manual_gcal', url: 'https://calendar.google.com/calendar/ical/x/basic.ics', allowed_hosts: ['calendar.google.com'], allowed_methods: ['feed'], page_cap: 2 },
 };
+
+const ROUND_CFG = {
+  mapper: 'manual_mindbody',
+  readMode: 'honest',
+  widgetId: 'd2521324707',
+  weeks: 4,
+  link: 'https://www.truckeeroundhouse.org/classes',
+  tz: 'America/Los_Angeles',
+  town: 'Truckee',
+  hints: ['learning'],
+  venue: {
+    name: 'Truckee Roundhouse',
+    address: '12116 Chandelle Way, Truckee, CA 96161',
+    lat: 39.320445227072,
+    lng: -120.149772863832,
+  },
+};
+const ROUND_SOURCE = {
+  slug: 'truckee-roundhouse',
+  family: 'mindbody_widget',
+  allowed_hosts: ['widgets.mindbodyonline.com', 'www.truckeeroundhouse.org'],
+  allowed_methods: ['feed'],
+  page_cap: 4,
+  config: ROUND_CFG,
+};
+
+const MB_URLS = [
+  'https://widgets.mindbodyonline.com/widgets/schedules/d2521324707/load_markup?options%5Bstart_date%5D=2026-12-01',
+  'https://widgets.mindbodyonline.com/widgets/schedules/d2521324707/load_markup?options%5Bstart_date%5D=2026-12-08',
+  'https://widgets.mindbodyonline.com/widgets/schedules/d2521324707/load_markup?options%5Bstart_date%5D=2026-12-15',
+  'https://widgets.mindbodyonline.com/widgets/schedules/d2521324707/load_markup?options%5Bstart_date%5D=2026-12-22',
+];
+
+describe('AC-B4-06 truckee-roundhouse honest manual read', () => {
+  it('robots once, 4 content GETs in order, >= 6 s apart, TruckeeVibesBot UA', async () => {
+    const { fixture: loadFx } = await import('../testing/fakes');
+    const week = loadFx('mindbody/week-a.json');
+    const robots = loadFx('honest/allow.txt');
+    let t = Date.parse('2026-12-01T20:00:00Z');
+    const gaps: number[] = [];
+    const seen: { url: string; ua?: string; at: number }[] = [];
+    vi.useFakeTimers({ now: t });
+    const { deps, rec } = fakeDeps({
+      grant: async () => ({ grant: 'g-rh', source: ROUND_SOURCE }),
+      now: () => t,
+      sleep: async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); t += ms; },
+      curlHttp: (_d, _j, _l, _m, ua) => async (req: { url: string }) => {
+        const at = t;
+        if (seen.length) gaps.push(at - seen[seen.length - 1].at);
+        seen.push({ url: req.url, ua, at });
+        if (req.url.endsWith('/robots.txt')) return { status: 200, body: robots, complete: true, exit: 0, truncated: false };
+        return { status: 200, body: week, complete: true, exit: 0, truncated: false };
+      },
+    });
+    let code = 1;
+    try {
+      const run = mainOf(manualRead)(['truckee-roundhouse'], deps);
+      await vi.runAllTimersAsync();
+      code = await run;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(code).toBe(0);
+    expect(rec.logs.some((l) => /requests=4/.test(l) && /robots=1/.test(l))).toBe(true);
+    const content = seen.filter((s) => !s.url.includes('robots.txt'));
+    expect(content.map((s) => s.url)).toEqual(MB_URLS);
+    expect(seen.every((s) => s.ua === 'TruckeeVibesBot/1.0 (+https://truckeevibes.com/bot/)')).toBe(true);
+    for (let i = 1; i < content.length; i++) expect(content[i].at - content[i - 1].at).toBeGreaterThanOrEqual(6_000);
+  });
+});
+
+describe('AC-B4-07 block and stops on truckee-roundhouse', () => {
+  it('403 on week 2: refused line before recordBlock, exit 2, no 3rd GET', async () => {
+    const { fixture: loadFx } = await import('../testing/fakes');
+    const week = loadFx('mindbody/week-a.json');
+    let t = Date.parse('2026-12-01T20:00:00Z');
+    let n = 0;
+    vi.useFakeTimers({ now: t });
+    const { deps, rec } = fakeDeps({
+      grant: async () => ({ grant: 'g-rh', source: ROUND_SOURCE }),
+      now: () => t,
+      sleep: async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); t += ms; },
+      curlHttp: () => async (req: { url: string }) => {
+        if (req.url.endsWith('/robots.txt')) return { status: 200, body: loadFx('honest/allow.txt'), complete: true, exit: 0, truncated: false };
+        n++;
+        if (n === 1) return { status: 200, body: week, complete: true, exit: 0, truncated: false };
+        if (n === 2) return { status: 403, body: 'denied', complete: true, exit: 0, truncated: false };
+        return { status: 200, body: week, complete: true, exit: 0, truncated: false };
+      },
+    });
+  let code = 1;
+  try {
+    const run = mainOf(manualRead)(['truckee-roundhouse'], deps);
+    await vi.runAllTimersAsync();
+    code = await run;
+  } finally { vi.useRealTimers(); }
+    expect(code).toBe(2);
+    expect(rec.logs.some((l) => l.includes('refused slug=truckee-roundhouse'))).toBe(true);
+    expect(rec.events.indexOf('refused')).toBeLessThan(rec.events.indexOf('recordBlock'));
+    expect(n).toBe(2);
+  });
+  it('non-JSON 200 -> layout_changed exit 1', async () => {
+    const { fixture: loadFx } = await import('../testing/fakes');
+    let t = Date.parse('2026-12-01T20:00:00Z');
+    let n = 0;
+    vi.useFakeTimers({ now: t });
+    const { deps, rec } = fakeDeps({
+      grant: async () => ({ grant: 'g-rh', source: ROUND_SOURCE }),
+      now: () => t,
+      sleep: async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); t += ms; },
+      curlHttp: () => async (req: { url: string }) => {
+        if (req.url.endsWith('/robots.txt')) return { status: 200, body: loadFx('honest/allow.txt'), complete: true, exit: 0, truncated: false };
+        n++;
+        if (n === 1) return { status: 200, body: loadFx('mindbody/week-a.json'), complete: true, exit: 0, truncated: false };
+        return { status: 200, body: loadFx('mindbody/not-json.txt'), complete: true, exit: 0, truncated: false };
+      },
+    });
+    let code = 0;
+    try {
+      const run = mainOf(manualRead)(['truckee-roundhouse'], deps);
+      await vi.runAllTimersAsync();
+      code = await run;
+    } finally { vi.useRealTimers(); }
+    expect(code).toBe(1);
+    expect(rec.logs.some((l) => /layout_changed/.test(l))).toBe(true);
+    expect(n).toBe(4);
+  });
+  it('AC-B4-27 incomplete transfer on week 3 -> transport_incomplete, nothing submitted from weeks 1–2', async () => {
+    const { fixture: loadFx } = await import('../testing/fakes');
+    let t = Date.parse('2026-12-01T20:00:00Z');
+    let n = 0;
+    vi.useFakeTimers({ now: t });
+    const { deps, rec } = fakeDeps({
+      grant: async () => ({ grant: 'g-rh', source: ROUND_SOURCE }),
+      now: () => t,
+      sleep: async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); t += ms; },
+      curlHttp: () => async (req: { url: string }) => {
+        if (req.url.endsWith('/robots.txt')) return { status: 200, body: loadFx('honest/allow.txt'), complete: true, exit: 0, truncated: false };
+        n++;
+        if (n <= 2) return { status: 200, body: loadFx('mindbody/week-a.json'), complete: true, exit: 0, truncated: false };
+        return { status: 200, body: '', complete: false, exit: 28, truncated: true };
+      },
+    });
+    let code = 0;
+    try {
+      const run = mainOf(manualRead)(['truckee-roundhouse'], deps);
+      await vi.runAllTimersAsync();
+      code = await run;
+    } finally { vi.useRealTimers(); }
+    expect(code).toBe(1);
+    expect(rec.logs.some((l) => /transport_incomplete/.test(l))).toBe(true);
+    expect(rec.submit).toHaveLength(1);
+    const items = rec.submit[0][3] as unknown[];
+    expect(items).toEqual([]);
+  });
+  it('weeks 5 with page_cap 4 -> config_mindbody_invalid, zero source requests', async () => {
+    const { deps, rec } = fakeDeps({
+      grant: async () => ({ grant: 'g-rh', source: { ...ROUND_SOURCE, config: { ...ROUND_CFG, weeks: 5 } } }),
+    });
+    expect(await mainOf(manualRead)(['truckee-roundhouse'], deps)).toBe(1);
+    expect(rec.logs.some((l) => l.includes('config_mindbody_invalid'))).toBe(true);
+    expect(rec.http).toHaveLength(0);
+  });
+});
 
 describe('manual read block (AC-M2b-02)', () => {
   beforeEach(async () => {

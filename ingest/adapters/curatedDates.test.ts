@@ -76,6 +76,40 @@ describe('AC-M1-139 happy path', () => {
   });
 });
 
+const BLOCK_PARTY = {
+  tz: 'America/Los_Angeles',
+  provenance: 'Truckee Roundhouse post, checked 2026-12-01',
+  title: 'Holiday Block Party at Nonprofit Row',
+  venueName: 'Nonprofit Row, Truckee Tahoe Airport',
+  address: '12116 Chandelle Way, Truckee, CA 96161',
+  town: 'Truckee',
+  lat: 39.320445227072,
+  lng: -120.149772863832,
+  url: 'https://www.truckeeroundhouse.org/news/holidayblockparty2026',
+  priceText: 'Free',
+  categories: ['holiday', 'markets', 'family', 'community'],
+  dates: [{ date: '2026-12-10', start: '16:30', end: '20:30' }],
+};
+
+describe('AC-B4-12 airport-holiday-block-party frozen clock', () => {
+  it('now = 2026-12-01T20:00:00Z yields exactly 1 item 2026-12-10 16:30–20:30 America/Los_Angeles', async () => {
+    const now = Date.parse('2026-12-01T20:00:00Z');
+    const clock = makeClock(now);
+    const net = fakeNet(() => text('nf', 404), clock.now);
+    const src = source({ slug: 'airport-holiday-block-party', family: 'curated_dates', allowed_hosts: ['www.truckeeroundhouse.org'], allowed_methods: ['feed'], page_cap: 1, config: BLOCK_PARTY });
+    const pf = createPoliteFetch(src, { fetch: net.fetch, now: clock.now, sleep: clock.sleep });
+    const r = await adapter.fetch({ source: src, fetch: pf, now: new Date(now) });
+    expect(r.items).toHaveLength(1);
+    const i = r.items[0];
+    expect(i.title).toBe('Holiday Block Party at Nonprofit Row');
+    expect(i.startsAt).toBe('2026-12-11T00:30:00Z');
+    expect(i.endsAt).toBe('2026-12-11T04:30:00Z');
+    expect(i.venueName).toBe('Nonprofit Row, Truckee Tahoe Airport');
+    expect(i.priceKind).toBe('free');
+    expect(i.categoriesHint).toEqual(expect.arrayContaining(['holiday', 'family', 'community']));
+  });
+});
+
 describe('AC-M1-139 config failures -> config_dates_invalid', () => {
   const bad: [string, Record<string, unknown>][] = [
     ['dates out of order', { dates: [{ date: '2026-12-12', start: '08:00' }, { date: '2026-11-14', start: '08:00' }] }],

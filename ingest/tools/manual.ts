@@ -9,6 +9,7 @@ import { parseIcs } from '../adapters/ics';
 import type { FetchKind, FetchOut, PoliteFetch } from '../core/politeFetch';
 import { isValidZone, toUtcFromLocal, validateSourceEvent } from '../core/normalize';
 import { mapAlterra, mapParksCa } from './manualHtml';
+import { ConfigMindbodyInvalid, mapMindbody, mindbodyUrls } from './manualMindbody';
 import { applyNotices } from '../core/notices';
 import { applySourceDefaults, stripMembersOnly } from '../run';
 import { isBlocked } from './rec1';
@@ -246,7 +247,11 @@ export function mapSquarespace(text: string, cfg: Record<string, unknown>, now: 
 }
 
 type Mapper = (text: string, cfg: Record<string, unknown>, now: Date) => AdapterResult & { dropped: Record<string, number> };
+type MultiMapper = (bodies: { url: string; text: string }[], cfg: Record<string, unknown>, now: Date) => AdapterResult & { dropped: Record<string, number> };
 type FetchKindMap = 'feed' | 'html';
+const MULTI_URL: Record<string, { map: MultiMapper; urls: (cfg: Record<string, unknown>, now: Date) => string[]; kind: FetchKindMap }> = {
+  manual_mindbody: { map: mapMindbody, urls: mindbodyUrls, kind: 'feed' },
+};
 const ONE_URL: Record<string, { map: Mapper; kind: FetchKindMap }> = {
   manual_gcal: { map: mapGcal, kind: 'feed' },
   manual_elfsight: { map: mapElfsight, kind: 'feed' },
@@ -258,6 +263,24 @@ const ONE_URL: Record<string, { map: Mapper; kind: FetchKindMap }> = {
 /** The adapter for a manual source: `config.mapper` names one of the single-URL mappers, or the family is Tribe (existing adapter). */
 export function manualAdapter(source: GrantOut['source']): Adapter {
   const name = str(source.config.mapper);
+  if (Object.prototype.hasOwnProperty.call(MULTI_URL, name)) {
+    const entry = MULTI_URL[name];
+    return {
+      family: source.family,
+      version: `${name}.1`,
+      async fetch(ctx: AdapterCtx) {
+        const urls = entry.urls(source.config, ctx.now);
+        if (urls.length > source.page_cap) throw new ConfigMindbodyInvalid();
+        const bodies: { url: string; text: string }[] = [];
+        for (const url of urls) {
+          const res = await ctx.fetch(url, { kind: entry.kind });
+          if (res.status !== 200) return { items: [], status: 'http_error', httpStatus: res.status };
+          bodies.push({ url, text: decodeUtf8(res.body) });
+        }
+        return entry.map(bodies, source.config, ctx.now);
+      },
+    };
+  }
   if (Object.prototype.hasOwnProperty.call(ONE_URL, name)) {
     const entry = ONE_URL[name];
     return {

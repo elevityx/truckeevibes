@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { GrantOut } from '../types';
 import { curlFetch, ManualBlock, ManualLayout, ManualRefused, manualAdapter, postProcess } from './manual';
+import { ConfigMindbodyInvalid } from './manualMindbody';
 import { curlHttp, drain, manualGrant, pendingRequests, recordBlock, sql, submit, SLUG_RE } from './manualDb';
 import { formatRequests } from './requests';
 import { HONEST_UA, HonestBlock, HonestStop, honestFacts, honestFetch, isHonest } from './honest';
@@ -16,6 +17,9 @@ export interface ManualReadDeps {
   curlHttp: typeof curlHttp; submit: typeof submit; recordBlock: typeof recordBlock; drain: typeof drain; log: (line: string) => void;
   /** Rec1 failed-read raw folder (R3-6); unset = keep nothing. */
   rawRoot?: string;
+  /** Test hooks for honest spacing (defaults to real time). */
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
 }
 const REAL: ManualReadDeps = { sql, manualGrant, pendingRequests, curlHttp, submit, recordBlock, drain, log: (line) => console.log(line), rawRoot: RAW_ROOT };
 
@@ -57,9 +61,10 @@ export async function main(argv: string[], deps: ManualReadDeps = REAL): Promise
   const version = `${adapter.version}-c5${honest ? '-h' : ''}`;
   const dir = mkdtempSync(join(tmpdir(), 'tv-manual-'));
   chmodSync(dir, 0o700);
-  const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = deps.now ?? (() => Date.now());
   const http = curlHttp(dir, false, say, 30, honest ? HONEST_UA : undefined);
-  const shim = { http: (url: string) => http({ method: 'GET', url, headers: {} }).then((r) => ({ status: r.status, body: r.body })), now: () => Date.now(), sleep };
+  const shim = { http: (url: string) => http({ method: 'GET', url, headers: {} }).then((r) => ({ status: r.status, body: r.body })), now, sleep };
   const fetch = honest
     ? honestFetch(source, { http: (req) => http(req), now: shim.now, sleep: shim.sleep })
     : curlFetch(source, shim);
@@ -90,7 +95,9 @@ export async function main(argv: string[], deps: ManualReadDeps = REAL): Promise
       rmSync(dir, { recursive: true, force: true });
       return 1;
     }
-    const code = e instanceof ManualLayout ? 'layout_changed' : e instanceof ManualRefused && /^[a-z_]{1,40}$/.test(e.message) ? e.message : 'parse_error';
+    const code = e instanceof ConfigMindbodyInvalid ? e.code
+      : e instanceof ManualLayout ? 'layout_changed'
+      : e instanceof ManualRefused && /^[a-z_]{1,40}$/.test(e.message) ? e.message : 'parse_error';
     await submit(grant, startedAt, 'parse_error', [], { error_code: code }, version);
     say(`stopped: ${code} (${e instanceof Error ? e.constructor.name : 'unknown'}); a zero-item non-ok run was recorded`);
     rmSync(dir, { recursive: true, force: true });

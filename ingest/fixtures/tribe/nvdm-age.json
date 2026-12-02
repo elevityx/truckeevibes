@@ -1,0 +1,52 @@
+{
+  "events": [
+    {
+      "id": 901,
+      "url": "https://nvdm.example.test/event/adults-only-night/",
+      "title": "Sample Adults Night",
+      "description": "<p>SYNTHETIC</p>",
+      "all_day": false,
+      "start_date": "2026-12-10 19:00:00",
+      "end_date": "2026-12-10 21:00:00",
+      "utc_start_date": "2026-12-11 03:00:00",
+      "utc_end_date": "2026-12-11 05:00:00",
+      "timezone": "America/Los_Angeles",
+      "cost": "",
+      "categories": [{ "slug": "adults-only", "name": "Adults Only" }],
+      "venue": { "venue": "The Discovery", "city": "Reno", "state": "NV" }
+    },
+    {
+      "id": 902,
+      "url": "https://nvdm.example.test/event/21-plus-band/",
+      "title": "Sample Band 21+",
+      "description": "<p>SYNTHETIC</p>",
+      "all_day": false,
+      "start_date": "2026-12-12 20:00:00",
+      "end_date": "2026-12-12 22:00:00",
+      "utc_start_date": "2026-12-13 04:00:00",
+      "utc_end_date": "2026-12-13 06:00:00",
+      "timezone": "America/Los_Angeles",
+      "cost": "",
+      "categories": [{ "slug": "adults-only", "name": "Adults Only" }],
+      "venue": { "venue": "The Discovery", "city": "Reno" }
+    },
+    {
+      "id": 903,
+      "url": "https://nvdm.example.test/event/family-day/",
+      "title": "Sample Family Day",
+      "description": "<p>SYNTHETIC</p>",
+      "all_day": false,
+      "start_date": "2026-12-14 10:00:00",
+      "end_date": "2026-12-14 12:00:00",
+      "utc_start_date": "2026-12-14 18:00:00",
+      "utc_end_date": "2026-12-14 20:00:00",
+      "timezone": "America/Los_Angeles",
+      "cost": "",
+      "categories": [{ "slug": "family", "name": "Family" }],
+      "venue": { "venue": "The Discovery", "city": "Reno" }
+    }
+  ],
+  "rest_url": "https://nvdm.example.test/wp-json/tribe/events/v1/events",
+  "total": 3,
+  "total_pages": 1
+}

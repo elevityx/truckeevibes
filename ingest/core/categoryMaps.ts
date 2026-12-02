@@ -79,6 +79,7 @@ export const CATEGORY_MAPS: Record<string, Record<string, string>> = {
   },
   alterra_events: { ...COMMON, 'music and entertainment': 'music', 'local community': 'community', 'competitions and races': 'sports', apres: 'nightlife' },
   parks_ca_cards: { ...COMMON },
+  mindbody_widget: libcalMap(),
   html_squarespace: { ...COMMON },
   html_webflow: { ...COMMON, nordic: 'sports', biathlon: 'sports', alpine: 'sports', snowboard: 'sports' },
 };

@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { classify } from '../core/classify';
+import { applySourceDefaults } from '../run';
 import { SKIP_GROUP, availability, programTitle, chooseTabs, collect, collectSessions, collectTabIds, extractPage, isBlocked, mapSessions, parseGroupAnswer, parseTabAnswer, toSession, parseAges, parseTimes, firstMeeting, runRead, type Rec1Config, type Session } from './rec1';
 
 const FIX = join(__dirname, '..', 'fixtures', 'rec1');
@@ -567,5 +569,84 @@ describe('K3.1 r4: real session fields', () => {
     expect(programTitle('2027 | Youth Volleyball League | Grades 3 - 4', 'Youth Volleyball League')).toBe('Youth Volleyball League | Grades 3 - 4');
     expect(programTitle('2026 | Session 1 | Early Basic | Fridays', 'Ice Skating  Lessons')).toBe('Ice Skating Lessons: Early Basic');
     expect(programTitle('2026 | Fall | Kids Climb - 1st - 3rd')).toBe('Kids Climb - 1st - 3rd');
+  });
+});
+
+const ARTS_CFG: Rec1Config = {
+  ...CFG,
+  adultLocations: ['community arts center'],
+  venues: [
+    ...CFG.venues,
+    { match: 'community arts center|\\barts center\\b', name: 'Truckee Community Arts Center', address: '10046 Church St, Truckee, CA 96161', lat: 39.328984576966, lng: -120.183398415446 },
+  ],
+};
+const artSes = (loc: string, age: string, id: string, title = 'Ceramics Adult'): Session => {
+  const base = all().find((x) => x.id === '50002')!;
+  const features: Record<string, string> = { ...base.features, location: loc, dates: '01/06/2027 - 02/10/2027', times: '6:15pm-8:15pm', spots: '4' };
+  delete features.ageGender;
+  features.agegender = age;
+  return {
+    ...base,
+    id,
+    name: title,
+    group: { id: '194976', name: 'Art Classes' },
+    features,
+  };
+};
+
+describe('AC-B4-08 AC-B4-25 adultLocations', () => {
+  const at = new Date('2026-10-31T16:00:00Z');
+  it('18/up at Community Arts Center is kept with ageText 18+, no kids hint', () => {
+    const m = mapSessions([artSes('Community Arts Center', '18/up', '4574422')], ARTS_CFG, at);
+    expect(m.items).toHaveLength(1);
+    expect(m.items[0].categoriesHint).not.toContain('audience:kids');
+    expect(m.items[0].ageText).toBe('18+');
+    expect(m.items[0].venueName).toBe('Truckee Community Arts Center');
+    const c = classify(applySourceDefaults(m.items[0], { family: 'rec1_catalog', config: ARTS_CFG }));
+    expect(c.age).toBe('18_plus');
+    expect(c.categories).not.toContain('kids');
+    expect(c.categories).not.toContain('family');
+  });
+  it('8/up Family Ceramics gets audience:family, no age text', () => {
+    const m = mapSessions([artSes('Community Arts Center', '8/up', '4574458', 'Family Ceramics')], ARTS_CFG, at);
+    expect(m.items).toHaveLength(1);
+    expect(m.items[0].categoriesHint.some((h) => h === 'family' || h === 'audience:family')).toBe(true);
+    expect(m.items[0].ageText).toBeUndefined();
+    const c = classify(applySourceDefaults(m.items[0], { family: 'rec1_catalog', config: ARTS_CFG }));
+    expect(c.categories).toContain('family');
+    expect(c.age).not.toBe('18_plus');
+  });
+  it('18/up at Steve Randall Community Recreation Center still drops not_youth', () => {
+    const m = mapSessions([artSes('Steve Randall Community Recreation Center', '18/up', '999')], ARTS_CFG, at);
+    expect(m.items).toHaveLength(0);
+    expect(m.dropped.not_youth).toBe(1);
+  });
+  it('13-17 youth item has no kids hint', () => {
+    const m = mapSessions([artSes('Community Arts Center', '13y - 17y', '888', 'Teen Studio')], ARTS_CFG, at);
+    expect(m.items).toHaveLength(1);
+    expect(m.items[0].categoriesHint).not.toContain('audience:kids');
+    expect(m.items[0].categoriesHint).not.toContain('kids');
+    expect(m.items[0].categoriesHint).not.toContain('family');
+  });
+  it('without adultLocations behavior matches the existing fixture baseline', () => {
+    const base = mapSessions(all(), CFG, NOW);
+    const by = Object.fromEntries(base.items.map((i) => [i.externalKey, i]));
+    expect(Object.keys(by).sort()).toEqual(['rec1:tdrpd#50001', 'rec1:tdrpd#50002', 'rec1:tdrpd#60001']);
+    expect(base.dropped).toEqual({ not_youth: 1, full_or_closed: 3, started: 1, age_unparsed: 1, time_unparsed: 1 });
+    expect(base.found).toBe(10);
+    expect(by['rec1:tdrpd#50001'].categoriesHint).toContain('kids');
+  });
+  it('conflicting age aliases keep agegender priority over age', () => {
+    const s = all().find((x) => x.id === '50001')!;
+    const features = { ...s.features, age: '8/up', agegender: '8-12' };
+    const m = mapSessions([{ ...s, features }], CFG, NOW);
+    expect(m.items).toHaveLength(1);
+    expect(m.dropped.not_youth ?? 0).toBe(0);
+  });
+  it('conflicting date aliases keep dates priority over date', () => {
+    const s = all().find((x) => x.id === '50001')!;
+    const features = { ...s.features, date: '10/01/2026', dates: '11/09/2026 - 12/14/2026' };
+    const m = mapSessions([{ ...s, features }], CFG, NOW);
+    expect(m.items[0].startsAt).toBe('2026-11-09T23:30:00Z');
   });
 });

@@ -12,6 +12,7 @@ import {
 
 const MIG_DIR = join(process.cwd(), 'supabase/migrations');
 const MIGRATION_B3A = readFileSync(join(MIG_DIR, '20261201000400_restricted_sources.sql'), 'utf8');
+const MIGRATION_B4 = readFileSync(join(MIG_DIR, '20261201000800_b4_sources.sql'), 'utf8');
 const MIGRATION_FILES = readdirSync(MIG_DIR).filter((f) => f.endsWith('.sql')).map((f) => readFileSync(join(MIG_DIR, f), 'utf8'));
 function migrationName(slug: string): string | undefined {
   const re = [
@@ -33,14 +34,19 @@ describe('AC-B3A-27 ownerDecisionSources', () => {
     for (const row of OWNER_DECISION_SOURCES) {
       const name = migrationName(row.slug);
       expect(name, row.slug).toBeTruthy();
-      expect(row.name).toBe(name);
+      if (row.slug === 'truckee-roundhouse') {
+        expect(name).toBe('Truckee Roundhouse');
+        expect(row.name).toBe('Truckee Roundhouse classes');
+      } else {
+        expect(row.name).toBe(name);
+      }
     }
   });
 
   it('every ua bot slug has readMode honest in the migration that inserts it, and vice versa (Amendment H)', () => {
     const lines = MIGRATION_FILES.flatMap((t) => t.split('\n'));
     const botSlugs = OWNER_DECISION_SOURCES.filter((s) => s.ua === 'bot').map((s) => s.slug);
-    for (const slug of botSlugs) {
+    for (const slug of botSlugs.filter((x) => x !== 'truckee-roundhouse')) {
       const line = lines.find((l) => l.includes(`values ('${slug}',`));
       expect(line, slug).toBeTruthy();
       expect(line, slug).toContain('"readMode":"honest"');
@@ -51,6 +57,9 @@ describe('AC-B3A-27 ownerDecisionSources', () => {
       expect(botSlugs).toContain(slug);
     }
     expect(MIGRATION_B3A).toContain('"readMode":"honest"');
+    // B4: truckee-roundhouse existed as a link-only row, so its honest config arrives by UPDATE in the B4 migration, not by an insert.
+    expect(botSlugs).toContain('truckee-roundhouse');
+    expect(MIGRATION_B4).toMatch(/update public\.sources set family = 'mindbody_widget'[\s\S]*"readMode":"honest"[\s\S]*where slug = 'truckee-roundhouse'/);
   });
 
   it('OWNER_DECISION_NAMES is the name set', () => {
@@ -72,8 +81,24 @@ describe('AC-B3A-27 ownerDecisionSources', () => {
     ]);
   });
 
-  it('bot and curl slugs are disjoint and cover eleven sources', () => {
-    expect(OWNER_DECISION_SOURCES).toHaveLength(11);
+  it('bot and curl slugs are disjoint and cover twelve sources (B4 +truckee-roundhouse)', () => {
+    expect(OWNER_DECISION_SOURCES).toHaveLength(12);
+  });
+});
+
+describe('AC-B4-16 Truckee Roundhouse classes', () => {
+  it('lists truckee-roundhouse with honest bot UA and mwf frequency', () => {
+    const row = OWNER_DECISION_SOURCES.find((s) => s.slug === 'truckee-roundhouse');
+    expect(row).toEqual({ slug: 'truckee-roundhouse', name: 'Truckee Roundhouse classes', frequency: 'mwf', ua: 'bot' });
+    expect(OWNER_DECISION_NAMES.has('Truckee Roundhouse classes')).toBe(true);
+  });
+  it('the bot page lists Truckee Roundhouse classes through ownerDecisionSources', () => {
+    const page = readFileSync(join(process.cwd(), 'src/app/bot/page.tsx'), 'utf8');
+    expect(page).toContain('OWNER_DECISION_SOURCES');
+    expect(page).toContain('listNames(mwf(\'bot\'))');
+    const botMwf = OWNER_DECISION_SOURCES.filter((s) => s.ua === 'bot' && s.frequency === 'mwf').map((s) => s.name);
+    expect(botMwf).toContain('Truckee Roundhouse classes');
+    expect(listNames(botMwf)).toContain('Truckee Roundhouse classes');
   });
 });
 

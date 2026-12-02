@@ -5,6 +5,15 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { hiddenSql, main, takedownSql } from './source-stop';
 
+describe('AC-B4-17 truckee-roundhouse takedownSql', () => {
+  it('builds SQL for truckee-roundhouse with the reason embedded', () => {
+    const sql = takedownSql('truckee-roundhouse', 'C&D 2026-12-01');
+    expect(sql).toContain("'truckee-roundhouse'");
+    expect(sql).toContain('C&D 2026-12-01');
+    expect(sql).toMatch(/for no key update/i);
+  });
+});
+
 describe('AC-B3A-23 takedownSql', () => {
   const copyStart = `-- BEGIN takedownSql('st-a','test reason')`;
   const copyEnd = `-- END takedownSql`;
