@@ -341,9 +341,30 @@ insert into svc_calls values
   ('svc_manual_grant_requested(text)', $$public.svc_manual_grant_requested('tdrpd-rec1')$$),
   ('svc_autopilot_claim(bigint)', $$public.svc_autopilot_claim(1)$$),
   ('svc_autopilot_mark(bigint, text, text)', $$public.svc_autopilot_mark(1, 'sent', 'ok')$$),
-  ('svc_autopilot_state()', $$public.svc_autopilot_state()$$);
-select is((select count(*)::int from svc_calls c where pg_temp.v('anon', c.call) like 'ERR:42501%'), 11, 'AC-M1-05 anon calling any of the eleven svc_* -> 42501 (Autopilot M1 adds three)');
-select is((select count(*)::int from svc_calls c where pg_temp.v('user', c.call) like 'ERR:42501%'), 11, 'AC-M1-05 authenticated calling any of the eleven svc_* -> 42501 (Autopilot M1 adds three)');
+  ('svc_autopilot_state()', $$public.svc_autopilot_state()$$),
+  ('svc_nl_subscribe(text, jsonb, text, bytea, bytea)', $$public.svc_nl_subscribe('a@example.test', '{}'::jsonb, 'sheet', null, digest('x','sha256'))$$),
+  ('svc_nl_outbox_fill(uuid, text)', $$public.svc_nl_outbox_fill(gen_random_uuid(), '{}')$$),
+  ('svc_nl_challenge_peek(bytea)', $$public.svc_nl_challenge_peek(digest('x','sha256'))$$),
+  ('svc_nl_confirm(bytea)', $$public.svc_nl_confirm(digest('x','sha256'))$$),
+  ('svc_nl_get_prefs(uuid, integer, timestamptz)', $$public.svc_nl_get_prefs(gen_random_uuid(), 1, now() + interval '1 day')$$),
+  ('svc_nl_peek_unsub(uuid, integer)', $$public.svc_nl_peek_unsub(gen_random_uuid(), 1)$$),
+  ('svc_nl_set_prefs(uuid, integer, timestamptz, jsonb)', $$public.svc_nl_set_prefs(gen_random_uuid(), 1, now() + interval '1 day', '{}'::jsonb)$$),
+  ('svc_nl_pause(uuid, integer, timestamptz, integer)', $$public.svc_nl_pause(gen_random_uuid(), 1, now() + interval '1 day', 4)$$),
+  ('svc_nl_unsubscribe(uuid, integer, timestamptz, boolean)', $$public.svc_nl_unsubscribe(gen_random_uuid(), 1, now() + interval '1 day', true)$$),
+  ('svc_nl_undo(uuid, integer, uuid)', $$public.svc_nl_undo(gen_random_uuid(), 1, gen_random_uuid())$$),
+  ('svc_nl_delete(uuid, integer, timestamptz)', $$public.svc_nl_delete(gen_random_uuid(), 1, now() + interval '1 day')$$),
+  ('svc_nl_fresh_link(uuid, integer, bytea)', $$public.svc_nl_fresh_link(gen_random_uuid(), 1, null)$$),
+  ('svc_nl_suppress(bytea, text)', $$public.svc_nl_suppress(digest('a@example.test','sha256'), 'manual')$$),
+  ('svc_nl_worker_begin(uuid)', $$public.svc_nl_worker_begin(gen_random_uuid())$$),
+  ('svc_nl_outbox_claim(uuid, integer)', $$public.svc_nl_outbox_claim(gen_random_uuid(), 1)$$),
+  ('svc_nl_release(uuid)', $$public.svc_nl_release(gen_random_uuid())$$),
+  ('svc_nl_prepare(text, uuid)', $$public.svc_nl_prepare('ob:' || gen_random_uuid(), gen_random_uuid())$$),
+  ('svc_nl_mark(text, uuid, text, text, text, integer)', $$public.svc_nl_mark('ob:' || gen_random_uuid(), gen_random_uuid(), 'sent', null, null, null)$$),
+  ('svc_nl_provider_event(text, text, text, bytea[], text, text)', $$public.svc_nl_provider_event('x', 'email.sent', null, '{}', null, null)$$),
+  ('svc_nl_budget_reserve(text, text)', $$public.svc_nl_budget_reserve('confirm', 'ob:x')$$),
+  ('svc_nl_wake_due()', $$public.svc_nl_wake_due()$$);
+select is((select count(*)::int from svc_calls c where pg_temp.v('anon', c.call) like 'ERR:42501%'), 32, 'AC-M1-05 anon calling any of the thirty-two svc_* -> 42501 (Newsletter N1 adds twenty-one)');
+select is((select count(*)::int from svc_calls c where pg_temp.v('user', c.call) like 'ERR:42501%'), 32, 'AC-M1-05 authenticated calling any of the thirty-two svc_* -> 42501 (Newsletter N1 adds twenty-one)');
 select is(
   array(select format('%s(%s)', p.proname, oidvectortypes(p.proargtypes))
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -353,9 +374,15 @@ select is(
   (select array_agg(x order by x collate "C") from unnest(array[
      'svc_autopilot_claim(bigint)', 'svc_autopilot_mark(bigint, text, text)', 'svc_autopilot_state()',
      'svc_cluster_and_publish(integer)', 'svc_ingest_batch(text, jsonb, jsonb)', 'svc_ingest_nonce(text)', 'svc_issue_run_grants()',
-     'svc_manual_grant(text)', 'svc_manual_grant_requested(text)', 'svc_set_venue_geocode(uuid, double precision, double precision, text)',
-     'svc_weekly_report()']) x),
-  'AC-M1-05 the service_role EXECUTE list in public is exactly the eleven svc_* routines (Sources V2 adds svc_manual_grant_requested; Autopilot M1 adds three)');
+     'svc_manual_grant(text)', 'svc_manual_grant_requested(text)', 'svc_nl_budget_reserve(text, text)', 'svc_nl_challenge_peek(bytea)', 'svc_nl_confirm(bytea)',
+     'svc_nl_delete(uuid, integer, timestamptz)', 'svc_nl_fresh_link(uuid, integer, bytea)', 'svc_nl_get_prefs(uuid, integer, timestamptz)',
+     'svc_nl_mark(text, uuid, text, text, text, integer)', 'svc_nl_outbox_claim(uuid, integer)', 'svc_nl_outbox_fill(uuid, text)',
+     'svc_nl_pause(uuid, integer, timestamptz, integer)', 'svc_nl_peek_unsub(uuid, integer)', 'svc_nl_prepare(text, uuid)',
+     'svc_nl_provider_event(text, text, text, bytea[], text, text)', 'svc_nl_release(uuid)', 'svc_nl_set_prefs(uuid, integer, timestamptz, jsonb)',
+     'svc_nl_subscribe(text, jsonb, text, bytea, bytea)', 'svc_nl_suppress(bytea, text)', 'svc_nl_undo(uuid, integer, uuid)',
+     'svc_nl_unsubscribe(uuid, integer, timestamptz, boolean)', 'svc_nl_wake_due()', 'svc_nl_worker_begin(uuid)',
+     'svc_set_venue_geocode(uuid, double precision, double precision, text)', 'svc_weekly_report()']) x),
+  'AC-M1-05 the service_role EXECUTE list in public is exactly the thirty-two svc_* routines (Newsletter N1 adds twenty-one)');
 select is(
   array(select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname like 'svc\_%' and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE'))),

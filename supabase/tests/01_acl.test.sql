@@ -46,12 +46,14 @@ select is(
   (select array_agg(x order by x) from unnest(array[
      'private.autopilot_control', 'private.autopilot_log', 'private.autopilot_reports',
      'private.blocked_terms', 'private.ingest_grants', 'private.ingest_nonces', 'private.lights_mirror', 'private.lights_mirror_holds',
-     'private.lights_mirror_runs', 'private.notify_log',
+     'private.lights_mirror_runs', 'private.nl_abuse_counters', 'private.nl_alerts', 'private.nl_challenges', 'private.nl_consent_log',
+     'private.nl_mail_budget', 'private.nl_mail_reservations', 'private.nl_outbox', 'private.nl_prefs', 'private.nl_provider_events',
+     'private.nl_settings', 'private.nl_subscribers', 'private.nl_suppressions', 'private.nl_worker', 'private.notify_log',
      'public.admins', 'public.areas', 'public.categories', 'public.event_categories', 'public.event_changes', 'public.events',
      'public.geocode_usage', 'public.held_runs', 'public.owner_activity', 'public.regions', 'public.review_cards', 'public.series',
      'public.source_event_versions', 'public.source_events', 'public.source_runs', 'public.sources', 'public.suppressions',
      'public.venues']) x),
-  'M0 + M1 + W1 + Autopilot M1 tables in public + private are exactly the expected set (28)');
+  'M0 + M1 + W1 + Autopilot M1 + Newsletter N1 tables in public + private are exactly the expected set (41)');
 select has_extension('pg_trgm', 'pg_trgm extension is installed');
 select has_extension('pg_cron', 'pg_cron extension is installed');
 select has_extension('pg_net', 'pg_net extension is installed');
@@ -119,25 +121,33 @@ create function pg_temp.fn_list(p_role text, p_schema text) returns text[] langu
      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') order by 1)
 $$;
 select is(pg_temp.fn_list('anon', 'public'),
-  array['api_events_v1(text, text, integer, date, date, text[], text[], integer, text)', 'list_event_pages()', 'list_events(integer)', 'list_sources_public()'],
-  'anon EXECUTE is exactly api_events_v1(...) + list_event_pages() + list_events(integer) + list_sources_public() (W1: 4)');
+  array['api_events_v1(text, text, integer, date, date, text[], text[], integer, text)', 'list_event_pages()', 'list_events(integer)', 'list_sources_public()',
+        'public_nl_enroll_open()', 'public_nl_next_sends()'],
+  'anon EXECUTE is exactly the four W1 reads + public_nl_enroll_open() + public_nl_next_sends() (Newsletter N1: 6)');
 select is(pg_temp.fn_list('authenticated', 'public'),
   (select array_agg(x order by x) from unnest(array[
      'admin_add_suppression(text, text, text)', 'admin_card_open(uuid)', 'admin_decide_card(uuid, text, text, integer)', 'admin_jobs(integer)', 'admin_list_sources()',
      'admin_log_activity(text, integer)', 'admin_merge_events(uuid, uuid)', 'admin_owner_minutes_7d()', 'admin_queue(text, integer)', 'admin_set_event_status(uuid, text, text)',
      'admin_set_force_due(text, boolean)', 'admin_set_read_request(text, boolean)', 'admin_set_source_enabled(text, boolean)', 'admin_set_source_trust(text, text)', 'admin_source_health()', 'admin_unlock_field(uuid, text)',
-     'admin_update_event(uuid, jsonb)', 'admin_whoami()', 'api_events_v1(text, text, integer, date, date, text[], text[], integer, text)',
-     'list_event_pages()', 'list_events(integer)', 'list_sources_public()']) x),
-  'authenticated EXECUTE is the four public reads + the M0 and M1 admin RPCs (exact, Sources V2: 22)');
-select is(cardinality(pg_temp.fn_list('authenticated', 'public')), 22, 'AC-W1-17 / Sources V2 authenticated EXECUTE count is 22');
+     'admin_nl_stats()', 'admin_update_event(uuid, jsonb)', 'admin_whoami()', 'api_events_v1(text, text, integer, date, date, text[], text[], integer, text)',
+     'list_event_pages()', 'list_events(integer)', 'list_sources_public()',
+     'public_nl_enroll_open()', 'public_nl_next_sends()']) x),
+  'authenticated EXECUTE is the six public reads + the M0 and M1 admin RPCs (exact, Newsletter N1: 25)');
+select is(cardinality(pg_temp.fn_list('authenticated', 'public')), 25, 'AC-W1-17 / Sources V2 / Newsletter N1 authenticated EXECUTE count is 25');
 select is(pg_temp.fn_list('service_role', 'public'),
   -- collate "C": the have side sorts format(proname, ...) text, which inherits proname's C collation
   (select array_agg(x order by x collate "C") from unnest(array[
      'svc_autopilot_claim(bigint)', 'svc_autopilot_mark(bigint, text, text)', 'svc_autopilot_state()',
      'svc_cluster_and_publish(integer)', 'svc_ingest_batch(text, jsonb, jsonb)', 'svc_ingest_nonce(text)', 'svc_issue_run_grants()',
-     'svc_manual_grant(text)', 'svc_manual_grant_requested(text)', 'svc_set_venue_geocode(uuid, double precision, double precision, text)',
-     'svc_weekly_report()']) x),
-  'AC-M1-05 / Autopilot AC-M1-02 service_role EXECUTE in public is exactly the eleven svc_* routines (Sources V2 adds svc_manual_grant_requested; Autopilot M1 adds the three svc_autopilot_*)');
+     'svc_manual_grant(text)',      'svc_manual_grant_requested(text)', 'svc_nl_budget_reserve(text, text)', 'svc_nl_challenge_peek(bytea)', 'svc_nl_confirm(bytea)',
+     'svc_nl_delete(uuid, integer, timestamptz)', 'svc_nl_fresh_link(uuid, integer, bytea)', 'svc_nl_get_prefs(uuid, integer, timestamptz)',
+     'svc_nl_mark(text, uuid, text, text, text, integer)', 'svc_nl_outbox_claim(uuid, integer)', 'svc_nl_outbox_fill(uuid, text)',
+     'svc_nl_pause(uuid, integer, timestamptz, integer)', 'svc_nl_peek_unsub(uuid, integer)', 'svc_nl_prepare(text, uuid)',
+     'svc_nl_provider_event(text, text, text, bytea[], text, text)', 'svc_nl_release(uuid)', 'svc_nl_set_prefs(uuid, integer, timestamptz, jsonb)',
+     'svc_nl_subscribe(text, jsonb, text, bytea, bytea)', 'svc_nl_suppress(bytea, text)', 'svc_nl_undo(uuid, integer, uuid)',
+     'svc_nl_unsubscribe(uuid, integer, timestamptz, boolean)', 'svc_nl_wake_due()', 'svc_nl_worker_begin(uuid)',
+     'svc_set_venue_geocode(uuid, double precision, double precision, text)', 'svc_weekly_report()']) x),
+  'AC-M1-05 / Autopilot AC-M1-02 / Newsletter N1 service_role EXECUTE in public is exactly the thirty-two svc_* routines');
 select is(pg_temp.fn_list('service_role', 'private'), '{}'::text[], 'service_role executes nothing in private');
 select is(pg_temp.fn_list('anon', 'private'), '{}'::text[], 'anon executes nothing in private');
 select is(pg_temp.fn_list('authenticated', 'private'), '{}'::text[], 'authenticated executes nothing in private');
