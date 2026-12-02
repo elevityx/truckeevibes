@@ -1,11 +1,13 @@
 // Serves out/ for the visual tests with Cloudflare Pages semantics for _headers and _redirects.
 //   node scripts/serve-out.mjs --port 4173 [--dir out]
+// Paths under /__sb/ go to the fixture Supabase stub (scripts/fixture-supabase.mjs; the fixture build's Supabase URL).
 // _headers: a path line (no indent) then indented `Name: value` lines; rules match in file order, a header set by several rules is
 // comma-joined, `! Name` detaches a header set by an earlier rule. _redirects: `from to 301` exact-match lines.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { extname, join, normalize, resolve } from 'node:path';
+import { handleSupabaseStub } from './fixture-supabase.mjs';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -74,6 +76,7 @@ export function createOutServer(root) {
   const redirects = existsSync(redPath) ? parseRedirects(readFileSync(redPath, 'utf8')) : new Map();
   return createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
+    if (handleSupabaseStub(root, req, res, url.pathname)) return;
     const red = redirects.get(url.pathname);
     if (red) {
       res.writeHead(red.status, { location: red.to });

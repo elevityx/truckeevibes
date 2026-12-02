@@ -5,3 +5,4 @@ export * from './sources';
 export * from './public';
 export * from './adminQueue';
 export * from './adminJobs';
+export * from './newsletter';

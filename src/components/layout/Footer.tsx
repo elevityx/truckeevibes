@@ -1,4 +1,5 @@
 import Lockup from '@/components/brand/Lockup';
+import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import { SISTER_SITES } from '@/config/features';
 
 function Site({ name, href }: { name: string; href: string | null }) {
@@ -20,6 +21,8 @@ export default function Footer() {
             <a href="/bot/">Our bot</a>
           </nav>
         </div>
+        {/* Its own line, so the four nav links keep their edges (AC-R1b-CO2); nothing renders while enrollment is closed. */}
+        <NewsletterEntry kind="footer" />
         <p className="small">
           Built and maintained by <a href="https://elevityx.com" rel="noopener noreferrer">ElevityX</a>.
         </p>
