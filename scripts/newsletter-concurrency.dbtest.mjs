@@ -1,4 +1,6 @@
-// Spec_Newsletter AC-N1-05, -16, -17, -23, -24 (concurrency halves). Committed fixtures, multiple pg clients, barrier via sleep.
+// Spec_Newsletter AC-N1-05, -16, -17, -23, -24, AC-N2-03, -11 (concurrency halves). Committed fixtures, multiple pg clients.
+// N2 cases use a verified barrier: the first transaction is held open and the second is proven to wait on a lock
+// (pg_stat_activity wait_event_type = 'Lock') before the first commits.
 // Run with `npm run db:test:concurrency` (node:test). The `.dbtest.mjs` suffix keeps it out of vitest's `scripts/**/*.test.mjs` include.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -514,142 +516,214 @@ test('AC-N1-24 concurrent duplicate svc_nl_provider_event → one new and one du
 });
 
 // ----------------------------------------------------------------------------------------------------------------------
-// AC-N2-03: nl_set_settings vs nl_edit_picks lock order (barrier; needs N2 migration)
+// N2 (Amendment N2a-1 §16.12 item 7): lock order and edit races with verified barriers. Every case resets the N2 state it
+// touches and the suite restores the default schedule afterwards, so later suites see a clean newsletter schedule.
 // ----------------------------------------------------------------------------------------------------------------------
-test('AC-N2-03(a) concurrent nl_set_settings and nl_edit_picks complete without deadlock', { timeout: 60_000 }, async () => {
-  const code = 'W-2026-12-07';
-  const hasIssues = (await q(obs, `select to_regclass('private.nl_issues') is not null as ok`)).rows[0].ok;
-  if (!hasIssues) return;
-  await q(obs, `select set_config('nl.now', '2026-12-05 12:30:00+00', false)`);
+const N2_DEFAULTS = `update private.nl_settings set weekly_send_time = '18:00', weekly_lock_lead = '1 hour',
+    weekly_draft_lead = '37 hours 30 minutes', weekly_cutoff = '4 hours', weekly_fb_send = '13 hours', weekly_fb_lock_lead = '30 minutes',
+    weekly_fb_cutoff = '4 hours', monthly_send_time = '18:00', monthly_draft_lead = '61 hours 30 minutes', monthly_lock_lead = '1 hour',
+    monthly_cutoff = '5 hours', monthly_fb_send = '18 hours', monthly_fb_lock_lead = '30 minutes', monthly_fb_cutoff = '4 hours',
+    min_spacing = '4 hours' where id = 1`;
+const runIds = [];
+
+async function n2Reset(clock) {
+  await q(obs, N2_DEFAULTS);
+  await q(obs, 'delete from private.nl_issues');
+  await q(obs, `select set_config('nl.now', $1, false)`, [clock]);
   await q(obs, 'select private.nl_plan_issues()');
-  const row = await q(obs, `select id, revision from private.nl_issues where code = $1`, [code]);
-  if (!row.rows[0]) return;
-  const issue = row.rows[0].id;
-  const rev = row.rows[0].revision;
-  const settings = async () => {
-    const c = mk();
-    await c.connect();
-    try {
-      await q(c, 'begin');
-      await q(c, `select set_config('nl.now', '2026-12-05 12:30:00+00', true)`);
-      await sleep(10);
-      await q(c, `select private.nl_set_settings('{"weekly_send_time":"10:05"}'::jsonb, 'barrier')`);
-      await q(c, 'commit');
-    } catch (e) {
-      await q(c, 'rollback').catch(() => {});
-      throw e;
-    } finally {
-      await c.end();
-    }
-  };
-  const edits = async () => {
-    const c = mk();
-    await c.connect();
-    try {
-      await q(c, 'begin');
-      await q(c, `select set_config('nl.now', '2026-12-05 12:30:00+00', true)`);
-      await sleep(10);
-      await q(c, `select private.nl_edit_picks($1, $2, '[{"op":"ok"}]'::jsonb)`, [code, rev]);
-      await q(c, 'commit');
-    } catch (e) {
-      await q(c, 'rollback').catch(() => {});
-      if (String(e.message).includes('does not exist')) return;
-      throw e;
-    } finally {
-      await c.end();
-    }
-  };
-  await Promise.all([settings(), edits()]);
+}
+
+async function n2Settings(clock, json) {
+  const c = mk();
+  await c.connect();
+  try {
+    await q(c, 'begin');
+    await q(c, `select set_config('nl.now', $1, true)`, [clock]);
+    const r = await q(c, `select private.nl_set_settings($1::jsonb, 'nl_conc') as r`, [json]);
+    await q(c, 'commit');
+    return r.rows[0].r;
+  } finally {
+    await c.end();
+  }
+}
+
+const openClients = new Set();
+/** Close every transaction a failed case left open (closing the connection rolls it back). */
+async function closeAll() {
+  for (const c of openClients) await c.end().catch(() => {});
+  openClients.clear();
+}
+
+/** Open a transaction on a fresh client at `clock`; returns { c, pid }. */
+async function openTx(clock) {
+  const c = mk();
+  await c.connect();
+  openClients.add(c);
+  await q(c, 'begin');
+  await q(c, `select set_config('nl.now', $1, true)`, [clock]);
+  const pid = (await q(c, 'select pg_backend_pid() as pid')).rows[0].pid;
+  return { c, pid };
+}
+
+/** Resolves once `pid` is waiting on a heavyweight lock (the barrier); fails after 10 s. */
+async function waitBlocked(pid) {
+  for (let i = 0; i < 200; i++) {
+    const r = await q(obs, `select wait_event_type from pg_stat_activity where pid = $1`, [pid]);
+    if (r.rows[0]?.wait_event_type === 'Lock') return;
+    await sleep(50);
+  }
+  assert.fail(`pid ${pid} never waited on a lock`);
+}
+
+async function finishTx(tx, sql = 'commit') {
+  try { await q(tx.c, sql); } finally { openClients.delete(tx.c); await tx.c.end(); }
+}
+
+/** node:test wrapper for N2 cases: always closes held transactions, even when an assertion fails. */
+function n2test(name, opts, fn) {
+  test(name, opts, async () => {
+    try { await fn(); } finally { await closeAll(); }
+  });
+}
+
+async function issue(code) {
+  return (await q(obs, `select id, status, stage, revision, send_at, lock_at, fb_send_at from private.nl_issues where code = $1`, [code])).rows[0];
+}
+
+async function settingsRow() {
+  return (await q(obs, `select weekly_send_time::text, weekly_fb_send::text, weekly_fb_cutoff::text, monthly_send_time::text
+      from private.nl_settings where id = 1`)).rows[0];
+}
+
+async function freshRuns(at) {
+  const r = await q(obs, `insert into public.source_runs (id, source_id, status, started_at, finished_at)
+      select gen_random_uuid(), es, 'ok', $1::timestamptz - interval '10 minutes', $1::timestamptz from private.nl_eligible_sources() es
+      returning id`, [at]);
+  runIds.push(...r.rows.map((x) => x.id));
+}
+
+const COLLIDE = '{"weekly_fb_send":"13 hours","weekly_fb_cutoff":"4 hours","monthly_send_time":"06:00"}';
+const WIDE_FB = '{"weekly_fb_send":"48 hours","weekly_fb_cutoff":"12 hours","monthly_send_time":"10:00"}';
+
+n2test('AC-N2-03 settings change waits for a held nl_propose, then sees the proposed issue as retained → collision', { timeout: 60_000 }, async () => {
+  const clock = '2026-12-19 13:00:00+00';
+  await n2Reset(clock);
+  assert.equal((await n2Settings(clock, WIDE_FB)).ok, true);
+  const w = await issue('W-2026-12-21');
+  const B = await openTx(clock);
+  const prop = (await q(B.c, `select private.nl_propose($1::uuid, 'sql', 0, '{}'::jsonb) as r`, [w.id])).rows[0].r;
+  assert.equal(prop.ok, true);
+  const A = await openTx(clock);
+  const aRes = q(A.c, `select private.nl_set_settings($1::jsonb, 'nl_conc') as r`, [COLLIDE]).then((r) => r.rows[0].r, (err) => ({ err }));
+  await waitBlocked(A.pid);
+  await finishTx(B);
+  const r = await aRes;
+  await finishTx(A);
+  assert.equal(r.err, undefined, String(r.err?.message));
+  assert.deepEqual(r, { ok: false, code: 'collision' });
+  assert.deepEqual(await settingsRow(), { weekly_send_time: '18:00:00', weekly_fb_send: '48:00:00', weekly_fb_cutoff: '12:00:00', monthly_send_time: '10:00:00' });
+  const after = await issue('W-2026-12-21');
+  assert.equal(after.status, 'proposed');
+  assert.equal(after.id, w.id);
 });
 
-// ----------------------------------------------------------------------------------------------------------------------
-// AC-N2-03(b): concurrent nl_edit_picks — one ok, one stale
-// ----------------------------------------------------------------------------------------------------------------------
-test('AC-N2-03(b) two concurrent nl_edit_picks — one ok one stale', { timeout: 60_000 }, async () => {
-  const hasIssues = (await q(obs, `select to_regclass('private.nl_issues') is not null as ok`)).rows[0].ok;
-  if (!hasIssues) return;
-  const code = 'W-2026-12-07';
-  await q(obs, `select set_config('nl.now', '2026-12-05 12:30:00+00', false)`);
-  await q(obs, 'select private.nl_plan_issues()');
+n2test('AC-N2-03 nl_propose waits for a held settings change, then finds the issue regenerated (no deadlock)', { timeout: 60_000 }, async () => {
+  const clock = '2026-12-19 13:00:00+00';
+  await n2Reset(clock);
+  assert.equal((await n2Settings(clock, WIDE_FB)).ok, true);
+  const w = await issue('W-2026-12-21');
+  const A = await openTx(clock);
+  const set = (await q(A.c, `select private.nl_set_settings($1::jsonb, 'nl_conc') as r`, [COLLIDE])).rows[0].r;
+  assert.equal(set.ok, true);
+  const B = await openTx(clock);
+  const bRes = q(B.c, `select private.nl_propose($1::uuid, 'sql', 0, '{}'::jsonb) as r`, [w.id]).then((r) => r.rows[0].r, (err) => ({ err }));
+  await waitBlocked(B.pid);
+  await finishTx(A);
+  const r = await bRes;
+  await finishTx(B);
+  assert.equal(r.err, undefined, String(r.err?.message));
+  assert.deepEqual(r, { ok: false, code: 'unknown' });
+  const now = await issue('W-2026-12-21');
+  assert.notEqual(now.id, w.id);
+  assert.equal(now.status, 'planned');
+  assert.equal(new Date(now.fb_send_at).toISOString(), '2026-12-21T15:00:00.000Z', 'regenerated with the committed default fallback (Mon 07:00 PST)');
+});
+
+n2test('AC-N2-03 run_newsletter locking an issue vs a settings change, both orders: no deadlock, committed schedule wins', { timeout: 90_000 }, async () => {
+  const clock = '2026-12-14 01:02:00+00';
   await q(obs, readFileSync(join(repoRoot, 'supabase/tests/fixtures/nl_events.sql'), 'utf8'));
-  const issue = (await q(obs, `select id, revision from private.nl_issues where code = $1`, [code])).rows[0];
-  if (!issue) return;
-  await q(obs, `select private.nl_propose($1::uuid, 'sql', 0, '{}'::jsonb)`, [issue.id]);
-  const rev = (await q(obs, `select revision from private.nl_issues where code = $1`, [code])).rows[0].revision;
-  const bump = async (delay, letter) => {
-    const c = mk();
-    await c.connect();
-    try {
-      await q(c, 'begin');
-      await q(c, `select set_config('nl.now', '2026-12-05 12:35:00+00', true)`);
-      await sleep(delay);
-      const r = await q(c, `select private.nl_edit_picks($1, $2, $3::jsonb) as r`, [
-        code,
-        rev,
-        JSON.stringify([{ op: 'line', letter, text: 'Bass legend live.' }]),
-      ]);
-      await q(c, 'commit');
-      return r.rows[0].r;
-    } finally {
-      await c.end();
-    }
-  };
-  const [a, b] = await Promise.all([bump(5, 'A'), bump(15, 'B')]);
-  const codes = [a, b].map((x) => (x?.ok ? 'ok' : x?.code));
-  assert.equal(codes.filter((c) => c === 'ok').length, 1, `codes: ${codes.join(',')}`);
-  assert.ok(codes.includes('stale'), `expected one stale, got ${codes.join(',')}`);
+  await freshRuns('2026-12-14 00:55:00+00');
+  // order 1: the cron run holds its transaction; the settings change waits, then keeps the locked issue's instants
+  await n2Reset(clock);
+  const R = await openTx(clock);
+  await q(R.c, 'select private.run_newsletter()');
+  const S = await openTx(clock);
+  const sRes = q(S.c, `select private.nl_set_settings('{"weekly_send_time":"19:00"}'::jsonb, 'nl_conc') as r`).then((r) => r.rows[0].r, (err) => ({ err }));
+  await waitBlocked(S.pid);
+  await finishTx(R);
+  const s1 = await sRes;
+  await finishTx(S);
+  assert.equal(s1.err, undefined, String(s1.err?.message));
+  assert.equal(s1.ok, true);
+  const locked = await issue('W-2026-12-14');
+  assert.equal(locked.status, 'locked');
+  assert.equal(new Date(locked.lock_at).toISOString(), '2026-12-14T01:00:00.000Z', 'locked issue keeps its instants');
+  assert.equal(new Date((await issue('W-2026-12-21')).send_at).toISOString(), '2026-12-21T03:00:00.000Z', 'planned issue regenerated at 19:00 PST');
+  // order 2: the settings change holds; the cron run waits, then sees the regenerated issue whose lock is still ahead
+  await n2Reset(clock);
+  const S2 = await openTx(clock);
+  assert.equal((await q(S2.c, `select private.nl_set_settings('{"weekly_send_time":"19:00"}'::jsonb, 'nl_conc') as r`)).rows[0].r.ok, true);
+  const R2 = await openTx(clock);
+  const rRes = q(R2.c, 'select private.run_newsletter()').then(() => ({}), (err) => ({ err }));
+  await waitBlocked(R2.pid);
+  await finishTx(S2);
+  const r2 = await rRes;
+  await finishTx(R2);
+  assert.equal(r2.err, undefined, String(r2.err?.message));
+  const planned = await issue('W-2026-12-14');
+  assert.equal(planned.status, 'proposed', 'regenerated issue (lock 02:00Z) is drafted, not locked, at 01:02Z');
+  assert.equal(new Date(planned.lock_at).toISOString(), '2026-12-14T02:00:00.000Z');
 });
 
-// ----------------------------------------------------------------------------------------------------------------------
-// AC-N2-03(c): run_newsletter vs nl_set_settings barrier
-// ----------------------------------------------------------------------------------------------------------------------
-test('AC-N2-03(c) concurrent run_newsletter and nl_set_settings complete', { timeout: 90_000 }, async () => {
-  const hasIssues = (await q(obs, `select to_regclass('private.nl_issues') is not null as ok`)).rows[0].ok;
-  if (!hasIssues) return;
-  await q(obs, `select set_config('nl.now', '2026-12-05 12:35:00+00', false)`);
-  await q(obs, 'select private.nl_plan_issues()');
-  const run = async () => {
-    const c = mk();
-    await c.connect();
-    try {
-      await q(c, 'begin');
-      await q(c, `select set_config('nl.now', '2026-12-05 12:35:00+00', true)`);
-      await sleep(12);
-      await q(c, 'select private.run_newsletter()');
-      await q(c, 'commit');
-    } finally {
-      await c.end();
-    }
-  };
-  const settings = async () => {
-    const c = mk();
-    await c.connect();
-    try {
-      await q(c, 'begin');
-      await q(c, `select set_config('nl.now', '2026-12-05 12:35:00+00', true)`);
-      await sleep(12);
-      const r = await q(c, `select private.nl_set_settings('{"weekly_send_time":"10:10"}'::jsonb, 'barrier_test') as r`);
-      await q(c, 'commit');
-      return r.rows[0].r;
-    } finally {
-      await c.end();
-    }
-  };
-  const [, sett] = await Promise.all([run(), settings()]);
-  assert.equal(sett?.ok, true);
+n2test('AC-N2-11 two concurrent nl_edit_picks on revision 3 → one ok (revision 4), one stale with the current list', { timeout: 60_000 }, async () => {
+  const clock = '2026-12-05 13:00:00+00';
+  await q(obs, readFileSync(join(repoRoot, 'supabase/tests/fixtures/nl_events.sql'), 'utf8'));
+  await n2Reset(clock);
+  const w = await issue('W-2026-12-14');
+  const setup = await openTx(clock);
+  await q(setup.c, `select private.nl_propose($1::uuid, 'sql', 0, '{}'::jsonb)`, [w.id]);
+  await q(setup.c, `select private.nl_edit_picks('W-2026-12-14', 1, '[{"op":"line","letter":"A","text":"First owner line here."}]'::jsonb)`);
+  await q(setup.c, `select private.nl_edit_picks('W-2026-12-14', 2, '[{"op":"line","letter":"B","text":"Second owner line here."}]'::jsonb)`);
+  await finishTx(setup);
+  assert.equal((await issue('W-2026-12-14')).revision, 3);
+  const A = await openTx(clock);
+  const a = (await q(A.c, `select private.nl_edit_picks('W-2026-12-14', 3, '[{"op":"line","letter":"C","text":"Edit from connection A."}]'::jsonb) as r`)).rows[0].r;
+  assert.deepEqual([a.ok, a.revision], [true, 4]);
+  const B = await openTx(clock);
+  const bRes = q(B.c, `select private.nl_edit_picks('W-2026-12-14', 3, '[{"op":"line","letter":"D","text":"Edit from connection B."}]'::jsonb) as r`)
+    .then((r) => r.rows[0].r, (err) => ({ err }));
+  await waitBlocked(B.pid);
+  await finishTx(A);
+  const b = await bRes;
+  await finishTx(B);
+  assert.equal(b.err, undefined, String(b.err?.message));
+  assert.equal(b.code, 'stale');
+  assert.equal(b.revision, 4);
+  assert.equal(b.picks.length, 5);
+  assert.ok(b.picks.some((p) => p.line === 'Edit from connection A.'), 'stale list shows the committed edit');
+  const final = await q(obs, `select revision, (select count(*)::int from private.nl_picks p where p.issue_id = i.id and p.line like 'Edit from connection %') n
+      from private.nl_issues i where code = 'W-2026-12-14'`);
+  assert.deepEqual(final.rows[0], { revision: 4, n: 1 });
 });
 
-// ----------------------------------------------------------------------------------------------------------------------
-// AC-N2-03(d): collision rejected while proposed weekly retained (smoke)
-// ----------------------------------------------------------------------------------------------------------------------
-test('AC-N2-03(d) nl_set_settings returns collision on overlapping window change', { timeout: 30_000 }, async () => {
-  const hasIssues = (await q(obs, `select to_regclass('private.nl_issues') is not null as ok`)).rows[0].ok;
-  if (!hasIssues) return;
-  await q(obs, `select set_config('nl.now', '2026-12-05 12:30:00+00', false)`);
-  await q(obs, 'select private.nl_plan_issues()');
-  await q(obs, `update private.nl_issues set status = 'proposed' where code = 'W-2026-12-07'`);
-  const r = await q(obs, `select private.nl_set_settings(
-    '{"weekly_fb_send":"48 hours","weekly_fb_cutoff":"12 hours","monthly_send_time":"06:00"}'::jsonb, 'collision') as r`);
-  if (r.rows[0].r?.code === 'collision') return;
-  assert.ok(r.rows[0].r?.ok === true || r.rows[0].r?.code === 'collision', 'collision or ok');
+after(async () => {
+  const c = mk();
+  await c.connect();
+  try {
+    await c.query(N2_DEFAULTS);
+    await c.query('delete from private.nl_issues');
+    if (runIds.length) await c.query('delete from public.source_runs where id = any($1::uuid[])', [runIds]);
+  } finally {
+    await c.end();
+  }
 });
