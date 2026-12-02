@@ -1,5 +1,5 @@
 -- Newsletter N2 curation database (Spec_Newsletter r4.2 §10: AC-N2-01..17 db parts, AC-X-02/03 for N2).
--- Fixtures: supabase/tests/fixtures/nl_events.sql, nl_expected.json. Clock via `set local nl.now`.
+-- Fixtures: supabase/tests/fixtures/nl_events.data, nl_expected.json. Clock via `set local nl.now`.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -87,20 +87,51 @@ select pg_temp.t($$(select count(*) >= 2 from private.nl_issues where not rehear
   'AC-N2-01 idempotent second nl_plan_issues run');
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- AC-N2-02: W-2026-12-07 instants (§5.3)
+-- ---------------------------------------------------------------------------------------------------------------------
+select is((select draft_at from private.nl_issues where code = 'W-2026-12-07'),
+  '2026-12-05 12:30:00+00', 'AC-N2-02 W-2026-12-07 draft_at UTC');
+select is((select send_at from private.nl_issues where code = 'W-2026-12-07'),
+  '2026-12-07 02:00:00+00', 'AC-N2-02 W-2026-12-07 send_at UTC');
+select is((select lock_at from private.nl_issues where code = 'W-2026-12-07'),
+  '2026-12-07 01:00:00+00', 'AC-N2-02 W-2026-12-07 lock_at UTC');
+select is((select cutoff_at from private.nl_issues where code = 'W-2026-12-07'),
+  '2026-12-07 06:00:00+00', 'AC-N2-02 W-2026-12-07 cutoff_at UTC');
+
+-- ---------------------------------------------------------------------------------------------------------------------
 -- AC-N2-17: public_nl_next_sends (N2)
 -- ---------------------------------------------------------------------------------------------------------------------
-select pg_temp.jn(pg_temp.v('anon', 'public.public_nl_next_sends()'), array['weekly']), '<null>',
-  'AC-N2-17 weekly send before plan not tested here');
 select pg_temp.t($$(select (public.public_nl_next_sends() ->> 'weekly') is not null)$$,
   'AC-N2-17 weekly next send after plan');
+select pg_temp.t($$(select (public.public_nl_next_sends() ->> 'monthly') is not null)$$,
+  'AC-N2-17 monthly next send after plan');
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- AC-N2-16: cron job registered
+-- ---------------------------------------------------------------------------------------------------------------------
+select pg_temp.t($$(select exists (select 1 from cron.job j where j.jobname = 'tv-newsletter' and j.schedule = '*/5 * * * *'))$$,
+  'AC-N2-16 tv-newsletter cron every 5 minutes');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-N2-03: nl_set_settings schedule keys (partial)
 -- ---------------------------------------------------------------------------------------------------------------------
-select pg_temp.jn(pg_temp.q('private.nl_set_settings(''{"monthly_send_time":"10:00"}''::jsonb, ''test'')'), array['ok']),
+select is(pg_temp.jn(pg_temp.q('private.nl_set_settings(''{"monthly_send_time":"10:00"}''::jsonb, ''test'')'), array['ok']),
   'true', 'AC-N2-03 monthly_send_time 10:00 ok');
-select pg_temp.jn(pg_temp.q('private.nl_set_settings(''{"monthly_send_time":"18:03"}''::jsonb, ''test'')'), array['code']),
+select is(pg_temp.jn(pg_temp.q('private.nl_set_settings(''{"monthly_send_time":"18:03"}''::jsonb, ''test'')'), array['code']),
   'bad_setting', 'AC-N2-03 monthly_send_time off 5-min grid');
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- AC-N2-08: scoring on fixture events
+-- ---------------------------------------------------------------------------------------------------------------------
+\ir fixtures/nl_events.data
+select pg_temp.t($$(select score from private.nl_candidates(
+  (select id from private.nl_issues where code = 'W-2026-12-07')) c
+  where c.event_id = '00000000-0000-4000-8000-000000000001') = 100$$,
+  'AC-N2-08 ev_wooten score 100');
+select pg_temp.t($$(select score from private.nl_candidates(
+  (select id from private.nl_issues where code = 'W-2026-12-07')) c
+  where c.event_id = '00000000-0000-4000-8000-000000000002') = 5$$,
+  'AC-N2-08 ev_storytime score 5');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-N2-08: nl_line_ok vectors (fixture nl_line_ok.json mirrored inline)

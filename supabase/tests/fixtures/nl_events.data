@@ -1,0 +1,50 @@
+-- Newsletter N2 fixture events (Spec §5.6/§10). Included by 45_newsletter_issues.test.sql only.
+insert into public.venues (id, name, normalized_name, town, address, area, lat, lng, geocoder, verified)
+values ('a1500000-0000-4000-8000-000000000010', 'Nl Test Hall', private.normalize_title('Nl Test Hall'),
+        'Truckee', '1 Test St, Truckee', 'truckee', 39.328, -120.183, 'admin', true)
+on conflict (id) do nothing;
+
+insert into public.series (id, source_id, source_uid, title)
+select 'b1500000-0000-4000-8000-000000000099', s.id, 'nl-fixture-story', 'Preschool Storytime'
+  from public.sources s where s.slug = 'libcal-truckee' limit 1
+on conflict (id) do nothing;
+
+insert into public.events (id, region_id, slug, title, normalized_title, summary, starts_at, time_known, start_day, venue_id, area,
+  status, published_at, featured, price_kind, series_id)
+select '00000000-0000-4000-8000-000000000001', r.id, 'wooten-brothers-live-abc001', 'Wooten Brothers live',
+  private.normalize_title('Wooten Brothers live'),
+  'Synthetic featured live music for nl scoring.', '2026-12-10 03:00:00+00', true, '2026-12-09',
+  'a1500000-0000-4000-8000-000000000010', 'truckee', 'published', '2026-12-01 12:00:00+00', true, 'paid', null
+  from public.regions r where r.slug = 'truckee'
+on conflict (id) do nothing;
+
+insert into public.events (id, region_id, slug, title, normalized_title, summary, starts_at, time_known, start_day, venue_id, area,
+  status, published_at, featured, price_kind, series_id)
+select '00000000-0000-4000-8000-000000000002', r.id, 'preschool-storytime-abc002', 'Preschool Storytime',
+  private.normalize_title('Preschool Storytime'),
+  'Synthetic storytime series for nl scoring.', '2026-12-11 17:00:00+00', true, '2026-12-11',
+  'a1500000-0000-4000-8000-000000000010', 'truckee', 'published', '2026-12-01 12:00:00+00', false, 'free',
+  'b1500000-0000-4000-8000-000000000099'
+  from public.regions r where r.slug = 'truckee'
+on conflict (id) do nothing;
+
+insert into public.event_categories (event_id, category) values
+  ('00000000-0000-4000-8000-000000000001', 'music'),
+  ('00000000-0000-4000-8000-000000000002', 'family')
+on conflict do nothing;
+
+insert into public.source_events (id, source_id, external_key, facts, content_hash, title, normalized_title,
+  starts_at, all_day, time_known, start_day, cluster_id, needs_cluster)
+select 'd1500000-0000-4000-8000-000000000001', s.id, 'nl-fix-a', '{}'::jsonb, repeat('a', 64),
+  'Wooten Brothers live', private.normalize_title('Wooten Brothers live'),
+  '2026-12-10 03:00:00+00', false, true, '2026-12-09', '00000000-0000-4000-8000-000000000001', false
+  from public.sources s where s.slug = 'crystal-bay-casino' limit 1
+on conflict (id) do nothing;
+
+insert into public.source_events (id, source_id, external_key, facts, content_hash, title, normalized_title,
+  starts_at, all_day, time_known, start_day, cluster_id, needs_cluster)
+select 'd1500000-0000-4000-8000-000000000002', s.id, 'nl-fix-b', '{}'::jsonb, repeat('b', 64),
+  'Wooten Brothers live', private.normalize_title('Wooten Brothers live'),
+  '2026-12-10 03:00:00+00', false, true, '2026-12-09', '00000000-0000-4000-8000-000000000001', false
+  from public.sources s where s.slug = 'moodys-bistro' limit 1
+on conflict (id) do nothing;
