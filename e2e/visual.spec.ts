@@ -1197,7 +1197,7 @@ test.describe('Brand refresh: phone header B desktop neutral', () => {
   });
 });
 
-// Spec_Brand_Refresh_Build Amendment H1 (#ISSUE): the page head keeps one height across every list, so nothing below it jumps.
+// Spec_Brand_Refresh_Build Amendment H1, Hero height jumps when switching lists (#141): the page head keeps one height across every list, so nothing below it jumps.
 test.describe('Amendment H1 fixed hero height', () => {
   test('AC-H1-01..04 hero height and everything below it stay put across every list', async ({ page }) => {
     await page.clock.install({ time: NOW });
