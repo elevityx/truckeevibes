@@ -258,6 +258,19 @@ test.describe('R1b home layout', () => {
     await page.getByRole('button', { name: /^Music/ }).click();
     await expect(page.locator('h1')).toHaveText('Around Truckee this week');
   });
+  test('a mouse press on a chip near the row end still picks it (focus does not scroll the row mid-click)', async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('phone'), 'phone swipe row only');
+    await page.clock.install({ time: NOW });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(250);
+    const music = page.getByRole('button', { name: /^Music/ });
+    const box = (await music.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.locator('h1')).toHaveText('Music around Truckee');
+  });
   test('the rail shows from 1024 px, the floating Filters button below it', async ({ page }, info) => {
     await page.clock.install({ time: NOW });
     await page.goto('/');
