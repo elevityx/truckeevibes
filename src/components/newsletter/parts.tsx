@@ -2,8 +2,6 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import Header from '@/components/layout/Header';
-import Footer from '@/components/layout/Footer';
 import type { NlEmailPrefs } from '@/lib/data/newsletter';
 import './newsletter.css';
 
@@ -38,15 +36,12 @@ export function WaveGlyph() {
   );
 }
 
+/** The page body only; the server page.tsx renders the Header and Footer around it (R1a: the shell is server-only). */
 export function NewsletterShell({ children }: { children: ReactNode }) {
   return (
-    <>
-      <Header />
-      <main className="nl-page wrap">
-        <div className="pg nl-sb">{children}</div>
-      </main>
-      <Footer />
-    </>
+    <main className="nl-page wrap">
+      <div className="pg nl-sb">{children}</div>
+    </main>
   );
 }
 
