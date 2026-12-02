@@ -21,7 +21,7 @@
     "classify-report": "tsx ingest/tools/classify-report.ts",
     "tdrpd-refresh": "scripts/tdrpd-refresh.sh",
     "test:static": "cp scripts/fixtures/snapshot-static.json public/data/events.json && next build && node scripts/patch-newsletter-head.mjs && node scripts/check-static-snapshot.mjs",
-    "build:fixture": "NEXT_PUBLIC_NL_FIXTURE=1 SNAPSHOT_FIXTURE=scripts/fixtures/snapshot-visual.json MANIFEST_FIXTURE=scripts/fixtures/event-pages-visual.json PICKS_PATH=scripts/fixtures/picks-visual.json npm run build",
+    "build:fixture": "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:4173/__sb NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=fixture-local-key SNAPSHOT_FIXTURE=scripts/fixtures/snapshot-visual.json MANIFEST_FIXTURE=scripts/fixtures/event-pages-visual.json PICKS_PATH=scripts/fixtures/picks-visual.json npm run build",
     "test:visual": "npm run build:fixture && playwright test",
     "test:lhci": "lhci autorun",
     "test:budget": "node scripts/fixtures/make-big-fixture.mjs --events 700 --seed 1 && SNAPSHOT_FIXTURE=.build/fixture/snapshot-700.json MANIFEST_FIXTURE=.build/fixture/event-pages-700.json npm run build && node --test scripts/html-budget.budget.mjs",

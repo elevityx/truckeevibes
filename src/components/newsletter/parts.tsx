@@ -75,8 +75,9 @@ export function SwitchToggle({
         aria-checked={on}
         aria-label={label}
         onClick={onToggle}
-        style={{ minWidth: 44, minHeight: 44 }}
-      />
+      >
+        <span className="tr" aria-hidden="true" />
+      </button>
     </div>
   );
 }

@@ -3,19 +3,24 @@
 .nl-page .nl-sb h3{font-family:var(--font-display);font-size:var(--fs-group-head);line-height:var(--lh-group-head);font-weight:var(--fw-group-head);margin:var(--space-4) 0 var(--space-2)}
 .nl-sb .field,.nl-page .nl-sb .field{width:100%;min-height:46px;padding:10px 14px;border-radius:var(--radius-sm);border:1.5px solid var(--line-strong);background:var(--surface);color:var(--ink);font-family:var(--font-body);font-size:16px;box-sizing:border-box}
 .nl-sb .field:focus-visible{outline:2px solid var(--river);outline-offset:2px}
-.nl-sb details summary{font-family:var(--font-body);list-style:revert}
+.nl-sb .nl-fs{border:0;margin:0;padding:0;min-width:0}
 .nl-sb .lede{color:var(--ink-muted);font-size:var(--fs-small);line-height:var(--lh-small)}
 .nl-sb .choice{display:flex;gap:var(--space-3);align-items:flex-start;background:var(--surface);border:2px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-3);margin:var(--space-2) 0;cursor:pointer}
 .nl-sb .choice.def{border-color:var(--river)}
 .nl-sb .choice input{margin-top:4px;width:20px;height:20px;accent-color:var(--river);flex:none}
 .nl-sb .choice b{display:block}
 .nl-sb details{margin:var(--space-3) 0}
-.nl-sb summary{cursor:pointer;font-weight:700;color:var(--river);padding:var(--space-2) 0}
+/* "More options": a plain river link with its disclosure marker; undoes the phone menu's pill (.menu summary) when the sheet opens from the menu. */
+.nl-sb details>summary{display:list-item;list-style:disclosure-closed inside;min-height:44px;line-height:44px;padding:0;border:0;border-radius:0;background:none;cursor:pointer;font-family:var(--font-body);font-size:var(--fs-control);font-weight:700;color:var(--river)}
+.nl-sb details[open]>summary{list-style-type:disclosure-open}
+.nl-sb details>summary::-webkit-details-marker{display:inline}
 .nl-sb .tog{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-3);margin:var(--space-2) 0}
-.nl-sb .sw{width:46px;height:28px;border-radius:999px;background:var(--line-strong);position:relative;flex:none;border:0;cursor:pointer}
-.nl-sb .sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--surface);transition:left .15s}
-.nl-sb .sw[aria-checked='true']{background:var(--river)}
-.nl-sb .sw[aria-checked='true']::after{left:21px}
+/* Switch: the button is the 44 px hit area; the 46 x 28 track and knob sit inside it (house pattern list.css .lp .sw .tr). */
+.nl-sb .sw{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;flex:none;border:0;background:none;padding:0;cursor:pointer}
+.nl-sb .sw .tr{width:46px;height:28px;border-radius:var(--radius-pill);background:var(--line-strong);position:relative;flex:none;transition:background-color var(--motion-duration) var(--motion-ease)}
+.nl-sb .sw .tr::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--surface);transition:transform var(--motion-duration) var(--motion-ease)}
+.nl-sb .sw[aria-checked='true'] .tr{background:var(--river)}
+.nl-sb .sw[aria-checked='true'] .tr::after{transform:translateX(18px)}
 .nl-sb .turnstile-wrap{margin:var(--space-3) 0}
 .nl-sb .saved{color:var(--pine);font-weight:700;margin-top:var(--space-2)}
 .nl-sb .danger{color:var(--danger)}
@@ -26,10 +31,10 @@
 .nl-banner p{margin:0;font-size:var(--fs-small);line-height:var(--lh-small)}
 .nl-page{min-height:60vh}
 .nl-page .pg{padding:var(--space-4) 0 var(--space-12)}
-.nl-sample .mail{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-5) var(--space-4)}
+.nl-sample .mail{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-4)}
 .nl-sample .hero{letter-spacing:-.015em;margin:var(--space-2) 0}
 .nl-sample .pick{display:flex;gap:var(--space-3);padding:var(--space-3) 0;border-top:1px solid var(--line)}
-.nl-sample .date{flex:none;width:52px;text-align:center;background:var(--surface-raised);border-radius:var(--radius);padding:6px 0;align-self:flex-start}
+.nl-sample .date{flex:none;width:52px;text-align:center;background:var(--surface-raised);border-radius:var(--radius-sm);padding:6px 0;align-self:flex-start}
 .nl-sample .date .d{font-weight:700;font-size:21px;line-height:21px;font-variant-numeric:tabular-nums}
 .nl-sample .date .w{font-weight:700;font-size:11.5px;line-height:16px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-muted)}
 .nl-sample .pick .t{font-weight:700;font-size:16.5px;line-height:20px}

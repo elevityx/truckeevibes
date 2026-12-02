@@ -68,6 +68,9 @@ a{color:var(--river); text-decoration:underline; text-underline-offset:3px}
 .foot p{margin:0}
 .foot-top{display:flex; gap:var(--space-4); flex-wrap:wrap; align-items:center; justify-content:space-between}
 .foot nav a{display:inline-flex; align-items:center; min-height:44px}
+/* A button that reads as a link (footer "Get our picks by email", list and newsletter pages). */
+.linkbtn{display:inline-flex; align-items:center; background:none; border:0; color:var(--river); font:inherit; font-weight:700; cursor:pointer; padding:0; min-height:44px; text-decoration:underline; text-underline-offset:3px}
+.foot > .nl-entry{justify-self:start}
 
 /* Content pages (About, Sources, Bot): the text block is 760 px wide, left-aligned inside the 1120 px .wrap. */
 .pg{padding-top:28px; max-width:760px}

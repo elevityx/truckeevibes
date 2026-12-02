@@ -18,9 +18,10 @@ export default function Footer() {
             <a href="/about/">About</a>
             <a href="/sources/#add">Add your calendar</a>
             <a href="/bot/">Our bot</a>
-            <NewsletterEntry kind="footer" />
           </nav>
         </div>
+        {/* Its own line, so the four nav links keep their edges (AC-R1b-CO2); nothing renders while enrollment is closed. */}
+        <NewsletterEntry kind="footer" />
         <p className="small">
           Built and maintained by <a href="https://elevityx.com" rel="noopener noreferrer">ElevityX</a>.
         </p>

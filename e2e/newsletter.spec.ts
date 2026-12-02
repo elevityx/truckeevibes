@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { FRAGMENT_BOOT } from '../src/lib/newsletter/fragmentBoot';
 
 const BASE = 'http://127.0.0.1:4173';
+const NOW = new Date('2026-10-15T15:00:00Z'); // the visual fixture's week, so the home list (and its banner) has rows
 const ENROLL = '**/rest/v1/rpc/public_nl_enroll_open';
 const MANAGE = /\/functions\/v1\/newsletter-manage(\?|$)/;
 
@@ -77,6 +78,13 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 
     const dialog = page.getByRole('dialog', { name: 'Get our picks by email' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveClass(/\bin\b/);
+    // The sheet slides in over the motion tokens: wait until it rests against the viewport's bottom-right corner.
+    await expect
+      .poll(() => page.evaluate(() => {
+        const r = document.querySelector('.sheet')!.getBoundingClientRect();
+        return Math.round(r.right) === window.innerWidth && Math.round(r.bottom) === window.innerHeight;
+      }))
+      .toBe(true);
     const m = await page.evaluate(() => {
       const sheet = document.querySelector('.sheet') as HTMLElement;
       const scrim = document.querySelector('.scrim') as HTMLElement;
@@ -129,6 +137,7 @@ for (const status of [202, 403, 413, 500, 'network'] as const) {
 // AC-N1-46: every entry point is hidden when the enroll RPC answers false or errors.
 for (const mode of ['false', 'error'] as const) {
   test(`AC-N1-46 no subscribe entry points when enroll is ${mode}`, async ({ page }) => {
+    await page.clock.install({ time: NOW });
     await mockEnroll(page, mode);
     const asked = page.waitForRequest((r) => r.url().includes('/rest/v1/rpc/public_nl_enroll_open'));
     await page.goto(`${BASE}/`);
@@ -140,6 +149,7 @@ for (const mode of ['false', 'error'] as const) {
 }
 
 test('AC-N1-46 control: entry points show when enroll is true', async ({ page }) => {
+  await page.clock.install({ time: NOW });
   await mockEnroll(page, 'true');
   await page.goto(`${BASE}/`);
   await expect(page.locator('.nl-banner')).toHaveCount(1);

@@ -58,12 +58,13 @@ function parsePeek(raw: Record<string, unknown>): NlPeekResult {
   if (raw.ok === false) return { ok: false, code: String(raw.code ?? 'forbidden') };
   if (raw.purpose === 'undo') return { ok: true, kind: 'undo' };
   if (typeof raw.masked === 'string' && raw.intent && typeof raw.intent === 'object') {
-    const intent = raw.intent as Intent;
+    // Stored and returned as {"kind":"subscribe","prefs":{"weekly":b,"monthly":b}}; a missing field is true, like the RPC's coalesce.
+    const p = ((raw.intent as { prefs?: unknown }).prefs ?? {}) as Partial<Record<keyof Intent, unknown>>;
     return {
       ok: true,
       kind: 'challenge',
       masked: raw.masked,
-      intent: { weekly: Boolean(intent.weekly), monthly: Boolean(intent.monthly) },
+      intent: { weekly: p.weekly !== false, monthly: p.monthly !== false },
     };
   }
   if (typeof raw.masked === 'string' && raw.prefs && typeof raw.prefs === 'object') {
@@ -103,7 +104,6 @@ async function loadEnrollOpen(): Promise<boolean> {
 
 /** Whether new subscriptions are accepted (false when RPC fails or returns false). */
 export async function nlEnrollOpen(): Promise<boolean> {
-  if (process.env.NEXT_PUBLIC_NL_FIXTURE === '1') return true;
   if (!enrollOpenOnce) enrollOpenOnce = loadEnrollOpen();
   return enrollOpenOnce;
 }

@@ -2,7 +2,7 @@
 // Amendment N1d-2 #3: Confirm through the real data layer with the exact stored/returned challenge shape.
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 const rpc = vi.fn();
 vi.mock('@/config/public-env', () => ({

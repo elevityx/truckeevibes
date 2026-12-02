@@ -12,12 +12,15 @@ import {
   nlManagePeek,
   nlManageSetPrefs,
 } from '@/lib/data/newsletter';
+import { nlOpAllowed, type NlCredKind } from '@/lib/newsletter/ops';
 import { NewsletterShell, SwitchToggle } from './parts';
 import './newsletter.css';
 
 type View =
   | { k: 'loading' }
-  | { k: 'expired'; busy: boolean; err: string }
+  | { k: 'network' }
+  /** A fresh-link offer: an expired or failed t= peek (§16.6 #14), or an unsub token, which cannot change settings. */
+  | { k: 'expired'; unsub: boolean; busy: boolean; err: string }
   | { k: 'freshSent' }
   | { k: 'ready'; masked: string; prefs: NlEmailPrefs; saved: boolean; busy: boolean; msg: string; err: string }
   | { k: 'gone' };
@@ -25,7 +28,8 @@ type View =
 function initialView(): View {
   if (typeof window === 'undefined') return { k: 'loading' };
   const cred = readCred();
-  if (!cred?.startsWith('t=')) return { k: 'expired', busy: false, err: '' };
+  // No credential or a c= challenge: the §4.3 matrix gives this page nothing to send.
+  if (!cred?.startsWith('t=')) return { k: 'gone' };
   return { k: 'loading' };
 }
 
@@ -53,7 +57,11 @@ export default function ManageApp() {
         return;
       }
       if (!p.ok) {
-        setView({ k: 'expired', busy: false, err: '' });
+        setView(p.code === 'network' ? { k: 'network' } : { k: 'expired', unsub: false, busy: false, err: '' });
+        return;
+      }
+      if (p.kind === 'unsub') {
+        setView({ k: 'expired', unsub: true, busy: false, err: '' });
         return;
       }
       setView({ k: 'gone' });
@@ -92,14 +100,14 @@ export default function ManageApp() {
 
   const fresh = async () => {
     const c = cred();
-    if (!c) {
-      setView({ k: 'expired', busy: false, err: 'This link has expired. Subscribe again from the home page.' });
-      return;
-    }
-    setView((v) => (v.k === 'expired' || v.k === 'ready' ? { ...v, busy: true, err: '' } : v));
+    if (!c?.startsWith('t=') || view.k !== 'expired') return;
+    // An unsub token is known from peek; an expired or failed peek stands for the prefs link this page was opened with.
+    const kind: NlCredKind = view.unsub ? 'unsub' : 'prefs';
+    if (!nlOpAllowed('fresh_link', kind)) return;
+    setView({ ...view, busy: true, err: '' });
     const r = await nlManageFreshLink(c);
     if (!r.ok) {
-      setView({ k: 'expired', busy: false, err: 'Could not send a fresh link. Try again.' });
+      setView({ ...view, busy: false, err: r.code === 'network' ? "Can't reach the server. Try again." : 'Could not send a fresh link. Try again.' });
       return;
     }
     setView({ k: 'freshSent' });
@@ -128,6 +136,20 @@ export default function ManageApp() {
     );
   }
 
+  if (view.k === 'network') {
+    return (
+      <NewsletterShell>
+        <h2>Can&apos;t reach the server</h2>
+        <p className="lede" role="alert">
+          Can&apos;t reach the server. Try again.
+        </p>
+        <button type="button" className="btn primary" onClick={() => setView({ k: 'loading' })}>
+          Try again
+        </button>
+      </NewsletterShell>
+    );
+  }
+
   if (view.k === 'freshSent') {
     return (
       <NewsletterShell>
@@ -143,7 +165,8 @@ export default function ManageApp() {
   if (view.k === 'expired') {
     return (
       <NewsletterShell>
-        <h2>This link has expired.</h2>
+        <h2>{view.unsub ? 'Get a link to change what you get' : 'This link has expired.'}</h2>
+        {view.unsub ? <p className="lede">This link can only unsubscribe. We can email you a fresh link to change what you get.</p> : null}
         <button type="button" className="btn primary" disabled={view.busy} onClick={() => void fresh()}>
           {view.busy ? 'Sending…' : 'Email me a fresh link'}
         </button>

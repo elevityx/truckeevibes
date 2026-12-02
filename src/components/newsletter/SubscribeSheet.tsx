@@ -25,6 +25,8 @@ export default function SubscribeSheet({ source, onClose }: Props) {
   const [step, setStep] = useState<Step>('form');
   const [reset, setReset] = useState(0);
   const [submittedEmail, setSubmittedEmail] = useState('');
+  // The choices are frozen at submit: a toggle flipped while Turnstile or the POST runs never sends a second request.
+  const [submittedPrefs, setSubmittedPrefs] = useState<NlEmailPrefs>(DEFAULT_PREFS);
   const tokenRef = useRef('');
 
   const curated = prefs.weekly && prefs.monthly;
@@ -34,6 +36,7 @@ export default function SubscribeSheet({ source, onClose }: Props) {
     e?.preventDefault();
     if (!email.trim() || step !== 'form') return;
     setSubmittedEmail(email.trim());
+    setSubmittedPrefs(prefs);
     setStep('bot');
   };
 
@@ -52,7 +55,7 @@ export default function SubscribeSheet({ source, onClose }: Props) {
     if (step !== 'sending') return;
     let live = true;
     const token = tokenRef.current;
-    void nlSubscribe(submittedEmail, token, source, prefs)
+    void nlSubscribe(submittedEmail, token, source, submittedPrefs)
       .then(() => live && setStep('done'))
       .catch(() => live && setStep('done'))
       .finally(() => {
@@ -62,7 +65,7 @@ export default function SubscribeSheet({ source, onClose }: Props) {
     return () => {
       live = false;
     };
-  }, [step, source, prefs, submittedEmail]);
+  }, [step, source, submittedPrefs, submittedEmail]);
 
   return (
     <Sheet label="Get our picks by email" onClose={onClose}>
@@ -88,40 +91,42 @@ export default function SubscribeSheet({ source, onClose }: Props) {
             <p className="lede">
               The best events around Truckee and North Lake Tahoe, picked by a local. No account, no password.
             </p>
-            <label className={`choice${curated ? ' def' : ''}`}>
-              <input
-                type="checkbox"
-                checked={curated}
-                onChange={() => setCurated(!curated)}
-                aria-describedby="nl-curated-desc"
-              />
-              <span>
-                <b>Curated picks</b>
-                <span id="nl-curated-desc" className="lede">
-                  {' '}
-                  Sunday evenings: our 5–7 best events for the coming week, after our latest sweep of events. Plus once a month: the month ahead.
+            <fieldset className="nl-fs" disabled={step !== 'form'}>
+              <label className={`choice${curated ? ' def' : ''}`}>
+                <input
+                  type="checkbox"
+                  checked={curated}
+                  onChange={() => setCurated(!curated)}
+                  aria-describedby="nl-curated-desc"
+                />
+                <span>
+                  <b>Curated picks</b>
+                  <span id="nl-curated-desc" className="lede">
+                    {' '}
+                    Sunday evenings: our 5–7 best events for the coming week, after our latest sweep of events. Plus once a month: the month ahead.
+                  </span>
                 </span>
-              </span>
-            </label>
-            <details>
-              <summary>More options (optional)</summary>
-              <p className="eyebrow" style={{ marginTop: 4 }}>
-                Emails
-              </p>
-              <EmailsChoice value={prefs} onChange={setPrefs} idPrefix="nl-sheet" />
-            </details>
-            <label className="eyebrow" htmlFor="nl-email">
-              Your email
-            </label>
-            <input
-              id="nl-email"
-              className="field"
-              type="email"
-              autoComplete="email"
-              value={email}
-              style={{ marginTop: 6 }}
-              onChange={(e) => setEmail(e.target.value)}
-            />
+              </label>
+              <details>
+                <summary>More options (optional)</summary>
+                <p className="eyebrow" style={{ marginTop: 4 }}>
+                  Emails
+                </p>
+                <EmailsChoice value={prefs} onChange={setPrefs} idPrefix="nl-sheet" />
+              </details>
+              <label className="eyebrow" htmlFor="nl-email">
+                Your email
+              </label>
+              <input
+                id="nl-email"
+                className="field"
+                type="email"
+                autoComplete="email"
+                value={email}
+                style={{ marginTop: 6 }}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </fieldset>
             {step === 'bot' || step === 'sending' ? (
               <div className="turnstile-wrap">
                 <Turnstile

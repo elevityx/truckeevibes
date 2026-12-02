@@ -75,7 +75,8 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
   const scripts = JSON.parse(read('package.json')).scripts;
   it('build:fixture and test:visual equal the Package scripts table', () => {
     expect(scripts['build:fixture']).toBe(
-      'SNAPSHOT_FIXTURE=scripts/fixtures/snapshot-visual.json MANIFEST_FIXTURE=scripts/fixtures/event-pages-visual.json PICKS_PATH=scripts/fixtures/picks-visual.json npm run build',
+      // Amendment N1d-2 #2: a dummy local Supabase URL/key (serve-out's /__sb/ stub) so e2e mocks the real RPC calls.
+      'NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:4173/__sb NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=fixture-local-key SNAPSHOT_FIXTURE=scripts/fixtures/snapshot-visual.json MANIFEST_FIXTURE=scripts/fixtures/event-pages-visual.json PICKS_PATH=scripts/fixtures/picks-visual.json npm run build',
     );
     expect(scripts['test:visual']).toBe('npm run build:fixture && playwright test');
   });

@@ -17,8 +17,9 @@ export function formatFirstSend(sends: NlNextSends, intent?: NlEmailPrefs): stri
   const monthly = intent?.monthly ?? true;
   const w = sends.weekly;
   const m = sends.monthly;
-  if (!weekly && monthly && m) {
-    return `Your first monthly picks arrive ${formatInstant(m, 'soon')}.`;
+  if (!weekly && monthly) {
+    // Monthly-only never falls through to the weekly Sunday copy.
+    return m ? `Your first monthly picks arrive ${formatInstant(m, 'soon')}.` : 'Your first picks arrive with the next monthly email.';
   }
   if (!w) {
     return 'Your first picks arrive this Sunday evening.';

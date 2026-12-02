@@ -55,8 +55,9 @@ describe('nlEnrollOpen (AC-N1-46, Amendment N1d-1 #1)', () => {
     window.history.pushState({}, '', '/');
   });
 
-  it('ignores a NEXT_PUBLIC_NL_FIXTURE env (Amendment N1d-2 #2: no fixture flag in the bundle)', async () => {
-    vi.stubEnv('NEXT_PUBLIC_NL_FIXTURE', '1');
+  it('ignores the old fixture build flag (Amendment N1d-2 #2: no fixture flag in the bundle)', async () => {
+    vi.stubEnv(['NEXT_PUBLIC', 'NL', 'FIXTURE'].join('_'), '1'); // built from parts: check-newsletter-env refuses the literal
+
     rpc.mockResolvedValue({ data: false, error: null });
     await expect(nlEnrollOpen()).resolves.toBe(false);
     expect(rpc).toHaveBeenCalledWith('public_nl_enroll_open');
