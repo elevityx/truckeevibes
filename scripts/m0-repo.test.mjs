@@ -110,7 +110,7 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
     expect(read('vitest.config.ts')).toContain("include: ['src/**/*.test.ts', 'ingest/**/*.test.ts', 'scripts/**/*.test.{mjs,ts}', 'functions/**/*.test.ts', 'widget/**/*.test.ts']");
   });
 
-  const VISUAL_RUNS = ['npm ci', 'npx playwright install --with-deps chromium', 'npm run test:visual', 'npm run test:lhci', 'npm run test:budget']; // R2c appends og:bench; R3b test:clarity
+  const VISUAL_RUNS = ['npm ci', 'npx playwright install --with-deps chromium webkit', 'npm run test:visual', 'npm run test:lhci', 'npm run test:budget']; // R2c appends og:bench; R3b test:clarity; Newsletter §16.16 adds webkit
   const steps = parseYaml(read('.github', 'workflows', 'ci.yml')).jobs.visual.steps;
   it('jobs.visual has the pinned job keys', () => {
     const job = parseYaml(read('.github', 'workflows', 'ci.yml')).jobs.visual;

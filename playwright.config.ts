@@ -15,6 +15,12 @@ export default defineConfig({
     { name: 'phone-dark', use: { ...phone, colorScheme: 'dark' } },
     { name: 'desktop-light', use: { ...desktop, colorScheme: 'light' } },
     { name: 'desktop-dark', use: { ...desktop, colorScheme: 'dark' } },
+    // §16.16 AC-N1-47: WebKit (Chromium is covered by the projects above).
+    {
+      name: 'webkit-newsletter-analytics',
+      testMatch: /newsletter-analytics\.spec\.ts/,
+      use: { browserName: 'webkit', ...desktop },
+    },
   ],
   webServer: { command: 'node scripts/serve-out.mjs --port 4173', port: 4173, reuseExistingServer: !process.env.CI },
 });
