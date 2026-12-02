@@ -1,0 +1,93 @@
+// @vitest-environment happy-dom
+// AC-N1-43, AC-N1-44 (subscribe: no POST until Turnstile completes)
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const subscribe = vi.fn().mockResolvedValue(undefined);
+vi.mock('@/lib/data/newsletter', () => ({
+  nlSubscribe: (...args: unknown[]) => subscribe(...args),
+}));
+vi.mock('@/components/ui/Sheet', () => ({
+  default: ({ children }: { children: React.ReactNode }) => createElement('div', { 'data-sheet': true }, children),
+}));
+vi.mock('@/components/ui/Turnstile', () => ({
+  default: ({ onToken }: { onToken(t: string): void }) => {
+    return createElement('button', { type: 'button', onClick: () => onToken('tok'), 'data-turnstile': true }, 'turnstile');
+  },
+}));
+
+import SubscribeSheet from './SubscribeSheet';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let box: HTMLElement;
+
+async function mount(source: 'sheet' | 'footer' | 'banner' = 'sheet') {
+  box = document.createElement('div');
+  document.body.appendChild(box);
+  root = createRoot(box);
+  await act(async () => {
+    root!.render(createElement(SubscribeSheet, { source, onClose: () => {} }));
+  });
+}
+
+afterEach(async () => {
+  await act(async () => { root?.unmount(); });
+  root = null;
+  box?.remove();
+  subscribe.mockClear();
+});
+
+describe('AC-N1-43 Subscribe sheet copy and toggles', () => {
+  beforeEach(() => mount());
+
+  it('shows §4.7 copy and exactly two email toggles inside More options', async () => {
+    const text = box.textContent ?? '';
+    expect(text).toContain('Free · email only');
+    expect(text).toContain('Get our picks by email');
+    expect(text).toContain('picked by a local');
+    expect(text).toContain('More options (optional)');
+    const details = box.querySelector('details')!;
+    expect(details.textContent).toContain('Weekly picks');
+    expect(details.textContent).toContain('Monthly picks');
+    expect(details.textContent).not.toContain('Weekend');
+    expect(details.textContent).not.toContain('Towns');
+    expect(box.querySelectorAll('details input[type=checkbox]')).toHaveLength(2);
+  });
+
+  it('shows Check your email after subscribe attempt', async () => {
+    const email = box.querySelector<HTMLInputElement>('#nl-email')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setValue.call(email, 'you@example.test');
+      email.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
+    await act(async () => { box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click(); });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(box.textContent).toContain('Check your email');
+  });
+});
+
+describe('AC-N1-44 subscribe does not POST before Turnstile', () => {
+  it('does not call nlSubscribe until the token is returned', async () => {
+    await mount();
+    const email = box.querySelector<HTMLInputElement>('#nl-email')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setValue.call(email, 'you@example.test');
+      email.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
+    expect(subscribe).not.toHaveBeenCalled();
+    await act(async () => { box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click(); });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(subscribe).toHaveBeenCalledOnce();
+  });
+});
