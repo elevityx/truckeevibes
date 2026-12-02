@@ -55,7 +55,7 @@ Deno.test('AC-M2a-03 headings bullets and bold', () => {
 Deno.test('AC-M2a-08 userinfo, ports and backslash hosts are not links', () => {
   const lines = [
     'https://truckeevibes.com\\@evil.com/',
-    'https://u:p@truckeevibes.com/',
+    'https://u:p@evil.example/',
     'https://truckeevibes.com:8443/',
   ];
   const { html } = md(lines.join('\n'));

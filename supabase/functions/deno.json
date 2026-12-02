@@ -2,5 +2,12 @@
   "imports": {
     "@std/assert": "jsr:@std/assert@1.0.13"
   },
-  "lint": { "rules": { "exclude": ["no-explicit-any"] } }
+  "lint": { "rules": { "exclude": ["no-explicit-any"] } },
+  "test": {
+    "include": ["./**/*_test.ts", "./**/*.test.ts", "./config_newsletter_test.ts"],
+    "permissions": {
+      "read": true,
+      "env": true
+    }
+  }
 }
