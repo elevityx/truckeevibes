@@ -353,9 +353,9 @@ Deno.test('AC-N1-39 budget exhausted -> no Resend, code budget in logs', async (
   const handle = await load();
   const f = fake({ now: THU_0707_PST });
   f.deps.db = {
-  ...f.deps.db,
+    ...f.deps.db,
     budgetReserve: (_cls: string, _key: string) => Promise.resolve(false),
-  };
+  } as typeof f.deps.db;
   const res = await handle(post({ kind: 'weekly' }), ENV, f.deps);
   assertEquals(res.status, 200);
   assertEquals(f.sent.length, 0);
@@ -369,7 +369,7 @@ Deno.test('AC-N1-39 one reservation per idempotency key when sending', async () 
   f.deps.db = {
     ...f.deps.db,
     budgetReserve: (_cls: string, key: string) => { reserves.push(key); return Promise.resolve(true); },
-  };
+  } as typeof f.deps.db;
   await handle(post({ kind: 'weekly' }), ENV, f.deps);
   assertEquals(reserves, ['rp:weekly:2026-11-05']);
   assertEquals(f.sent.length, 1);

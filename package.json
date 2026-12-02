@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:functions": "deno test --config supabase/functions/deno.json supabase/functions",
+    "test:functions": "deno test -P --config supabase/functions/deno.json supabase/functions",
     "db:start": "sh supabase/start-local.sh",
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",

@@ -1,0 +1,86 @@
+// newsletter-events: Resend webhooks via Svix (Spec §4.4).
+import { Webhook } from 'npm:svix@1.42.0';
+import { json } from '../_shared/http.ts';
+import { log as nlLog } from '../_shared/nlLog.ts';
+
+const TYPES = new Set(['email.sent', 'email.delivered', 'email.bounced', 'email.complained', 'email.delivery_delayed']);
+const MAX = 64 * 1024;
+const enc = new TextEncoder();
+
+export interface EventsEnv { webhookSecret: string }
+export interface EventsDb {
+  providerEvent(args: {
+    p_svix_id: string; p_type: string; p_bounce_kind: string | null; p_email_hashes: string[];
+    p_provider_id: string | null; p_send_ref: string | null;
+  }): Promise<'new' | 'dup'>;
+}
+
+export interface EventsDeps {
+  now(): Date;
+  log(code: string, counts?: Record<string, number>): void;
+  db: EventsDb;
+  /** Unit tests only: skip Svix when set. */
+  verify?: (body: string, headers: Record<string, string>) => boolean;
+}
+
+async function sha256Email(v: string): Promise<string> {
+  const email = v.toLowerCase().trim();
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(email)));
+  return '\\x' + [...digest].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+export async function handle(req: Request, env: EventsEnv | null, deps: EventsDeps): Promise<Response> {
+  if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
+  if (!env?.webhookSecret) { deps.log('events_config'); return json(500, { error: 'unavailable' }); }
+  const buf = await req.arrayBuffer();
+  if (buf.byteLength > MAX) { deps.log('events_too_large'); return json(413, { error: 'too_large' }); }
+  const body = new TextDecoder().decode(buf);
+  const hdrs = {
+    'svix-id': req.headers.get('svix-id') ?? '',
+    'svix-timestamp': req.headers.get('svix-timestamp') ?? '',
+    'svix-signature': req.headers.get('svix-signature') ?? '',
+  };
+  const ok = deps.verify ? deps.verify(body, hdrs) : (() => {
+    try { new Webhook(env.webhookSecret).verify(body, hdrs); return true; } catch { return false; }
+  })();
+  if (!ok) {
+    deps.log('events_bad_sig');
+    return json(401, { error: 'unauthorized' });
+  }
+  let payload: { type?: string; data?: Record<string, unknown> };
+  try { payload = JSON.parse(body); } catch { return json(400, { error: 'bad_body' }); }
+  const type = payload.type ?? '';
+  if (!TYPES.has(type)) { deps.log('events_ignored'); return json(200, { ok: true }); }
+  const data = payload.data ?? {};
+  const toRaw = data.to;
+  const list = Array.isArray(toRaw) ? toRaw : [toRaw];
+  const hashes: string[] = [];
+  for (const item of list) if (typeof item === 'string') hashes.push(await sha256Email(item));
+  let bounce: string | null = null;
+  const bt = (data.bounce as { type?: string } | undefined)?.type;
+  if (bt === 'Permanent') bounce = 'permanent';
+  else if (bt === 'Transient') bounce = 'transient';
+  else if (bt) bounce = 'undetermined';
+  const providerId = typeof data.email_id === 'string' ? data.email_id : null;
+  const tags = data.tags as { nl_ref?: string } | undefined;
+  const sendRef = typeof tags?.nl_ref === 'string' ? tags.nl_ref : null;
+  try {
+    const r = await deps.db.providerEvent({
+      p_svix_id: hdrs['svix-id'], p_type: type, p_bounce_kind: bounce, p_email_hashes: hashes,
+      p_provider_id: providerId, p_send_ref: sendRef,
+    });
+    deps.log('events_applied', { n: r === 'new' ? 1 : 0 });
+    return json(200, { ok: true });
+  } catch {
+    deps.log('events_rpc_fail');
+    return json(500, { error: 'unavailable' });
+  }
+}
+
+if (import.meta.main) {
+  Deno.serve((req) => handle(req, { webhookSecret: Deno.env.get('RESEND_WEBHOOK_SECRET') ?? '' }, {
+    now: () => new Date(),
+    log: (c, n) => nlLog(c, n),
+    db: { providerEvent: async () => 'new' },
+  }));
+}

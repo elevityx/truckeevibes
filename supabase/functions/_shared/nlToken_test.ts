@@ -38,37 +38,51 @@ Deno.test('AC-N1-30 bad_sig, expired, malformed, unknown_kid, allowExpired', asy
   const prefs = await signNl(RING, { publicId: PID, version: 1, purpose: 'prefs', kid: 'k2', exp: NOW_S + 100 });
   const parts = prefs.split('.');
   const sig = parts[parts.length - 1];
-  const badSig = sig.slice(0, -1) + (sig.endsWith('A') ? 'B' : 'A');
-  parts[parts.length - 1] = badSig;
+  parts[parts.length - 1] = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
   const flipped = await verifyNl(RING, parts.join('.'), NOW_S);
   assertEquals(flipped.ok, false);
   if (!flipped.ok) assertEquals(flipped.code, 'bad_sig');
 
   const atExp = await signNl(RING, { publicId: PID, version: 1, purpose: 'prefs', kid: 'k2', exp: NOW_S });
-  assertEquals((await verifyNl(RING, atExp, NOW_S)).code, 'expired');
-  assertEquals((await verifyNl(RING, atExp, NOW_S + 1)).ok, true);
+  const atExpR = await verifyNl(RING, atExp, NOW_S);
+  assertEquals(atExpR.ok, false);
+  if (!atExpR.ok) assertEquals(atExpR.code, 'expired');
+  const fresh = await signNl(RING, { publicId: PID, version: 1, purpose: 'prefs', kid: 'k2', exp: NOW_S + 2 });
+  assertEquals((await verifyNl(RING, fresh, NOW_S + 1)).ok, true);
 
-  const badUnsub = await signNl(RING, { publicId: PID, version: 1, purpose: 'unsub', kid: 'k2', exp: 1 });
-  assertEquals((await verifyNl(RING, badUnsub, NOW_S)).code, 'malformed');
+  const badUnsub = `v1.${PID}.1.unsub.k2.1.${'A'.repeat(20)}`;
+  const badUnsubR = await verifyNl(RING, badUnsub, NOW_S);
+  assertEquals(badUnsubR.ok, false);
+  if (!badUnsubR.ok) assertEquals(badUnsubR.code, 'malformed');
 
   const withNonce = await signNl(RING, { publicId: PID, version: 1, purpose: 'undo', kid: 'k2', exp: NOW_S + 100, nonce: NONCE });
   const undoParts = withNonce.split('.');
   const undoNoNonce = [...undoParts.slice(0, 6), undoParts[undoParts.length - 1]].join('.');
-  assertEquals((await verifyNl(RING, undoNoNonce, NOW_S)).code, 'malformed');
+  const undoR = await verifyNl(RING, undoNoNonce, NOW_S);
+  assertEquals(undoR.ok, false);
+  if (!undoR.ok) assertEquals(undoR.code, 'malformed');
 
   const oldKid = await signNl(RING, { publicId: PID, version: 2, purpose: 'prefs', kid: 'k1', exp: NOW_S + 100 });
   assertEquals((await verifyNl(RING, oldKid, NOW_S)).ok, true);
 
-  const k9 = await signNl(RING, { publicId: PID, version: 1, purpose: 'prefs', kid: 'k9', exp: NOW_S + 100 });
-  assertEquals((await verifyNl(RING, k9, NOW_S)).code, 'unknown_kid');
+  const k9tok = `v1.${PID}.1.prefs.k9.${NOW_S + 100}.AAAA`;
+  const k9r = await verifyNl(RING, k9tok, NOW_S);
+  assertEquals(k9r.ok, false);
+  if (!k9r.ok) assertEquals(k9r.code, 'unknown_kid');
 
   const expiredPrefs = await signNl(RING, { publicId: PID, version: 1, purpose: 'prefs', kid: 'k2', exp: NOW_S - 1 });
   assertEquals((await verifyNl(RING, expiredPrefs, NOW_S, { allowExpired: true })).ok, true);
   const tampered = expiredPrefs.slice(0, -2) + 'xx';
-  assertEquals((await verifyNl(RING, tampered, NOW_S, { allowExpired: true })).code, 'bad_sig');
+  const tamR = await verifyNl(RING, tampered, NOW_S, { allowExpired: true });
+  assertEquals(tamR.ok, false);
+  if (!tamR.ok) assertEquals(tamR.code, 'bad_sig');
 
-  assertEquals((await verifyNl(RING, 'x'.repeat(201), NOW_S)).code, 'malformed');
+  const longR = await verifyNl(RING, 'x'.repeat(201), NOW_S);
+  assertEquals(longR.ok, false);
+  if (!longR.ok) assertEquals(longR.code, 'malformed');
   const v01 = await signNl(RING, { publicId: PID, version: 1, purpose: 'prefs', kid: 'k2', exp: NOW_S + 100 });
   const v01mal = v01.replace('.1.', '.01.');
-  assertEquals((await verifyNl(RING, v01mal, NOW_S)).code, 'malformed');
+  const v01r = await verifyNl(RING, v01mal, NOW_S);
+  assertEquals(v01r.ok, false);
+  if (!v01r.ok) assertEquals(v01r.code, 'malformed');
 });

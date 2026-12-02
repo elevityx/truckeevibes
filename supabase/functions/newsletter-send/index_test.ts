@@ -27,7 +27,7 @@ function workerDeps(opts: {
     marks,
     sends,
     deps: {
-      now: () => new Date(t),
+      now: () => { const d = new Date(t); t += 5000; return d; },
       advance: (ms: number) => { t += ms; },
       setNow: (ms: number) => { t = ms; },
       log: (c: string, n?: Record<string, number>) => logs.push(n ? `${c} ${JSON.stringify(n)}` : c),
@@ -48,6 +48,7 @@ function workerDeps(opts: {
         release: () => Promise.resolve(1),
         sendRate: () => Promise.resolve(2),
       },
+      sleep: (_ms: number) => Promise.resolve(),
     },
   };
 }
@@ -64,7 +65,7 @@ Deno.test('AC-N1-38 stop after prepare then retry sends same bytes and key', asy
   await handle(post(), { cronSecret: CRON, resendKey: 'rk' }, w.deps);
   const w2 = workerDeps({ startMs: start + 120_000, fetch: w.deps.fetch });
   await handle(post(), { cronSecret: CRON, resendKey: 'rk' }, w2.deps);
-  assertEquals(w.sends.length + w2.sends.length >= 1);
+  assert(w.sends.length + w2.sends.length >= 1);
   if (w2.sends[0]) {
     assertEquals(w2.sends[0].body, PAYLOAD);
     assertEquals(w2.sends[0].key, `ob:${OB_ID}`);

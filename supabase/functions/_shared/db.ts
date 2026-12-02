@@ -61,6 +61,7 @@ export interface WeeklyDb {
   claimReport(id: number): Promise<ClaimedReport | null>;
   markReport(id: number, status: 'sent' | 'failed' | 'unconfirmed', code: string): Promise<boolean>;
   autopilotState(): Promise<AutopilotState | null>;
+  budgetReserve(klass: string, logicalKey: string): Promise<boolean>;
 }
 
 export class RpcError extends Error {
@@ -101,6 +102,127 @@ export function ingestDb(sb: SupabaseClient): IngestDb {
   };
 }
 
+export type NlSubscribeOut =
+  | { act: 'none' }
+  | { act: 'confirm'; outbox: string; masked: string; intent: { prefs: { weekly: boolean; monthly: boolean } } }
+  | { act: 'already'; outbox: string; public_id: string; version: number; masked: string; email?: string };
+
+export interface NewsletterDb {
+  subscribe(email: string, prefs: Record<string, boolean>, source: string, ipKey: Uint8Array<ArrayBuffer> | null, secretHash: Uint8Array<ArrayBuffer>): Promise<NlSubscribeOut>;
+  outboxFill(outbox: string, payloadText: string): Promise<boolean>;
+  challengePeek(secretHash: Uint8Array<ArrayBuffer>): Promise<Record<string, unknown>>;
+  confirm(secretHash: Uint8Array<ArrayBuffer>): Promise<Record<string, unknown>>;
+  getPrefs(publicId: string, version: number, exp: string): Promise<Record<string, unknown>>;
+  peekUnsub(publicId: string, version: number): Promise<Record<string, unknown>>;
+  setPrefs(publicId: string, version: number, exp: string, prefs: Record<string, boolean>): Promise<Record<string, unknown>>;
+  pause(publicId: string, version: number, exp: string, weeks: number): Promise<Record<string, unknown>>;
+  unsubscribe(publicId: string, version: number, exp: string | null, issueUndo: boolean): Promise<Record<string, unknown>>;
+  undo(publicId: string, version: number, nonce: string): Promise<Record<string, unknown>>;
+  delete(publicId: string, version: number, exp: string): Promise<Record<string, unknown>>;
+  freshLink(publicId: string, version: number, ipKey: Uint8Array<ArrayBuffer> | null): Promise<NlSubscribeOut>;
+  suppress(emailHash: Uint8Array<ArrayBuffer>, reason: string): Promise<void>;
+  workerBegin(worker: string): Promise<boolean>;
+  outboxClaim(worker: string, limit: number): Promise<{ id: string; payload_text: string }[]>;
+  release(worker: string): Promise<number>;
+  prepare(ref: string, worker: string): Promise<{ go: boolean; code?: string }>;
+  mark(ref: string, worker: string, result: string, providerId: string | null, error: string | null, retryAfterS?: number): Promise<void>;
+  providerEvent(args: Record<string, unknown>): Promise<'new' | 'dup'>;
+  budgetReserve(klass: string, logicalKey: string): Promise<boolean>;
+  sendRatePerS(): Promise<number>;
+}
+
+function bytesArg(b: Uint8Array<ArrayBuffer>): string {
+  return '\\x' + [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+export function newsletterDb(sb: SupabaseClient): NewsletterDb {
+  return {
+    async subscribe(email, prefs, source, ipKey, secretHash) {
+      return await rpc<NlSubscribeOut>(sb, 'svc_nl_subscribe', {
+        p_email: email,
+        p_prefs: prefs,
+        p_source: source,
+        p_ip_key: ipKey ? bytesArg(ipKey) : null,
+        p_secret_hash: bytesArg(secretHash),
+      });
+    },
+    async outboxFill(outbox, payloadText) {
+      const r = await rpc<unknown>(sb, 'svc_nl_outbox_fill', { p_outbox: outbox, p_payload_text: payloadText });
+      return r === true;
+    },
+    async challengePeek(secretHash) {
+      return await rpc(sb, 'svc_nl_challenge_peek', { p_secret_hash: bytesArg(secretHash) });
+    },
+    async confirm(secretHash) {
+      return await rpc(sb, 'svc_nl_confirm', { p_secret_hash: bytesArg(secretHash) });
+    },
+    async getPrefs(publicId, version, exp) {
+      return await rpc(sb, 'svc_nl_get_prefs', { p_public_id: publicId, p_version: version, p_exp: exp });
+    },
+    async peekUnsub(publicId, version) {
+      return await rpc(sb, 'svc_nl_peek_unsub', { p_public_id: publicId, p_version: version });
+    },
+    async setPrefs(publicId, version, exp, prefs) {
+      return await rpc(sb, 'svc_nl_set_prefs', { p_public_id: publicId, p_version: version, p_exp: exp, p_prefs: prefs });
+    },
+    async pause(publicId, version, exp, weeks) {
+      return await rpc(sb, 'svc_nl_pause', { p_public_id: publicId, p_version: version, p_exp: exp, p_weeks: weeks });
+    },
+    async unsubscribe(publicId, version, exp, issueUndo) {
+      return await rpc(sb, 'svc_nl_unsubscribe', {
+        p_public_id: publicId, p_version: version, p_exp: exp, p_issue_undo: issueUndo,
+      });
+    },
+    async undo(publicId, version, nonce) {
+      return await rpc(sb, 'svc_nl_undo', { p_public_id: publicId, p_version: version, p_nonce: nonce });
+    },
+    async delete(publicId, version, exp) {
+      return await rpc(sb, 'svc_nl_delete', { p_public_id: publicId, p_version: version, p_exp: exp });
+    },
+    async freshLink(publicId, version, ipKey) {
+      return await rpc<NlSubscribeOut>(sb, 'svc_nl_fresh_link', {
+        p_public_id: publicId, p_version: version, p_ip_key: ipKey ? bytesArg(ipKey) : null,
+      });
+    },
+    async suppress(emailHash, reason) {
+      await rpc(sb, 'svc_nl_suppress', { p_email_hash: bytesArg(emailHash), p_reason: reason });
+    },
+    async workerBegin(worker) {
+      const r = await rpc<unknown>(sb, 'svc_nl_worker_begin', { p_worker: worker });
+      return r === true;
+    },
+    async outboxClaim(worker, limit) {
+      const r = await rpc<{ id: string; payload_text: string }[] | null>(sb, 'svc_nl_outbox_claim', { p_worker: worker, p_limit: limit });
+      return Array.isArray(r) ? r : [];
+    },
+    async release(worker) {
+      const r = await rpc<unknown>(sb, 'svc_nl_release', { p_worker: worker });
+      return typeof r === 'number' ? r : 0;
+    },
+    async prepare(ref, worker) {
+      const r = await rpc<{ go: boolean; code?: string } | null>(sb, 'svc_nl_prepare', { p_ref: ref, p_worker: worker });
+      return r && typeof r === 'object' ? r : { go: false, code: 'lease' };
+    },
+    async mark(ref, worker, result, providerId, error, retryAfterS) {
+      await rpc(sb, 'svc_nl_mark', {
+        p_ref: ref, p_worker: worker, p_result: result, p_provider_id: providerId, p_error: error,
+        p_retry_after_s: retryAfterS ?? null,
+      });
+    },
+    async providerEvent(args) {
+      const r = await rpc<string>(sb, 'svc_nl_provider_event', args);
+      return r === 'dup' ? 'dup' : 'new';
+    },
+    async budgetReserve(klass, logicalKey) {
+      const r = await rpc<unknown>(sb, 'svc_nl_budget_reserve', { p_class: klass, p_logical_key: logicalKey });
+      return r === true;
+    },
+    async sendRatePerS() {
+      return 2;
+    },
+  };
+}
+
 export function weeklyDb(sb: SupabaseClient): WeeklyDb {
   return {
     async weeklyReport() {
@@ -121,6 +243,10 @@ export function weeklyDb(sb: SupabaseClient): WeeklyDb {
       const r = await rpc<AutopilotState | null>(sb, 'svc_autopilot_state', {});
       if (!r || typeof r !== 'object' || typeof r.enabled !== 'boolean') return null;
       return r;
+    },
+    async budgetReserve(klass, logicalKey) {
+      const r = await rpc<unknown>(sb, 'svc_nl_budget_reserve', { p_class: klass, p_logical_key: logicalKey });
+      return r === true;
     },
   };
 }

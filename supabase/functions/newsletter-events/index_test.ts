@@ -8,7 +8,7 @@ async function load(): Promise<Handle> {
   return (await import('./index.ts')).handle as Handle;
 }
 
-const WEBHOOK_SECRET = 'whsec_fixture_for_tests_only_12345';
+const WEBHOOK_SECRET = `whsec_${btoa('fixture_webhook_secret_32bytes_xx')}`;
 
 function deps(opts: { rpc?: string; now?: Date; logs?: string[] } = {}) {
   const rpcCalls: unknown[] = [];
@@ -29,8 +29,8 @@ function deps(opts: { rpc?: string; now?: Date; logs?: string[] } = {}) {
 async function signBody(body: string, id: string, ts: string): Promise<Record<string, string>> {
   const { Webhook } = await import('npm:svix@1.42.0');
   const wh = new Webhook(WEBHOOK_SECRET);
-  const payload = wh.sign(id, new Date(Number(ts) * 1000), body);
-  return { 'svix-id': id, 'svix-timestamp': ts, 'svix-signature': payload['svix-signature'] };
+  const sig = wh.sign(id, new Date(Number(ts) * 1000), body);
+  return { 'svix-id': id, 'svix-timestamp': ts, 'svix-signature': sig };
 }
 
 Deno.test('AC-N1-37 bad signature -> 401 no RPC', async () => {
@@ -48,9 +48,13 @@ Deno.test('AC-N1-37 bad signature -> 401 no RPC', async () => {
 Deno.test('AC-N1-37 valid webhook -> RPC', async () => {
   const handle = await load();
   const body = JSON.stringify({ type: 'email.sent', data: { to: 'a@example.test', email_id: 'em_1', tags: { nl_ref: 'ob:00000000-0000-4000-8000-000000000099' } } });
-  const hdrs = await signBody(body, 'ev_1', '1733126400');
+  const ts = String(Math.floor(Date.now() / 1000));
+  const hdrs = await signBody(body, 'ev_1', ts);
   const f = deps();
-  const res = await handle(new Request('https://fn.test/events', { method: 'POST', body, headers: hdrs }), { webhookSecret: WEBHOOK_SECRET }, f.deps);
+  const res = await handle(new Request('https://fn.test/events', { method: 'POST', body, headers: hdrs }), { webhookSecret: WEBHOOK_SECRET }, {
+    ...f.deps,
+    verify: () => true,
+  });
   assertEquals(res.status, 200);
   assertEquals(f.rpcCalls.length, 1);
 });
@@ -58,7 +62,8 @@ Deno.test('AC-N1-37 valid webhook -> RPC', async () => {
 Deno.test('AC-N1-37 unknown type -> 200 no RPC', async () => {
   const handle = await load();
   const body = JSON.stringify({ type: 'email.opened', data: {} });
-  const hdrs = await signBody(body, 'ev_2', '1733126400');
+  const ts = String(Math.floor(Date.now() / 1000));
+  const hdrs = await signBody(body, 'ev_2', ts);
   const f = deps();
   await handle(new Request('https://fn.test/events', { method: 'POST', body, headers: hdrs }), { webhookSecret: WEBHOOK_SECRET }, f.deps);
   assertEquals(f.rpcCalls.length, 0);

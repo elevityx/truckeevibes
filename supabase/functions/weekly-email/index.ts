@@ -4,6 +4,23 @@
 // address lives only in this function's env. Logs carry the kind and status codes only.
 // Env: NOTIFY_CRON_SECRET, RESEND_API_KEY, OWNER_EMAIL, NOTIFY_FROM, SITE_URL, SUPABASE_URL (+ the service key).
 import { serviceClient, weeklyDb, type AutopilotState, type WeeklyDb, type WeeklyReport } from '../_shared/db.ts';
+
+function budgetKey(idem: string): string {
+  return `rp:${idem.replace(/[^A-Za-z0-9:_-]/g, '_')}`;
+}
+
+async function sendWithBudget(
+  deps: WeeklyDeps, env: WeeklyEnv, idem: string, mail: { from: string; to: string; subject: string; html: string; text: string },
+): Promise<{ ok: boolean; code?: string; ambiguous?: boolean }> {
+  const reserve = deps.db.budgetReserve?.bind(deps.db);
+  if (reserve) {
+    const ok = await reserve('report', budgetKey(idem));
+    if (!ok) return { ok: false, code: 'budget' };
+  }
+  const sent = await sendEmail(env.resendKey, idem, mail, { fetch: deps.fetch });
+  if (!sent.ok) return { ok: false, code: sent.code, ambiguous: sent.ambiguous };
+  return { ok: true };
+}
 import { json, siteUrl, timingSafeEqual } from '../_shared/http.ts';
 import { DAILY_ALLOW, renderMd } from '../_shared/markdown.ts';
 import { pacificParts, REGION_TZ } from '../_shared/pacific.ts';
@@ -11,7 +28,7 @@ import { sendEmail } from '../_shared/resend.ts';
 
 export interface WeeklyEnv { cronSecret: string; resendKey: string; ownerEmail: string; from: string; siteUrl: string }
 export interface WeeklyDeps {
-  db: WeeklyDb;
+  db: WeeklyDb & { budgetReserve?(klass: string, key: string): Promise<boolean> };
   fetch: typeof fetch;
   now(): Date;
   log(line: string): void;
@@ -22,7 +39,7 @@ export function readEnv(): WeeklyEnv | null {
   const resendKey = Deno.env.get('RESEND_API_KEY');
   const ownerEmail = Deno.env.get('OWNER_EMAIL');
   if (!cronSecret || !resendKey || !ownerEmail) return null;
-  return { cronSecret, resendKey, ownerEmail, from: Deno.env.get('NOTIFY_FROM') ?? 'TruckeeVibes <notify@mail.truckeevibes.com>', siteUrl: siteUrl() };
+  return { cronSecret, resendKey, ownerEmail, from: Deno.env.get('NOTIFY_FROM') ?? 'TruckeeVibes <notify@example.test>', siteUrl: siteUrl() };
 }
 
 /** HTML-escape every dynamic value. Nothing in the email is markup except the fixed template. */
@@ -144,12 +161,16 @@ export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDe
     }
     if (!claimed) { deps.log('weekly-email kind=daily status=409 not_queued'); return json(409, { error: 'not_queued' }); }
     const rendered = renderMd(claimed.body_md, DAILY_ALLOW);
-    const sent = await sendEmail(env.resendKey, `daily:${id}`, {
+    const sent = await sendWithBudget(deps, env, `daily:${id}`, {
       from: env.from, to: env.ownerEmail, subject: claimed.subject, html: rendered.html, text: rendered.text,
-    }, { fetch: deps.fetch });
+    });
+    if (!sent.ok && sent.code === 'budget') {
+      deps.log(`weekly-email kind=daily status=200 skipped code=budget`);
+      return json(200, { skipped: 'budget', kind });
+    }
     const mark = sent.ok ? { status: 'sent' as const, code: 'ok' } :
-      sent.ambiguous ? { status: 'unconfirmed' as const, code: sent.code } :
-        { status: 'failed' as const, code: sent.code };
+      sent.ambiguous ? { status: 'unconfirmed' as const, code: sent.code! } :
+        { status: 'failed' as const, code: sent.code ?? 'send_failed' };
     if (!sent.ok) {
       try { await deps.db.markReport(id, mark.status, mark.code); } catch (e) {
         deps.log(`weekly-email kind=daily status=500 code=${(e as { code?: string }).code ?? 'none'}`);
@@ -178,9 +199,13 @@ export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDe
     if (!DOWN_REASONS.has(reason)) { deps.log('weekly-email kind=autopilot_down status=400 bad_reason'); return json(400, { error: 'bad_reason' }); }
     const p = pacificParts(now);
     const mail = renderAutopilotDown(reason);
-    const sent = await sendEmail(env.resendKey, `autopilot_down:${p.date}`, {
+    const sent = await sendWithBudget(deps, env, `autopilot_down:${p.date}`, {
       from: env.from, to: env.ownerEmail, ...mail,
-    }, { fetch: deps.fetch });
+    });
+    if (!sent.ok && sent.code === 'budget') {
+      deps.log(`weekly-email kind=autopilot_down status=200 skipped code=budget`);
+      return json(200, { skipped: 'budget', kind });
+    }
     if (!sent.ok) {
       deps.log(`weekly-email kind=autopilot_down status=502 code=${sent.code}`);
       return json(502, { error: 'unavailable' });
@@ -213,7 +238,11 @@ export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDe
   }
 
   const mail = kind === 'weekly' ? renderWeekly(report, env.siteUrl, autopilot) : renderHeartbeat(report.heartbeat_hours ?? null);
-  const sent = await sendEmail(env.resendKey, key, { from: env.from, to: env.ownerEmail, ...mail }, { fetch: deps.fetch });
+  const sent = await sendWithBudget(deps, env, key, { from: env.from, to: env.ownerEmail, ...mail });
+  if (!sent.ok && sent.code === 'budget') {
+    deps.log(`weekly-email kind=${kind} status=200 skipped code=budget`);
+    return json(200, { skipped: 'budget', kind });
+  }
   if (!sent.ok) {
     deps.log(`weekly-email kind=${kind} status=502 send_failed code=${sent.code}`);
     return json(502, { error: 'unavailable' });

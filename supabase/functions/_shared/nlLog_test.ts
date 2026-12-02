@@ -4,7 +4,9 @@ import { assertEquals, assertFalse } from '@std/assert';
 const LINE_RE = /^[a-z0-9_]{1,40}( \{("[a-z0-9_]+":[0-9]+,?)*\})?$/;
 
 async function load() {
-  return await import('./nlLog.ts');
+  const m = await import('./nlLog.ts');
+  m.resetCapturedLogs();
+  return m;
 }
 
 Deno.test('AC-X-04 nlLog lines match the spec regex', async () => {
