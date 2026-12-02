@@ -23,7 +23,7 @@ npm test           # Vitest; scripts/m0-repo.test.mjs reads out/, so build first
 npm run test:functions   # Deno tests for the Edge Functions (needs Deno 2)
 npm run db:start   # local Supabase stack (sets local-only auth env; don't run bare `supabase start`)
 npm run db:reset
-npm run db:test    # pgTAP
+npm run db:test    # pgTAP (`supabase/tests/*.test.sql` only; fixture SQL under `supabase/tests/fixtures/` is not a suite)
 npm run db:test:rest # PostgREST-level manifest test (needs the running local stack; env from `supabase status -o env`)
 npm run test:visual # fixture build + Playwright visual checks (phone and desktop, light and dark; also builds the empty and error state variants into out-empty/ and out-error/; includes e2e/interactions.spec.ts); needs `npx playwright install chromium`
 npm run test:lhci  # Lighthouse (mobile, median of 3) on test:visual's out/; needs Chrome (set CHROME_PATH locally)

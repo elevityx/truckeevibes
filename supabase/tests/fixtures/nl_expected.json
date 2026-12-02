@@ -1,6 +1,115 @@
 {
-  "W-2026-12-07": { "draft": [] },
-  "reasons": {},
-  "spread": [],
-  "subject": {}
+  "reasons": {
+    "00000000-0000-4000-8000-000000000001": {
+      "score": 100,
+      "excluded": null,
+      "reason": "base 100 (feat 50, corr 20, oneoff 15, named 10, time 5)"
+    },
+    "00000000-0000-4000-8000-000000000002": {
+      "score": 5,
+      "excluded": null,
+      "reason": "base 5 (time 5)"
+    },
+    "00000000-0000-4000-8000-000000000009": {
+      "score": 50,
+      "excluded": null,
+      "reason": "base 50 (corr 20, oneoff 15, named 10, time 5)"
+    },
+    "00000000-0000-4000-8000-000000000003": {
+      "score": 20,
+      "excluded": "not_published",
+      "reason": "base 20 (oneoff 15, time 5)"
+    },
+    "00000000-0000-4000-8000-000000000004": {
+      "score": 20,
+      "excluded": null,
+      "reason": "base 20 (oneoff 15, time 5)"
+    },
+    "00000000-0000-4000-8000-000000000005": {
+      "score": 20,
+      "excluded": "out_of_area",
+      "reason": "base 20 (oneoff 15, time 5)"
+    },
+    "00000000-0000-4000-8000-000000000006": {
+      "score": 20,
+      "excluded": "notice",
+      "reason": "base 20 (oneoff 15, time 5)"
+    },
+    "00000000-0000-4000-8000-000000000007": {
+      "score": 20,
+      "excluded": "school_internal",
+      "reason": "base 20 (oneoff 15, time 5)"
+    },
+    "00000000-0000-4000-8000-000000000008": {
+      "score": 20,
+      "excluded": "no_school",
+      "reason": "base 20 (oneoff 15, time 5)"
+    }
+  },
+  "spread": [
+    "00000000-0000-4000-8000-000000000021",
+    "00000000-0000-4000-8000-000000000049",
+    "00000000-0000-4000-8000-000000000050",
+    "00000000-0000-4000-8000-000000000051",
+    "00000000-0000-4000-8000-000000000052",
+    "00000000-0000-4000-8000-000000000053",
+    "00000000-0000-4000-8000-000000000054",
+    "00000000-0000-4000-8000-000000000028",
+    "00000000-0000-4000-8000-000000000032",
+    "00000000-0000-4000-8000-000000000035",
+    "00000000-0000-4000-8000-000000000042",
+    "00000000-0000-4000-8000-000000000043"
+  ],
+  "W-2026-12-07": {
+    "draft": [
+      {
+        "event_id": "00000000-0000-4000-8000-000000000015",
+        "letter": "A",
+        "rank": 1,
+        "score": 15,
+        "line": "Mon 2:00pm at Nl Donner Deck, Truckee.",
+        "reason": "base 15 (named 10, time 5)"
+      },
+      {
+        "event_id": "00000000-0000-4000-8000-000000000011",
+        "letter": "B",
+        "rank": 2,
+        "score": 20,
+        "line": "Tue 11:00am at Nl Kings Room, Kings Beach & North Shore.",
+        "reason": "base 20 (oneoff 15, time 5)"
+      },
+      {
+        "event_id": "00000000-0000-4000-8000-000000000001",
+        "letter": "C",
+        "rank": 3,
+        "score": 100,
+        "line": "Tue 7:00pm at Nl Test Hall, Truckee.",
+        "reason": "base 100 (feat 50, corr 20, oneoff 15, named 10, time 5)"
+      },
+      {
+        "event_id": "00000000-0000-4000-8000-000000000012",
+        "letter": "D",
+        "rank": 4,
+        "score": 30,
+        "line": "Thu 1:00pm at Nl Tahoe Stage, Tahoe City & West Shore.",
+        "reason": "base 30 (oneoff 15, named 10, time 5)"
+      },
+      {
+        "event_id": "00000000-0000-4000-8000-000000000010",
+        "letter": "E",
+        "rank": 5,
+        "score": 80,
+        "line": "Fri 12:00pm at Nl Test Hall, Truckee.",
+        "reason": "base 80 (feat 50, oneoff 15, named 10, time 5)"
+      },
+      {
+        "event_id": "00000000-0000-4000-8000-000000000014",
+        "letter": "F",
+        "rank": 6,
+        "score": 20,
+        "line": "Sun 8:00am at Nl Incline Lodge, Incline Village & Crystal Bay.",
+        "reason": "base 20 (oneoff 15, time 5)"
+      }
+    ]
+  }
 }

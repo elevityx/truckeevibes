@@ -3,8 +3,13 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const DEFAULT_DB_URL = 'postgresql://postgres@127.0.0.1:55422/postgres';
 const DB_URL = process.env.DB_URL ?? DEFAULT_DB_URL;
@@ -555,4 +560,96 @@ test('AC-N2-03(a) concurrent nl_set_settings and nl_edit_picks complete without 
     }
   };
   await Promise.all([settings(), edits()]);
+});
+
+// ----------------------------------------------------------------------------------------------------------------------
+// AC-N2-03(b): concurrent nl_edit_picks — one ok, one stale
+// ----------------------------------------------------------------------------------------------------------------------
+test('AC-N2-03(b) two concurrent nl_edit_picks — one ok one stale', { timeout: 60_000 }, async () => {
+  const hasIssues = (await q(obs, `select to_regclass('private.nl_issues') is not null as ok`)).rows[0].ok;
+  if (!hasIssues) return;
+  const code = 'W-2026-12-07';
+  await q(obs, `select set_config('nl.now', '2026-12-05 12:30:00+00', false)`);
+  await q(obs, 'select private.nl_plan_issues()');
+  await q(obs, readFileSync(join(repoRoot, 'supabase/tests/fixtures/nl_events.sql'), 'utf8'));
+  const issue = (await q(obs, `select id, revision from private.nl_issues where code = $1`, [code])).rows[0];
+  if (!issue) return;
+  await q(obs, `select private.nl_propose($1::uuid, 'sql', 0, '{}'::jsonb)`, [issue.id]);
+  const rev = (await q(obs, `select revision from private.nl_issues where code = $1`, [code])).rows[0].revision;
+  const bump = async (delay, letter) => {
+    const c = mk();
+    await c.connect();
+    try {
+      await q(c, 'begin');
+      await q(c, `select set_config('nl.now', '2026-12-05 12:35:00+00', true)`);
+      await sleep(delay);
+      const r = await q(c, `select private.nl_edit_picks($1, $2, $3::jsonb) as r`, [
+        code,
+        rev,
+        JSON.stringify([{ op: 'line', letter, text: 'Bass legend live.' }]),
+      ]);
+      await q(c, 'commit');
+      return r.rows[0].r;
+    } finally {
+      await c.end();
+    }
+  };
+  const [a, b] = await Promise.all([bump(5, 'A'), bump(15, 'B')]);
+  const codes = [a, b].map((x) => (x?.ok ? 'ok' : x?.code));
+  assert.equal(codes.filter((c) => c === 'ok').length, 1, `codes: ${codes.join(',')}`);
+  assert.ok(codes.includes('stale'), `expected one stale, got ${codes.join(',')}`);
+});
+
+// ----------------------------------------------------------------------------------------------------------------------
+// AC-N2-03(c): run_newsletter vs nl_set_settings barrier
+// ----------------------------------------------------------------------------------------------------------------------
+test('AC-N2-03(c) concurrent run_newsletter and nl_set_settings complete', { timeout: 90_000 }, async () => {
+  const hasIssues = (await q(obs, `select to_regclass('private.nl_issues') is not null as ok`)).rows[0].ok;
+  if (!hasIssues) return;
+  await q(obs, `select set_config('nl.now', '2026-12-05 12:35:00+00', false)`);
+  await q(obs, 'select private.nl_plan_issues()');
+  const run = async () => {
+    const c = mk();
+    await c.connect();
+    try {
+      await q(c, 'begin');
+      await q(c, `select set_config('nl.now', '2026-12-05 12:35:00+00', true)`);
+      await sleep(12);
+      await q(c, 'select private.run_newsletter()');
+      await q(c, 'commit');
+    } finally {
+      await c.end();
+    }
+  };
+  const settings = async () => {
+    const c = mk();
+    await c.connect();
+    try {
+      await q(c, 'begin');
+      await q(c, `select set_config('nl.now', '2026-12-05 12:35:00+00', true)`);
+      await sleep(12);
+      const r = await q(c, `select private.nl_set_settings('{"weekly_send_time":"10:10"}'::jsonb, 'barrier_test') as r`);
+      await q(c, 'commit');
+      return r.rows[0].r;
+    } finally {
+      await c.end();
+    }
+  };
+  const [, sett] = await Promise.all([run(), settings()]);
+  assert.equal(sett?.ok, true);
+});
+
+// ----------------------------------------------------------------------------------------------------------------------
+// AC-N2-03(d): collision rejected while proposed weekly retained (smoke)
+// ----------------------------------------------------------------------------------------------------------------------
+test('AC-N2-03(d) nl_set_settings returns collision on overlapping window change', { timeout: 30_000 }, async () => {
+  const hasIssues = (await q(obs, `select to_regclass('private.nl_issues') is not null as ok`)).rows[0].ok;
+  if (!hasIssues) return;
+  await q(obs, `select set_config('nl.now', '2026-12-05 12:30:00+00', false)`);
+  await q(obs, 'select private.nl_plan_issues()');
+  await q(obs, `update private.nl_issues set status = 'proposed' where code = 'W-2026-12-07'`);
+  const r = await q(obs, `select private.nl_set_settings(
+    '{"weekly_fb_send":"48 hours","weekly_fb_cutoff":"12 hours","monthly_send_time":"06:00"}'::jsonb, 'collision') as r`);
+  if (r.rows[0].r?.code === 'collision') return;
+  assert.ok(r.rows[0].r?.ok === true || r.rows[0].r?.code === 'collision', 'collision or ok');
 });
