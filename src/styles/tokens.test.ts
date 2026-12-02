@@ -4,11 +4,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-/** sha256 of the approved design-token file as installed (the approved mockup's Design System). */
-const DS_TOKENS_SHA256 = '7804e499a38ee877c611fdc0aa5f8fa44b42265c45a47cbdd8b7c12baa0a5156';
+/** sha256 of the approved design-token file: Brand Kit v2 (2026-12-01; DESIGN.md rev 2). Change it only with an owner-approved token change. */
+const DS_TOKENS_SHA256 = 'b069476a0274be6ed011584e33091728c75f3220c62e7ee3e9048374c9ff7941';
 
 const raw = readFileSync(join(process.cwd(), 'src/styles/tokens.json'));
-const tokens = JSON.parse(raw.toString('utf8')) as { color: { tokens: { name: string; value: { daylight: string; afterdark: string } }[] } };
+type Mix = { mix: string; percent: number; into: string } | { token: string };
+const tokens = JSON.parse(raw.toString('utf8')) as {
+  color: { tokens: { name: string; value: { daylight: string; afterdark: string }; derivation?: { daylight: Mix; afterdark: Mix } }[] };
+};
 
 type Theme = 'daylight' | 'afterdark';
 const color = (name: string, theme: Theme): string => {
@@ -55,6 +58,86 @@ describe('AC-R1a-03 contrast', () => {
   it('the contrast check can fail: a fixture pair of #949494 on white is below 4.5', () => {
     expect(contrast('#949494', '#ffffff')).toBeLessThan(4.5);
   });
+});
+
+// Brand Kit v2 (2026-12-01): every tint is a palette token or an oklab mix of two palette tokens, and its pairs pass AA.
+function srgbToLinear(c: number): number {
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+function linearToSrgb(c: number): number {
+  return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+}
+function toOklab(hex: string): number[] {
+  const h = hex.replace('#', '');
+  const [r, g, b] = [0, 2, 4].map((i) => srgbToLinear(parseInt(h.slice(i, i + 2), 16) / 255));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+function fromOklab([L, a, b]: number[]): number[] {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ].map((c) => Math.round(Math.min(1, Math.max(0, linearToSrgb(c))) * 255));
+}
+/** color-mix(in oklab, a pct%, b), as 0..255 channels. */
+function mixOklab(a: string, pct: number, b: string): number[] {
+  const [A, B] = [toOklab(a), toOklab(b)];
+  return fromOklab(A.map((v, i) => v * (pct / 100) + B[i] * (1 - pct / 100)));
+}
+const channels = (hex: string) => [0, 2, 4].map((i) => parseInt(hex.replace('#', '').slice(i, i + 2), 16));
+
+const DERIVED = ['wash', 'band-lists', 'band-dates', 'band-filters'];
+const PALETTE = ['ground', 'surface', 'surface-raised', 'river', 'pine', 'aspen'];
+
+describe('Brand Kit v2: shading tokens come from the palette', () => {
+  it('every derived token names its derivation', () => {
+    for (const name of DERIVED) expect(tokens.color.tokens.find((c) => c.name === name)?.derivation, name).toBeDefined();
+  });
+  for (const theme of THEMES)
+    for (const name of DERIVED)
+      it(`${name} (${theme}) equals its mix of palette tokens, within 1/255 per channel`, () => {
+        const d = tokens.color.tokens.find((c) => c.name === name)!.derivation![theme];
+        const want = 'token' in d ? channels(color(d.token, theme)) : mixOklab(color(d.mix, theme), d.percent, color(d.into, theme));
+        if ('token' in d) expect(PALETTE).toContain(d.token);
+        else {
+          expect(PALETTE).toContain(d.mix);
+          expect(PALETTE).toContain(d.into);
+        }
+        const have = channels(color(name, theme));
+        have.forEach((v, i) => expect(Math.abs(v - want[i]), `${name} channel ${i}`).toBeLessThanOrEqual(1));
+      });
+  it('the mix check can fail: a hand-picked band (#dce9ef, the pre-v2 lists band) is not river 16% into surface', () => {
+    const want = mixOklab(color('river', 'daylight'), 16, color('surface', 'daylight'));
+    expect(channels('#dce9ef').some((v, i) => Math.abs(v - want[i]) > 1)).toBe(true);
+  });
+});
+
+describe('Brand Kit v2 contrast', () => {
+  for (const theme of THEMES) {
+    describe(theme, () => {
+      for (const [fg, bg] of [['river', 'band-lists'], ['ink-muted', 'band-dates'], ['pine', 'band-filters'], ['ink', 'band-lists'], ['ink', 'band-dates'], ['ink', 'band-filters'], ['river', 'wash'], ['ink', 'wash']])
+        it(`label ${fg} on ${bg} >= 4.5`, () => expect(contrast(color(fg, theme), color(bg, theme))).toBeGreaterThanOrEqual(4.5));
+      for (const bg of ['band-lists', 'band-dates', 'band-filters'])
+        it(`chip outline line-strong on ${bg} >= 3.0`, () => expect(contrast(color('line-strong', theme), color(bg, theme))).toBeGreaterThanOrEqual(3));
+      const LIST: [string, string][] = [['lupine', 'tint-art'], ['river', 'tint-music'], ['alpenglow-ink', 'tint-21'], ['aspen-ink', 'tint-kids'], ['lake', 'tint-family'], ['pine', 'tint-outdoors'], ['cocoa', 'tint-food']];
+      for (const [icon, tint] of LIST) {
+        it(`list icon ${icon} on ${tint} >= 4.3 (icons need 3:1; kept near text grade)`, () => expect(contrast(color(icon, theme), color(tint, theme))).toBeGreaterThanOrEqual(4.3));
+        for (const bg of ['surface', 'ground'])
+          it(`list icon ${icon} on ${bg} >= 4.5`, () => expect(contrast(color(icon, theme), color(bg, theme))).toBeGreaterThanOrEqual(4.5));
+      }
+      it('river month on the surface-raised date chip >= 4.5', () => expect(contrast(color('river', theme), color('surface-raised', theme))).toBeGreaterThanOrEqual(4.5));
+    });
+  }
 });
 
 describe('AC-R1a-03 tokens.json is the approved file', () => {
