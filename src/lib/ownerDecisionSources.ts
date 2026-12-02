@@ -10,6 +10,7 @@ export const OWNER_DECISION_SOURCES: readonly OwnerDecisionSource[] = [
   { slug: 'palisades-tahoe', name: 'Palisades Tahoe', frequency: 'mwf', ua: 'bot' },
   { slug: 'donner-memorial-sp', name: 'Donner Memorial State Park', frequency: 'mwf', ua: 'bot' },
   { slug: 'clair-tappaan', name: 'Clair Tappaan Lodge', frequency: 'mwf', ua: 'bot' },
+  { slug: 'homewood', name: 'Homewood Mountain Resort', frequency: 'mwf', ua: 'bot' },
   { slug: 'tcpud-rec1', name: 'Tahoe City PUD programs', frequency: 'weekly', ua: 'bot' },
 ];
 

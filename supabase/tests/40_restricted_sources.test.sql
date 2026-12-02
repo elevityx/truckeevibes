@@ -203,7 +203,7 @@ select pg_temp.eq($$(select string_agg(slug||':'||family||':'||class||':'||trust
   'clair-tappaan:elfsight:venue:review:true:true:true:24h:1:feed:honest,donner-memorial-sp:parks_ca_cards:municipal:review:true:true:true:24h:1:html:honest,palisades-tahoe:alterra_events:venue:review:true:true:true:24h:1:html:honest,tcpud-rec1:rec1_catalog:municipal:review:true:true:true:168h:12:html+api:honest',
   'AC-B3A-18 four restricted rows');
 
-select pg_temp.t($$(select count(*) = 0 from public.sources where slug = 'homewood')$$, 'AC-B3A-18 no homewood row');
+select pg_temp.t($$(select count(*) = 1 from public.sources where slug = 'homewood' and config ->> 'readMode' = 'honest')$$, 'AC-B3A-18 homewood comes only from 20261201000700 (Amendment H), not from this migration');
 
 update public.sources set next_due_at = now() - interval '1 hour' where slug in ('palisades-tahoe','donner-memorial-sp','clair-tappaan','tcpud-rec1');
 select pg_temp.eq($$(select count(*) from jsonb_array_elements(public.svc_issue_run_grants() -> 'grants') g where g #>> '{source,slug}' in ('palisades-tahoe','donner-memorial-sp','clair-tappaan','tcpud-rec1'))$$, '0', 'AC-B3A-19 no scheduled grant');

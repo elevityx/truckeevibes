@@ -37,15 +37,20 @@ describe('AC-B3A-27 ownerDecisionSources', () => {
     }
   });
 
-  it('every ua bot slug has readMode honest in B3a migration and vice versa', () => {
+  it('every ua bot slug has readMode honest in the migration that inserts it, and vice versa (Amendment H)', () => {
+    const lines = MIGRATION_FILES.flatMap((t) => t.split('\n'));
     const botSlugs = OWNER_DECISION_SOURCES.filter((s) => s.ua === 'bot').map((s) => s.slug);
     for (const slug of botSlugs) {
-      expect(MIGRATION_B3A).toMatch(new RegExp(`'${slug}'[\\s\\S]*readMode`));
-      expect(MIGRATION_B3A).toContain('"readMode":"honest"');
+      const line = lines.find((l) => l.includes(`values ('${slug}',`));
+      expect(line, slug).toBeTruthy();
+      expect(line, slug).toContain('"readMode":"honest"');
     }
-    for (const slug of ['palisades-tahoe', 'donner-memorial-sp', 'clair-tappaan', 'tcpud-rec1']) {
+    const honestSlugs = lines.filter((l) => l.includes('"readMode":"honest"')).map((l) => /values \('([a-z0-9-]+)',/.exec(l)?.[1]);
+    for (const slug of honestSlugs) expect(botSlugs, String(slug)).toContain(slug);
+    for (const slug of ['palisades-tahoe', 'donner-memorial-sp', 'clair-tappaan', 'tcpud-rec1', 'homewood']) {
       expect(botSlugs).toContain(slug);
     }
+    expect(MIGRATION_B3A).toContain('"readMode":"honest"');
   });
 
   it('OWNER_DECISION_NAMES is the name set', () => {
@@ -61,12 +66,14 @@ describe('AC-B3A-27 ownerDecisionSources', () => {
     expect(listNames(['A', 'B', 'C'])).toBe('A, B and C');
   });
 
-  it('does not list Homewood', () => {
-    expect(OWNER_DECISION_SOURCES.some((s) => /homewood/i.test(s.slug))).toBe(false);
+  it('lists Homewood as an honest Mon/Wed/Fri source (Amendment H)', () => {
+    expect(OWNER_DECISION_SOURCES.filter((s) => s.slug === 'homewood')).toEqual([
+      { slug: 'homewood', name: 'Homewood Mountain Resort', frequency: 'mwf', ua: 'bot' },
+    ]);
   });
 
-  it('bot and curl slugs are disjoint and cover ten sources', () => {
-    expect(OWNER_DECISION_SOURCES).toHaveLength(10);
+  it('bot and curl slugs are disjoint and cover eleven sources', () => {
+    expect(OWNER_DECISION_SOURCES).toHaveLength(11);
   });
 });
 
@@ -78,8 +85,11 @@ describe('AC-B3A-28 AGENTS.md', () => {
   it('documents source-stop.sh at least twice', () => {
     expect((agents.match(/scripts\/source-stop\.sh/g) ?? []).length).toBeGreaterThanOrEqual(2);
   });
-  it('documents Homewood deferral', () => {
-    expect((agents.match(/lat 39\.084 < 39\.09/g) ?? []).length).toBeGreaterThanOrEqual(1);
+  it('documents the Homewood region edge (Amendment H)', () => {
+    expect(agents).toMatch(/lat 39\.07/);
+    expect(agents).toMatch(/`homewood`/);
+    expect(agents).toContain('20261201000700_homewood.sql');
+    expect(agents).not.toContain('lat 39.084 < 39.09');
   });
 });
 
