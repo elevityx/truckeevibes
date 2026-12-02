@@ -1012,6 +1012,36 @@ select is((select count(*)::int from private.nl_alerts where kind = 'send_config
           'N1a-1 send_config alert when work is due and vault is unset');
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- Amendment N1a-2 (Bugbot PR #115: reopt clears lifecycle fields; fresh_link respects enroll gate)
+-- ---------------------------------------------------------------------------------------------------------------------
+set local nl.now = '2033-03-01 10:00:00+00';
+select pg_temp.rs();
+select pg_temp.mkact('n1a2-pause@example.test', 91001);
+set local nl.now = '2033-03-01 11:00:00+00';
+select is(pg_temp.rc(pg_temp.w_pause('n1a2-pause@example.test', 1, '2033-04-01 11:00:00+00', 2)), 'ok', 'N1a-2 setup: paused two weeks');
+select is(pg_temp.rc(pg_temp.w_unsub('n1a2-pause@example.test', 1, null, true)), 'ok', 'N1a-2 setup: unsubscribed with undo');
+select is((select status from private.nl_subscribers where email = 'n1a2-pause@example.test'), 'unsubscribed', 'N1a-2 ... unsubscribed');
+select ok((select paused_until is not null and unsubscribed_at is not null and undo_nonce is not null
+              from private.nl_subscribers where email = 'n1a2-pause@example.test'), 'N1a-2 ... pause and undo fields set before re-opt');
+set local nl.now = '2033-03-02 10:00:00+00';
+select is(pg_temp.sub('n1a2-pause@example.test', 91002), 'confirm', 'N1a-2 re-opt from unsubscribed -> confirm');
+select is(pg_temp.jk(pg_temp.conf(91002), 'ok'), 'true', 'N1a-2 confirm after pause/unsub/re-opt -> ok');
+select ok((select paused_until is null and unsubscribed_at is null and undo_nonce is null and undo_expires_at is null
+              from private.nl_subscribers where email = 'n1a2-pause@example.test'), 'N1a-2 reopt confirm clears paused_until, unsubscribed_at, undo_nonce, undo_expires_at');
+select is((select status from private.nl_subscribers where email = 'n1a2-pause@example.test'), 'active', 'N1a-2 ... active again');
+
+set local nl.now = '2033-03-03 10:00:00+00';
+select pg_temp.rs();
+delete from private.nl_abuse_counters;
+select pg_temp.mkact('n1a2-fresh@example.test', 92001);
+update private.nl_settings set enroll_open = false, rehearsal_hashes = '{}';
+set local nl.now = '2033-03-03 10:30:00+00';
+select is(pg_temp.jk(pg_temp.w_fresh('n1a2-fresh@example.test', 1), 'act'), 'none', 'N1a-2 svc_nl_fresh_link with enroll_open false -> act none');
+select is((select count(*)::int from private.nl_outbox o join private.nl_subscribers s on s.id = o.subscriber_id
+              where s.email = 'n1a2-fresh@example.test' and o.kind = 'fresh_link'), 0, 'N1a-2 ... no fresh_link outbox row queued');
+select pg_temp.rs();
+
+-- ---------------------------------------------------------------------------------------------------------------------
 -- AC-X-02 grants of the newsletter functions
 -- ---------------------------------------------------------------------------------------------------------------------
 create function pg_temp.fn_grantees(p_oid oid) returns text language sql as $$

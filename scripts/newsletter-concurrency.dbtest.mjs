@@ -395,6 +395,57 @@ test('N1a-1 retention vs subscribe renewal keeps the subscriber', { timeout: 60_
   assert.ok(ob.rows[0].n >= 1);
 });
 
+test('N1a-2 two concurrent confirmations with one held uncommitted → one supabase_pro alert', { timeout: 120_000 }, async () => {
+  await enrollOpen();
+  await q(obs, 'delete from private.nl_alerts where dedupe_key like $1', ['supabase_pro:%']);
+  await q(obs, `delete from private.nl_outbox where subscriber_id in (select id from private.nl_subscribers where email like 'c250-%')`);
+  await q(obs, `delete from private.nl_challenges where email_hash in (select email_hash from private.nl_subscribers where email like 'c250-%')`);
+  await q(obs, `delete from private.nl_prefs where subscriber_id in (select id from private.nl_subscribers where email like 'c250-%')`);
+  await q(obs, `delete from private.nl_subscribers where email like 'c250-%'`);
+  await q(obs, `insert into private.nl_subscribers (email, email_hash, status, source, wording_version)
+      select 'c250-fill-' || g || '@example.test', extensions.digest('c250-fill-' || g || '@example.test', 'sha256'), 'active', 'sheet', 'privacy-2026-12'
+        from generate_series(1, 248) g`);
+  const t0 = '2032-12-02 10:00:00+00';
+  const emA = `c250-a-${sfx}@example.test`;
+  const emB = `c250-b-${sfx}@example.test`;
+  await subscribeCommitted(emA, 8391, t0);
+  await subscribeCommitted(emB, 8392, t0);
+  const holdA = async () => {
+    const c = mk();
+    await c.connect();
+    try {
+      await q(c, 'begin');
+      await q(c, 'set local role service_role');
+      await q(c, `select set_config('nl.now', '2032-12-02 10:05:00+00', true)`);
+      await q(c, `select public.svc_nl_confirm($1)`, [sec(8391)]);
+      await sleep(12);
+      await q(c, 'commit');
+    } catch (e) {
+      await q(c, 'rollback').catch(() => {});
+      throw e;
+    } finally {
+      await c.end();
+    }
+  };
+  const confirmB = async () => {
+    await sleep(5);
+    const c = mk();
+    await c.connect();
+    try {
+      await q(c, 'begin');
+      await q(c, 'set local role service_role');
+      await q(c, `select set_config('nl.now', '2032-12-02 10:05:00+00', true)`);
+      await q(c, `select public.svc_nl_confirm($1)`, [sec(8392)]);
+      await q(c, 'commit');
+    } finally {
+      await c.end();
+    }
+  };
+  await Promise.all([holdA(), confirmB()]);
+  const alerts = await q(obs, `select count(*)::int n from private.nl_alerts where dedupe_key = 'supabase_pro:250'`);
+  assert.equal(alerts.rows[0].n, 1);
+});
+
 test('N1a-1 two concurrent confirmations crossing 250 active subscribers → one supabase_pro alert', { timeout: 120_000 }, async () => {
   await enrollOpen();
   await q(obs, 'delete from private.nl_alerts where dedupe_key like $1', ['supabase_pro:%']);
