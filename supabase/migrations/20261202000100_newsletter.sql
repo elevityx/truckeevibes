@@ -90,6 +90,8 @@ create table if not exists private.nl_outbox (
   error_code text null check (error_code is null or error_code ~ '^[a-z0-9_]{1,40}$'),
   created_at timestamptz not null default now(), done_at timestamptz null);
 create index if not exists nl_outbox_due_idx on private.nl_outbox (state, not_before) where state in ('queued','attempting');
+create index if not exists nl_outbox_subscriber_id_idx on private.nl_outbox (subscriber_id);
+create index if not exists nl_outbox_challenge_id_idx on private.nl_outbox (challenge_id);
 
 create table if not exists private.nl_mail_budget (
   period_kind text not null check (period_kind in ('day','month')), period date not null,
@@ -181,6 +183,20 @@ language sql security definer set search_path = '' as $$
   values (p_key, p_kind, coalesce(p_detail, '{}'::jsonb), private.nl_now()) on conflict (dedupe_key) do nothing
 $$;
 
+-- Subscriber-hash serialization (subscribe vs suppression and other per-address paths).
+create or replace function private.nl_email_xact_lock(p_h bytea) returns void
+language sql security definer set search_path = '' as $$
+  select pg_advisory_xact_lock(hashtext('nl:' || encode(p_h, 'hex')))
+$$;
+
+create or replace function private.nl_maybe_supabase_pro() returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_n integer;
+begin
+  select count(*)::int into v_n from private.nl_subscribers s where s.status = 'active';
+  if v_n >= 250 then perform private.nl_alert('supabase_pro:250', 'supabase_pro', '{}'::jsonb); end if;
+end $$;
+
 -- The fence (§3.5): every awaiting_payload/queued outbox row of this subscriber or of a challenge of this hash -> skipped_revoked with
 -- the payload erased. Rows already `attempting` are left to svc_nl_prepare's re-check (same subscriber row lock). Returns rows changed.
 create or replace function private.nl_fence(p_sub uuid, p_hash bytea) returns integer
@@ -202,6 +218,7 @@ create or replace function private.nl_suppress_apply(p_hash bytea, p_reason text
 language plpgsql security definer set search_path = '' as $$
 declare v_now timestamptz := private.nl_now(); v_new integer; v_has boolean; v_chg boolean := false; sub private.nl_subscribers;
 begin
+  perform private.nl_email_xact_lock(p_hash);
   insert into private.nl_suppressions (email_hash, reason, at) values (p_hash, p_reason, v_now) on conflict (email_hash) do nothing;
   get diagnostics v_new = row_count;
   select * into sub from private.nl_subscribers s where s.email_hash = p_hash for update;
@@ -310,20 +327,23 @@ begin
   v_rehearsal := v_h = any (s.rehearsal_hashes);
   -- 4 closed enrollment (rehearsal addresses are always allowed)
   if not s.enroll_open and not v_rehearsal then return '{"act":"none"}'::jsonb; end if;
-  -- 5 tombstone
+  -- 5 tombstone (re-checked after the per-hash lock)
   if exists (select 1 from private.nl_suppressions x where x.email_hash = v_h) then return '{"act":"none"}'::jsonb; end if;
-  -- 6 limits: one advisory lock serializes every counter decision (the caps hold under concurrency, refused calls create no row)
+  perform private.nl_email_xact_lock(v_h);
+  if exists (select 1 from private.nl_suppressions x where x.email_hash = v_h) then return '{"act":"none"}'::jsonb; end if;
+  -- 6 limits: one advisory lock serializes every counter decision (refusals are decided before any increment)
   perform pg_advisory_xact_lock(7311046202);
   if exists (select 1 from private.nl_challenges c where c.secret_hash = p_secret_hash) then return '{"act":"none"}'::jsonb; end if;
-  if not private.nl_rate(v_h, p_ip_key, s.trust_xff, v_now) then return '{"act":"none"}'::jsonb; end if;
-  -- 7 by subscriber status
   select * into sub from private.nl_subscribers x where x.email_hash = v_h for update;
   if not found then
+    if not private.nl_rate(v_h, p_ip_key, s.trust_xff, v_now) then return '{"act":"none"}'::jsonb; end if;
     insert into private.nl_subscribers (email, email_hash, status, wording_version, source, created_at, rehearsal)
       values (v_email, v_h, 'pending', s.wording_version, p_source, v_now, v_rehearsal) returning * into sub;
   elsif sub.status = 'pending' then
+    if not private.nl_rate(v_h, p_ip_key, s.trust_xff, v_now) then return '{"act":"none"}'::jsonb; end if;
     update private.nl_subscribers set wording_version = s.wording_version, source = p_source where id = sub.id;
   elsif sub.status = 'unsubscribed' then
+    if not private.nl_rate(v_h, p_ip_key, s.trust_xff, v_now) then return '{"act":"none"}'::jsonb; end if;
     v_reopt := true;
     update private.nl_subscribers set wording_version = s.wording_version, source = p_source where id = sub.id;
   elsif sub.status = 'active' then
@@ -331,6 +351,7 @@ begin
                 where o.kind = 'already' and o.subscriber_id = sub.id and o.created_at > v_now - interval '24 hours') then
       return '{"act":"none"}'::jsonb;
     end if;
+    if not private.nl_rate(v_h, p_ip_key, s.trust_xff, v_now) then return '{"act":"none"}'::jsonb; end if;
     insert into private.nl_outbox (kind, subscriber_id, sub_version, state, not_before, created_at)
       values ('already', sub.id, sub.token_version, 'awaiting_payload', v_now, v_now) returning id into v_ob;
     return jsonb_build_object('act', 'already', 'outbox', v_ob, 'public_id', sub.public_id, 'version', sub.token_version,
@@ -411,6 +432,7 @@ begin
   update private.nl_challenges set consumed_at = v_now where id = c.id;
   update private.nl_challenges set superseded_at = v_now
    where email_hash = c.email_hash and id <> c.id and consumed_at is null and superseded_at is null;
+  perform private.nl_maybe_supabase_pro();
   return jsonb_build_object('ok', true, 'public_id', sub.public_id, 'version', v_ver);
 end $$;
 
@@ -521,6 +543,7 @@ begin
   update private.nl_subscribers set status = 'active', undo_nonce = null, undo_expires_at = null where id = sub.id;
   insert into private.nl_consent_log (email_hash, action, wording_version, source, at)
     values (sub.email_hash, 'undo', sub.wording_version, sub.source, v_now);
+  perform private.nl_maybe_supabase_pro();
   return '{"ok":true}'::jsonb;
 end $$;
 
@@ -557,13 +580,15 @@ begin
   if not found or sub.token_version is distinct from p_version or sub.status not in ('active', 'unsubscribed') then
     return '{"act":"none"}'::jsonb;
   end if;
+  perform private.nl_email_xact_lock(sub.email_hash);
   if exists (select 1 from private.nl_suppressions x where x.email_hash = sub.email_hash) then return '{"act":"none"}'::jsonb; end if;
   perform pg_advisory_xact_lock(7311046202);
-  if not private.nl_rate(sub.email_hash, p_ip_key, s.trust_xff, v_now) then return '{"act":"none"}'::jsonb; end if;
   select * into sub from private.nl_subscribers x where x.id = sub.id for update;
   if not found or sub.token_version is distinct from p_version or sub.status not in ('active', 'unsubscribed') then
     return '{"act":"none"}'::jsonb;
   end if;
+  if exists (select 1 from private.nl_suppressions x where x.email_hash = sub.email_hash) then return '{"act":"none"}'::jsonb; end if;
+  if not private.nl_rate(sub.email_hash, p_ip_key, s.trust_xff, v_now) then return '{"act":"none"}'::jsonb; end if;
   insert into private.nl_outbox (kind, subscriber_id, sub_version, state, not_before, created_at)
     values ('fresh_link', sub.id, sub.token_version, 'awaiting_payload', v_now, v_now) returning id into v_ob;
   return jsonb_build_object('act', 'fresh_link', 'outbox', v_ob, 'public_id', sub.public_id, 'version', sub.token_version,
@@ -901,7 +926,8 @@ begin
   if p_by is null or p_by !~ '^[a-z_]{2,20}$' then raise exception 'invalid_input' using errcode = '22023', detail = 'by'; end if;
   if p is null or jsonb_typeof(p) <> 'object' then return v_bad; end if;
   for k, v in select e.key, e.value from jsonb_each(p) e loop
-    if k in ('enroll_open', 'send_on', 'budget_senders_confirmed', 'trust_xff', 'require_owner_ok', 'commercial_content') then
+    if k in ('enroll_open', 'send_on') then return v_bad;
+    elsif k in ('budget_senders_confirmed', 'trust_xff', 'require_owner_ok', 'commercial_content') then
       if jsonb_typeof(v) <> 'boolean' then return v_bad; end if;
     elsif k in ('limit_day', 'limit_month', 'confirm_cap_day', 'other_senders_day', 'other_senders_month') then
       if jsonb_typeof(v) <> 'number' or (v #>> '{}')::numeric <> trunc((v #>> '{}')::numeric) then return v_bad; end if;
@@ -921,8 +947,6 @@ begin
   insert into private.nl_settings (id) values (1) on conflict (id) do nothing;
   begin
     update private.nl_settings x set
-      enroll_open = case when (p -> 'enroll_open') is not null then (p ->> 'enroll_open')::boolean else x.enroll_open end,
-      send_on = case when (p -> 'send_on') is not null then (p ->> 'send_on')::boolean else x.send_on end,
       rehearsal_hashes = case when (p -> 'rehearsal_hashes') is not null
                               then coalesce((select array_agg(decode(a.value #>> '{}', 'hex') order by a.ord)
                                                from jsonb_array_elements(p -> 'rehearsal_hashes') with ordinality a(value, ord)),
@@ -987,18 +1011,25 @@ end $$;
 -- 12 Retention (§3.6, N1 tables only). Sets nl.retention = on locally so the consent-log delete is allowed, off again at the end.
 create or replace function private.nl_retention() returns void
 language plpgsql security definer set search_path = '' as $$
-declare v_now timestamptz := private.nl_now();
+declare v_now timestamptz := private.nl_now(); d record;
 begin
   perform set_config('nl.retention', 'on', true);
-  -- pending subscribers whose newest challenge expired more than 24 h ago (challenges and outbox rows go with them)
-  with doomed as (
+  -- pending subscribers whose newest challenge expired more than 24 h ago: lock subscriber first, re-check, then delete
+  for d in
     select s.id, s.email_hash from private.nl_subscribers s
      where s.status = 'pending'
        and coalesce((select max(c.expires_at) from private.nl_challenges c where c.email_hash = s.email_hash), s.created_at)
-           < v_now - interval '24 hours'),
-  gone_challenges as (
-    delete from private.nl_challenges c where c.email_hash in (select d.email_hash from doomed d) returning c.id)
-  delete from private.nl_subscribers s where s.id in (select d.id from doomed d);
+           < v_now - interval '24 hours'
+     for update skip locked
+  loop
+    if exists (select 1 from private.nl_subscribers s where s.id = d.id and s.status = 'pending'
+               and coalesce((select max(c.expires_at) from private.nl_challenges c where c.email_hash = s.email_hash), s.created_at)
+                   < v_now - interval '24 hours') then
+      delete from private.nl_challenges c where c.email_hash = d.email_hash
+        and not exists (select 1 from private.nl_subscribers s2 where s2.email_hash = c.email_hash and s2.id <> d.id);
+      delete from private.nl_subscribers s where s.id = d.id;
+    end if;
+  end loop;
   -- challenges: 7 days after they expired (consumed and superseded rows included)
   delete from private.nl_challenges c where c.expires_at < v_now - interval '7 days';
   -- outbox
@@ -1041,14 +1072,22 @@ begin
     update private.nl_worker w set retention_day = v_today where w.id = 1 and (w.retention_day is null or w.retention_day < v_today);
     if found then perform private.nl_retention(); end if;
   exception when others then
+    perform private.nl_alert('retention_failed:' || v_today::text, 'retention_failed', '{}'::jsonb);
     null;   -- the claim of today's run rolls back with the failed retention; the next minute tries again
   end;
   v_wake := public.svc_nl_wake_due();
   if coalesce((v_wake ->> 'outbox')::integer, 0) + coalesce((v_wake ->> 'issues')::integer, 0) = 0 then return; end if;
   select decrypted_secret into v_url from vault.decrypted_secrets where name = 'nl_function_url';
   select decrypted_secret into v_key from vault.decrypted_secrets where name = 'nl_cron_secret';
-  if coalesce(v_url, '') = '' or coalesce(v_key, '') = '' then return; end if;   -- not configured: no-op
-  if not private.nl_url_ok(v_url) then return; end if;                             -- only ever this project's function
+  if coalesce(v_url, '') = '' or coalesce(v_key, '') = '' then
+    perform private.nl_alert('send_config:' || (v_now at time zone 'UTC')::date::text, 'send_config',
+      jsonb_build_object('code', case when coalesce(v_url, '') = '' then 'url_missing' else 'secret_missing' end));
+    return;
+  end if;
+  if not private.nl_url_ok(v_url) then
+    perform private.nl_alert('send_config:' || (v_now at time zone 'UTC')::date::text, 'send_config', '{"code":"url_bad"}'::jsonb);
+    return;
+  end if;
   perform net.http_post(
     url := v_url,
     headers := jsonb_build_object('Authorization', 'Bearer ' || v_key, 'Content-Type', 'application/json'),
