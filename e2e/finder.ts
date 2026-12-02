@@ -3,6 +3,9 @@ import { expect, type Page } from '@playwright/test';
 export async function openWhen(page: Page) {
   const t = page.locator('button.whenbtn');
   if ((await t.count()) === 0 || !(await t.isVisible())) return;
-  if ((await t.getAttribute('aria-expanded')) !== 'true') await t.click();
+  if ((await t.getAttribute('aria-expanded')) !== 'true') {
+    await t.click();
+    await page.waitForTimeout(200); // chevron rotation (var(--motion-duration))
+  }
   await expect(t).toHaveAttribute('aria-expanded', 'true');
 }

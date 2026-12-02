@@ -90,7 +90,7 @@
   .tiles::-webkit-scrollbar{display:none}
   .tiles.mid{-webkit-mask-image:linear-gradient(to right, transparent, black 40px, black calc(100% - 56px), transparent); mask-image:linear-gradient(to right, transparent, black 40px, black calc(100% - 56px), transparent)}
   .tiles.end{-webkit-mask-image:linear-gradient(to right, transparent, black 40px); mask-image:linear-gradient(to right, transparent, black 40px)}
-  .tile{flex:none; scroll-snap-align:start; gap:7px; min-height:44px; padding:0 12px; border:1.5px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--surface); white-space:nowrap}
+  .tile{flex:none; scroll-snap-align:start; scroll-margin-inline:48px 64px; gap:7px; min-height:44px; padding:0 12px; border:1.5px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--surface); white-space:nowrap}
   .tile.on{border-color:var(--river)}
   .tile .glyph{width:19px; height:19px}
   .tile .n{margin-left:2px; font-size:var(--fs-list-count-sm); line-height:var(--lh-list-count-sm)}
