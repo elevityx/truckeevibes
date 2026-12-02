@@ -78,8 +78,13 @@ create function pg_temp.h(p_text text) returns text language sql as $$
   select '''\x' || encode(extensions.digest(convert_to(p_text, 'UTF8'), 'sha256'), 'hex') || '''::bytea' $$;
 create function pg_temp.store(p_id uuid, p_worker text, p_text text, p_hash text default null) returns text language sql as $$
   select pg_temp.sv(format('public.svc_nl_store_payload(%L, %L::uuid, %L, %s)', 'nl:' || p_id, p_worker, p_text, coalesce(p_hash, pg_temp.h(p_text)))) $$;
+-- prepare -> 'go' only for exactly {"go":true}; a refusal -> its code; anything else (an RPC error, a malformed answer) comes back
+-- as the raw text, so a failing call can never pass as 'go' (Amendment N3a-1 #4)
 create function pg_temp.prep(p_id uuid, p_worker text) returns text language sql as $$
-  select coalesce(pg_temp.svj(format('public.svc_nl_prepare(%L, %L::uuid)', 'nl:' || p_id, p_worker)) ->> 'code', 'go') $$;
+  select case when pg_temp.jb(t) = '{"go":true}'::jsonb then 'go'
+              when pg_temp.jb(t) ->> 'go' = 'false' and pg_temp.jb(t) ? 'code' then pg_temp.jb(t) ->> 'code'
+              else 'RAW:' || t end
+    from (select pg_temp.sv(format('public.svc_nl_prepare(%L, %L::uuid)', 'nl:' || p_id, p_worker)) t) z $$;
 create function pg_temp.mark(p_id uuid, p_worker text, p_result text, p_retry int default null) returns text language sql as $$
   select pg_temp.sv(format('public.svc_nl_mark(%L, %L::uuid, %L, %L, %L, %s)', 'nl:' || p_id, p_worker, p_result,
     case when p_result = 'sent' then 're-' || left(p_id::text, 8) end, case when p_result <> 'sent' then 'http_x' end,
@@ -89,8 +94,9 @@ create function pg_temp.claim(p_code text, p_worker text, p_limit int default 10
   select coalesce((select jsonb_agg(e -> 'id' order by e ->> 'id') from jsonb_array_elements(
     pg_temp.svj(format('(select coalesce(jsonb_agg(to_jsonb(c)), ''[]''::jsonb) from public.svc_nl_issue_claim(%L::uuid, %L::uuid, %s) c)',
                        pg_temp.iid(p_code), p_worker, p_limit))) e), '[]'::jsonb) $$;
-create function pg_temp.mat(p_code text) returns jsonb language sql as $$
-  select pg_temp.svj(format('public.svc_nl_materialize(%L::uuid)', pg_temp.iid(p_code))) $$;
+-- materialize with the sender's site origin (SITE_URL; Amendment N3a-1 #4)
+create function pg_temp.mat(p_code text, p_site text default 'https://truckeevibes.com') returns jsonb language sql as $$
+  select pg_temp.svj(format('public.svc_nl_materialize(%L::uuid, %L)', pg_temp.iid(p_code), p_site)) $$;
 create function pg_temp.fin(p_code text) returns jsonb language sql as $$
   select pg_temp.svj(format('public.svc_nl_issue_finalize(%L::uuid)', pg_temp.iid(p_code))) $$;
 create function pg_temp.istat(p_code text) returns text language sql as $$
@@ -244,7 +250,7 @@ select is((select count(*)::int from pg_indexes where schemaname = 'private' and
 create temp table n3fn (sig text, call text);
 insert into n3fn values
   ('svc_nl_issue_due()', 'public.svc_nl_issue_due()'),
-  ('svc_nl_materialize(uuid)', 'public.svc_nl_materialize(gen_random_uuid())'),
+  ('svc_nl_materialize(uuid, text)', $$public.svc_nl_materialize(gen_random_uuid(), 'https://truckeevibes.com')$$),
   ('svc_nl_issue_claim(uuid, uuid, integer)', 'public.svc_nl_issue_claim(gen_random_uuid(), gen_random_uuid(), 1)'),
   ('svc_nl_store_payload(text, uuid, text, bytea)', $$public.svc_nl_store_payload('nl:' || gen_random_uuid(), gen_random_uuid(), '{}', '\x00'::bytea)$$),
   ('svc_nl_issue_skip(uuid, text)', $$public.svc_nl_issue_skip(gen_random_uuid(), 'content_gate')$$),
@@ -334,12 +340,24 @@ select is(pg_temp.istate('W-2026-12-07-R1'), (select s from r1s), 'AC-N3-16 run_
 select is((select string_agg(code || ':' || rehearsal::text, ',' order by code) from public.svc_nl_issue_due()), 'W-2026-12-07-R1:true',
   'AC-N3-16 with send_on false only the rehearsal issue is due');
 select is((pg_temp.svj('public.svc_nl_wake_due()') ->> 'issues'), '1', '§7.2 svc_nl_wake_due counts the due issue');
-create temp table m_r1 as select pg_temp.mat('W-2026-12-07-R1') j;
+-- Amendment N3a-1 #1: the rehearsal audience is the CURRENT allowlist. E is listed; E2 keeps its stored rehearsal flag, but its
+-- hash was taken off rehearsal_hashes before materialization, so it gets no row.
+update private.nl_settings set rehearsal_hashes = array[private.nl_hash('e@example.test')] where id = 1;
+select pg_temp.mk_sub('e2@example.test', p_rehearsal => true, p_created => '2026-11-03 00:00Z');
+-- Amendment N3a-1 #4: the site origin comes from the sender (SITE_URL); a malformed one is refused before anything changes
+select is(pg_temp.v('service_role', format('public.svc_nl_materialize(%L::uuid, %L)', pg_temp.iid('W-2026-12-07-R1'), 'javascript:alert(1)'))
+            like 'ERR:22023|%', true, 'Amendment N3a-1 #4 a malformed site origin -> invalid_input');
+select is(pg_temp.istat('W-2026-12-07-R1'), 'locked', 'Amendment N3a-1 #4 ... and the issue is still locked');
+create temp table m_r1 as select pg_temp.mat('W-2026-12-07-R1', 'https://staging.truckeevibes.test') j;
+select is((select string_agg(p ->> 'url', ',' order by p ->> 'letter') filter (where p ->> 'url_class' = 'site')
+             from m_r1, jsonb_array_elements(j -> 'view' -> 'picks') p),
+  'https://staging.truckeevibes.test/?e=nl-send-000002', 'Amendment N3a-1 #4 a site-class pick links to the configured site origin');
 select is((select (j ->> 'rows')::int from m_r1), 1, 'AC-N3-01/16 rehearsal issue (send_on false) -> one row');
 select is((select string_agg(s.email, ',') from private.nl_sends x join private.nl_subscribers s on s.id = x.subscriber_id
             where x.issue_id = pg_temp.iid('W-2026-12-07-R1')), 'e@example.test', 'AC-N3-01/16 ... for the rehearsal subscriber E only');
 select is((select j -> 'view' from m_r1), (select view from private.nl_sent_snapshots where issue_id = pg_temp.iid('W-2026-12-07-R1')),
   'AC-N3-01 the returned view equals the stored view (rehearsal)');
+delete from private.nl_subscribers where email = 'e2@example.test';
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-N3-01 ordinary materialization (send 2026-12-07 02:00Z = Sun 18:00 PST)
@@ -468,6 +486,23 @@ select is(pg_temp.prep((select id from rr), current_setting('nl.w1')), 'go', 'AC
 select pg_temp.mark((select id from rr), current_setting('nl.w1'), 'sent');
 select is((pg_temp.fin('W-2026-12-07-R1')) ->> 'status', 'sent', 'AC-N3-16 rehearsal finalized sent');
 select is((select count(*)::int from private.nl_alerts where dedupe_key like 'issue_done:w-2026-12-07-r%'), 0, 'AC-N3-16 no issue_done alert for a rehearsal');
+-- Amendment N3a-1 #1: E's hash taken off the allowlist AFTER its payload was stored -> the next prepare revokes the row
+create temp table r2 as select pg_temp.v('postgres', $$private.nl_make_rehearsal('weekly')$$)::jsonb j;
+select is((select j ->> 'code' from r2), 'W-2026-12-07-R2', 'Amendment N3a-1 #1 a second rehearsal W-2026-12-07-R2');
+select pg_temp.clock('2026-12-07 02:12:00Z');
+select is((pg_temp.mat('W-2026-12-07-R2') ->> 'rows')::int, 1, 'Amendment N3a-1 #1 R2 materialized for the listed E');
+create temp table rr2 as select pg_temp.rid('W-2026-12-07-R2', 'e@example.test') id;
+select is(pg_temp.claim('W-2026-12-07-R2', current_setting('nl.w1')), pg_temp.ids((select id from rr2)), 'Amendment N3a-1 #1 claim E''s R2 row');
+select is(pg_temp.store((select id from rr2), current_setting('nl.w1'), pg_temp.payload((select id from rr2))), 'true',
+  'Amendment N3a-1 #1 E''s R2 payload stored');
+update private.nl_settings set rehearsal_hashes = '{}' where id = 1;
+select is(pg_temp.prep((select id from rr2), current_setting('nl.w1')), 'revoked',
+  'Amendment N3a-1 #1 the hash left the allowlist after storage -> prepare revokes (stored flag alone is not enough)');
+select is((select state || '|' || coalesce(payload_text, '<null>') || '|' || coalesce(encode(gate_ok_hash, 'hex'), '<null>')
+             from private.nl_sends where id = (select id from rr2)), 'skipped_revoked|<null>|<null>', 'Amendment N3a-1 #1 ... payload erased');
+update private.nl_settings set rehearsal_hashes = array[private.nl_hash('e@example.test')] where id = 1;
+delete from private.nl_issues where code = 'W-2026-12-07-R2';
+select pg_temp.clock('2026-12-07 02:10:00Z');
 -- monthly repeat rule (§5.6): a sent rehearsal view never removes events from an ordinary monthly; the sent ordinary weekly does
 update private.nl_issues set status = 'sending' where code = 'W-2026-12-07';
 update private.nl_sent_snapshots set finalized_at = null where issue_id = pg_temp.iid('W-2026-12-07');
@@ -717,6 +752,48 @@ select pg_temp.x('postgres', 'select private.nl_complaint_check()');
 select is((select string_agg(dedupe_key, ',' order by dedupe_key) from private.nl_alerts where kind in ('complaints_stop', 'complaints_warn')),
   'complaints_stop:2027-06-01,complaints_warn:2027-w22', 'AC-N3-17 1,000 sends and 1 complaint -> complaints_warn:<ISO week>');
 select is((select send_on from private.nl_settings where id = 1), true, 'AC-N3-17 ... a warning leaves send_on alone');
+
+-- Amendment N3a-1 #3: 299 sends + 1 complaint (no alert), then the next issue's sends cross 300. The stop is caught at the next
+-- authorization (no further ordinary send), recorded once, and finalize applies send_on := false with the count at that moment.
+select pg_temp.clock('2028-03-01 12:00:00Z');
+create temp table cross_s as select other_senders_day from private.nl_settings where id = 1;
+update private.nl_settings set send_on = true, other_senders_day = 0 where id = 1;
+insert into private.nl_issues (kind, code, period_start, period_end, draft_at, lock_at, send_at, cutoff_at, fb_lock_at, fb_send_at, fb_cutoff_at, status)
+  values ('weekly', 'W-2028-02-21', '2028-02-21', '2028-02-28', '2028-02-18Z', '2028-02-20Z', '2028-02-21 02:00Z', '2028-02-21 06:00Z',
+          '2028-02-21 14:30Z', '2028-02-21 15:00Z', '2028-02-21 19:00Z', 'sent'),
+         ('weekly', 'W-2028-02-28', '2028-02-28', '2028-03-06', '2028-02-26Z', '2028-03-01 11:00Z', '2028-03-01 11:59Z', '2028-03-01 16:00Z',
+          '2028-03-02 11:30Z', '2028-03-02 12:00Z', '2028-03-02 16:00Z', 'sending');
+insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, done_at)
+  select pg_temp.iid('W-2028-02-21'), null, 1, 'sent', g, '2028-02-21 03:00Z' from generate_series(1, 299) g;
+select is(pg_temp.sv($$public.svc_nl_provider_event('svx-cross-1', 'email.complained', null, array['\x00fe'::bytea], null, null)$$), 'new',
+  'Amendment N3a-1 #3 a complaint at 299 sends');
+select is((select count(*)::int from private.nl_alerts where kind in ('complaints_stop', 'complaints_warn') and dedupe_key like '%2028%'), 0,
+  'Amendment N3a-1 #3 ... 1/299 is below the 300-send floor: no alert');
+select pg_temp.mk_sub('x1@example.test'); select pg_temp.mk_sub('x2@example.test'); select pg_temp.mk_sub('x3@example.test');
+insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, not_before)
+  select pg_temp.iid('W-2028-02-28'), pg_temp.sid('x' || g || '@example.test'), 1, 'queued', g, '2028-03-01 11:59Z' from generate_series(1, 3) g;
+create temp table rx as select pg_temp.rid('W-2028-02-28', 'x1@example.test') x1, pg_temp.rid('W-2028-02-28', 'x2@example.test') x2,
+  pg_temp.rid('W-2028-02-28', 'x3@example.test') x3;
+select is(jsonb_array_length(pg_temp.claim('W-2028-02-28', current_setting('nl.w1'))), 3, 'Amendment N3a-1 #3 claim three rows');
+select pg_temp.store(x1, current_setting('nl.w1'), pg_temp.payload(x1)) || pg_temp.store(x2, current_setting('nl.w1'), pg_temp.payload(x2))
+       || pg_temp.store(x3, current_setting('nl.w1'), pg_temp.payload(x3)) from rx;
+select is(pg_temp.prep((select x1 from rx), current_setting('nl.w1')), 'go', 'Amendment N3a-1 #3 the 300th send is authorized (1/299 before it)');
+select pg_temp.mark((select x1 from rx), current_setting('nl.w1'), 'sent');
+select is((select count(*)::int from private.nl_sends where state = 'sent' and done_at > '2028-02-01Z'), 300, 'Amendment N3a-1 #3 ... 300 sends now');
+select is(pg_temp.prep((select x2 from rx), current_setting('nl.w1')), 'send_off',
+  'Amendment N3a-1 #3 the next authorization sees 1/300 (0.33%) -> refused like send_off; no complaint event in between');
+select is((select st from (select pg_temp.st(x2) st from rx) z), 'queued', 'Amendment N3a-1 #3 ... the row waits queued');
+select is((select string_agg(dedupe_key, ',') from private.nl_alerts where kind = 'complaints_stop' and dedupe_key like '%2028%'),
+  'complaints_stop:2028-03-01', 'Amendment N3a-1 #3 ... the stop decision is recorded as complaints_stop:<date>');
+select is(pg_temp.fin('W-2028-02-28'), '{"ok":false,"code":"pending"}'::jsonb, 'Amendment N3a-1 #3 finalize (rows still queued) -> pending');
+select is((select send_on from private.nl_settings where id = 1), false, 'Amendment N3a-1 #3 ... and finalize applied send_on := false');
+select is(pg_temp.prep((select x3 from rx), current_setting('nl.w1')), 'send_off', 'Amendment N3a-1 #3 no later ordinary send');
+select is((select count(*)::int from private.nl_alerts where kind = 'complaints_stop' and dedupe_key like '%2028%'), 1,
+  'Amendment N3a-1 #3 one alert (idempotent)');
+delete from private.nl_issues where code in ('W-2028-02-21', 'W-2028-02-28');
+delete from private.nl_subscribers where email in ('x1@example.test', 'x2@example.test', 'x3@example.test');
+delete from private.nl_provider_events where svix_id = 'svx-cross-1';
+update private.nl_settings set send_on = true, other_senders_day = (select other_senders_day from cross_s) where id = 1;
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-N3-19 retention of nl_sends (at 2027-04-15)

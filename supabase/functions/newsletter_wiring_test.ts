@@ -110,14 +110,14 @@ Deno.test('wiring buildSendProd -> N3 issue RPC names and §7.2 argument names',
     const db = built!.deps.db;
     const ref = 'nl:00000000-0000-4000-8000-000000000099';
     await db.issueDue();
-    await db.materialize(PID);
+    await db.materialize(PID, 'https://truckeevibes.com');
     await db.issueClaim(PID, PID, 3);
     await db.storePayload(ref, PID, '{"a":1}', new Uint8Array(32));
     await db.issueSkip(PID, 'content_gate');
     await db.issueFinalize(PID);
     assertEquals(sb.log.map((x) => [x.fn, Object.keys(x.args).sort().join(',')]), [
       ['svc_nl_issue_due', ''],
-      ['svc_nl_materialize', 'p_issue'],
+      ['svc_nl_materialize', 'p_issue,p_site'],
       ['svc_nl_issue_claim', 'p_issue,p_limit,p_worker'],
       ['svc_nl_store_payload', 'p_gate_hash,p_payload_text,p_ref,p_worker'],
       ['svc_nl_issue_skip', 'p_issue,p_reason'],

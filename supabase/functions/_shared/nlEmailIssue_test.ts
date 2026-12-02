@@ -167,6 +167,47 @@ Deno.test('AC-N3-12 row 7: a URL in the text part that is not among the HTML lin
   assertEquals(gate(t, WEEKLY, POSTAL), 'content_gate:text_link');
 });
 
+// ---- Amendment N3a-1 #4: the gate checks every item of its contract on the rendered output, not only the renderer's own forms
+Deno.test('Amendment N3a-1 gate probes: single-quoted foreign href -> link_class; single-quoted affiliate -> affiliate', () => {
+  const r = render(WEEKLY);
+  assertEquals(gate({ ...r, html: r.html + "<a href='https://elsewhere.example.test/x'>x</a>" }, WEEKLY), 'content_gate:link_class');
+  assertEquals(gate({ ...r, html: r.html + "<a href='https://organizer.example.test/show?ref=abc'>x</a>" }, WEEKLY), 'content_gate:affiliate');
+  assertEquals(gate({ ...r, html: r.html + '<a href=https://elsewhere.example.test/y>x</a>' }, WEEKLY), 'content_gate:link_class',
+    'unquoted foreign href');
+});
+
+Deno.test('Amendment N3a-1 gate probes: unquoted (and single-quoted) javascript: href -> scheme', () => {
+  const r = render(WEEKLY);
+  assertEquals(gate({ ...r, html: r.html + '<a href=javascript:alert(1)>x</a>' }, WEEKLY), 'content_gate:scheme');
+  assertEquals(gate({ ...r, html: r.html + "<a HREF = 'javascript:alert(1)'>x</a>" }, WEEKLY), 'content_gate:scheme');
+});
+
+Deno.test('Amendment N3a-1 gate probes: an unlisted URL of any scheme in a rendered title -> text_link', () => {
+  for (const t of ['Swap meet ftp://files.example.test/list', 'Gallery night www.gallery.example.test', 'Call tel:5305550100 now',
+                   'Mail mailto:host@example.test today']) {
+    const v = clone(WEEKLY);
+    v.picks[1].title = t;
+    assertEquals(gate(render(v), v), 'content_gate:text_link', t);
+  }
+  const ok = clone(WEEKLY);
+  ok.picks[1].title = 'Re:Union night at 8:00';
+  assertEquals(gate(render(ok), ok), 'pass', 'a colon in a title is not a URL');
+});
+
+Deno.test('Amendment N3a-1 gate probes: commercial with the postal address only in the body (not the footer) -> sponsored_needs_postal', () => {
+  const v = clone(WEEKLY);
+  v.intro = `Find us at ${POSTAL} anytime.`;
+  const r = render(v);                                  // rendered without a footer postal line
+  assertStringIncludes(r.html, POSTAL);
+  assertStringIncludes(r.text, POSTAL);
+  assertEquals(gate(r, v, POSTAL, true), 'content_gate:sponsored_needs_postal');
+  const s = clone(WEEKLY);
+  s.picks[1].content_class = 'sponsored';
+  s.picks[1].line = `Visit ${POSTAL} for more.`;
+  assertEquals(gate(render(s), s, POSTAL), 'content_gate:sponsored_needs_postal');
+  assertEquals(gate(render(v, POSTAL), v, POSTAL, true), 'pass', 'with the footer postal line it passes');
+});
+
 Deno.test('nl_line_ok parity: the TS lint agrees with the shared vectors (supabase/tests/fixtures/nl_line_ok.json)', () => {
   const vec = JSON.parse(Deno.readTextFileSync(new URL('../../tests/fixtures/nl_line_ok.json', import.meta.url)));
   for (const s of vec.ok) assertEquals(lineOk(s), true, s);

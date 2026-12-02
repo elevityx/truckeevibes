@@ -56,6 +56,7 @@ function model(n: number, opts: {
     fetches: [] as { key: string; body: string; at: number; callIdx: number }[],
     stores: [] as { ref: string; text: string; hashHex: string; callIdx: number }[],
     skips: [] as string[],
+    sites: [] as string[],
     finalizes: 0,
     logs: [] as string[],
     eventsTable: { title: 'Wooten Brothers live' },   // a live row the worker must never read
@@ -76,8 +77,9 @@ function model(n: number, opts: {
       return Promise.resolve([{ issue_id: ISSUE, code: m.view.code, status: m.status, rehearsal: false, past_cutoff: opts.pastCutoff ?? false,
         view: m.status === 'sending' ? m.view : null }]);
     },
-    materialize: (id: string) => {
+    materialize: (id: string, site: string) => {
       m.calls.push('materialize');
+      m.sites.push(site);
       assertEquals(id, ISSUE);
       if (m.status !== 'locked') return Promise.resolve({ rows: 0, view: null });
       m.status = 'sending';
@@ -298,6 +300,16 @@ Deno.test('§7.3 content gate refusal -> svc_nl_issue_skip(content_gate), nothin
   assertEquals(m.stores.length, 0);
   assertEquals(m.finalizes, 0);
   assert(m.logs.includes('send_content_gate'));
+});
+
+Deno.test('Amendment N3a-1 #4 materialize gets the configured SITE_URL origin (site-class pick links share it)', async () => {
+  const handle = await load();
+  const { m, deps } = model(1);
+  await handle(post(), ENV, deps);
+  const staging = { ...ENV, issue: { ...ENV.issue, siteUrl: 'https://staging.truckeevibes.test' } };
+  const b = model(1, { materializeRows: 0 });
+  await handle(post(), staging, b.deps);
+  assertEquals([...m.sites, ...b.m.sites], [SITE, 'https://staging.truckeevibes.test']);
 });
 
 Deno.test('§7.3 past_cutoff -> finalize only; materialize rows 0 -> no claim', async () => {
