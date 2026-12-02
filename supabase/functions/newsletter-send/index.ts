@@ -1,7 +1,10 @@
 // newsletter-send outbox worker (Spec §4.5 N1).
+import { newsletterDb, serviceClient } from '../_shared/db.ts';
 import { json, timingSafeEqual } from '../_shared/http.ts';
 import { log as nlLog } from '../_shared/nlLog.ts';
 import { sendOnce } from '../_shared/nlSend.ts';
+
+export const NL_SEND_RATE_PER_S = 2;
 
 export interface SendEnv { cronSecret: string; resendKey: string }
 export interface SendDb {
@@ -10,7 +13,6 @@ export interface SendDb {
   prepare(ref: string, worker: string): Promise<{ go: boolean; code?: string }>;
   mark(ref: string, worker: string, result: string, providerId: string | null, error: string | null, retryAfterS?: number): Promise<void>;
   release(worker: string): Promise<number>;
-  sendRate(): Promise<number>;
 }
 
 export interface SendDeps {
@@ -19,6 +21,7 @@ export interface SendDeps {
   log(code: string, counts?: Record<string, number>): void;
   workerId: string;
   stopAfterPrepare?: boolean;
+  sendRatePerS?: number;
   db: SendDb;
   sleep(ms: number): Promise<void>;
 }
@@ -27,9 +30,13 @@ const BUDGET_MS = 45_000;
 
 export async function handle(req: Request, env: SendEnv | null, deps: SendDeps): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
+  if (!env?.cronSecret || !env.resendKey) {
+    deps.log('send_config');
+    return json(503, { ok: false, code: 'config' });
+  }
   const auth = req.headers.get('authorization') ?? '';
   const bearer = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-  if (!env?.cronSecret || !bearer || !timingSafeEqual(bearer, env.cronSecret)) {
+  if (!bearer || !timingSafeEqual(bearer, env.cronSecret)) {
     deps.log('send_unauthorized');
     return json(401, { error: 'unauthorized' });
   }
@@ -39,15 +46,19 @@ export async function handle(req: Request, env: SendEnv | null, deps: SendDeps):
   }
 
   const start = deps.now().getTime();
-  const rate = await deps.db.sendRate();
+  const rate = deps.sendRatePerS ?? NL_SEND_RATE_PER_S;
   const gapMs = 1000 / rate;
+
+  const bail = async () => {
+    await deps.db.release(deps.workerId);
+    deps.log('send_release', { n: 1 });
+  };
 
   for (;;) {
     const elapsed = deps.now().getTime() - start;
     const remaining = BUDGET_MS - elapsed;
     if (remaining < 12_000) {
-      await deps.db.release(deps.workerId);
-      deps.log('send_release', { n: 1 });
+      await bail();
       break;
     }
     if (!(await deps.db.workerBegin(deps.workerId))) break;
@@ -57,7 +68,7 @@ export async function handle(req: Request, env: SendEnv | null, deps: SendDeps):
     let sentAny = false;
     for (const row of rows) {
       const rem = BUDGET_MS - (deps.now().getTime() - start);
-      if (rem < 12_000) { await deps.db.release(deps.workerId); deps.log('send_release', { n: 1 }); return json(200, { ok: true }); }
+      if (rem < 12_000) { await bail(); return json(200, { ok: true }); }
       const ref = `ob:${row.id}`;
       const prep = await deps.db.prepare(ref, deps.workerId);
       if (!prep.go) { continue; }
@@ -68,6 +79,7 @@ export async function handle(req: Request, env: SendEnv | null, deps: SendDeps):
       }
       const rem2 = BUDGET_MS - (deps.now().getTime() - start);
       if (rem2 < 11_000) {
+        await bail();
         deps.log('send_too_late');
         return json(200, { ok: true });
       }
@@ -85,7 +97,10 @@ export async function handle(req: Request, env: SendEnv | null, deps: SendDeps):
         await deps.db.mark(ref, deps.workerId, 'failed', null, sent.code);
         deps.log('send_failed', { n: 1 });
       }
-      if (BUDGET_MS - (deps.now().getTime() - start) < 12_000 + gapMs) break;
+      if (BUDGET_MS - (deps.now().getTime() - start) < 12_000 + gapMs) {
+        await bail();
+        break;
+      }
       await deps.sleep(gapMs);
     }
     if (!sentAny) break;
@@ -94,24 +109,36 @@ export async function handle(req: Request, env: SendEnv | null, deps: SendDeps):
   return json(200, { ok: true });
 }
 
+export function readSendEnv(): SendEnv | null {
+  const cronSecret = Deno.env.get('NL_CRON_SECRET');
+  const resendKey = Deno.env.get('RESEND_API_KEY');
+  if (!cronSecret || !resendKey) return null;
+  return { cronSecret, resendKey };
+}
+
+export function buildSendProd(sb: ReturnType<typeof serviceClient>, workerId: string) {
+  const env = readSendEnv();
+  if (!sb || !env) return null;
+  return {
+    env,
+    deps: {
+      now: () => new Date(),
+      fetch,
+      log: (c: string, n?: Record<string, number>) => nlLog(c, n),
+      workerId,
+      stopAfterPrepare: Deno.env.get('NL_TEST_STOP_AFTER_PREPARE') === '1',
+      sendRatePerS: NL_SEND_RATE_PER_S,
+      db: newsletterDb(sb),
+      sleep: (ms: number) => new Promise((r) => setTimeout(r, ms)),
+    } satisfies SendDeps,
+  };
+}
+
 if (import.meta.main) {
-  const secret = Deno.env.get('NL_CRON_SECRET') ?? '';
-  const resendKey = Deno.env.get('RESEND_API_KEY') ?? '';
-  const stop = Deno.env.get('NL_TEST_STOP_AFTER_PREPARE') === '1';
-  Deno.serve((req) => handle(req, { cronSecret: secret, resendKey }, {
-    now: () => new Date(),
-    fetch,
-    log: (c, n) => nlLog(c, n),
-    workerId: crypto.randomUUID(),
-    stopAfterPrepare: stop,
-    db: {
-      workerBegin: async () => true,
-      outboxClaim: async () => [],
-      prepare: async () => ({ go: false }),
-      mark: async () => {},
-      release: async () => 0,
-      sendRate: async () => 2,
-    },
-    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-  }));
+  const sb = serviceClient(Deno.env.get('SUPABASE_URL') ?? '');
+  const built = buildSendProd(sb, crypto.randomUUID());
+  Deno.serve((req) => {
+    if (!built) return Promise.resolve(json(503, { ok: false, code: 'config' }));
+    return handle(req, built.env, built.deps);
+  });
 }

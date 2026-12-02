@@ -17,12 +17,14 @@ const PRICE_RULES = [
 ];
 const EMAIL_RE = /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}\b/g;
 const EMAIL_SKIP_TLD = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'tsx', 'ts', 'md']);
-const EMAIL_SKIP_FILE = /\.(test|spec)\.(ts|tsx|mjs|js|sql)$|[/_]test\.(ts|mjs)$/;
 const EMAIL_ALLOW = [
   /^[^@]+@example\.test$/i,
+  /^[^@]+@[^@]+\.(test|example|invalid)$/i,
+  /^[^@]+@example\.(com|org|net)$/i,
   /^hello@truckeevibes\.com$/i,
   /^picks@mail\.truckeevibes\.com$/i,
   /^dmarc@truckeevibes\.com$/i,
+  /^notify@mail\.truckeevibes\.com$/i,
   /^takedown@truckeevibes\.com$/i,
 ];
 
@@ -51,7 +53,6 @@ try {
   }
   for (const root of ['supabase/**', 'src/**', 'scripts/**', 'e2e/**']) {
     for (const f of lsFiles(root)) {
-      if (EMAIL_SKIP_FILE.test(f)) continue;
       readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
         for (const m of line.matchAll(EMAIL_RE) ?? []) {
           const tld = m[0].split('.').pop()?.toLowerCase() ?? '';

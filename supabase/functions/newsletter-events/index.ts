@@ -1,7 +1,9 @@
-// newsletter-events: Resend webhooks via Svix (Spec §4.4).
-import { Webhook } from 'npm:svix@1.42.0';
+// newsletter-events: Resend webhooks (Spec §4.4).
+import { newsletterDb, serviceClient } from '../_shared/db.ts';
 import { json } from '../_shared/http.ts';
 import { log as nlLog } from '../_shared/nlLog.ts';
+import { readCappedBytes } from '../_shared/readCapped.ts';
+import { validNlRef, verifySvix } from '../_shared/svixVerify.ts';
 
 const TYPES = new Set(['email.sent', 'email.delivered', 'email.bounced', 'email.complained', 'email.delivery_delayed']);
 const MAX = 64 * 1024;
@@ -19,8 +21,6 @@ export interface EventsDeps {
   now(): Date;
   log(code: string, counts?: Record<string, number>): void;
   db: EventsDb;
-  /** Unit tests only: skip Svix when set. */
-  verify?: (body: string, headers: Record<string, string>) => boolean;
 }
 
 async function sha256Email(v: string): Promise<string> {
@@ -31,18 +31,16 @@ async function sha256Email(v: string): Promise<string> {
 
 export async function handle(req: Request, env: EventsEnv | null, deps: EventsDeps): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
-  if (!env?.webhookSecret) { deps.log('events_config'); return json(500, { error: 'unavailable' }); }
-  const buf = await req.arrayBuffer();
-  if (buf.byteLength > MAX) { deps.log('events_too_large'); return json(413, { error: 'too_large' }); }
+  if (!env?.webhookSecret) { deps.log('events_config'); return json(503, { ok: false, code: 'config' }); }
+  const buf = await readCappedBytes(req, MAX);
+  if (buf === null) { deps.log('events_too_large'); return json(413, { error: 'too_large' }); }
   const body = new TextDecoder().decode(buf);
   const hdrs = {
     'svix-id': req.headers.get('svix-id') ?? '',
     'svix-timestamp': req.headers.get('svix-timestamp') ?? '',
     'svix-signature': req.headers.get('svix-signature') ?? '',
   };
-  const ok = deps.verify ? deps.verify(body, hdrs) : (() => {
-    try { new Webhook(env.webhookSecret).verify(body, hdrs); return true; } catch { return false; }
-  })();
+  const ok = await verifySvix(env.webhookSecret, body, hdrs, deps.now().getTime());
   if (!ok) {
     deps.log('events_bad_sig');
     return json(401, { error: 'unauthorized' });
@@ -60,10 +58,10 @@ export async function handle(req: Request, env: EventsEnv | null, deps: EventsDe
   const bt = (data.bounce as { type?: string } | undefined)?.type;
   if (bt === 'Permanent') bounce = 'permanent';
   else if (bt === 'Transient') bounce = 'transient';
-  else if (bt) bounce = 'undetermined';
+  else if (bt || type === 'email.bounced') bounce = 'undetermined';
   const providerId = typeof data.email_id === 'string' ? data.email_id : null;
   const tags = data.tags as { nl_ref?: string } | undefined;
-  const sendRef = typeof tags?.nl_ref === 'string' ? tags.nl_ref : null;
+  const sendRef = validNlRef(tags?.nl_ref);
   try {
     const r = await deps.db.providerEvent({
       p_svix_id: hdrs['svix-id'], p_type: type, p_bounce_kind: bounce, p_email_hashes: hashes,
@@ -77,10 +75,30 @@ export async function handle(req: Request, env: EventsEnv | null, deps: EventsDe
   }
 }
 
+export function readEventsEnv(): EventsEnv | null {
+  const webhookSecret = Deno.env.get('RESEND_WEBHOOK_SECRET');
+  if (!webhookSecret) return null;
+  return { webhookSecret };
+}
+
+export function buildEventsProd(sb: ReturnType<typeof serviceClient>) {
+  const env = readEventsEnv();
+  if (!sb || !env) return null;
+  return {
+    env,
+    deps: {
+      now: () => new Date(),
+      log: (c: string, n?: Record<string, number>) => nlLog(c, n),
+      db: newsletterDb(sb),
+    } satisfies EventsDeps,
+  };
+}
+
 if (import.meta.main) {
-  Deno.serve((req) => handle(req, { webhookSecret: Deno.env.get('RESEND_WEBHOOK_SECRET') ?? '' }, {
-    now: () => new Date(),
-    log: (c, n) => nlLog(c, n),
-    db: { providerEvent: async () => 'new' },
-  }));
+  const sb = serviceClient(Deno.env.get('SUPABASE_URL') ?? '');
+  const built = buildEventsProd(sb);
+  Deno.serve((req) => {
+    if (!built) return Promise.resolve(json(503, { ok: false, code: 'config' }));
+    return handle(req, built.env, built.deps);
+  });
 }

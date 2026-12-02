@@ -12,7 +12,12 @@ type VerifyFail = { ok: false; code: 'malformed' | 'bad_sig' | 'expired' | 'unkn
 type VerifyOk = { ok: true; c: NlClaims };
 
 const enc = new TextEncoder();
-const VER_RE = /^[1-9]\d{0,8}$/;
+function parseVersion(versionS: string): number | null {
+  if (!/^[1-9]\d{0,9}$/.test(versionS)) return null;
+  const n = Number(versionS);
+  if (!Number.isInteger(n) || n < 1 || n > 2147483647) return null;
+  return n;
+}
 const EXP_RE = /^\d{10}$/;
 const KID_RE = /^k[0-9]{1,3}$/;
 const NONCE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -79,7 +84,8 @@ export async function verifyNl(
   } else return { ok: false, code: 'malformed' };
 
   if (!UUID.test(publicId) || publicId !== publicId.toLowerCase()) return { ok: false, code: 'malformed' };
-  if (!VER_RE.test(versionS)) return { ok: false, code: 'malformed' };
+  const version = parseVersion(versionS);
+  if (version === null) return { ok: false, code: 'malformed' };
   if (purpose !== 'prefs' && purpose !== 'unsub' && purpose !== 'undo') return { ok: false, code: 'malformed' };
   if (!KID_RE.test(kid)) return { ok: false, code: 'malformed' };
   if (purpose === 'unsub') {
@@ -89,7 +95,9 @@ export async function verifyNl(
     if (head.length !== 6 || !nonce || !NONCE_RE.test(nonce) || nonce !== nonce.toLowerCase()) {
       return { ok: false, code: 'malformed' };
     }
-  } else if (nonce) return { ok: false, code: 'malformed' };
+  } else {
+    if (head.length !== 5 || nonce) return { ok: false, code: 'malformed' };
+  }
 
   const key = ring.keys[kid];
   if (!key) return { ok: false, code: 'unknown_kid' };
@@ -97,10 +105,11 @@ export async function verifyNl(
   if (!sig) return { ok: false, code: 'malformed' };
 
   const c: NlClaims = {
-    publicId, version: Number(versionS), purpose: purpose as NlPurpose, kid, exp: Number(expS), nonce,
+    publicId, version, purpose: purpose as NlPurpose, kid, exp: Number(expS), nonce,
   };
-  const body = bodyBeforeSig(c);
-  const expected = await hmac(key, body);
+  const dot = token.lastIndexOf('.');
+  const wireBody = dot > 0 ? token.slice(0, dot) : '';
+  const expected = await hmac(key, wireBody);
   if (!timingEqual(sig, expected)) return { ok: false, code: 'bad_sig' };
 
   if (purpose !== 'unsub' && c.exp <= nowS && !opts?.allowExpired) return { ok: false, code: 'expired' };

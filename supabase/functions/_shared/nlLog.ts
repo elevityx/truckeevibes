@@ -14,9 +14,12 @@ function formatLine(code: string, counts?: Record<string, number>): string {
 
 export function log(code: string, counts?: Record<string, number>, sink?: (line: string) => void): void {
   const line = formatLine(code, counts);
-  captured.push(line);
-  const out = sink ?? ((l) => console.log(l));
-  out(line);
+  if (sink) {
+    captured.push(line);
+    sink(line);
+    return;
+  }
+  console.log(line);
 }
 
 export function lines(): string[] { return [...captured]; }

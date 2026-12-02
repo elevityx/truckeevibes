@@ -4,23 +4,7 @@
 // address lives only in this function's env. Logs carry the kind and status codes only.
 // Env: NOTIFY_CRON_SECRET, RESEND_API_KEY, OWNER_EMAIL, NOTIFY_FROM, SITE_URL, SUPABASE_URL (+ the service key).
 import { serviceClient, weeklyDb, type AutopilotState, type WeeklyDb, type WeeklyReport } from '../_shared/db.ts';
-
-function budgetKey(idem: string): string {
-  return `rp:${idem.replace(/[^A-Za-z0-9:_-]/g, '_')}`;
-}
-
-async function sendWithBudget(
-  deps: WeeklyDeps, env: WeeklyEnv, idem: string, mail: { from: string; to: string; subject: string; html: string; text: string },
-): Promise<{ ok: boolean; code?: string; ambiguous?: boolean }> {
-  const reserve = deps.db.budgetReserve?.bind(deps.db);
-  if (reserve) {
-    const ok = await reserve('report', budgetKey(idem));
-    if (!ok) return { ok: false, code: 'budget' };
-  }
-  const sent = await sendEmail(env.resendKey, idem, mail, { fetch: deps.fetch });
-  if (!sent.ok) return { ok: false, code: sent.code, ambiguous: sent.ambiguous };
-  return { ok: true };
-}
+import { log as nlLog } from '../_shared/nlLog.ts';
 import { json, siteUrl, timingSafeEqual } from '../_shared/http.ts';
 import { DAILY_ALLOW, renderMd } from '../_shared/markdown.ts';
 import { pacificParts, REGION_TZ } from '../_shared/pacific.ts';
@@ -28,10 +12,27 @@ import { sendEmail } from '../_shared/resend.ts';
 
 export interface WeeklyEnv { cronSecret: string; resendKey: string; ownerEmail: string; from: string; siteUrl: string }
 export interface WeeklyDeps {
-  db: WeeklyDb & { budgetReserve?(klass: string, key: string): Promise<boolean> };
+  db: WeeklyDb;
   fetch: typeof fetch;
   now(): Date;
-  log(line: string): void;
+  log(code: string, counts?: Record<string, number>): void;
+}
+
+function budgetKey(idem: string): string {
+  return `rp:${idem.replace(/[^A-Za-z0-9:_-]/g, '_')}`;
+}
+
+async function sendWithBudget(
+  deps: WeeklyDeps, env: WeeklyEnv, idem: string, mail: { from: string; to: string; subject: string; html: string; text: string },
+  opts?: { preReserved?: boolean },
+): Promise<{ ok: boolean; code?: string; ambiguous?: boolean }> {
+  if (!opts?.preReserved) {
+    const ok = await deps.db.budgetReserve('report', budgetKey(idem));
+    if (!ok) return { ok: false, code: 'budget' };
+  }
+  const sent = await sendEmail(env.resendKey, idem, mail, { fetch: deps.fetch });
+  if (!sent.ok) return { ok: false, code: sent.code, ambiguous: sent.ambiguous };
+  return { ok: true };
 }
 
 export function readEnv(): WeeklyEnv | null {
@@ -39,7 +40,7 @@ export function readEnv(): WeeklyEnv | null {
   const resendKey = Deno.env.get('RESEND_API_KEY');
   const ownerEmail = Deno.env.get('OWNER_EMAIL');
   if (!cronSecret || !resendKey || !ownerEmail) return null;
-  return { cronSecret, resendKey, ownerEmail, from: Deno.env.get('NOTIFY_FROM') ?? 'TruckeeVibes <notify@example.test>', siteUrl: siteUrl() };
+  return { cronSecret, resendKey, ownerEmail, from: Deno.env.get('NOTIFY_FROM') ?? 'TruckeeVibes <notify@mail.truckeevibes.com>', siteUrl: siteUrl() };
 }
 
 /** HTML-escape every dynamic value. Nothing in the email is markup except the fixed template. */
@@ -136,14 +137,14 @@ const KINDS = new Set(['weekly', 'heartbeat', 'daily', 'autopilot_down']);
 
 export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDeps): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
-  if (!env) { deps.log('weekly-email status=500 not_configured'); return json(500, { error: 'unavailable' }); }
+  if (!env) { deps.log('weekly_config'); return json(500, { error: 'unavailable' }); }
   const auth = req.headers.get('authorization') ?? '';
   const bearer = auth.startsWith('Bearer ') ? auth.slice(7) : '';
   if (!bearer || !timingSafeEqual(bearer, env.cronSecret)) return json(401, { error: 'unauthorized' });
 
   let payload: { kind?: unknown; report?: unknown; reason?: unknown };
   try { payload = ((await req.json()) as { kind?: unknown; report?: unknown; reason?: unknown } | null) ?? {}; } catch {
-    deps.log('weekly-email status=400 bad_kind');
+    deps.log('weekly_bad_kind');
     return json(400, { error: 'bad_kind' });
   }
   const kind = payload.kind;
@@ -153,19 +154,25 @@ export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDe
 
   if (kind === 'daily') {
     const id = reportId(payload.report);
-    if (id === null) { deps.log('weekly-email kind=daily status=400 bad_report'); return json(400, { error: 'bad_report' }); }
+    if (id === null) { deps.log('weekly_bad_report'); return json(400, { error: 'bad_report' }); }
+    const idem = `daily:${id}`;
+    const reserved = await deps.db.budgetReserve('report', budgetKey(idem));
+    if (!reserved) {
+      deps.log('weekly_budget', { n: 0 });
+      return json(200, { skipped: 'budget', kind });
+    }
     let claimed;
     try { claimed = await deps.db.claimReport(id); } catch (e) {
-      deps.log(`weekly-email kind=daily status=500 code=${(e as { code?: string }).code ?? 'none'}`);
+      deps.log('weekly_rpc_fail');
       return json(500, { error: 'unavailable' });
     }
-    if (!claimed) { deps.log('weekly-email kind=daily status=409 not_queued'); return json(409, { error: 'not_queued' }); }
+    if (!claimed) { deps.log('weekly_not_queued'); return json(409, { error: 'not_queued' }); }
     const rendered = renderMd(claimed.body_md, DAILY_ALLOW);
-    const sent = await sendWithBudget(deps, env, `daily:${id}`, {
+    const sent = await sendWithBudget(deps, env, idem, {
       from: env.from, to: env.ownerEmail, subject: claimed.subject, html: rendered.html, text: rendered.text,
-    });
+    }, { preReserved: true });
     if (!sent.ok && sent.code === 'budget') {
-      deps.log(`weekly-email kind=daily status=200 skipped code=budget`);
+      deps.log('weekly_budget', { n: 0 });
       return json(200, { skipped: 'budget', kind });
     }
     const mark = sent.ok ? { status: 'sent' as const, code: 'ok' } :
@@ -256,6 +263,6 @@ if (import.meta.main) {
   const sb = serviceClient(Deno.env.get('SUPABASE_URL') ?? '');
   Deno.serve((req) => {
     if (!sb) { console.error('500 not configured'); return Promise.resolve(json(500, { error: 'unavailable' })); }
-    return handle(req, env, { db: weeklyDb(sb), fetch, now: () => new Date(), log: (l) => console.log(l) });
+    return handle(req, env, { db: weeklyDb(sb), fetch, now: () => new Date(), log: (c, n) => nlLog(c, n) });
   });
 }

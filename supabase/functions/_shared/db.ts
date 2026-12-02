@@ -105,7 +105,8 @@ export function ingestDb(sb: SupabaseClient): IngestDb {
 export type NlSubscribeOut =
   | { act: 'none' }
   | { act: 'confirm'; outbox: string; masked: string; intent: { prefs: { weekly: boolean; monthly: boolean } } }
-  | { act: 'already'; outbox: string; public_id: string; version: number; masked: string; email?: string };
+  | { act: 'already'; outbox: string; public_id: string; version: number; masked: string }
+  | { act: 'fresh_link'; outbox: string; public_id: string; version: number; masked: string; email: string };
 
 export interface NewsletterDb {
   subscribe(email: string, prefs: Record<string, boolean>, source: string, ipKey: Uint8Array<ArrayBuffer> | null, secretHash: Uint8Array<ArrayBuffer>): Promise<NlSubscribeOut>;
@@ -119,7 +120,7 @@ export interface NewsletterDb {
   unsubscribe(publicId: string, version: number, exp: string | null, issueUndo: boolean): Promise<Record<string, unknown>>;
   undo(publicId: string, version: number, nonce: string): Promise<Record<string, unknown>>;
   delete(publicId: string, version: number, exp: string): Promise<Record<string, unknown>>;
-  freshLink(publicId: string, version: number, ipKey: Uint8Array<ArrayBuffer> | null): Promise<NlSubscribeOut>;
+  freshLink(publicId: string, version: number, ipKey: Uint8Array<ArrayBuffer> | null): Promise<NlSubscribeOut | { act: 'none' } | { act: 'fresh_link'; outbox: string; public_id: string; version: number; masked: string; email: string }>;
   suppress(emailHash: Uint8Array<ArrayBuffer>, reason: string): Promise<void>;
   workerBegin(worker: string): Promise<boolean>;
   outboxClaim(worker: string, limit: number): Promise<{ id: string; payload_text: string }[]>;

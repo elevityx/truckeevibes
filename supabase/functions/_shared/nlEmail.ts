@@ -20,7 +20,7 @@ export function renderConfirm(i: { masked: string; secretB64: string; intent: In
   const intro = 'The best events around Truckee and North Lake Tahoe — our best events every Sunday evening, and the month ahead once a month.';
   const html = `<p>Hi ${esc(i.masked)},</p><p>${esc(intro)}</p><p><a href="${esc(link)}">Confirm my email</a></p>` +
     `<p>Didn't ask for this? Ignore this email and you won't hear from us again. The link works for 7 days.</p>`;
-  const text = `Hi ${i.masked},\n\n${intro}\n\nConfirm: ${link}\n\nDidn't ask for this? Ignore this email. The link works for 7 days.`;
+  const text = `Hi ${i.masked},\n\n${intro}\n\nConfirm: ${link}\n\nDidn't ask for this? Ignore this email and you won't hear from us again. The link works for 7 days.`;
   return { subject: 'Confirm your TruckeeVibes picks', html, text, headers: {} };
 }
 

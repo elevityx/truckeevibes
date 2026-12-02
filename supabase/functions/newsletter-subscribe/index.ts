@@ -1,12 +1,14 @@
-// newsletter-subscribe (Spec §4.2). Public POST with Turnstile; always 202 {ok:true}.
-import { buildNlEmail, renderAlready, renderConfirm } from '../_shared/nlEmail.ts';
+// newsletter-subscribe (Spec §4.2). Public POST with Turnstile; always 202 {ok:true} except 503 when misconfigured.
+import { newsletterDb, serviceClient } from '../_shared/db.ts';
+import { canonicalClientIp, decodeIpKeyB64, ipKeyHmac } from '../_shared/nlIp.ts';
 import { log as nlLog } from '../_shared/nlLog.ts';
-import { serializePayload } from '../_shared/nlSend.ts';
-import { PREFS_TTL_S, signNl, type KeyRing } from '../_shared/nlToken.ts';
+import { fillConfirmOutbox, fillAlreadyOutbox, type NlMailEnv } from '../_shared/nlOutbox.ts';
+import { loadRing, type KeyRing } from '../_shared/nlToken.ts';
+import { readCappedText } from '../_shared/readCapped.ts';
 import { json, siteUrl, timingSafeEqual } from '../_shared/http.ts';
 
 export interface SubscribeEnv {
-  siteUrl: string; turnstileSecret: string; ring: KeyRing | null; ipKey: string;
+  siteUrl: string; turnstileSecret: string; ring: KeyRing; ipKey: Uint8Array<ArrayBuffer> | null;
   nlFrom: string; nlReplyTo: string;
 }
 
@@ -26,39 +28,9 @@ export interface SubscribeDeps {
 
 const MAX_BODY = 2048;
 const SOURCES = new Set(['sheet', 'footer', 'banner']);
-const enc = new TextEncoder();
 
 function cors(site: string, extra?: Record<string, string>): Record<string, string> {
   return { 'Access-Control-Allow-Origin': site, 'Vary': 'Origin', ...extra };
-}
-
-async function readCapped(req: Request, cap: number): Promise<string | null> {
-  const declared = Number(req.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > cap) return null;
-  const buf = await req.arrayBuffer();
-  if (buf.byteLength > cap) return null;
-  return new TextDecoder().decode(buf);
-}
-
-function canonicalIp(raw: string): string | null {
-  const first = raw.split(',')[0]?.trim() ?? '';
-  if (!first) return null;
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(first)) return first;
-  if (first.includes(':')) return first.toLowerCase();
-  return null;
-}
-
-async function ipKey(secret: string, req: Request): Promise<Uint8Array<ArrayBuffer> | null> {
-  const ip = canonicalIp(req.headers.get('x-forwarded-for') ?? '');
-  if (!ip) return null;
-  const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(ip)));
-}
-
-function b64urlSecret(bytes: Uint8Array): string {
-  let s = '';
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 async function turnstileOk(secret: string, token: string, doFetch: typeof fetch): Promise<boolean> {
@@ -93,36 +65,9 @@ function parseBody(raw: string | null): { email: string; turnstile: string; sour
       prefs[k] = val;
     }
   }
-  return { email: o.email, turnstile: o.turnstile, source: o.source, prefs };
-}
-
-async function fillOutbox(
-  env: SubscribeEnv, ring: KeyRing, deps: SubscribeDeps, row: Record<string, unknown>, secret: Uint8Array<ArrayBuffer>, toEmail: string,
-): Promise<void> {
-  const outbox = String(row.outbox);
-  const nowS = Math.floor(deps.now().getTime() / 1000);
-  if (row.act === 'confirm') {
-    const intent = (row.intent as { prefs?: { weekly?: boolean; monthly?: boolean } })?.prefs ?? {};
-    const rendered = renderConfirm({
-      masked: String(row.masked),
-      secretB64: b64urlSecret(secret),
-      intent: { weekly: intent.weekly !== false, monthly: intent.monthly !== false },
-      site: env.siteUrl,
-    });
-    const mail = buildNlEmail(rendered, toEmail, env.nlFrom, env.nlReplyTo, `ob:${outbox}`);
-    await deps.db.outboxFill(outbox, serializePayload(mail));
-    return;
-  }
-  if (row.act === 'already') {
-    const publicId = String(row.public_id);
-    const version = Number(row.version);
-    const prefsTok = await signNl(ring, { publicId, version, purpose: 'prefs', kid: ring.current, exp: nowS + PREFS_TTL_S });
-    const unsubTok = await signNl(ring, { publicId, version, purpose: 'unsub', kid: ring.current, exp: 0 });
-    const rendered = renderAlready({ prefsToken: prefsTok, unsubToken: unsubTok, site: env.siteUrl, fresh: false });
-    const email = typeof row.email === 'string' ? row.email : String(row.masked);
-    const mail = buildNlEmail(rendered, email, env.nlFrom, env.nlReplyTo, `ob:${outbox}`);
-    await deps.db.outboxFill(outbox, serializePayload(mail));
-  }
+  const email = o.email.toLowerCase().trim();
+  if (!email) return null;
+  return { email, turnstile: o.turnstile, source: o.source, prefs };
 }
 
 export async function handle(req: Request, env: SubscribeEnv | null, deps: SubscribeDeps): Promise<Response> {
@@ -138,6 +83,10 @@ export async function handle(req: Request, env: SubscribeEnv | null, deps: Subsc
     return new Response(null, { status: 204 });
   }
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
+  if (!env) {
+    deps.log('subscribe_config');
+    return json(503, { ok: false, code: 'config' });
+  }
   const origin = req.headers.get('Origin') ?? '';
   const withCors = (r: Response) => {
     if (origin === site) {
@@ -147,9 +96,8 @@ export async function handle(req: Request, env: SubscribeEnv | null, deps: Subsc
     return r;
   };
   if (origin !== site) { deps.log('subscribe_forbidden'); return withCors(json(403, { error: 'forbidden' })); }
-  if (!env?.ring) { deps.log('subscribe_config'); return withCors(json(202, { ok: true })); }
 
-  const raw = await readCapped(req, MAX_BODY);
+  const raw = await readCappedText(req, MAX_BODY);
   if (raw === null) { deps.log('subscribe_too_large'); return withCors(json(413, { error: 'too_large' })); }
   const parsed = parseBody(raw);
   if (!parsed || !SOURCES.has(parsed.source)) { deps.log('subscribe_shape'); return withCors(json(202, { ok: true })); }
@@ -164,7 +112,8 @@ export async function handle(req: Request, env: SubscribeEnv | null, deps: Subsc
 
   const secret = deps.randomBytes(32);
   const secretHash = await deps.sha256(secret);
-  const ip = await ipKey(env.ipKey, req);
+  const cip = canonicalClientIp(req.headers.get('x-forwarded-for') ?? '');
+  const ip = cip && env.ipKey ? await ipKeyHmac(env.ipKey, cip) : null;
 
   let row: Record<string, unknown>;
   try {
@@ -174,8 +123,12 @@ export async function handle(req: Request, env: SubscribeEnv | null, deps: Subsc
     return withCors(json(202, { ok: true }));
   }
 
-  if (row.act === 'confirm' || row.act === 'already') {
-    try { await fillOutbox(env, env.ring, deps, row, secret, parsed.email); } catch { deps.log('subscribe_fill_fail'); }
+  const mailEnv: NlMailEnv = { siteUrl: env.siteUrl, nlFrom: env.nlFrom, nlReplyTo: env.nlReplyTo };
+  const nowS = Math.floor(deps.now().getTime() / 1000);
+  if (row.act === 'confirm') {
+    try { await fillConfirmOutbox(mailEnv, env.ring, deps.db, row, secret, parsed.email); } catch { deps.log('subscribe_fill_fail'); }
+  } else if (row.act === 'already') {
+    try { await fillAlreadyOutbox(mailEnv, env.ring, deps.db, row, parsed.email, nowS, false); } catch { deps.log('subscribe_fill_fail'); }
   } else {
     deps.log('subscribe_none');
   }
@@ -183,43 +136,45 @@ export async function handle(req: Request, env: SubscribeEnv | null, deps: Subsc
   return withCors(json(202, { ok: true }));
 }
 
-export function readEnv(): SubscribeEnv | null {
+export function readSubscribeEnv(): SubscribeEnv | null {
   const turnstileSecret = Deno.env.get('TURNSTILE_SECRET_KEY');
-  const ipKey = Deno.env.get('NL_IP_KEY');
-  const ringRaw = Deno.env.get('NL_HMAC_KEYS');
-  if (!turnstileSecret || !ipKey) return null;
-  const ring = (() => {
-    try {
-      const p = JSON.parse(ringRaw ?? '') as { current: string; keys: Record<string, string> };
-      const keys: Record<string, Uint8Array<ArrayBuffer>> = {};
-      for (const [k, b64] of Object.entries(p.keys)) {
-        const bin = atob(b64);
-        const buf = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-        keys[k] = buf;
-      }
-      return { current: p.current, keys };
-    } catch { return null; }
-  })();
-  if (!ring) return null;
+  const ring = loadRing(Deno.env.get('NL_HMAC_KEYS'));
+  if (!turnstileSecret || !ring) return null;
   return {
     siteUrl: siteUrl(),
     turnstileSecret,
     ring,
-    ipKey,
-    nlFrom: Deno.env.get('NL_FROM') ?? 'TruckeeVibes <picks@example.test>',
-    nlReplyTo: Deno.env.get('NL_REPLY_TO') ?? 'hello@example.test',
+    ipKey: decodeIpKeyB64(Deno.env.get('NL_IP_KEY') ?? undefined),
+    nlFrom: Deno.env.get('NL_FROM') ?? 'TruckeeVibes <picks@mail.truckeevibes.com>',
+    nlReplyTo: Deno.env.get('NL_REPLY_TO') ?? 'hello@truckeevibes.com',
+  };
+}
+
+/** Production deps for tests (Amendment N1b-1 §1). */
+export function buildSubscribeProd(sb: ReturnType<typeof serviceClient>): { env: SubscribeEnv | null; deps: Omit<SubscribeDeps, 'db'> & { db: SubscribeDb } } | null {
+  if (!sb) return null;
+  const env = readSubscribeEnv();
+  if (!env) return null;
+  return {
+    env,
+    deps: {
+      now: () => new Date(),
+      fetch,
+      log: (c, n) => nlLog(c, n),
+      db: newsletterDb(sb),
+      randomBytes: (n) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; },
+      sha256: async (b) => new Uint8Array(await crypto.subtle.digest('SHA-256', b)),
+    },
   };
 }
 
 if (import.meta.main) {
-  const env = readEnv();
-  Deno.serve((req) => handle(req, env, {
-    now: () => new Date(),
-    fetch,
-    log: (c, n) => nlLog(c, n),
-    db: { subscribe: async () => ({ act: 'none' }), outboxFill: async () => false },
-    randomBytes: (n) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; },
-    sha256: async (b) => new Uint8Array(await crypto.subtle.digest('SHA-256', b)),
-  }));
+  const env = readSubscribeEnv();
+  const url = Deno.env.get('SUPABASE_URL') ?? '';
+  const sb = serviceClient(url);
+  const built = sb ? buildSubscribeProd(sb) : null;
+  Deno.serve((req) => {
+    if (!built?.env) return Promise.resolve(json(503, { ok: false, code: 'config' }));
+    return handle(req, built.env, built.deps);
+  });
 }
