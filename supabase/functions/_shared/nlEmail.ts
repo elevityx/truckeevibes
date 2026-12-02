@@ -226,6 +226,16 @@ function normUrl(u: string): string | null {
 }
 
 const AFF_KEY = /^(aff|affiliate|partner|ref|tag|irclickid|clickid)$/i;
+const FOOT_LAST = 'TruckeeVibes · truckeevibes.com · picked by a local, no ads';
+
+/** Every href attribute in the HTML in any of its three forms (double-quoted, single-quoted, unquoted), entity-decoded. */
+function htmlHrefs(html: string): string[] {
+  return [...html.matchAll(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+))/gi)]
+    .map((m) => unescA((m[1] ?? m[2] ?? m[3] ?? '').trim()));
+}
+
+/** URL-like tokens in plain text: any `scheme://`, the non-hierarchical schemes mail clients act on, and bare `www.` hosts. */
+const TEXT_URL = /(?:\b[a-z][a-z0-9+.-]*:\/\/|\b(?:javascript|data|vbscript|mailto|tel|sms|file):|\bwww\.)[^\s<>"]*/gi;
 
 /** Content gate (§6.4 table). Throws Error('content_gate:<reason>'); returns when the rendered mail may be stored and sent. */
 export function assertContentGate(r: Rendered, g: { view: IssueView; site: string; fnHost: string; postal: string | null; commercial: boolean }): void {
@@ -235,12 +245,16 @@ export function assertContentGate(r: Rendered, g: { view: IssueView; site: strin
   for (const p of picks) if (!lineOk(p.line)) fail('lint');
   if (g.view.intro !== null && g.view.intro !== undefined && !lineOk(g.view.intro)) fail('lint');
   if (picks.some((p) => p.content_class !== 'editorial') || g.commercial) {
-    if (!g.postal || !r.html.includes(escA(g.postal)) || !r.text.includes(g.postal)) fail('sponsored_needs_postal');
+    // the footer itself must end with the postal line (an address elsewhere in the body does not count)
+    const footAt = r.html.lastIndexOf('<div class="foot">');
+    const htmlOk = !!g.postal && footAt >= 0 && r.html.slice(footAt).includes(`<p>${escA(FOOT_LAST)}</p>\n<p>${escA(g.postal)}</p>\n`);
+    const textOk = !!g.postal && r.text.endsWith(`${FOOT_LAST}\n${g.postal}\n`);
+    if (!htmlOk || !textOk) fail('sponsored_needs_postal');
   }
   const pickUrls = new Set(picks.map((p) => normUrl(p.url)).filter((x): x is string => x !== null));
   const siteOrigin = new URL(g.site).origin;
   const fnOrigin = `https://${g.fnHost}`;
-  const hrefs = [...r.html.matchAll(/\bhref\s*=\s*"([^"]*)"/gi)].map((m) => unescA(m[1]!.trim()));
+  const hrefs = htmlHrefs(r.html);
   const parsed = hrefs.map((h) => { try { return new URL(h); } catch { return null; } });
   for (const u of parsed) {
     if (!u) fail('scheme');
@@ -260,7 +274,8 @@ export function assertContentGate(r: Rendered, g: { view: IssueView; site: strin
     if (!ok) fail('link_class');
   }
   const htmlSet = new Set(parsed.map((u) => normUrl(u!.href)));
-  for (const m of r.text.matchAll(/\b(?:https?|javascript):[^\s<>"]+/gi)) {
-    if (!htmlSet.has(normUrl(m[0]))) fail('text_link');
+  for (const m of r.text.matchAll(TEXT_URL)) {
+    const n = normUrl(m[0]);
+    if (n === null || !htmlSet.has(n)) fail('text_link');
   }
 }

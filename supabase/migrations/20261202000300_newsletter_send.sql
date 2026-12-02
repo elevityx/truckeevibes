@@ -1,10 +1,12 @@
 -- TruckeeVibes Newsletter N3 issue sending (Spec_Newsletter r4.2 §7, §6.2 issue rows, §3.5 fences on nl_sends, §6.3 complaint
--- alerts, §9; amendments §16.6–§16.14). Idempotent (§0 rule 5): table if not exists, functions create or replace, the canonical
+-- alerts, §9; amendments §16.6–§16.15). Idempotent (§0 rule 5): table if not exists, functions create or replace, the canonical
 -- grant block at the end. Nothing here sends mail: the newsletter-send Edge Function does, and only while send_on is true (an
 -- ordinary issue) or for rehearsal issues to rehearsal subscribers.
 -- 1 table nl_sends (1); 2 fences (unsubscribe, suppression, pause, delete) cover nl_sends; 3 worker RPCs (release, prepare, mark)
 -- for 'nl:' refs; 4 provider events for 'nl:' refs and complaint alerts; 5 issue RPCs (issue_due, materialize, issue_claim,
 -- store_payload, issue_skip, issue_finalize) and wake_due; 6 rehearsal issues; 7 issue retention; 8 admin stats; 9 grants.
+-- Global lock order (Amendment N3a-1 #2): settings row -> subscriber row -> send row. Every path that touches more than one of
+-- them takes them in that order (prepare, mark, provider events, finalize, the fences), so none of them can deadlock another.
 
 -- 1 Table (§7.1): RLS enabled and forced, no grants.
 create table if not exists private.nl_sends (
@@ -170,7 +172,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_now timestamptz := private.nl_now(); v_today date := (private.nl_now() at time zone 'America/Los_Angeles')::date; v_id uuid;
   s private.nl_settings; v_has_s boolean; r private.nl_sends; sub private.nl_subscribers; v_has_sub boolean := false;
-  i private.nl_issues; v_pref boolean; v_revoke boolean;
+  i private.nl_issues; v_pref boolean; v_revoke boolean; v_c bigint; v_s bigint;
 begin
   v_id := substr(p_ref, 4)::uuid;
   select * into s from private.nl_settings x where x.id = 1 for share;
@@ -204,6 +206,22 @@ begin
   end if;
   -- send switch (re-read here on every attempt): an ordinary row waits queued and becomes skipped_late at the cutoff
   if not s.send_on and not i.rehearsal then return '{"go":false,"code":"send_off"}'::jsonb; end if;
+  -- §6.3 complaint stop, read at every ordinary authorization (Amendment N3a-1 #3): a crossing of 300 sends between complaint
+  -- events cannot slip through. The decision is recorded now (idempotent complaints_stop alert) and the row waits queued like
+  -- send_off; send_on := false is applied by nl_complaint_check at finalize and on complaint events, which take the settings row
+  -- first (this transaction holds it only for share, so it never upgrades it).
+  if not i.rehearsal then
+    select count(*) into v_c from private.nl_provider_events e
+     where e.type = 'email.complained' and e.received_at > v_now - interval '30 days';
+    if v_c > 0 then
+      select count(*) into v_s from private.nl_sends x where x.state = 'sent' and x.done_at > v_now - interval '30 days';
+      if v_s >= 300 and v_c * 1000 >= 3 * v_s then
+        perform private.nl_alert('complaints_stop:' || (v_now at time zone 'UTC')::date, 'complaints_stop',
+          jsonb_build_object('complaints', v_c, 'sends', v_s));
+        return '{"go":false,"code":"send_off"}'::jsonb;
+      end if;
+    end if;
+  end if;
   if v_has_sub then
     select coalesce(case when i.kind = 'weekly' then p.weekly else p.monthly end, true) into v_pref
       from private.nl_prefs p where p.subscriber_id = sub.id;
@@ -212,7 +230,8 @@ begin
   v_revoke := not v_has_sub or i.status <> 'sending' or sub.status <> 'active' or sub.token_version is distinct from r.sub_version
               or not v_pref or (sub.paused_until is not null and sub.paused_until >= v_today)
               or exists (select 1 from private.nl_suppressions x where x.email_hash = sub.email_hash)
-              or (i.rehearsal and not sub.rehearsal);
+              -- a rehearsal send needs the current allowlist, not only the stored flag (Amendment N3a-1 #1)
+              or (i.rehearsal and not (sub.rehearsal and sub.email_hash = any (coalesce(s.rehearsal_hashes, '{}'::bytea[]))));
   if v_revoke then
     update private.nl_sends set state = 'skipped_revoked', payload_text = null, gate_ok_hash = null, done_at = v_now,
            error_code = 'revoked', lease_until = null, worker_token = null
@@ -251,11 +270,12 @@ begin
   return private.nl_prepare_send(p_ref, p_worker);
 end $$;
 
--- Lease holder only (else no-op), both refs. An issue row marked sent stamps the subscriber's last_delivered_at.
+-- Lease holder only (else no-op), both refs. An issue row marked sent stamps the subscriber's last_delivered_at. Issue rows take
+-- the subscriber row before the send row (the global order; delete takes the same two in the same order).
 create or replace function public.svc_nl_mark(p_ref text, p_worker uuid, p_result text, p_provider_id text, p_error text, p_retry_after_s integer) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_now timestamptz := private.nl_now(); v_id uuid; o private.nl_outbox; r private.nl_sends;
+  v_now timestamptz := private.nl_now(); v_id uuid; o private.nl_outbox; r private.nl_sends; v_sub uuid;
   v_pid text := case when p_provider_id ~ '^[A-Za-z0-9-]{1,64}$' then p_provider_id end;
   v_err text := case when p_error ~ '^[a-z0-9_]{1,40}$' then p_error end;
   v_wait interval := make_interval(secs => greatest(0, least(coalesce(p_retry_after_s, 2), 60)));
@@ -285,12 +305,19 @@ begin
     end if;
     return;
   end if;
+  select x.subscriber_id into v_sub from private.nl_sends x where x.id = v_id;
+  if not found then return; end if;
+  if v_sub is not null then
+    perform 1 from private.nl_subscribers x where x.id = v_sub for update;   -- gone after a committed delete: nothing to lock
+  end if;
   select * into r from private.nl_sends x where x.id = v_id for update;
   if not found or r.worker_token is distinct from p_worker or r.state <> 'attempting' then return; end if;
   if p_result = 'sent' or (p_result = 'ambiguous' and r.provider_accepted_at is not null) then
     update private.nl_sends set state = 'sent', done_at = v_now, provider_id = coalesce(v_pid, provider_id), error_code = null,
            lease_until = null, worker_token = null where id = r.id;
-    update private.nl_subscribers set last_delivered_at = v_now where id = r.subscriber_id;
+    if r.subscriber_id is not null and r.subscriber_id = v_sub then
+      update private.nl_subscribers set last_delivered_at = v_now where id = r.subscriber_id;
+    end if;
   elsif p_result = 'failed' then
     update private.nl_sends set state = 'failed', done_at = v_now, error_code = coalesce(v_err, 'failed'),
            lease_until = null, worker_token = null where id = r.id;
@@ -304,6 +331,8 @@ end $$;
 
 -- 4 Complaint rate (§6.3): complaints received in 30 days ÷ issue rows sent in 30 days, only with ≥ 300 sends.
 -- ≥ 0.3% -> complaints_stop:<utc date> and send_on := false (the owner turns it back on); else ≥ 0.1% -> complaints_warn:<iso week>.
+-- Counts are read at the moment of the call. Callers that also hold subscriber or send rows (provider events, finalize) take the
+-- settings row first; svc_nl_prepare records a stop it sees between these checks (Amendment N3a-1 #2, #3).
 create or replace function private.nl_complaint_check() returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_now timestamptz := private.nl_now(); v_c bigint; v_s bigint;
@@ -322,11 +351,13 @@ begin
 end $$;
 
 -- Provider events (§4.4) for both refs: email.sent/delivered stamp provider_accepted_at and turn ambiguous into sent; a complaint
--- suppresses and re-checks the complaint rate.
+-- suppresses and re-checks the complaint rate. Lock order (Amendment N3a-1 #2): the settings row first (a complaint may turn
+-- send_on off; the replay loop applies many events in one transaction), then subscribers, then send rows.
 create or replace function private.nl_apply_event(p_svix_id text) returns void
 language plpgsql security definer set search_path = '' as $$
-declare v_now timestamptz := private.nl_now(); e private.nl_provider_events; h bytea; v_id uuid; v_sub uuid;
+declare v_now timestamptz := private.nl_now(); e private.nl_provider_events; h bytea; v_id uuid; v_sub uuid; v_cur uuid;
 begin
+  perform 1 from private.nl_settings x where x.id = 1 for no key update;
   select * into e from private.nl_provider_events x where x.svix_id = p_svix_id for update;
   if not found or e.applied_at is not null then return; end if;
   if coalesce(current_setting('nl.test_apply_raise', true), '') = 'on' and e.svix_id = 'test-raise' then
@@ -347,6 +378,10 @@ begin
      where o.id = v_id;
   elsif e.type in ('email.sent', 'email.delivered') and e.send_ref ~ '^nl:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     v_id := substr(e.send_ref, 4)::uuid;
+    select x.subscriber_id into v_sub from private.nl_sends x where x.id = v_id;
+    if v_sub is not null then
+      perform 1 from private.nl_subscribers x where x.id = v_sub for update;   -- subscriber before the send row
+    end if;
     update private.nl_sends x
        set provider_accepted_at = coalesce(x.provider_accepted_at, v_now),
            provider_id = coalesce(x.provider_id, e.provider_id),
@@ -354,9 +389,11 @@ begin
            done_at = case when x.state = 'ambiguous' then coalesce(x.done_at, v_now) else x.done_at end,
            error_code = case when x.state = 'ambiguous' then null else x.error_code end
      where x.id = v_id and x.state = 'ambiguous'
-     returning x.subscriber_id into v_sub;
+     returning x.subscriber_id into v_cur;
     if found then
-      update private.nl_subscribers set last_delivered_at = v_now where id = v_sub;
+      if v_cur is not null and v_cur = v_sub then
+        update private.nl_subscribers set last_delivered_at = v_now where id = v_cur;
+      end if;
     else
       update private.nl_sends x set provider_accepted_at = coalesce(x.provider_accepted_at, v_now),
              provider_id = coalesce(x.provider_id, e.provider_id)
@@ -421,8 +458,11 @@ begin
 end $$;
 
 -- Materialization (§7.2, §7.4): locked, inside the effective send window, send_on or rehearsal. Builds the frozen render view from
--- the lock snapshot re-checked now (no later event edit changes it), then the audience in one statement.
-create or replace function public.svc_nl_materialize(p_issue uuid) returns jsonb
+-- the lock snapshot re-checked now (no later event edit changes it), then the audience in one statement. p_site is the sender's
+-- configured site origin (SITE_URL, the origin of every other link in the mail): a pick without an organizer or ticket URL links
+-- to <p_site>/?e=<slug> (Amendment N3a-1 #4). A malformed origin is refused before anything changes.
+drop function if exists public.svc_nl_materialize(uuid);
+create or replace function public.svc_nl_materialize(p_issue uuid, p_site text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_now timestamptz := private.nl_now(); v_today date := (private.nl_now() at time zone 'America/Los_Angeles')::date;
@@ -430,6 +470,9 @@ declare
   v_picks jsonb := '[]'::jsonb; v_removed jsonb := '[]'::jsonb; v_listed uuid[] := '{}'; v_snap_ids uuid[]; v_hops int;
   v_view jsonb; v_n int; v_titles text[]; v_cc text; v_none jsonb := '{"rows":0,"view":null}'::jsonb; v_reason text;
 begin
+  if p_site is null or p_site !~ '^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$' then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'site';
+  end if;
   if p_issue is null then return v_none; end if;
   lock table private.nl_issues in row exclusive mode;
   select * into i from private.nl_issues x where x.id = p_issue for update;
@@ -480,7 +523,7 @@ begin
       'start_day', to_char(e.start_day, 'YYYY-MM-DD'), 'all_day', e.all_day, 'time_known', e.time_known,
       'venue_name', (select v.name from public.venues v where v.id = e.venue_id),
       'area_label', (select a.label from public.areas a where a.slug = e.area),
-      'url', coalesce(e.organizer_url, e.ticket_url, 'https://truckeevibes.com/?e=' || e.slug),
+      'url', coalesce(e.organizer_url, e.ticket_url, p_site || '/?e=' || e.slug),
       'url_class', case when e.organizer_url is not null then 'organizer' when e.ticket_url is not null then 'ticket' else 'site' end,
       'content_class', coalesce(v_cc, 'editorial')));
   end loop;
@@ -508,7 +551,7 @@ begin
      and coalesce(case when i.kind = 'weekly' then pr.weekly else pr.monthly end, true)
      and not exists (select 1 from private.nl_suppressions z where z.email_hash = sub.email_hash)
      and (sub.paused_until is null or sub.paused_until < v_today)
-     and (not i.rehearsal or sub.rehearsal)
+     and (not i.rehearsal or (sub.rehearsal and sub.email_hash = any (coalesce(s.rehearsal_hashes, '{}'::bytea[]))))
   on conflict (issue_id, subscriber_id) do nothing;
   get diagnostics v_n = row_count;
   if v_n = 0 then
@@ -596,16 +639,20 @@ begin
 end $$;
 
 -- Completion (§7.2): before the cutoff only when nothing is queued or attempting; at or after it, queued and lease-expired attempting
--- rows -> skipped_late and live leases are waited out. sent + ambiguous ≥ 1 -> sent, else skipped none_delivered.
+-- rows -> skipped_late and live leases are waited out. sent + ambiguous ≥ 1 -> sent, else skipped none_delivered. The complaint
+-- rate is checked on every call of a sending issue, pending or not, with the count at that moment (Amendment N3a-1 #3); the
+-- settings row is taken first (global lock order).
 create or replace function public.svc_nl_issue_finalize(p_issue uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_now timestamptz := private.nl_now(); i private.nl_issues; v_counts jsonb; v_ok bigint; v_status text;
 begin
   if p_issue is null then return '{"ok":false,"code":"unknown"}'::jsonb; end if;
+  perform 1 from private.nl_settings x where x.id = 1 for no key update;
   lock table private.nl_issues in row exclusive mode;
   select * into i from private.nl_issues x where x.id = p_issue for update;
   if not found then return '{"ok":false,"code":"unknown"}'::jsonb; end if;
   if i.status <> 'sending' then return '{"ok":false,"code":"not_sending"}'::jsonb; end if;
+  perform private.nl_complaint_check();
   if v_now >= private.nl_issue_effective_cutoff(i) then
     update private.nl_sends x set state = 'skipped_late', done_at = v_now, error_code = 'late', lease_until = null, worker_token = null
      where x.issue_id = i.id and (x.state = 'queued' or (x.state = 'attempting' and (x.lease_until is null or x.lease_until < v_now)));
@@ -625,7 +672,6 @@ begin
   if not i.rehearsal then
     perform private.nl_alert('issue_done:' || lower(i.code), 'issue_done', v_counts);
   end if;
-  perform private.nl_complaint_check();
   return jsonb_build_object('ok', true, 'status', v_status, 'counts', v_counts);
 end $$;
 
@@ -772,7 +818,7 @@ grant execute on function public.svc_nl_provider_event(text, text, text, bytea[]
 grant execute on function public.svc_nl_budget_reserve(text, text) to service_role;
 grant execute on function public.svc_nl_wake_due() to service_role;
 grant execute on function public.svc_nl_issue_due() to service_role;
-grant execute on function public.svc_nl_materialize(uuid) to service_role;
+grant execute on function public.svc_nl_materialize(uuid, text) to service_role;
 grant execute on function public.svc_nl_issue_claim(uuid, uuid, integer) to service_role;
 grant execute on function public.svc_nl_store_payload(text, uuid, text, bytea) to service_role;
 grant execute on function public.svc_nl_issue_skip(uuid, text) to service_role;

@@ -21,7 +21,7 @@ export interface SendDb {
   release(worker: string): Promise<number>;
   // N3 (§7.2); optional so an outbox-only fake stays valid
   issueDue?(): Promise<IssueDueRow[]>;
-  materialize?(issue: string): Promise<{ rows: number; view: IssueView | null }>;
+  materialize?(issue: string, site: string): Promise<{ rows: number; view: IssueView | null }>;
   issueClaim?(issue: string, worker: string, limit: number): Promise<IssueClaimRow[]>;
   storePayload?(ref: string, worker: string, payloadText: string, gateHash: Uint8Array): Promise<boolean>;
   issueSkip?(issue: string, reason: string): Promise<void>;
@@ -153,7 +153,7 @@ export async function handle(req: Request, env: SendEnv | null, deps: SendDeps):
       }
       let view = d.view;
       if (d.status === 'locked') {
-        const m = await db.materialize(d.issue_id);
+        const m = await db.materialize(d.issue_id, ie.siteUrl);   // site-class pick links use the same origin as every other link
         if (!m.rows || !m.view) {
           deps.log('send_issue_none');
           continue;

@@ -133,7 +133,7 @@ export interface NewsletterDb {
   sendRatePerS(): Promise<number>;
   // N3 issue sending (Spec §7.2)
   issueDue(): Promise<IssueDueRow[]>;
-  materialize(issue: string): Promise<{ rows: number; view: IssueView | null }>;
+  materialize(issue: string, site: string): Promise<{ rows: number; view: IssueView | null }>;
   issueClaim(issue: string, worker: string, limit: number): Promise<IssueClaimRow[]>;
   storePayload(ref: string, worker: string, payloadText: string, gateHash: Uint8Array): Promise<boolean>;
   issueSkip(issue: string, reason: string): Promise<void>;
@@ -236,8 +236,8 @@ export function newsletterDb(sb: SupabaseClient): NewsletterDb {
       const r = await rpc<unknown>(sb, 'svc_nl_issue_due', {});
       return Array.isArray(r) ? r as IssueDueRow[] : [];
     },
-    async materialize(issue) {
-      const r = await rpc<{ rows?: unknown; view?: IssueView | null } | null>(sb, 'svc_nl_materialize', { p_issue: issue });
+    async materialize(issue, site) {
+      const r = await rpc<{ rows?: unknown; view?: IssueView | null } | null>(sb, 'svc_nl_materialize', { p_issue: issue, p_site: site });
       return r && typeof r === 'object' && typeof r.rows === 'number' ? { rows: r.rows, view: r.view ?? null } : { rows: 0, view: null };
     },
     async issueClaim(issue, worker, limit) {
