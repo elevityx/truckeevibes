@@ -1,5 +1,6 @@
 import Lockup from '@/components/brand/Lockup';
 import ListsMenu from '@/components/layout/ListsMenu';
+import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import { LIST_ROUTES_LIVE, SHOW_THURSDAY_EMAIL } from '@/config/features';
 
 export type HeaderCurrent = 'sources' | 'about' | 'privacy' | 'bot';
@@ -10,6 +11,7 @@ function Links({ current }: { current?: HeaderCurrent }) {
       {LIST_ROUTES_LIVE ? <ListsMenu /> : null}
       <a href="/sources/" aria-current={current === 'sources' ? 'page' : undefined}>Sources</a>
       <a href="/about/" aria-current={current === 'about' ? 'page' : undefined}>About</a>
+      <NewsletterEntry kind="menu" />
       {SHOW_THURSDAY_EMAIL ? <a className="btn" href="/about/#thursday">Thursday email</a> : null}
     </>
   );

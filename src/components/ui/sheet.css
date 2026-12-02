@@ -1,0 +1,16 @@
+/* Sheets: a bottom sheet below 760 px (top 72 px, a 40x4 handle), a 520 px right panel from 760 px. A scrim on both; they slide in on a transform.
+   Imported by Sheet itself, so every page that opens one (list, About, Sources, Bot, Developers, /newsletter/*) gets the same modal sheet. */
+.scrim{position:fixed; inset:0; z-index:40; background:var(--scrim)}
+.sheet{position:fixed; z-index:50; left:0; right:0; bottom:0; top:72px; overflow-y:auto; overscroll-behavior:contain; background:var(--surface); color:var(--ink);
+  border-top:1px solid var(--line); border-radius:var(--radius-sheet) var(--radius-sheet) 0 0; padding:0 var(--space-4) calc(24px + env(safe-area-inset-bottom)); box-shadow:var(--shadow-sheet);
+  transform:translateY(100%); transition:transform var(--motion-duration) var(--motion-ease)}
+.sheet.in{transform:none}
+.sheet [tabindex="-1"]:focus{outline:none}
+.sheet .eyebrow{margin:0}
+.grab{display:flex; justify-content:center; align-items:center; height:44px; margin:0 calc(var(--space-4) * -1); touch-action:none; cursor:grab}
+.grab span{width:40px; height:4px; border-radius:var(--radius-pill); background:var(--line-strong)}
+@media (min-width:760px){
+  .sheet{left:auto; top:0; width:520px; border-radius:0; border-top:0; border-left:1px solid var(--line); padding:var(--space-6); transform:translateX(100%)}
+  .sheet.in{transform:none}
+  .grab{display:none}
+}

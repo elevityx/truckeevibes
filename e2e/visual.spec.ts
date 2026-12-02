@@ -48,7 +48,8 @@ const ROUTES: { path: string; name: string; admin?: boolean; hydrate?: boolean }
   { path: '/sources/', name: 'sources' },
   { path: '/bot/', name: 'bot' },
   { path: '/privacy/', name: 'privacy' },
-  { path: '/admin/', name: 'admin', admin: true },
+  // The main fixture build has a (stub) database since Amendment N1d-2; the no-database admin screen lives on a variant build.
+  { path: `${VARIANT.empty}/admin/`, name: 'admin', admin: true },
 ];
 
 async function watch(page: Page) {
