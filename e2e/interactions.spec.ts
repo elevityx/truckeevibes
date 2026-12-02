@@ -32,8 +32,7 @@ test.describe('AC-R1c-11 the event sheet', () => {
   const row = (page: Page) => page.locator('button.drow').first();
   const dialog = (page: Page) => page.getByRole('dialog', { name: 'Event details' });
 
-  test('closes by Escape, X, scrim click and (phone) a 120 px handle drag; focus returns to the row each time', async ({ page }, info) => {
-    test.fixme(info.project.name.includes('webkit'), 'WebKit does not restore focus to event row after sheet dismiss #120');
+  test('closes by Escape, X, scrim click and (phone) a 120 px handle drag; short drag springs back', async ({ page }, info) => {
     await open(page);
     const r = row(page);
     const reopen = async () => {
@@ -41,6 +40,53 @@ test.describe('AC-R1c-11 the event sheet', () => {
       await expect(dialog(page)).toBeVisible();
       await expect(dialog(page)).toHaveClass(/in/);
       await page.waitForTimeout(350); // let the slide-in finish before measuring the handle
+    };
+
+    await reopen();
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+
+    await reopen();
+    await page.getByRole('button', { name: 'Close event details' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+
+    await reopen();
+    await page.locator('.scrim').click({ position: { x: 20, y: 20 } });
+    await expect(dialog(page)).toHaveCount(0);
+
+    if (isPhone(info.project.name)) {
+      await reopen();
+      const box = (await page.locator('.grab').boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + 60, { steps: 6 });
+      await page.mouse.move(x, y + 120, { steps: 6 });
+      await page.mouse.up();
+      await expect(dialog(page)).toHaveCount(0);
+
+      // A short, slow drag springs back instead of closing.
+      await reopen();
+      const box2 = (await page.locator('.grab').boundingBox())!;
+      await page.mouse.move(box2.x + box2.width / 2, box2.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(box2.x + box2.width / 2, box2.y + 50, { steps: 3 });
+      await page.waitForTimeout(400);
+      await page.mouse.up();
+      await expect(dialog(page)).toBeVisible();
+    }
+  });
+
+  test('focus returns to the event row after each close path', async ({ page }, info) => {
+    test.fixme(info.project.name.includes('webkit'), 'WebKit does not restore focus to event row after sheet dismiss issue#120');
+    await open(page);
+    const r = row(page);
+    const reopen = async () => {
+      await r.click();
+      await expect(dialog(page)).toBeVisible();
+      await expect(dialog(page)).toHaveClass(/in/);
+      await page.waitForTimeout(350);
     };
 
     await reopen();
@@ -70,16 +116,6 @@ test.describe('AC-R1c-11 the event sheet', () => {
       await page.mouse.up();
       await expect(dialog(page)).toHaveCount(0);
       await expect(r).toBeFocused();
-
-      // A short, slow drag springs back instead of closing.
-      await reopen();
-      const box2 = (await page.locator('.grab').boundingBox())!;
-      await page.mouse.move(box2.x + box2.width / 2, box2.y + 20);
-      await page.mouse.down();
-      await page.mouse.move(box2.x + box2.width / 2, box2.y + 50, { steps: 3 });
-      await page.waitForTimeout(400);
-      await page.mouse.up();
-      await expect(dialog(page)).toBeVisible();
     }
   });
 
