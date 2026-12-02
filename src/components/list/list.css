@@ -16,6 +16,10 @@
 .hero-sec .rule{margin:var(--space-2) 0 10px}
 .hero-sec .proof{margin-top:var(--space-2)}
 .hero-sec .lede{max-width:62ch}
+/* Fixed height (Amendment H1): the current head and hidden copies of every other list's head share one grid cell. */
+.hero-stack{display:grid}
+.hero-stack>*{grid-area:1/1; min-width:0}
+.hero-ghost{visibility:hidden; pointer-events:none; user-select:none}
 @media (min-width:760px){
   .hero-sec{padding:28px 0 20px}
   .hero-sec .rule{margin:var(--space-3) 0 var(--space-4)}

@@ -1196,3 +1196,45 @@ test.describe('Brand refresh: phone header B desktop neutral', () => {
     expect(m.swBelow).toBe(true);
   });
 });
+
+// Spec_Brand_Refresh_Build Amendment H1 (#ISSUE): the page head keeps one height across every list, so nothing below it jumps.
+test.describe('Amendment H1 fixed hero height', () => {
+  test('AC-H1-01..04 hero height and everything below it stay put across every list', async ({ page }) => {
+    await page.clock.install({ time: NOW });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(250);
+    const labels = ['Art', 'Music', '21+', 'Kids', 'Family friendly', 'Outdoors', 'Food & drink', 'All'];
+    const read = () =>
+      page.evaluate(() => {
+        const sec = document.querySelector('.hero-sec')!;
+        const cur = sec.querySelector('.hero-cur') ?? sec;
+        const shown = [...cur.querySelectorAll<HTMLElement>('h1, p')].filter((e) => getComputedStyle(e).display !== 'none');
+        return {
+          h: sec.getBoundingClientRect().height,
+          below: document.querySelector('.tiles-sec')!.getBoundingClientRect().top + window.scrollY,
+          // AC-H1-03: nothing is clipped (no clamp, no hidden overflow) and the visible head sits inside the block.
+          clipped: shown.some((e) => getComputedStyle(e).overflow !== 'visible' || getComputedStyle(e).webkitLineClamp !== 'none'),
+          inside: cur.getBoundingClientRect().bottom <= sec.getBoundingClientRect().bottom + 0.5,
+          sw: document.documentElement.scrollWidth,
+          iw: window.innerWidth,
+          h1s: document.querySelectorAll('h1').length,
+        };
+      });
+    const first = await read();
+    for (const l of labels) {
+      await page.locator('.tiles').getByRole('button', { name: new RegExp(`^${l.replace(/[+&]/g, (c) => `\\${c}`)}`) }).first().click();
+      await expect(page.locator('h1')).toHaveCount(1);
+      const m = await read();
+      expect.soft(m.h, `${l}: hero height`).toBe(first.h);
+      expect.soft(m.below, `${l}: tiles top`).toBe(first.below);
+      expect.soft(m.clipped, `${l}: clipped text`).toBe(false);
+      expect.soft(m.inside, `${l}: head inside the block`).toBe(true);
+      expect.soft(m.sw, `${l}: sideways scroll`).toBe(m.iw);
+    }
+    // AC-H1-04: the hidden copies are out of the accessibility tree and never focusable.
+    await expect(page.locator('.hero-ghost[aria-hidden="true"]')).toHaveCount(7);
+    expect(await page.locator('.hero-ghost').evaluateAll((els) => els.every((e) => getComputedStyle(e).visibility === 'hidden'))).toBe(true);
+  });
+});

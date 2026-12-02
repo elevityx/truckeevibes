@@ -1,7 +1,7 @@
 import { whenWindow } from '@/lib/filters/predicates';
 import { REGION_TZ } from '@/lib/filters/predicates';
 import type { HeroCounts } from '@/lib/data/firstPaint';
-import type { ListDef } from '@/lib/lists';
+import { LISTS, type ListDef } from '@/lib/lists';
 import { dayLabel, longDay, monthDay } from '@/lib/time/pacific';
 
 const TZ = REGION_TZ;
@@ -55,32 +55,61 @@ function Proof({ h, k, mode }: { h: HeroCounts; k: number; mode: 'desktop' | 'ph
   );
 }
 
-/** The page head: eyebrow, alpenglow rule, headline and proof (home) or list title and lede (a list). No photo element (launch default). */
-export default function Hero({ now, list, listCount, listLast, hero, activeSources }: Props) {
-  const iso = new Date(now).toISOString();
-  if (list.slug === 'all') {
-    return (
-      <section className="hero-sec">
-        <p className="eyebrow">
-          <span className="dsk">{longDay(iso, TZ)} · Pacific time</span>
-          <span className="phn">{dayLabel(iso, TZ)}</span>
-        </p>
-        <div className="rule" />
-        <h1 className="hero">{heroLine(now)}</h1>
+/** The headline and proof (home) or list title and lede. `ghost` = a hidden copy that only reserves height. */
+function Head({ now, list, hero, activeSources, ghost }: { now: number; list: ListDef; hero: HeroCounts | null; activeSources: number; ghost?: boolean }) {
+  const H = ghost ? 'div' : 'h1';
+  const body =
+    list.slug === 'all' ? (
+      <>
+        <H className="hero">{heroLine(now)}</H>
         {hero && <Proof h={hero} k={activeSources} mode="desktop" />}
         {hero && <Proof h={hero} k={activeSources} mode="phone" />}
-      </section>
+      </>
+    ) : (
+      <>
+        <H className="hero">{list.title}</H>
+        <p className="proof lede">{list.lede}</p>
+      </>
     );
-  }
+  return ghost ? (
+    <div className="hero-ghost" aria-hidden="true">
+      {body}
+    </div>
+  ) : (
+    <div className="hero-cur">{body}</div>
+  );
+}
+
+/**
+ * The page head: eyebrow, alpenglow rule, headline and proof (home) or list title and lede (a list). No photo element (launch default).
+ * Fixed height (Spec_Brand_Refresh_Build Amendment H1): every other list's head is laid out hidden in the same grid cell, so the block is
+ * always as tall as the tallest list at the current width and nothing below it moves when the list changes.
+ */
+export default function Hero({ now, list, listCount, listLast, hero, activeSources }: Props) {
+  const iso = new Date(now).toISOString();
+  const home = list.slug === 'all';
   return (
     <section className="hero-sec">
       <p className="eyebrow">
-        <span className="dsk">A list · {events(listCount)}{listLast ? ` through ${monthDay(listLast)}` : ''}</span>
-        <span className="phn">A list · {events(listCount)}</span>
+        {home ? (
+          <>
+            <span className="dsk">{longDay(iso, TZ)} · Pacific time</span>
+            <span className="phn">{dayLabel(iso, TZ)}</span>
+          </>
+        ) : (
+          <>
+            <span className="dsk">A list · {events(listCount)}{listLast ? ` through ${monthDay(listLast)}` : ''}</span>
+            <span className="phn">A list · {events(listCount)}</span>
+          </>
+        )}
       </p>
       <div className="rule" />
-      <h1 className="hero">{list.title}</h1>
-      <p className="proof lede">{list.lede}</p>
+      <div className="hero-stack">
+        <Head now={now} list={list} hero={hero} activeSources={activeSources} />
+        {LISTS.filter((l) => l.slug !== list.slug).map((l) => (
+          <Head key={l.slug} now={now} list={l} hero={hero} activeSources={activeSources} ghost />
+        ))}
+      </div>
     </section>
   );
 }
