@@ -23,6 +23,7 @@ describe('AC-N0-04 /privacy/ copy', () => {
   });
 
   for (const needle of [
+    'open your settings',
     'email address',
     'weekly',
     'monthly',

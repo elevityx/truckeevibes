@@ -46,6 +46,9 @@ Local env: copy `.env.example` to `.env.local`. It holds the `NEXT_PUBLIC_*` val
 - `public/robots.txt` and `public/sitemap.xml` are hand-written: add every new indexable page to the sitemap and keep `/admin/` out of it.
 - `.github/workflows/` (`ci.yml`, `ingest.yml`, `rebuild.yml`, signer workflows)
 
+## Newsletter
+Phases N0–N3: N0 is `/privacy/` and `src/lib/newsletter/wording.ts`; N1 subscribe + manage + `20261202000100_newsletter.sql`; N2 issues + `20261202000200_newsletter_issues.sql`; N3 send + `20261202000300_newsletter_send.sql`. `WORDING_VERSION` in `wording.ts` is the stored consent wording id (matches `nl_settings.wording_version`); any change to the newsletter copy on `/privacy/` must bump it.
+
 ## Invariants (do not break)
 - V1 Every table in `public`/`private` has RLS enabled and forced; anon/authenticated have no table privileges at all. Public reads go only through `list_events`, `list_sources_public`, `list_event_pages` and `api_events_v1` (W1; one jsonb envelope, every bound in SQL). The API roles carry explicit statement timeouts (anon `3s`, authenticated `8s`, set in `20261024000100_api_events_v1.sql`).
 - V2 Every write goes through an RPC. `svc_*` = `service_role` only (Edge Functions). `admin_*` = `private.is_admin()` (non-anonymous, `aal2`, `amr` has `password` and `totp`).

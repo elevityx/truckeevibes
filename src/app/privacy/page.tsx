@@ -25,7 +25,9 @@ export default function PrivacyPage() {
             <h2 className="h2">Email picks</h2>
             <p>When you subscribe, we store:</p>
             <ul>
-              <li>Your email address, used only to send picks and to sign you in through links in those emails.</li>
+              <li>
+                Your email address, used only to send picks and to open your settings from links in those emails.
+              </li>
               <li>Your choices: weekly picks, monthly picks, or both.</li>
               <li>When you agreed, and which privacy wording you saw ({WORDING_VERSION}).</li>
             </ul>
