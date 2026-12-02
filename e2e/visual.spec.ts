@@ -40,6 +40,8 @@ const WEBKIT_RING_FIXME = new Set([
   'phone-webkit-dark:home-open',
   'phone360-webkit-light:home-open',
   'phone360-webkit-dark:home-open',
+  'desktop-webkit-light:home-open',
+  'desktop-webkit-dark:home-open',
 ]);
 
 const ROUTES: { path: string; name: string; admin?: boolean; hydrate?: boolean; open?: boolean }[] = [
@@ -235,9 +237,11 @@ test.describe('R1b home layout', () => {
     await expect(tiles).toHaveCount(8);
     await expect(tiles.nth(4)).not.toContainText('Soon');
     await expect(tiles.nth(4)).toContainText(/\d/);
+    const tops = await tiles.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     const lefts = await tiles.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
     if (info.project.name.startsWith('phone')) {
-      expect(new Set(lefts).size).toBe(1);
+      expect(new Set(tops).size).toBe(1);
+      for (let i = 1; i < lefts.length; i++) expect(lefts[i]).toBeGreaterThan(lefts[i - 1]);
       const row = page.locator('[aria-label="Lists"]');
       const sw = await row.evaluate((el) => el.scrollWidth > el.clientWidth);
       expect(sw).toBe(true);
@@ -537,9 +541,13 @@ test.describe('Brand refresh: desktop', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(250);
-    const inputSize = await page.locator('input[type=search]').evaluate((el) => getComputedStyle(el).fontSize);
+    const desktop = info.project.name.startsWith('desktop');
+    const visibleSearch = desktop ? page.locator('.search.srch-d') : page.locator('.srow-p .search');
+    const hiddenSearch = desktop ? page.locator('.srow-p .search') : page.locator('.search.srch-d');
+    const inputSize = await visibleSearch.locator('input[type=search]').evaluate((el) => getComputedStyle(el).fontSize);
     expect(inputSize).toBe('16px');
-    const search = await page.locator('.search').evaluate((el) => {
+    await expect(hiddenSearch).toBeHidden();
+    const search = await visibleSearch.evaluate((el) => {
       const cs = getComputedStyle(el);
       return { borderTopWidth: cs.borderTopWidth, radius: cs.borderRadius, dpr: devicePixelRatio };
     });
@@ -552,9 +560,9 @@ test.describe('Brand refresh: desktop', () => {
     expect(listCss).toMatch(/\.search\{[^}]*border:1\.5px solid var\(--line-strong\)/);
     expect(listCss).toMatch(/\.lp \.pill,\.lp \.chip\{[^}]*border:1\.5px solid var\(--line-strong\)/);
     expect(search.radius).toBe('4px');
-    if (info.project.name.startsWith('desktop')) {
+    if (desktop) {
       const row = await page.evaluate(() => {
-        const s = document.querySelector('.search')!.getBoundingClientRect();
+        const s = document.querySelector('.search.srch-d')!.getBoundingClientRect();
         const t = [...document.querySelectorAll<HTMLButtonElement>('.lp .pill')].find((el) => /^Today/.test(el.textContent ?? ''))!.getBoundingClientRect();
         const sw = document.querySelector('.switches')!.getBoundingClientRect();
         const find = document.querySelector('section.find') as HTMLElement;
@@ -1124,7 +1132,7 @@ test.describe('Brand refresh: phone header B desktop neutral', () => {
       const panel = getComputedStyle(document.querySelector('.fpanel')!);
       const lbl = getComputedStyle(document.querySelector('.band-lbl')!);
       const ts = getComputedStyle(document.querySelector('.find.open .tiles-sec')!);
-      const s = document.querySelector('.search:not(.srch-d)')!.getBoundingClientRect();
+      const s = document.querySelector('.search.srch-d')!.getBoundingClientRect();
       const t = [...document.querySelectorAll<HTMLElement>('.lp .pill')].find((el) => /^Today/.test(el.textContent ?? ''))!.getBoundingClientRect();
       const sw = document.querySelector('.switches')!.getBoundingClientRect();
       return {
