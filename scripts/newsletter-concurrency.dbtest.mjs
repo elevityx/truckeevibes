@@ -709,7 +709,9 @@ n2test('AC-N2-11 two concurrent nl_edit_picks on revision 3 → one ok (revision
   assert.equal(b.err, undefined, String(b.err?.message));
   assert.equal(b.code, 'stale');
   assert.equal(b.revision, 4);
-  assert.equal(b.picks.length, 5);
+  const committed = await q(obs, `select count(*)::int n from private.nl_picks p join private.nl_issues i on i.id = p.issue_id
+      where i.code = 'W-2026-12-14'`);
+  assert.equal(b.picks.length, committed.rows[0].n, 'stale carries the full committed list');
   assert.ok(b.picks.some((p) => p.line === 'Edit from connection A.'), 'stale list shows the committed edit');
   const final = await q(obs, `select revision, (select count(*)::int from private.nl_picks p where p.issue_id = i.id and p.line like 'Edit from connection %') n
       from private.nl_issues i where code = 'W-2026-12-14'`);
