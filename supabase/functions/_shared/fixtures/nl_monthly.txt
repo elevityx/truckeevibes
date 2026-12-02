@@ -15,7 +15,7 @@ Jan 4 – 10
 MON 4 · Hands-On Cross Country Ski Wax Clinic
 4:30 pm · Nl Send Hall, Truckee
 Learn to wax your own skis.
-https://truckeevibes.com/?e=nl-send-000014
+https://truckeevibes.com/?e=nl-send-000014&utm_source=newsletter&utm_medium=email&utm_campaign=M-2027-01
 
 Jan 11 – 17
 
@@ -31,7 +31,7 @@ FRI 29 · Ullr Fest
 The snow-god festival during community weekend.
 https://ullr.example.test/
 
-See everything in January: https://truckeevibes.com/
+See everything in January: https://truckeevibes.com/?utm_source=newsletter&utm_medium=email&utm_campaign=M-2027-01
 
 You get this because you subscribed to TruckeeVibes picks at a•••@example.test.
 Change what I get: https://truckeevibes.com/newsletter/manage/#t=PREFS

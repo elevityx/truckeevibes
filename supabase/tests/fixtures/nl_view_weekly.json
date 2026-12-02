@@ -8,6 +8,7 @@
   "month_label": null,
   "postal": null,
   "commercial": false,
+  "cta_url": "https://truckeevibes.com/?utm_source=newsletter&utm_medium=email&utm_campaign=W-2026-12-07",
   "picks": [
     {"event_id": "c3000000-0000-4000-8000-000000000001", "letter": "A", "rank": 1, "line": "Bass legend Victor Wooten with his brothers.", "headline": false,
      "title": "Wooten Brothers live", "slug": "nl-send-000001", "starts_at": "2026-12-10T04:00:00Z", "start_day": "2026-12-09",
@@ -20,7 +21,7 @@
     {"event_id": "c3000000-0000-4000-8000-000000000002", "letter": "C", "rank": 2, "line": "The sledding hill opens for the season.", "headline": false,
      "title": "Snowplay Opening Day", "slug": "nl-send-000002", "starts_at": "2026-12-11T20:15:00Z", "start_day": "2026-12-11",
      "all_day": false, "time_known": true, "venue_name": "Nl Send Hall", "area_label": "Truckee",
-     "url": "https://truckeevibes.com/?e=nl-send-000002", "url_class": "site", "content_class": "editorial"},
+     "url": "https://truckeevibes.com/?e=nl-send-000002&utm_source=newsletter&utm_medium=email&utm_campaign=W-2026-12-07", "url_class": "site", "content_class": "editorial"},
     {"event_id": "c3000000-0000-4000-8000-000000000003", "letter": "D", "rank": 3, "line": "Pancakes next to the planes, a family favorite.", "headline": false,
      "title": "Pancake Breakfast at the Truckee Tahoe Airport Hangar", "slug": "nl-send-000003", "starts_at": "2026-12-12T16:00:00Z", "start_day": "2026-12-12",
      "all_day": false, "time_known": true, "venue_name": null, "area_label": "Truckee",

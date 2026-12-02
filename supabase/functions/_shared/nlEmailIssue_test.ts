@@ -148,6 +148,81 @@ Deno.test('AC-N3-12 row 5: ?ref=abc and a foreign utm_source -> affiliate; utm_s
   assertEquals(gate(render(WEEKLY), WEEKLY), 'pass', 'the fixture holds utm_source=truckeevibes');
 });
 
+// ---- Amendment N3a-3 / AC-N3-32 utm attribution on site/event links (frozen in the view; the gate accepts exactly the three keys)
+const UTM = (c: string) => `utm_source=newsletter&utm_medium=email&utm_campaign=${c}`;
+const hrefsOf = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]!.replace(/&amp;/g, '&'));
+const utmKeys = (u: URL) => [...u.searchParams.keys()].filter((k) => /^utm_/i.test(k));
+
+for (const [name, view, campaign] of [['weekly', WEEKLY, 'W-2026-12-07'], ['monthly', MONTHLY, 'M-2027-01']] as const) {
+  Deno.test(`AC-N3-32 ${name} golden: every site/event link carries exactly the three utm keys with the issue code; token and organizer links none`, () => {
+    const r = render(view);
+    let siteLinks = 0;
+    for (const h of hrefsOf(r.html)) {
+      const u = new URL(h);
+      if (u.origin === SITE && !u.pathname.startsWith('/newsletter/')) {
+        siteLinks++;
+        assertEquals(utmKeys(u), ['utm_source', 'utm_medium', 'utm_campaign'], h);
+        assertEquals([u.searchParams.get('utm_source'), u.searchParams.get('utm_medium'), u.searchParams.get('utm_campaign')],
+          ['newsletter', 'email', campaign], h);
+      } else if (u.origin === SITE) {
+        assertEquals(utmKeys(u), [], `token link ${h}`);
+      } else {
+        assert(view.picks.some((p) => p.url === h), `off-site link ${h} is the frozen view URL unchanged`);
+        assert(u.searchParams.get('utm_source') !== 'newsletter' && !u.searchParams.has('utm_campaign'), `no utm added to ${h}`);
+      }
+    }
+    assertEquals(siteLinks, view.picks.filter((p) => p.url_class === 'site').length + 1, 'site picks + the see-all link');
+    assertStringIncludes(r.html, `class="cta" href="https://truckeevibes.com/?${UTM(campaign).replace(/&/g, '&amp;')}"`);
+    assertStringIncludes(r.text, `: https://truckeevibes.com/?${UTM(campaign)}\n`);
+    for (const p of view.picks.filter((x) => x.url_class === 'site')) assert(p.url.endsWith(`&${UTM(campaign)}`), p.url);
+    assert(!/utm_/i.test(r.headers['List-Unsubscribe']!), 'List-Unsubscribe carries no utm key');
+    assert(!/(manage|unsubscribed)\/[^\s"]*utm_/i.test(r.html + r.text), 'manage/unsub links carry no utm key');
+    assertEquals(gate(r, view), 'pass');
+  });
+}
+
+Deno.test('AC-N3-32 the see-all link is the frozen view URL (not rebuilt from the site origin)', () => {
+  const v = clone(WEEKLY);
+  v.cta_url = 'https://truckeevibes.com/?utm_source=newsletter&utm_medium=email&utm_campaign=W-2026-12-07&x=frozen';
+  const r = render(v);
+  assertStringIncludes(r.html, 'class="cta" href="https://truckeevibes.com/?utm_source=newsletter&amp;utm_medium=email&amp;utm_campaign=W-2026-12-07&amp;x=frozen"');
+  assertStringIncludes(r.text, 'See all events this week: https://truckeevibes.com/?utm_source=newsletter&utm_medium=email&utm_campaign=W-2026-12-07&x=frozen\n');
+});
+
+Deno.test('AC-N3-32 gate: a utm campaign that differs from the frozen view is refused; a rehearsal code maps to its issue code', () => {
+  const r = render(WEEKLY);
+  const swap = (from: string, to: string) => ({ ...r, html: r.html.split(from).join(to), text: r.text.split(from).join(to) });
+  assertEquals(gate(swap('utm_campaign=W-2026-12-07', 'utm_campaign=W-2026-12-14'), WEEKLY), 'content_gate:affiliate', 'campaign differs');
+  assertEquals(gate(swap('utm_campaign=W-2026-12-07', 'utm_campaign=W-2026-12-07-R1'), WEEKLY), 'content_gate:affiliate',
+    'the rehearsal suffix never reaches the campaign');
+  const reh = clone(WEEKLY);
+  reh.code = 'W-2026-12-07-R2';
+  assertEquals(gate(render(reh), reh), 'pass', 'rehearsal W-2026-12-07-R2: campaign W-2026-12-07 passes');
+  const other = clone(WEEKLY);
+  other.code = 'W-2026-12-14';
+  assertEquals(gate(r, other), 'content_gate:affiliate', 'the same mail checked against another issue view is refused');
+});
+
+Deno.test('AC-N3-32 gate: exactly the three keys with their values on site links; any other added key still fails', () => {
+  const r = render(WEEKLY);
+  const add = (href: string) => gate({ ...r, html: r.html + `<a href="${href}">x</a>` }, WEEKLY);
+  const C = 'utm_campaign=W-2026-12-07';
+  assertEquals(add(`https://truckeevibes.com/?utm_source=newsletter&amp;utm_medium=email&amp;${C}`), 'pass');
+  for (const h of [
+    `https://truckeevibes.com/?utm_source=other&amp;utm_medium=email&amp;${C}`,
+    `https://truckeevibes.com/?utm_source=newsletter&amp;utm_medium=social&amp;${C}`,
+    `https://truckeevibes.com/?utm_source=newsletter&amp;utm_medium=email&amp;${C}&amp;utm_content=hero`,
+    `https://truckeevibes.com/?utm_source=newsletter&amp;utm_medium=email&amp;${C}&amp;utm_source=newsletter`,
+    `https://truckeevibes.com/?utm_source=newsletter&amp;${C}`,
+    `https://truckeevibes.com/?utm_term=x`,
+    `https://truckeevibes.com/?UTM_SOURCE=newsletter&amp;utm_medium=email&amp;${C}`,
+    `https://truckeevibes.com/?utm_source=newsletter&amp;utm_medium=email&amp;${C}&amp;ref=abc`,
+    `https://truckeevibes.com/newsletter/manage/?utm_source=newsletter&amp;utm_medium=email&amp;${C}#t=PREFS`,
+    `https://${FN}/functions/v1/newsletter-manage?t=UNSUB&amp;utm_source=newsletter&amp;utm_medium=email&amp;${C}`,
+    `https://organizer.example.test/show?utm_source=newsletter&amp;utm_medium=email&amp;${C}`,
+  ]) assertEquals(add(h), 'content_gate:affiliate', h);
+});
+
 Deno.test('AC-N3-12 row 6: javascript: -> scheme; an event URL stored as http is allowed as is', () => {
   const r = render(WEEKLY);
   const js = { ...r, html: r.html + '<a href="javascript:alert(1)">x</a>' };

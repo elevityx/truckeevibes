@@ -357,7 +357,14 @@ select is(pg_temp.istat('W-2026-12-07-R1'), 'locked', 'Amendment N3a-2 #3 ... an
 create temp table m_r1 as select pg_temp.mat('W-2026-12-07-R1', 'https://staging.truckeevibes.test') j;
 select is((select string_agg(p ->> 'url', ',' order by p ->> 'letter') filter (where p ->> 'url_class' = 'site')
              from m_r1, jsonb_array_elements(j -> 'view' -> 'picks') p),
-  'https://staging.truckeevibes.test/?e=nl-send-000002', 'Amendment N3a-1 #4 a site-class pick links to the configured site origin');
+  'https://staging.truckeevibes.test/?e=nl-send-000002&utm_source=newsletter&utm_medium=email&utm_campaign=W-2026-12-07',
+  'Amendment N3a-1 #4 / N3a-3 a site-class pick links to the configured site origin, utm-tagged with the issue code (no -R1)');
+select is((select j #>> '{view,cta_url}' from m_r1),
+  'https://staging.truckeevibes.test/?utm_source=newsletter&utm_medium=email&utm_campaign=W-2026-12-07',
+  'AC-N3-32 the frozen see-all link: site origin + the three utm keys, campaign without the rehearsal suffix');
+select is((select count(*)::int from m_r1, jsonb_array_elements(j -> 'view' -> 'picks') p
+            where p ->> 'url_class' <> 'site' and p ->> 'url' ~* 'utm_(medium|campaign)|utm_source=newsletter'), 0,
+  'AC-N3-32 organizer and ticket links are frozen without any added utm key');
 select is((select (j ->> 'rows')::int from m_r1), 1, 'AC-N3-01/16 rehearsal issue (send_on false) -> one row');
 select is((select string_agg(s.email, ',') from private.nl_sends x join private.nl_subscribers s on s.id = x.subscriber_id
             where x.issue_id = pg_temp.iid('W-2026-12-07-R1')), 'e@example.test', 'AC-N3-01/16 ... for the rehearsal subscriber E only');
@@ -596,12 +603,19 @@ select pg_temp.store((select id from rro), current_setting('nl.w1'), pg_temp.pay
 select is(pg_temp.prep((select id from rro), current_setting('nl.w1')), 'revoked', 'AC-N3-05(d) prepare refuses the old-version row (revoked)');
 -- AC-N3-12 a payload changed after storage -> prepare gate + alert gate_hash:<code>
 create temp table rg as select pg_temp.rid('W-2026-12-14', 'g1@example.test') id;
-select pg_temp.store((select id from rg), current_setting('nl.w1'), pg_temp.payload((select id from rg)));
-update private.nl_sends set payload_text = replace(payload_text, 'Picks', 'Pucks') where id = (select id from rg);
-select is(pg_temp.prep((select id from rg), current_setting('nl.w1')), 'gate', 'AC-N3-12 a payload changed after storage -> gate');
+-- (AC-N3-32: the stored payload carries the frozen utm-tagged see-all link; changing only its campaign is refused the same way)
+create temp table rg_text as select jsonb_build_object('subject', 'Picks', 'html',
+  '<a href="' || replace((select view ->> 'cta_url' from private.nl_sent_snapshots where issue_id = pg_temp.iid('W-2026-12-14')), '&', '&amp;') || '">x</a>',
+  'tags', jsonb_build_array(jsonb_build_object('name', 'nl_ref', 'value', 'nl:' || (select id from rg))))::text t;
+select is((select t from rg_text) like '%utm_campaign=W-2026-12-14"%', true, 'AC-N3-32 the payload holds the frozen campaign W-2026-12-14');
+select is(pg_temp.store((select id from rg), current_setting('nl.w1'), (select t from rg_text)), 'true', 'AC-N3-32 ... stored');
+update private.nl_sends set payload_text = replace(payload_text, 'utm_campaign=W-2026-12-14', 'utm_campaign=W-2026-12-21') where id = (select id from rg);
+select is((select payload_text <> (select t from rg_text) from private.nl_sends where id = (select id from rg)), true, 'AC-N3-32 ... campaign changed after storage');
+select is(pg_temp.prep((select id from rg), current_setting('nl.w1')), 'gate', 'AC-N3-12/32 a payload changed after storage (utm campaign) -> gate');
 select is((select state || ':' || (payload_text is null and gate_ok_hash is null)::text from private.nl_sends where id = (select id from rg)),
   'skipped_revoked:true', 'AC-N3-12 ... row skipped_revoked, payload erased');
 select is((select kind from private.nl_alerts where dedupe_key = 'gate_hash:w-2026-12-14'), 'gate_hash', 'AC-N3-12 ... alert gate_hash:w-2026-12-14');
+select is((select error_code from private.nl_sends where id = (select id from rg)), 'gate_hash', 'AC-N3-32 ... error_code gate_hash');
 -- AC-N3-06 send_on false mid-batch: the row stays queued; unsubscribe still works
 create temp table rk as select pg_temp.rid('W-2026-12-14', 'k1@example.test') k1, pg_temp.rid('W-2026-12-14', 'k2@example.test') k2,
   pg_temp.rid('W-2026-12-14', 'k3@example.test') k3;

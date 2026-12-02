@@ -15,7 +15,7 @@ https://films.example.test/tour?utm_source=truckeevibes
 FRI 11 · Snowplay Opening Day
 12:15 pm · Nl Send Hall, Truckee
 The sledding hill opens for the season.
-https://truckeevibes.com/?e=nl-send-000002
+https://truckeevibes.com/?e=nl-send-000002&utm_source=newsletter&utm_medium=email&utm_campaign=W-2026-12-07
 
 SAT 12 · Pancake Breakfast at the Truckee Tahoe Airport Hangar
 8 am · Truckee
@@ -27,7 +27,7 @@ All day · Nl Send Hall, Truckee
 Kids build a cardboard reindeer at the library.
 https://library.example.test/crafts
 
-See all events this week: https://truckeevibes.com/
+See all events this week: https://truckeevibes.com/?utm_source=newsletter&utm_medium=email&utm_campaign=W-2026-12-07
 
 You get this because you subscribed to TruckeeVibes picks at a•••@example.test.
 Change what I get: https://truckeevibes.com/newsletter/manage/#t=PREFS
