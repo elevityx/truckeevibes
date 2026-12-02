@@ -68,8 +68,10 @@ export default function Tiles({ counts, active, onSelect }: Props) {
     btns.current[active]?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
   }, [active]);
 
+  // Keyboard focus only: a pointer press focuses the chip on mousedown, and scrolling the row then would move the chip out from under
+  // the pointer before mouseup, so the click never lands. Picking by pointer scrolls via the [active] effect after the click.
   const onFocusChip = (ev: FocusEvent<HTMLElement>) => {
-    if (phone()) ev.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'auto' });
+    if (phone() && ev.currentTarget.matches(':focus-visible')) ev.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'auto' });
   };
 
   const rowCls = `tiles${fade ? ` ${fade}` : ''}`;
