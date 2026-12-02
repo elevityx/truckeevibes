@@ -1,7 +1,7 @@
 import { whenWindow } from '@/lib/filters/predicates';
 import { REGION_TZ } from '@/lib/filters/predicates';
 import type { HeroCounts } from '@/lib/data/firstPaint';
-import type { ListDef } from '@/lib/lists';
+import { LISTS, type ListDef } from '@/lib/lists';
 import { dayLabel, longDay, monthDay } from '@/lib/time/pacific';
 
 const TZ = REGION_TZ;
@@ -42,45 +42,77 @@ interface Props {
   /** null = unknown: no proof line. */
   hero: HeroCounts | null;
   activeSources: number;
+  /** false = the owner veto ({ picks: [] }): no lede mentions the Our pick tag. */
+  picksOn: boolean;
 }
 
-function Proof({ h, k, mode }: { h: HeroCounts; k: number; mode: 'desktop' | 'phone' }) {
+/** `ghost`: the hidden height copy prints the link text without the anchor, so it holds nothing focusable. */
+function Proof({ h, k, mode, ghost }: { h: HeroCounts; k: number; mode: 'desktop' | 'phone'; ghost?: boolean }) {
   const p = proofParts(h, k, mode);
   return (
     <p className={`proof ${mode === 'desktop' ? 'dsk' : 'phn'}`}>
       {p.before}
-      {p.link && <a href="/sources/">{p.link}</a>}
+      {p.link && (ghost ? p.link : <a href="/sources/">{p.link}</a>)}
       {p.after}
     </p>
   );
 }
 
-/** The page head: eyebrow, alpenglow rule, headline and proof (home) or list title and lede (a list). No photo element (launch default). */
-export default function Hero({ now, list, listCount, listLast, hero, activeSources }: Props) {
-  const iso = new Date(now).toISOString();
-  if (list.slug === 'all') {
-    return (
-      <section className="hero-sec">
-        <p className="eyebrow">
-          <span className="dsk">{longDay(iso, TZ)} · Pacific time</span>
-          <span className="phn">{dayLabel(iso, TZ)}</span>
-        </p>
-        <div className="rule" />
-        <h1 className="hero">{heroLine(now)}</h1>
-        {hero && <Proof h={hero} k={activeSources} mode="desktop" />}
-        {hero && <Proof h={hero} k={activeSources} mode="phone" />}
-      </section>
+/** The headline and proof (home) or list title and lede. `ghost` = a hidden copy that only reserves height. */
+function Head({ now, list, hero, activeSources, picksOn, ghost }: { now: number; list: ListDef; hero: HeroCounts | null; activeSources: number; picksOn: boolean; ghost?: boolean }) {
+  const H = ghost ? 'div' : 'h1';
+  const body =
+    list.slug === 'all' ? (
+      <>
+        <H className="hero">{heroLine(now)}</H>
+        {hero && <Proof h={hero} k={activeSources} mode="desktop" ghost={ghost} />}
+        {hero && <Proof h={hero} k={activeSources} mode="phone" ghost={ghost} />}
+      </>
+    ) : (
+      <>
+        <H className="hero">{list.title}</H>
+        <p className="proof lede">{picksOn && list.pickNote ? `${list.lede} ${list.pickNote}` : list.lede}</p>
+      </>
     );
-  }
+  return ghost ? (
+    <div className="hero-ghost" aria-hidden="true">
+      {body}
+    </div>
+  ) : (
+    <div className="hero-cur">{body}</div>
+  );
+}
+
+/**
+ * The page head: eyebrow, alpenglow rule, headline and proof (home) or list title and lede (a list). No photo element (launch default).
+ * Fixed height (Spec_Brand_Refresh_Build Amendment H1): every other list's head is laid out hidden in the same grid cell, so the block is
+ * always as tall as the tallest list at the current width and nothing below it moves when the list changes.
+ */
+export default function Hero({ now, list, listCount, listLast, hero, activeSources, picksOn }: Props) {
+  const iso = new Date(now).toISOString();
+  const home = list.slug === 'all';
   return (
     <section className="hero-sec">
       <p className="eyebrow">
-        <span className="dsk">A list · {events(listCount)}{listLast ? ` through ${monthDay(listLast)}` : ''}</span>
-        <span className="phn">A list · {events(listCount)}</span>
+        {home ? (
+          <>
+            <span className="dsk">{longDay(iso, TZ)} · Pacific time</span>
+            <span className="phn">{dayLabel(iso, TZ)}</span>
+          </>
+        ) : (
+          <>
+            <span className="dsk">A list · {events(listCount)}{listLast ? ` through ${monthDay(listLast)}` : ''}</span>
+            <span className="phn">A list · {events(listCount)}</span>
+          </>
+        )}
       </p>
       <div className="rule" />
-      <h1 className="hero">{list.title}</h1>
-      <p className="proof lede">{list.lede}</p>
+      <div className="hero-stack">
+        <Head now={now} list={list} hero={hero} activeSources={activeSources} picksOn={picksOn} />
+        {LISTS.filter((l) => l.slug !== list.slug).map((l) => (
+          <Head key={l.slug} now={now} list={l} hero={hero} activeSources={activeSources} picksOn={picksOn} ghost />
+        ))}
+      </div>
     </section>
   );
 }

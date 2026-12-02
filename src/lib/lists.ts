@@ -11,6 +11,8 @@ export interface ListDef {
   /** An EventGlyph category key (null = the calendar glyph). */
   glyph: string | null;
   lede: string;
+  /** A last lede sentence about the Our pick tag, printed only while picks are on (the owner veto, { picks: [] }, removes every "Our pick" text). */
+  pickNote?: string;
   /** false = the list shows a "Soon" tile instead of a count. Every list is ready since Kids went live (Spec_Kids_Live K2). */
   ready: boolean;
   match(e: VibeEvent): boolean;
@@ -29,7 +31,8 @@ export const LISTS: readonly ListDef[] = [
   },
   {
     slug: 'music', path: '/music/', label: 'Music', title: 'Music around Truckee', glyph: 'music', ready: true,
-    lede: 'Live sets, open mics and bluegrass nights, with the facts and a link to the organizer. The ones we would go to wear the Our pick tag.',
+    lede: 'Live sets, open mics and bluegrass nights, with the facts and a link to the organizer.',
+    pickNote: 'The ones we would go to wear the Our pick tag.',
     match: (e) => has(e, 'music'),
   },
   {
