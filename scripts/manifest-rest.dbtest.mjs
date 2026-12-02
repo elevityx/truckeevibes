@@ -104,3 +104,16 @@ test('AC-R2a-20 POST rpc/list_event_pages returns the whole envelope past max_ro
   assert.equal(body.pages.length, Math.min(body.pageTotal, 3000));
   assert.equal(body.redirects.length, Math.min(body.redirectTotal, 1000));
 });
+
+test('AC-X-03 anon OpenAPI lists exactly the two newsletter read RPCs and no svc_nl_*', async () => {
+  const res = await fetch(`${API_URL}/rest/v1/`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` }, signal: AbortSignal.timeout(10_000) });
+  assert.equal(res.status, 200);
+  const doc = await res.json();
+  const rpcPaths = Object.keys(doc.paths ?? {}).filter((p) => p.startsWith('/rpc/'));
+  const nl = rpcPaths.filter((p) => p.includes('public_nl_') || p.includes('svc_nl_'));
+  assert.deepEqual(
+    nl.sort(),
+  ['public_nl_enroll_open', 'public_nl_next_sends'].map((n) => `/rpc/${n}`).sort(),
+    'only public_nl_enroll_open and public_nl_next_sends appear among newsletter RPC paths');
+  assert.ok(!rpcPaths.some((p) => p.includes('svc_nl_')), 'no svc_nl_* path in anon OpenAPI');
+});

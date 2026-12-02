@@ -257,10 +257,11 @@ insert into jobs_expected values
   ('tv-retention', '55 10 * * *', 'private.retention_sweep()'), ('tv-heartbeat', '5 * * * *', 'private.check_heartbeat()'),
   ('tv-weekly-email', '7 14,15 * * 4', 'private.run_notify(''weekly'')'),
   ('tv-lights-pairs', '50 10 * * *', 'private.refresh_lights_pairs()'),   -- W1 (20261024000100_api_events_v1.sql)
-  ('tv-autopilot-watch', '30 15,16 * * *', 'private.check_autopilot()');  -- Autopilot M1 (20261201000100_autopilot.sql)
-select is((select count(*)::int from jobs_expected e join cron.job j on j.jobname = e.jobname and j.schedule = e.schedule and j.command ilike '%' || e.fn || '%'), 9,
-  'S1.5 the seven tv-* pg_cron jobs + W1 tv-lights-pairs + Autopilot tv-autopilot-watch exist with the specified schedules and functions');
-select is((select count(*)::int from cron.job where jobname like 'tv-%'), 9, 'S1.5 and there are no other tv-* jobs (9)');
+  ('tv-autopilot-watch', '30 15,16 * * *', 'private.check_autopilot()'),  -- Autopilot M1 (20261201000100_autopilot.sql)
+  ('tv-newsletter-send', '* * * * *', 'private.run_newsletter_send()');  -- Newsletter N1 (20261202000100_newsletter.sql)
+select is((select count(*)::int from jobs_expected e join cron.job j on j.jobname = e.jobname and j.schedule = e.schedule and j.command ilike '%' || e.fn || '%'), 10,
+  'S1.5 the seven tv-* pg_cron jobs + W1 tv-lights-pairs + Autopilot tv-autopilot-watch + Newsletter tv-newsletter-send exist with the specified schedules and functions');
+select is((select count(*)::int from cron.job where jobname like 'tv-%'), 10, 'S1.5 and there are no other tv-* jobs (10)');
 
 -- AC-M1-41: weekly report (clean history) -----------------------------------------------------------------------------------------
 select pg_temp.mk_source('w-rev', 'organizer', 'review');

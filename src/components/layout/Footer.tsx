@@ -16,6 +16,7 @@ export default function Footer() {
           <nav className="row" aria-label="Footer">
             <a href="/sources/">Sources</a>
             <a href="/about/">About</a>
+            <a href="/privacy/">Privacy</a>
             <a href="/sources/#add">Add your calendar</a>
             <a href="/bot/">Our bot</a>
           </nav>
