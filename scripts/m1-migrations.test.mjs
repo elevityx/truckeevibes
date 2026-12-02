@@ -277,7 +277,8 @@ describe('concurrency harness targets the configured DB port', () => {
   it('package.json wires db:test:concurrency and pins pg exactly', () => {
     const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'));
     // B3a (c22c814): the takedown dbtest joins the concurrency run, serially (its grants race db-concurrency's grantFor)
-    expect(pkg.scripts['db:test:concurrency']).toBe('node --test --test-concurrency=1 scripts/db-concurrency.dbtest.mjs scripts/source-stop.dbtest.mjs');
+    // Newsletter N1 (#91): the newsletter concurrency dbtest joins the same serial run
+    expect(pkg.scripts['db:test:concurrency']).toBe('node --test --test-concurrency=1 scripts/db-concurrency.dbtest.mjs scripts/source-stop.dbtest.mjs scripts/newsletter-concurrency.dbtest.mjs');
     expect(pkg.devDependencies.pg).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });

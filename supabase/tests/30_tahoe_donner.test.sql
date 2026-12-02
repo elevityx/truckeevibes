@@ -256,8 +256,8 @@ select pg_temp.t($$(select pg_temp.x('postgres', $s$insert into public.sources (
 select pg_temp.t($$(select pg_temp.x('postgres', $s$insert into public.sources (slug, name, homepage_url, allowed_hosts, family, class) values ('td-ok-fam', 'Tahoe Donner Family', 'https://example.test/', array['example.test'], 'html_tahoedonner', 'organizer')$s$)) = 'OK'$$,
   'AC-M1-130 family html_tahoedonner passes the CHECK');
 select pg_temp.eq($$(select count(distinct p.oid) from pg_proc p join pg_namespace n on n.oid = p.pronamespace, lateral aclexplode(p.proacl) a
-   where n.nspname in ('public', 'private') and a.privilege_type = 'EXECUTE' and a.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated', 'service_role')))$$, '33',
-  'AC-M1-130 the EXECUTE grants are unchanged (24 from A13 + 1 for W1 api_events_v1 = 25, + 1 for K3 svc_manual_grant = 26, + 4 for Sources V2 = 30, + 3 for Autopilot M1 = 33)');
+   where n.nspname in ('public', 'private') and a.privilege_type = 'EXECUTE' and a.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated', 'service_role')))$$, '57',
+  'AC-M1-130 distinct EXECUTE-granted functions: A13 (24) + W1 (+1) + K3 (+1) + Sources V2 (+4) + Autopilot M1 (+3) + Newsletter N1 (21 svc + 2 reads + admin_nl_stats) = 57');
 -- 25 = A13's 24 (unchanged by this migration) + public.api_events_v1, granted by W1's 20261024000100 which sorts after this migration.
 
 -- AC-M1-133 (r4) members-only category -----------------------------------------------------------------------------------

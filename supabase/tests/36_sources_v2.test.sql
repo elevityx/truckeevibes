@@ -234,8 +234,8 @@ select pg_temp.eq($$(select count(*) from pg_trigger t join pg_proc p on p.oid =
    where t.tgrelid = 'private.ingest_grants'::regclass and t.tgname = 'ingest_grants_used' and p.proname = 'ingest_grant_used'
      and (t.tgtype & 1) = 1 and (t.tgtype & 2) = 0 and (t.tgtype & 16) = 16)$$, '1',
   'AC-SV2-02 ingest_grants_used is a FOR EACH ROW AFTER UPDATE trigger running private.ingest_grant_used()');
-select pg_temp.eq($$(select count(*) from information_schema.tables where table_schema in ('public', 'private') and table_type = 'BASE TABLE')$$, '28',
-  'AC-SV2-02 the table set is still 25 (no new table) + 3 from Autopilot M1 = 28');
+select pg_temp.eq($$(select count(*) from information_schema.tables where table_schema in ('public', 'private') and table_type = 'BASE TABLE')$$, '41',
+  'AC-SV2-02 the table set is 25 + 3 Autopilot M1 + 13 Newsletter N1 = 41');
 
 -- B (AC-SV2-03/04) EXECUTE matrix and refusals ------------------------------------------------------------------------
 select pg_temp.eq($$pg_temp.matrix()$$,

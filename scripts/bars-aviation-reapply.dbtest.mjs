@@ -72,7 +72,7 @@ test('(b) the A13 body, then the A14 body, over the post-A14 DB succeeds and kee
     const d = await famDef(c);
     assert.ok(d.includes('wprest_crystalbay') && d.includes('curated_dates') && d.includes('html_tahoedonner'));
     const n = await c.query(`select count(*)::int n from public.sources where family in ('wprest_crystalbay','curated_dates')`);
-    assert.equal(n.rows[0].n, 2);
+    assert.equal(n.rows[0].n, 3);
   });
 });
 
