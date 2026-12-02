@@ -779,6 +779,9 @@ select is(pg_temp.v('anon', 'public.public_nl_enroll_open()'), 'true', 'AC-N1-25
 update private.nl_settings set enroll_open = false;
 select is(pg_temp.v('authenticated', 'public.public_nl_enroll_open()'), 'false', 'AC-N1-25 ... false when closed (authenticated too)');
 select pg_temp.rs();
+-- N2+ replaced the N1 stub; with no ordinary issue both values are null. The tv-newsletter cron (*/5) can plan issues
+-- between db:reset and this file, so the test owns its state (rolled back with the file's transaction).
+delete from private.nl_issues;
 select is(pg_temp.v('anon', $$jsonb_typeof(public.public_nl_next_sends() -> 'weekly') || ',' || jsonb_typeof(public.public_nl_next_sends() -> 'monthly')$$), 'null,null', 'AC-N1-25 public_nl_next_sends() -> both null on N1');
 select is(pg_temp.v('anon', $$(select count(*) from jsonb_object_keys(public.public_nl_next_sends()))$$), '2', 'AC-N1-25 ... and only those two keys');
 
