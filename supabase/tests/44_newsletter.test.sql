@@ -329,7 +329,9 @@ create temp table pf7 as select pg_temp.snap($q$(select p.* from private.nl_pref
 set local nl.now = '2026-12-03 11:00:00+00';
 select is(pg_temp.sub('a07@example.test', 7002), 'already', 'AC-N1-07 an active address -> already');
 set local nl.now = '2026-12-03 11:30:00+00';
+create temp table cnt7b as select pg_temp.snap('private.nl_abuse_counters') s;
 select is(pg_temp.sub('a07@example.test', 7003), 'none', 'AC-N1-07 again within 24 h -> none');
+select ok((select pg_temp.snap('private.nl_abuse_counters') = s from cnt7b), 'N1a-1 AC-N1-07 the none within 24 h leaves every counter row unchanged');
 select is((select count(*)::int from private.nl_outbox o join private.nl_subscribers s on s.id = o.subscriber_id
             where s.email = 'a07@example.test' and o.kind = 'already'), 1, 'AC-N1-07 one already row');
 select ok((select pg_temp.snap($q$(select p.* from private.nl_prefs p join private.nl_subscribers s on s.id = p.subscriber_id where s.email = 'a07@example.test')$q$) = s from pf7),
@@ -899,6 +901,115 @@ update private.nl_outbox set state = 'sent', done_at = '2026-12-17 10:00:00+00';
 select is(pg_temp.x('postgres', 'select private.run_newsletter_send()'), 'OK', 'AC-N1-29 the exact URL, due work gone: run_newsletter_send() runs');
 select is(pg_temp.qn(), (select n from q29c), 'AC-N1-29 ... and posts nothing');
 delete from vault.secrets where name in ('project_url', 'nl_function_url', 'nl_cron_secret');
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Amendment N1a-1 (switch guards, §6.2 state machine, supabase_pro, send_config)
+-- ---------------------------------------------------------------------------------------------------------------------
+select is(pg_temp.jk(pg_temp.q($$private.nl_set_settings('{"send_on":true}', 'owner')$$), 'ok'), 'false', 'N1a-1 nl_set_settings(send_on) -> ok:false');
+select is(pg_temp.jk(pg_temp.q($$private.nl_set_settings('{"send_on":true}', 'owner')$$), 'code'), 'bad_setting', 'N1a-1 nl_set_settings(send_on) -> bad_setting');
+select is(pg_temp.jk(pg_temp.q($$private.nl_set_settings('{"enroll_open":true}', 'owner')$$), 'code'), 'bad_setting', 'N1a-1 nl_set_settings(enroll_open) -> bad_setting');
+select is(pg_temp.jk(pg_temp.q($$private.nl_set_switches(true, false, 'owner')$$), 'code'), 'budget_unconfirmed', 'N1a-1 nl_set_switches(enroll) without budget confirmation -> budget_unconfirmed');
+update private.nl_settings set budget_senders_confirmed = true, content_note_accepted_at = '2026-12-01' where id = 1;
+select is(pg_temp.jk(pg_temp.q($$private.nl_set_switches(true, true, 'owner')$$), 'ok'), 'true', 'N1a-1 nl_set_switches with confirmations -> ok');
+select is(pg_temp.jk(pg_temp.q($$private.nl_set_settings('{"send_rate_per_s":0.5}', 'owner')$$), 'code'), 'bad_setting', 'N1a-1 nl_set_settings(send_rate_per_s below 1) -> bad_setting');
+select is(pg_temp.jk(pg_temp.q($$private.nl_set_settings('{"bogus_key":1}', 'owner')$$), 'code'), 'bad_setting', 'N1a-1 nl_set_settings unknown key -> bad_setting');
+select pg_temp.rs();
+
+set local nl.now = '2033-01-10 10:00:00+00';
+delete from private.nl_outbox;
+update private.nl_worker set worker = null, lease_until = null, retention_day = null where id = 1;
+select pg_temp.sub('sm62@example.test', 62001);
+select is(pg_temp.fill(pg_temp.ob(62001), '{"to":"sm62@example.test"}'), 'true', 'N1a-1 §6.2 setup confirm row filled');
+select is(pg_temp.wb('00000000-0000-4000-8000-000000000062'), 'true', 'N1a-1 worker lease');
+select is(pg_temp.claim_ids('00000000-0000-4000-8000-000000000062', 1), pg_temp.ob(62001)::text, 'N1a-1 outbox claimed');
+select is(pg_temp.jk(pg_temp.prep(pg_temp.ob(62001), '00000000-0000-4000-8000-000000000062'), 'go'), 'true', 'N1a-1 prepare -> go:true');
+select pg_temp.x('service_role', format($q$select public.svc_nl_mark(%L, %L::uuid, 'sent', 'prov-sm62', null, null)$q$,
+  'ob:' || pg_temp.ob(62001), '00000000-0000-4000-8000-000000000062'));
+select is(pg_temp.st(pg_temp.ob(62001)), 'sent', 'N1a-1 mark sent');
+select is(pg_temp.x('service_role', format($q$select public.svc_nl_mark(%L, %L::uuid, 'sent', 'stale', null, null)$q$,
+  'ob:' || pg_temp.ob(62001), '00000000-0000-4000-8000-000000000062')), 'OK', 'N1a-1 stale worker mark is a no-op');
+select is(pg_temp.st(pg_temp.ob(62001)), 'sent', 'N1a-1 ... row still sent');
+
+delete from private.nl_outbox where id <> pg_temp.ob(62001);
+update private.nl_worker set worker = null, lease_until = null where id = 1;
+select pg_temp.sub('sm63@example.test', 63001);
+select is(pg_temp.fill(pg_temp.ob(63001), '{"to":"sm63@example.test"}'), 'true', 'N1a-1 webhook-before-mark setup');
+select is(pg_temp.wb('00000000-0000-4000-8000-000000000063'), 'true', 'N1a-1 worker');
+select is(pg_temp.claim_ids('00000000-0000-4000-8000-000000000063', 1), pg_temp.ob(63001)::text, 'N1a-1 claimed');
+select is(pg_temp.jk(pg_temp.prep(pg_temp.ob(63001), '00000000-0000-4000-8000-000000000063'), 'go'), 'true', 'N1a-1 prepare');
+select is(pg_temp.pe('ev-sm63', 'email.sent', null, '{}', 'prov-sm63', 'ob:' || pg_temp.ob(63001)), 'new', 'N1a-1 email.sent while attempting');
+select is(pg_temp.st(pg_temp.ob(63001)), 'attempting', 'N1a-1 ... still attempting before mark');
+select pg_temp.x('service_role', format($q$select public.svc_nl_mark(%L, %L::uuid, 'ambiguous', null, null, null)$q$,
+  'ob:' || pg_temp.ob(63001), '00000000-0000-4000-8000-000000000063'));
+select is(pg_temp.st(pg_temp.ob(63001)), 'sent', 'N1a-1 ambiguous after webhook -> sent');
+
+delete from private.nl_outbox;
+update private.nl_worker set worker = null, lease_until = null where id = 1;
+set local nl.now = '2033-01-15 10:00:00+00';
+select pg_temp.sub('sm64@example.test', 64001);
+select is(pg_temp.fill(pg_temp.ob(64001), '{"to":"x"}'), 'true', 'N1a-1 mark-before-webhook setup');
+select is(pg_temp.wb('00000000-0000-4000-8000-000000000064'), 'true', 'N1a-1 worker');
+select is(pg_temp.claim_ids('00000000-0000-4000-8000-000000000064', 1), pg_temp.ob(64001)::text, 'N1a-1 claimed');
+select is(pg_temp.jk(pg_temp.prep(pg_temp.ob(64001), '00000000-0000-4000-8000-000000000064'), 'go'), 'true', 'N1a-1 prepare');
+select pg_temp.x('service_role', format($q$select public.svc_nl_mark(%L, %L::uuid, 'ambiguous', null, 'amb', null)$q$,
+  'ob:' || pg_temp.ob(64001), '00000000-0000-4000-8000-000000000064'));
+select is(pg_temp.st(pg_temp.ob(64001)), 'ambiguous', 'N1a-1 mark ambiguous');
+select is(pg_temp.pe('ev-sm64', 'email.delivered', null, '{}', 'p64', 'ob:' || pg_temp.ob(64001)), 'new', 'N1a-1 then webhook');
+select is(pg_temp.st(pg_temp.ob(64001)), 'sent', 'N1a-1 webhook flips ambiguous -> sent');
+
+delete from private.nl_outbox;
+update private.nl_worker set worker = null, lease_until = null where id = 1;
+select is(pg_temp.sv(format($q$select public.svc_nl_release(%L::uuid)$q$, '00000000-0000-4000-8000-000000000064')), '0', 'N1a-1 release after done is 0');
+select pg_temp.sub('sm65@example.test', 65001);
+select is(pg_temp.fill(pg_temp.ob(65001), '{"to":"x"}'), 'true', 'N1a-1 release setup');
+select is(pg_temp.wb('00000000-0000-4000-8000-000000000065'), 'true', 'N1a-1 worker');
+select is(pg_temp.claim_ids('00000000-0000-4000-8000-000000000065', 1), pg_temp.ob(65001)::text, 'N1a-1 claimed');
+select is(pg_temp.sv(format($q$select public.svc_nl_release(%L::uuid)$q$, '00000000-0000-4000-8000-000000000065')), '1', 'N1a-1 release clears lease on queued row');
+select is((select worker_token is null from private.nl_outbox where id = pg_temp.ob(65001)), true, 'N1a-1 lease cleared');
+
+set local nl.now = '2033-01-20 10:00:00+00';
+select pg_temp.sub('sm66@example.test', 66001);
+select is(pg_temp.fill(pg_temp.ob(66001), '{"to":"x"}'), 'true', 'N1a-1 late setup');
+update private.nl_outbox set first_attempt_at = '2032-12-20 10:00:00+00', state = 'queued', worker_token = '00000000-0000-4000-8000-000000000066',
+  lease_until = '2033-01-20 10:05:00+00' where id = pg_temp.ob(66001);
+select is(pg_temp.jk(pg_temp.prep(pg_temp.ob(66001), '00000000-0000-4000-8000-000000000066'), 'code'), 'late', 'N1a-1 prepare late after 23 h');
+select is(pg_temp.st(pg_temp.ob(66001)), 'expired', 'N1a-1 late row expired');
+
+set local nl.now = '2033-01-21 10:00:00+00';
+select pg_temp.rs();
+delete from private.nl_outbox;
+delete from private.nl_mail_reservations;
+delete from private.nl_mail_budget;
+update private.nl_worker set worker = null, lease_until = null where id = 1;
+update private.nl_settings set confirm_cap_day = 0;
+select pg_temp.sub('sm67@example.test', 67001);
+select is(pg_temp.fill(pg_temp.ob(67001), '{"to":"x"}'), 'true', 'N1a-1 cap setup');
+select is(pg_temp.wb('00000000-0000-4000-8000-000000000067'), 'true', 'N1a-1 worker');
+select is(pg_temp.claim_ids('00000000-0000-4000-8000-000000000067', 1), pg_temp.ob(67001)::text, 'N1a-1 claimed');
+select is(pg_temp.jk(pg_temp.prep(pg_temp.ob(67001), '00000000-0000-4000-8000-000000000067'), 'code'), 'cap', 'N1a-1 prepare cap -> cap');
+select is(pg_temp.st(pg_temp.ob(67001)), 'skipped_cap', 'N1a-1 skipped_cap');
+
+set local nl.now = '2033-02-01 10:00:00+00';
+select pg_temp.rs();
+delete from private.nl_subscribers where email like 'pro%@example.test';
+delete from private.nl_alerts where dedupe_key like 'supabase_pro:%';
+delete from private.nl_subscribers where status = 'active';
+insert into private.nl_subscribers (email, email_hash, status, source, wording_version)
+  select 'pro' || lpad(g::text, 3, '0') || '@example.test',
+         pg_temp.hq('pro' || lpad(g::text, 3, '0') || '@example.test'),
+         'active', 'sheet', 'privacy-2026-12'
+    from generate_series(1, 249) g;
+select pg_temp.sub('pro250@example.test', 90001);
+select is(pg_temp.jk(pg_temp.conf(90001), 'ok'), 'true', 'N1a-1 confirm pro250 -> ok');
+select is((select count(*)::int from private.nl_alerts where dedupe_key = 'supabase_pro:250' and kind = 'supabase_pro'), 1,
+          'N1a-1 crossing 250 active subscribers raises supabase_pro once');
+
+set local nl.now = '2033-02-02 10:00:00+00';
+select pg_temp.rs();
+insert into private.nl_outbox (kind, state, not_before, created_at) values ('confirm', 'queued', '2033-02-02 10:00:00+00', '2033-02-02 10:00:00+00');
+select is(pg_temp.x('postgres', 'select private.run_newsletter_send()'), 'OK', 'N1a-1 run_newsletter_send with missing vault secrets');
+select is((select count(*)::int from private.nl_alerts where kind = 'send_config' and dedupe_key like 'send_config:%'), 1,
+          'N1a-1 send_config alert when work is due and vault is unset');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-X-02 grants of the newsletter functions

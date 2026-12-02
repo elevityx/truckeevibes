@@ -27,6 +27,29 @@ const SVC_NL = [
   'svc_nl_subscribe', 'svc_nl_suppress', 'svc_nl_undo', 'svc_nl_unsubscribe', 'svc_nl_wake_due', 'svc_nl_worker_begin',
 ];
 
+const CATALOG_SQL = `
+  select coalesce(md5(string_agg(line, E'\\n' order by line)), '-') as snap from (
+    select 'col|' || c.table_schema || '|' || c.table_name || '|' || c.column_name || '|' || c.data_type || '|' || c.is_nullable as line
+      from information_schema.columns c
+     where c.table_schema = 'private' and c.table_name like 'nl_%'
+    union all
+    select 'idx|' || indexname || '|' || indexdef from pg_indexes where schemaname = 'private' and tablename like 'nl_%'
+    union all
+    select 'fn|' || n.nspname || '|' || p.proname || '|' || pg_get_function_identity_arguments(p.oid)
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where (n.nspname = 'private' and (p.proname like 'nl\\_%' escape '\\' or p.proname in ('run_newsletter_send', 'set_nl_secret')))
+        or (n.nspname = 'public' and (p.proname like 'svc\\_nl\\_%' escape '\\' or p.proname like 'public\\_nl\\_%' escape '\\' or p.proname = 'admin_nl_stats'))
+    union all
+    select 'acl|' || n.nspname || '.' || p.proname || '|' || r.rolname || '|' || x.privilege_type
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace,
+           lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
+      join pg_roles r on r.oid = x.grantee
+     where x.privilege_type = 'EXECUTE'
+       and ((n.nspname = 'public' and (p.proname like 'svc\\_nl\\_%' escape '\\' or p.proname like 'public\\_nl\\_%' escape '\\' or p.proname = 'admin_nl_stats'))
+            or (n.nspname = 'private' and (p.proname like 'nl\\_%' escape '\\' or p.proname in ('run_newsletter_send', 'set_nl_secret'))))
+       and r.rolname in ('anon', 'authenticated', 'service_role', 'postgres')
+  ) s`;
+
 async function inTx(fn) {
   const c = mk();
   await c.connect();
@@ -65,7 +88,18 @@ async function dataMd5(c) {
   return rows[0].h;
 }
 
-async function assertGrantsAndCron(c) {
+async function catalogSnap(c) {
+  const { rows } = await c.query(CATALOG_SQL);
+  return rows[0].snap;
+}
+
+async function cronSnapExceptNewsletter(c) {
+  const { rows } = await c.query(`select coalesce(json_agg(row_to_json(j) order by j.jobname), '[]'::json) as snap
+      from (select jobname, schedule, command from cron.job where jobname is distinct from 'tv-newsletter-send') j`);
+  return rows[0].snap;
+}
+
+async function assertGrantsAndCron(c, { requireSeed = true } = {}) {
   const cron = await c.query(`select count(*)::int n from cron.job j
       where j.jobname = 'tv-newsletter-send' and j.schedule = '* * * * *'
         and j.command like '%private.run_newsletter_send()%'`);
@@ -89,8 +123,25 @@ async function assertGrantsAndCron(c) {
        and has_function_privilege('anon', p.oid, 'EXECUTE')`);
   assert.equal(anonSvc.rows[0].n, 0);
 
-  const subN = await c.query(`select count(*)::int n from private.nl_subscribers where email = $1`, [SEED_EMAIL]);
-  assert.equal(subN.rows[0].n, 1);
+  if (requireSeed) {
+    const subN = await c.query(`select count(*)::int n from private.nl_subscribers where email = $1`, [SEED_EMAIL]);
+    assert.equal(subN.rows[0].n, 1);
+  }
+}
+
+/** Simulate upgrade from b3c1328: drop N1 objects, then apply the migration (pre-N1 catalog captured first). */
+async function dropNewsletterN1(c) {
+  await c.query(`select cron.unschedule(jobid) from cron.job where jobname = 'tv-newsletter-send'`);
+  await c.query(`drop table if exists private.nl_worker, private.nl_alerts, private.nl_provider_events,
+      private.nl_mail_reservations, private.nl_mail_budget, private.nl_outbox, private.nl_abuse_counters,
+      private.nl_suppressions, private.nl_consent_log, private.nl_challenges, private.nl_prefs,
+      private.nl_subscribers, private.nl_settings cascade`);
+  await c.query(`drop function if exists public.admin_nl_stats()`);
+  for (const fn of SVC_NL) {
+    await c.query(`drop function if exists public.${fn} cascade`);
+  }
+  await c.query(`drop function if exists public.public_nl_enroll_open() cascade`);
+  await c.query(`drop function if exists public.public_nl_next_sends() cascade`);
 }
 
 before(async () => {
@@ -101,20 +152,27 @@ before(async () => {
 });
 after(() => {});
 
-test('(a) AC-X-01: apply twice after §9.4 seed; settings and subscriber unchanged; cron and grants match N1', async () => {
+test('(a) AC-X-01: apply twice after §9.4 seed; catalog unchanged; settings and subscriber unchanged; cron and grants match N1', async () => {
   await inTx(async (c) => {
     await seedReplayState(c);
+    const cronBefore = await cronSnapExceptNewsletter(c);
+    const catalog0 = await catalogSnap(c);
     await c.query(SQL);
+    const catalog1 = await catalogSnap(c);
     const s1 = await settingsSnap(c);
     assert.equal(s1.limit_day, 500);
     assert.equal(s1.enroll_open, true);
     assert.equal(s1.rh, 1);
     const snap1 = await dataMd5(c);
     await c.query(SQL);
+    const catalog2 = await catalogSnap(c);
     const s2 = await settingsSnap(c);
     assert.deepEqual(s2, s1);
     const snap2 = await dataMd5(c);
     assert.equal(snap2, snap1);
+    assert.deepEqual(catalog1, catalog2, 'catalog identical after second apply');
+    const cronAfter = await cronSnapExceptNewsletter(c);
+    assert.deepEqual(cronAfter, cronBefore, 'pre-existing cron jobs unchanged');
     await assertGrantsAndCron(c);
   });
 });
@@ -130,5 +188,20 @@ test('(b) a changed settings limit_day is rejected with newsletter_state when th
     }
     assert.ok(err, 'expected newsletter_state');
     assert.match(err.message, /newsletter_state/);
+  });
+});
+
+test('(c) AC-X-01 upgrade-from-b3c1328: drop N1, apply twice; catalog stable on re-apply', async () => {
+  await inTx(async (c) => {
+    await dropNewsletterN1(c);
+    await c.query(SQL);
+    const cat1 = await catalogSnap(c);
+    await c.query(SQL);
+    const cat2 = await catalogSnap(c);
+    assert.equal(cat1, cat2);
+    const cron = await c.query(`select count(*)::int n from cron.job j
+        where j.jobname = 'tv-newsletter-send' and j.schedule = '* * * * *'`);
+    assert.equal(cron.rows[0].n, 1);
+    await assertGrantsAndCron(c, { requireSeed: false });
   });
 });
