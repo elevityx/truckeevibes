@@ -234,7 +234,8 @@ select ok(pg_temp.err(pg_temp.v('service_role', $sql$select public.svc_manual_gr
 -- grant + svc_ingest_batch + svc_cluster_and_publish: the events sit at the Homewood venue in tahoe_city_west_shore, pending.
 -- BEGIN golden homewood
 create temp table _golden (p jsonb);
-insert into _golden values ($golden$[]$golden$);
+insert into _golden values ($golden$[{"externalKey":"9101","title":"Sample Opening Weekend – Ribbon & Gondola","startsAt":"2026-12-11T00:00:00Z","allDay":true,"timeKnown":false,"tz":"America/Los_Angeles","categoriesHint":[],"rawSummaryLength":69,"priceKind":"paid","age":"unknown","startDate":"2026-12-11","endDate":"2026-12-13","tagReasons":["price:text_paid","age:unknown"],"url":"https://skihomewood.com/event/sample-opening-weekend/","venueName":"Homewood Mountain Resort","lat":39.084097,"lng":-120.159576,"town":"Homewood","address":"5145 West Lake Blvd, Homewood, CA 96141"},
+{"externalKey":"9102","title":"Sample Torch Parade","startsAt":"2026-12-20T01:00:00Z","allDay":false,"timeKnown":true,"tz":"America/Los_Angeles","categoriesHint":[],"rawSummaryLength":20,"priceKind":"free","age":"unknown","endsAt":"2026-12-20T03:00:00Z","venueName":"Homewood Mountain Resort","tagReasons":["price:text_free","age:unknown"],"url":"https://skihomewood.com/event/sample-torch-parade/","lat":39.084097,"lng":-120.159576,"town":"Homewood","address":"5145 West Lake Blvd, Homewood, CA 96141"}]$golden$);
 -- END golden
 create function pg_temp.shift(p jsonb, days int) returns jsonb language sql as $$
   select coalesce(jsonb_agg((select jsonb_object_agg(k, case

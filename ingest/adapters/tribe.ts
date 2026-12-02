@@ -11,6 +11,15 @@ interface TribeEvent {
 }
 interface TribeFilter { windowDays?: number; towns?: string[]; maxDurationDays?: number; excludeCategorySlugs?: string[]; maxItems?: number }
 
+/** Amendment H r1: a real calendar date (`YYYY-MM-DD`) with an optional valid clock (` HH:MM:SS`); anything else is impossible. */
+export function validTribeStamp(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}):(\d{2}))?$/.exec(s);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return false;
+  return m[4] === undefined || (Number(m[4]) <= 23 && Number(m[5]) <= 59 && Number(m[6]) <= 59);
+}
+
 const utcIso = (s: string | undefined): string | undefined => (s && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? `${s.replace(' ', 'T')}Z` : undefined);
 
 function num(v: unknown): number | undefined {
@@ -25,6 +34,7 @@ function filterOf(config: Record<string, unknown>): TribeFilter | undefined {
 
 function toEvent(e: TribeEvent, tz: string): { item: SourceEvent; city: string; slugs: string[]; cats: Set<string>; startMs: number; endMs: number } | null {
   if (e.id === undefined || e.id === null || !e.start_date) return null;
+  for (const st of [e.start_date, e.end_date, e.utc_start_date, e.utc_end_date]) if (st !== undefined && st !== null && !validTribeStamp(String(st))) return null;
   const venue = e.venue && !Array.isArray(e.venue) && typeof e.venue === 'object' ? (e.venue as TribeVenue) : undefined;
   const slugs = (e.categories ?? []).map((c) => String(c.slug ?? '')).filter(Boolean);
   const cats = new Set((e.categories ?? []).map((c) => String(c?.slug ?? '').trim().toLowerCase()).filter(Boolean));
