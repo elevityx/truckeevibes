@@ -28,11 +28,13 @@ function deps(opts: {
 } = {}) {
   const rpcCalls: { fn: string; args: Record<string, unknown> }[] = [];
   const fills: string[] = [];
+  const fetchUrls: string[] = [];
   const logs = opts.logs ?? [];
   const secret = opts.secret ?? (() => { const b = new Uint8Array(32); crypto.getRandomValues(b); return b; })();
   return {
     rpcCalls,
     fills,
+    fetchUrls,
     logs,
     secret,
     deps: {
@@ -42,6 +44,7 @@ function deps(opts: {
         logs.push(line);
       },
       fetch: (url: string | URL | Request) => {
+        fetchUrls.push(String(url));
         if (String(url).includes('turnstile')) {
           const t = opts.turnstile ?? { success: true, hostname: 'truckeevibes.com', action: 'subscribe' };
           return Promise.resolve(new Response(JSON.stringify({
@@ -200,4 +203,65 @@ Deno.test('AC-X-04 subscribe logs match regex', async () => {
   const f = deps();
   await handle(jsonPost({ email: 'a@example.test', turnstile: 'tok', source: 'sheet' }), ENV, f.deps);
   for (const l of f.logs) assert(LINE_RE.test(l), l);
+});
+// ---- N1b-3: remaining AC-N1-32 cases.
+Deno.test('AC-N1-32 eight cases + wrong content-type: identical 202 {"ok":true}, no Resend call', async () => {
+  const handle = await load();
+  const base = { email: 'a@example.test', turnstile: 'tok', source: 'sheet' };
+  const mk = (rpc?: unknown, o: Parameters<typeof deps>[0] = {}) => deps({ rpc, ...o });
+  const cases: { name: string; req: () => Request; f: ReturnType<typeof deps>; rpcs: number }[] = [
+    { name: 'new', req: () => jsonPost(base), f: mk({ act: 'confirm', outbox: '00000000-0000-4000-8000-000000000099', masked: 'a•••@example.test', intent: { prefs: { weekly: true, monthly: true } } }), rpcs: 1 },
+    { name: 'pending', req: () => jsonPost(base), f: mk({ act: 'none' }), rpcs: 1 },
+    { name: 'active', req: () => jsonPost(base), f: mk({ act: 'already', outbox: '00000000-0000-4000-8000-000000000088', public_id: '00000000-0000-4000-8000-000000000001', version: 1, masked: 'a•••@example.test' }), rpcs: 1 },
+    { name: 'suppressed', req: () => jsonPost(base), f: mk({ act: 'none' }), rpcs: 1 },
+    { name: 'rate-limited', req: () => jsonPost(base), f: mk({ act: 'none' }), rpcs: 1 },
+    { name: 'closed-enrollment', req: () => jsonPost(base), f: mk({ act: 'none' }), rpcs: 1 },
+    { name: 'turnstile-fail', req: () => jsonPost(base), f: mk(undefined, { turnstile: { success: false } }), rpcs: 0 },
+    { name: 'rpc-error', req: () => jsonPost(base), f: mk(undefined, { rpcThrows: true }), rpcs: 1 },
+    { name: 'content-type text/plain', req: () => jsonPost(base, SITE, { 'Content-Type': 'text/plain' }), f: mk({ act: 'confirm' }), rpcs: 0 },
+    { name: 'no content-type', req: () => new Request(`${SITE}/functions/v1/newsletter-subscribe`, { method: 'POST', headers: { Origin: SITE }, body: new Blob([JSON.stringify(base)]) }), f: mk({ act: 'confirm' }), rpcs: 0 },
+  ];
+  const snaps: string[] = [];
+  for (const c of cases) {
+    const res = await handle(c.req(), ENV, c.f.deps);
+    if (c.name === 'new') {
+      assertEquals(res.status, 202);
+      assertEquals(await res.clone().text(), '{"ok":true}');
+      assertEquals(res.headers.get('Cache-Control'), 'no-store');
+      assertEquals(res.headers.get('Access-Control-Allow-Origin'), SITE);
+      assertEquals(res.headers.get('Vary'), 'Origin');
+    }
+    snaps.push(await snap(res));
+    assertEquals(c.f.rpcCalls.filter((x) => x.fn === 'subscribe').length, c.rpcs, c.name);
+    assertEquals(c.f.fetchUrls.filter((u) => !u.startsWith('https://challenges.cloudflare.com/')), [], `${c.name} no Resend`);
+    if (c.rpcs === 0 && c.name.includes('content-type')) assertEquals(c.f.fetchUrls, [], `${c.name} no Turnstile`);
+  }
+  for (let i = 1; i < snaps.length; i++) assertEquals(snaps[i], snaps[0], cases[i]!.name);
+});
+
+Deno.test('AC-N1-32 OPTIONS: every listed CORS header from SITE_URL, none from another origin', async () => {
+  const handle = await load();
+  const f = deps();
+  const ok = await handle(new Request(`${SITE}/functions/v1/newsletter-subscribe`, { method: 'OPTIONS', headers: { Origin: SITE } }), ENV, f.deps);
+  assertEquals(ok.status, 204);
+  assertEquals(ok.headers.get('Access-Control-Allow-Origin'), SITE);
+  assertEquals(ok.headers.get('Access-Control-Allow-Methods'), 'POST');
+  assertEquals(ok.headers.get('Access-Control-Allow-Headers'), 'content-type');
+  assertEquals(ok.headers.get('Access-Control-Max-Age'), '600');
+  assertEquals(ok.headers.get('Vary'), 'Origin');
+  const bad = await handle(new Request(`${SITE}/functions/v1/newsletter-subscribe`, { method: 'OPTIONS', headers: { Origin: 'https://evil.test' } }), ENV, f.deps);
+  assertEquals(bad.status, 204);
+  assertEquals([...bad.headers.keys()].filter((k) => k.startsWith('access-control-')), []);
+  assertEquals(f.rpcCalls.length + f.fetchUrls.length, 0);
+});
+
+Deno.test('AC-N1-32 Turnstile mismatch -> 202 {"ok":true} and no RPC', async () => {
+  const handle = await load();
+  for (const t of [{ hostname: 'evil.test', action: 'subscribe' }, { hostname: 'truckeevibes.com', action: 'remind' }]) {
+    const f = deps({ turnstile: { ...t, success: true } });
+    const res = await handle(jsonPost({ email: 'a@example.test', turnstile: 't', source: 'sheet' }), ENV, f.deps);
+    assertEquals(res.status, 202);
+    assertEquals(await res.text(), '{"ok":true}');
+    assertEquals(f.rpcCalls.length, 0);
+  }
 });

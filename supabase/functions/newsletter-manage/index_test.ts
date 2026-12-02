@@ -335,3 +335,156 @@ Deno.test('manage expired answer', async () => {
   await expectForbidden(await handle(postJson('get_prefs', `Nl t=${bogusKid}`), ENV, fKid.deps), 'unknown kid');
   assertEquals(fKid.calls.length, 0);
 });
+// ---- N1b-3: remaining item-13 cases and the §16.6 item 2 response contract.
+const NOW_S = nowS();
+
+async function verifyTok(tok: unknown, purpose: string) {
+  const { verifyNl } = await import('../_shared/nlToken.ts');
+  assert(typeof tok === 'string', `${purpose} token string`);
+  const v = await verifyNl(RING, tok, NOW_S);
+  assert(v.ok, `${purpose} token verifies`);
+  assertEquals(v.c.purpose, purpose);
+  assertEquals(v.c.publicId, PID);
+  return v.c;
+}
+
+Deno.test('AC-N1-31 forbidden pairs -> 403 forbidden body and zero RPC calls of any kind', async () => {
+  const handle = await load();
+  for (const cred of CREDS) {
+    for (const op of OPS) {
+      if (op !== 'peek' && ALLOWED[cred].has(op)) continue;
+      const f = makeDeps();
+      const res = await handle(postJson(op, await credAuth(cred)), ENV, f.deps);
+      assertEquals(res.status, 403, `${cred}/${op}`);
+      assertEquals(await res.json(), { ok: false, code: 'forbidden' }, `${cred}/${op}`);
+      assertEquals(f.calls, [], `${cred}/${op}`);
+    }
+  }
+});
+
+Deno.test('AC-N1-31 allowed ops answer the item-2 response contract', async () => {
+  const handle = await load();
+  const prefsShape = (p: { weekly: boolean; monthly: boolean }, paused: string | null) => ({
+    ok: true, purpose: 'prefs', masked: 'a•••@example.test', status: 'active', prefs: p, paused_until: paused,
+  });
+  const run = async (cred: typeof CREDS[number], op: string, extra: Record<string, unknown> = {}) => {
+    const f = makeDeps();
+    const res = await handle(postJson(op, await credAuth(cred), extra), ENV, f.deps);
+    assertEquals(res.status, 200, `${cred}/${op}`);
+    assertEquals(res.headers.get('Cache-Control'), 'no-store');
+    assertEquals(res.headers.get('Referrer-Policy'), 'no-referrer');
+    return await res.json() as Record<string, unknown>;
+  };
+  const conf = await run('challenge', 'confirm');
+  assertEquals(Object.keys(conf).sort(), ['ok', 'prefs_token']);
+  const cc = await verifyTok(conf.prefs_token, 'prefs');
+  assertEquals(cc.exp, NOW_S + 60 * 86400);
+  assertEquals(await run('prefs', 'get_prefs'), prefsShape({ weekly: true, monthly: true }, null));
+  assertEquals(await run('prefs', 'set_prefs', { prefs: { weekly: false, monthly: true } }), prefsShape({ weekly: false, monthly: true }, null));
+  assertEquals(await run('prefs', 'pause'), prefsShape({ weekly: true, monthly: true }, '2026-12-30'));
+  assertEquals(await run('prefs', 'delete'), { ok: true });
+  for (const cred of ['prefs', 'unsub'] as const) {
+    const u = await run(cred, 'unsubscribe');
+    assertEquals(Object.keys(u).sort(), ['ok', 'undo_token']);
+    const uc = await verifyTok(u.undo_token, 'undo');
+    assertEquals(uc.nonce, NONCE);
+    assertEquals(uc.exp, Math.floor(Date.parse('2027-01-01T12:00:00Z') / 1000));
+    assertEquals(await run(cred, 'fresh_link'), { ok: true });
+  }
+  const und = await run('undo', 'undo');
+  assertEquals(Object.keys(und).sort(), ['ok', 'prefs_token']);
+  await verifyTok(und.prefs_token, 'prefs');
+});
+
+Deno.test('AC-N1-31 GET peek answers per credential', async () => {
+  const handle = await load();
+  const expect: Record<string, unknown> = {
+    challenge: { ok: true, masked: 'a•••@example.test', intent: { prefs: { weekly: true, monthly: true } } },
+    prefs: { ok: true, purpose: 'prefs', masked: 'a•••@example.test', status: 'active', prefs: { weekly: true, monthly: true }, paused_until: null },
+    unsub: { ok: true, purpose: 'unsub', masked: 'a•••@example.test', status: 'active' },
+    undo: { ok: true, purpose: 'undo' },
+  };
+  for (const cred of CREDS) {
+    const f = makeDeps();
+    const res = await handle(new Request(`${SITE}/functions/v1/newsletter-manage?op=peek`, {
+      method: 'GET', headers: { Origin: SITE, Authorization: await credAuth(cred) },
+    }), ENV, f.deps);
+    assertEquals(res.status, 200, cred);
+    assertEquals(await res.json(), expect[cred], cred);
+  }
+});
+
+Deno.test('AC-N1-34 HEAD peek: same status and headers as GET, no body, never mutates', async () => {
+  const handle = await load();
+  for (const cred of CREDS) {
+    const auth = await credAuth(cred);
+    const fg = makeDeps();
+    const g = await handle(new Request(`${SITE}/functions/v1/newsletter-manage?op=peek`, { method: 'GET', headers: { Origin: SITE, Authorization: auth } }), ENV, fg.deps);
+    const fh = makeDeps();
+    const h = await handle(new Request(`${SITE}/functions/v1/newsletter-manage?op=peek`, { method: 'HEAD', headers: { Origin: SITE, Authorization: auth } }), ENV, fh.deps);
+    assertEquals(h.status, g.status, cred);
+    assertEquals([...h.headers.entries()].sort(), [...g.headers.entries()].sort(), cred);
+    assertEquals(await h.text(), '', cred);
+    assertEquals(fh.calls.filter((x) => MUTATING.has(x)), [], cred);
+  }
+});
+
+Deno.test('AC-N1-34 manage OPTIONS: listed CORS headers from SITE_URL, none from another origin', async () => {
+  const handle = await load();
+  const f = makeDeps();
+  const ok = await handle(new Request(`${SITE}/functions/v1/newsletter-manage`, { method: 'OPTIONS', headers: { Origin: SITE } }), ENV, f.deps);
+  assertEquals(ok.status, 204);
+  assertEquals(ok.headers.get('Access-Control-Allow-Origin'), SITE);
+  assertEquals(ok.headers.get('Access-Control-Allow-Methods'), 'GET, POST');
+  assertEquals(ok.headers.get('Access-Control-Allow-Headers'), 'authorization, content-type');
+  assertEquals(ok.headers.get('Access-Control-Max-Age'), '600');
+  assertEquals(ok.headers.get('Vary'), 'Origin');
+  const bad = await handle(new Request(`${SITE}/functions/v1/newsletter-manage`, { method: 'OPTIONS', headers: { Origin: 'https://evil.test' } }), ENV, f.deps);
+  assertEquals(bad.status, 204);
+  assertEquals([...bad.headers.keys()].filter((k) => k.startsWith('access-control-')), []);
+  assertEquals(f.calls, []);
+});
+
+Deno.test('AC-N1-36 fresh_link mail carries a new valid prefs token addressed to the RPC email', async () => {
+  const handle = await load();
+  const { signNl } = await import('../_shared/nlToken.ts');
+  const expired = await signNl(RING, { publicId: PID, version: 1, purpose: 'prefs', kid: 'k2', exp: NOW_S - 10 });
+  const f = makeDeps();
+  const res = await handle(postJson('fresh_link', `Nl t=${expired}`), ENV, f.deps);
+  assertEquals(await res.json(), { ok: true });
+  assertEquals(f.fills.length, 1);
+  const mail = JSON.parse(f.fills[0]!) as { to: string; text: string };
+  assertEquals(mail.to, 'a@example.test');
+  const tok = /(v1\.[0-9a-f-]{36}\.\d+\.prefs\.k\d+\.\d{10}\.[A-Za-z0-9_-]+)/.exec(mail.text)?.[1];
+  const c = await verifyTok(tok, 'prefs');
+  assertEquals(c.exp, NOW_S + 60 * 86400);
+});
+
+Deno.test('fresh_link answers {ok:true} when the outbox fill fails; logs a code only', async () => {
+  const handle = await load();
+  const { RpcError } = await import('../_shared/db.ts');
+  for (const err of [new RpcError('rpc svc_nl_outbox_fill failed', '40001'), new Error('boom')]) {
+    const f = makeDeps();
+    f.deps.db.outboxFill = () => Promise.reject(err);
+    const res = await handle(postJson('fresh_link', await credAuth('prefs')), ENV, f.deps);
+    assertEquals(res.status, 200);
+    assertEquals(await res.json(), { ok: true });
+    assert(f.logs.includes('manage_fill_fail'), JSON.stringify(f.logs));
+    for (const l of f.logs) assert(LINE_RE.test(l), l);
+  }
+});
+
+Deno.test('confirm and undo failures answer only {ok:false, code}', async () => {
+  const handle = await load();
+  const raw = { ok: false, code: 'used', public_id: PID, version: 3, undo_nonce: NONCE, email: 'a@example.test' };
+  const fc = makeDeps();
+  fc.deps.db.confirm = () => Promise.resolve(raw as never);
+  const rc = await handle(postJson('confirm', await credAuth('challenge')), ENV, fc.deps);
+  assertEquals(rc.status, 200);
+  assertEquals(await rc.json(), { ok: false, code: 'used' });
+  const fu = makeDeps();
+  fu.deps.db.undo = () => Promise.resolve({ ...raw, code: 'gone' } as never);
+  const ru = await handle(postJson('undo', await credAuth('undo')), ENV, fu.deps);
+  assertEquals(ru.status, 200);
+  assertEquals(await ru.json(), { ok: false, code: 'gone' });
+});
