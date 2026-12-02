@@ -7,7 +7,10 @@ export async function settle(page: Page, url: string) {
   // Load the count face explicitly (from S3.F): fonts.ready can resolve before a face is first requested.
   await page.evaluate(async () => {
     const fam = getComputedStyle(document.documentElement).getPropertyValue('--font-count').trim();
-    if (fam) await document.fonts.load(`600 25px ${fam}`, '0123456789');
+    // Only the real face: next/font's generated fallback is local('Arial'), absent in the Linux image, and
+    // document.fonts.load rejects with NetworkError when any listed face fails.
+    const first = fam.split(',')[0]?.trim();
+    if (first) await document.fonts.load(`600 25px ${first}`, '0123456789');
     await document.fonts.ready;
   });
   await page.waitForTimeout(250); // post-hydration settle, as visual.spec.ts:41

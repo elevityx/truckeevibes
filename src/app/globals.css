@@ -52,18 +52,18 @@ a{color:var(--river); text-decoration:underline; text-underline-offset:3px}
   font-size:var(--fs-control); line-height:var(--lh-control); font-weight:var(--fw-control); text-decoration:none}
 .nav-links a[aria-current="page"],.menu nav a[aria-current="page"]{text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px}
 .menu{position:relative}
-.menu summary{display:flex; align-items:center; gap:12px; min-height:44px; padding:0 14px; border:1px solid var(--line-strong); border-radius:var(--radius-pill);
+.menu>summary{display:flex; align-items:center; gap:12px; min-height:44px; padding:0 14px; border:1px solid var(--line-strong); border-radius:var(--radius-pill);
   background:transparent; color:var(--ink); cursor:pointer; list-style:none; font-size:var(--fs-control); line-height:var(--lh-control); font-weight:var(--fw-control)}
-.menu summary::-webkit-details-marker{display:none}
-.menu summary::after{content:""; width:12px; height:7px; border-block:2px solid currentColor}
-.menu[open] summary{background:var(--wash)}
+.menu>summary::-webkit-details-marker{display:none}
+.menu>summary::after{content:""; width:12px; height:7px; border-block:2px solid currentColor}
+.menu[open]>summary{background:var(--wash)}
 .menu nav{position:absolute; right:0; top:calc(100% + var(--space-2)); z-index:30; width:190px; display:flex; flex-direction:column; padding:var(--space-2) 18px;
   background:var(--surface); border:1px solid var(--line-strong)}
 .menu[open] nav{animation:menu-in var(--motion-duration) var(--motion-ease)}
 @keyframes menu-in{from{opacity:0; transform:translateY(-8px)} to{opacity:1; transform:none}}
 @media (hover:hover) and (pointer:fine){
   .nav-links a:not(.btn):hover,.menu nav a:not(.btn):hover{text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px}
-  .menu summary:hover{background:var(--wash)}
+  .menu>summary:hover{background:var(--wash)}
 }
 @media (min-width:760px){
   .lock-badge{width:34px; height:34px}
