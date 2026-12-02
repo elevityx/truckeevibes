@@ -1072,15 +1072,16 @@ begin
 end $$;
 select is((select array_agg(p.proname::text order by p.proname::text collate "C") from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.proname like 'svc\_nl\_%'),
-          array['svc_nl_budget_reserve','svc_nl_challenge_peek','svc_nl_confirm','svc_nl_delete','svc_nl_fresh_link','svc_nl_get_prefs','svc_nl_mark',
+          array['svc_nl_budget_reserve','svc_nl_challenge_peek','svc_nl_confirm','svc_nl_delete','svc_nl_fresh_link','svc_nl_get_prefs',
+                'svc_nl_issue_claim','svc_nl_issue_due','svc_nl_issue_finalize','svc_nl_issue_skip','svc_nl_mark','svc_nl_materialize',
                 'svc_nl_outbox_claim','svc_nl_outbox_fill','svc_nl_pause','svc_nl_peek_unsub','svc_nl_prepare','svc_nl_provider_event','svc_nl_release',
-                'svc_nl_set_prefs','svc_nl_subscribe','svc_nl_suppress','svc_nl_undo','svc_nl_unsubscribe','svc_nl_wake_due','svc_nl_worker_begin'],
-          'AC-X-02 the 21 svc_nl_* functions of the manifest exist, no others');
+                'svc_nl_set_prefs','svc_nl_store_payload','svc_nl_subscribe','svc_nl_suppress','svc_nl_undo','svc_nl_unsubscribe','svc_nl_wake_due','svc_nl_worker_begin'],
+          'AC-X-02 the 21 N1 + 6 N3 svc_nl_* functions of the manifest exist, no others (census: Newsletter N3)');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.proname like 'svc\_nl\_%' and pg_temp.fn_grantees(p.oid) <> 'service_role'), 0,
           'AC-X-02 every svc_nl_* function has exactly the EXECUTE grant service_role (catalog ACL, public included)');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname = 'public' and p.proname like 'svc\_nl\_%' and has_function_privilege('service_role', p.oid, 'EXECUTE')), 21, 'AC-X-02 service_role can execute all 21');
+            where n.nspname = 'public' and p.proname like 'svc\_nl\_%' and has_function_privilege('service_role', p.oid, 'EXECUTE')), 27, 'AC-X-02 service_role can execute all 27 (21 N1 + 6 N3)');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.proname like 'svc\_nl\_%' and has_function_privilege('anon', p.oid, 'EXECUTE')), 0, 'AC-X-02 anon can execute none');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -1094,8 +1095,8 @@ select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'private' and p.proname in ('nl_now', 'nl_set_switches', 'nl_set_settings', 'nl_alerts_take', 'nl_retention', 'run_newsletter_send')), 6,
           'AC-X-02 the six staff functions of the manifest exist');
-select is(pg_temp.svc_refused('anon'), 21::bigint, 'AC-X-02 anon calling any of the 21 svc_nl_* -> 42501');
-select is(pg_temp.svc_refused('authenticated'), 21::bigint, 'AC-X-02 authenticated calling any of the 21 svc_nl_* -> 42501');
+select is(pg_temp.svc_refused('anon'), 27::bigint, 'AC-X-02 anon calling any of the 27 svc_nl_* -> 42501 (21 N1 + 6 N3)');
+select is(pg_temp.svc_refused('authenticated'), 27::bigint, 'AC-X-02 authenticated calling any of the 27 svc_nl_* -> 42501 (21 N1 + 6 N3)');
 select is(pg_temp.svc_refused('service_role'), 0::bigint, 'AC-X-02 service_role is refused by none of them');
 select ok(pg_temp.v('anon', 'public.svc_nl_subscribe(''a@example.test'', ''{}''::jsonb, ''sheet'', null, null)') like 'ERR:42501|%', 'AC-X-02 anon calling svc_nl_subscribe -> 42501');
 select ok(pg_temp.v('authenticated', 'public.svc_nl_subscribe(''a@example.test'', ''{}''::jsonb, ''sheet'', null, null)') like 'ERR:42501|%', 'AC-X-02 authenticated calling svc_nl_subscribe -> 42501');

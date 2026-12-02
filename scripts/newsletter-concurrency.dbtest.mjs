@@ -729,3 +729,196 @@ after(async () => {
     await c.end();
   }
 });
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Newsletter N3 (Spec §6.2 issue rows, §3.5 fences, §7.2): barrier cases on nl_sends. Committed fixtures under issue codes in
+// 2033; every case removes its issue, events and subscribers afterwards.
+// ----------------------------------------------------------------------------------------------------------------------
+const N3_SEND = '2033-01-03 02:00:00+00';
+const N3_NOW = '2033-01-03 02:00:30+00';
+const N3W = '00000000-0000-4000-8000-00000000c3a1';
+
+async function n3Setup(tag, nSubs) {
+  const s6 = sfx.slice(0, 6);
+  const evIds = [];
+  for (let n = 1; n <= 3; n++) {
+    const r = await q(obs, `insert into public.events (region_id, slug, title, normalized_title, summary, starts_at, time_known, start_day,
+        area, status, published_at, organizer_url)
+      select r.id, $1, $2, private.normalize_title($2), 'Nl concurrency fixture.', $3::timestamptz, true, ($3::timestamptz at time zone 'America/Los_Angeles')::date,
+        'truckee', 'published', now(), 'https://organizer.example.test/c'
+        from public.regions r where r.slug = 'truckee' returning id`,
+      [`nlconc-${tag}-${n}-${s6}`, `Concurrency fixture ${tag} ${n}`, `2033-01-0${4 + n} 20:00:00+00`]);
+    evIds.push(r.rows[0].id);
+  }
+  await q(obs, `delete from private.nl_issues where code = 'W-2033-01-03'`);
+  const iss = await q(obs, `insert into private.nl_issues (kind, code, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
+      fb_lock_at, fb_send_at, fb_cutoff_at, status, revision, locked_at)
+    values ('weekly', 'W-2033-01-03', '2033-01-03', '2033-01-10', $1::timestamptz - interval '37 hours', $1::timestamptz - interval '1 hour', $1::timestamptz,
+      $1::timestamptz + interval '4 hours', $1::timestamptz + interval '12 hours 30 minutes', $1::timestamptz + interval '13 hours',
+      $1::timestamptz + interval '17 hours', 'locked', 2, $1::timestamptz - interval '1 hour') returning id`, [N3_SEND]);
+  const issueId = iss.rows[0].id;
+  await q(obs, `insert into private.nl_picks (issue_id, event_id, letter, rank, line, chosen_by, content_class, line_by, score, reason)
+    select $1, e, chr(64 + o::int), o, 'A concurrency fixture line.', 'sql', 'editorial', 'sql', 10, 'base 10'
+      from unnest($2::uuid[]) with ordinality u(e, o)`, [issueId, evIds]);
+  await q(obs, `insert into private.nl_lock_snapshots (issue_id, revision, picks, locked_at)
+    select $1, 2, jsonb_agg(jsonb_build_object('event_id', p.event_id, 'letter', p.letter, 'rank', p.rank, 'line', p.line, 'headline', false)
+      order by p.letter), now() from private.nl_picks p where p.issue_id = $1`, [issueId]);
+  const emails = [];
+  for (let i = 0; i < nSubs; i++) {
+    const email = `n3c-${tag}-${i}-${sfx}@example.test`;
+    emails.push(email);
+    await q(obs, `with s as (insert into private.nl_subscribers (email, email_hash, status, source, token_version, wording_version, created_at)
+        values ($1, extensions.digest($1, 'sha256'), 'active', 'sheet', 1, 'privacy-2026-12', '2000-01-01Z') returning id)
+      insert into private.nl_prefs (subscriber_id, weekly, monthly) select id, true, true from s`, [email]);
+  }
+  await q(obs, 'update private.nl_settings set send_on = true where id = 1');
+  return { issueId, evIds, emails };
+}
+
+async function n3Cleanup(fx) {
+  if (!fx) return;
+  await q(obs, 'update private.nl_settings set send_on = false where id = 1');
+  await q(obs, `delete from private.nl_issues where id = $1`, [fx.issueId]);
+  await q(obs, `delete from public.events where id = any($1::uuid[])`, [fx.evIds]);
+  await q(obs, `delete from private.nl_subscribers where email = any($1::text[])`, [fx.emails]);
+  await q(obs, `delete from private.nl_mail_reservations where logical_key like 'nl:%' and utc_day = '2033-01-03'`);
+}
+
+/** Materialize, then claim and store one payload for `email` (committed); returns the send row id. */
+async function n3Ready(fx, email) {
+  return execService(async (c) => {
+    await c.query(`select set_config('nl.now', $1, true)`, [N3_NOW]);
+    await c.query(`select public.svc_nl_materialize($1::uuid) as r`, [fx.issueId]);
+    const ids = (await c.query(`select x.id, x.email from public.svc_nl_issue_claim($1::uuid, $2::uuid, 500) x`, [fx.issueId, N3W])).rows;
+    const rid = ids.find((x) => x.email === email)?.id ?? null;
+    assert.ok(rid, 'the fixture subscriber row was claimed');
+    return rid;
+  });
+}
+
+async function n3Store(rowId) {
+  const text = `{"to":"x@example.test","tags":[{"name":"nl_ref","value":"nl:${rowId}"}]}`;
+  return execService(async (c) => {
+    await c.query(`select set_config('nl.now', $1, true)`, [N3_NOW]);
+    const r = await c.query(`select public.svc_nl_store_payload($1, $2::uuid, $3, extensions.digest(convert_to($3, 'UTF8'), 'sha256')) as ok`,
+      [`nl:${rowId}`, N3W, text]);
+    return r.rows[0].ok;
+  });
+}
+
+async function serviceTx(clock) {
+  const tx = await openTx(clock);
+  await q(tx.c, 'set local role service_role');
+  return tx;
+}
+
+async function sendRow(fx, email) {
+  return (await q(obs, `select x.id, x.state, x.payload_text, x.gate_ok_hash from private.nl_sends x join private.nl_subscribers s on s.id = x.subscriber_id
+      where x.issue_id = $1 and s.email = $2`, [fx.issueId, email])).rows[0];
+}
+
+n2test('AC-N3-05 barrier: an unsubscribe holding the subscriber lock commits first -> prepare never goes; the row is revoked with its payload erased',
+  { timeout: 60_000 }, async () => {
+    let fx;
+    try {
+      fx = await n3Setup('u1', 2);
+      await n3Ready(fx, fx.emails[0]);
+      const row = await sendRow(fx, fx.emails[0]);
+      assert.equal(await n3Store(row.id), true);
+      const pid = (await q(obs, 'select public_id from private.nl_subscribers where email = $1', [fx.emails[0]])).rows[0].public_id;
+      const A = await serviceTx(N3_NOW);
+      const un = await q(A.c, `select public.svc_nl_unsubscribe($1::uuid, 1, null, false) as r`, [pid]);
+      assert.equal(un.rows[0].r.ok, true);
+      const B = await serviceTx(N3_NOW);
+      const bRes = q(B.c, `select public.svc_nl_prepare($1, $2::uuid) as r`, [`nl:${row.id}`, N3W]).then((r) => r.rows[0].r, (err) => ({ err }));
+      await waitBlocked(B.pid);
+      await finishTx(A);
+      const b = await bRes;
+      await finishTx(B);
+      assert.equal(b.err, undefined, String(b.err?.message));
+      assert.equal(b.go, false);
+      const after = await sendRow(fx, fx.emails[0]);
+      assert.equal(after.state, 'skipped_revoked');
+      assert.equal(after.payload_text, null);
+      assert.equal(after.gate_ok_hash, null);
+    } finally {
+      await closeAll();
+      await n3Cleanup(fx);
+    }
+  });
+
+n2test('AC-N3-05 barrier: a prepare that went first holds the subscriber lock; the unsubscribe waits, commits, and leaves the attempting row',
+  { timeout: 60_000 }, async () => {
+    let fx;
+    try {
+      fx = await n3Setup('u2', 1);
+      await n3Ready(fx, fx.emails[0]);
+      const row = await sendRow(fx, fx.emails[0]);
+      assert.equal(await n3Store(row.id), true);
+      const pid = (await q(obs, 'select public_id from private.nl_subscribers where email = $1', [fx.emails[0]])).rows[0].public_id;
+      const B = await serviceTx(N3_NOW);
+      const prep = await q(B.c, `select public.svc_nl_prepare($1, $2::uuid) as r`, [`nl:${row.id}`, N3W]);
+      assert.equal(prep.rows[0].r.go, true);
+      const A = await serviceTx(N3_NOW);
+      const aRes = q(A.c, `select public.svc_nl_unsubscribe($1::uuid, 1, null, false) as r`, [pid]).then((r) => r.rows[0].r, (err) => ({ err }));
+      await waitBlocked(A.pid);
+      await finishTx(B);
+      const a = await aRes;
+      await finishTx(A);
+      assert.equal(a.err, undefined, String(a.err?.message));
+      assert.equal(a.ok, true);
+      const after = await sendRow(fx, fx.emails[0]);
+      assert.equal(after.state, 'attempting', 'the authorized attempt is left to finish; the fence takes only queued rows');
+      const st = await q(obs, 'select status from private.nl_subscribers where email = $1', [fx.emails[0]]);
+      assert.equal(st.rows[0].status, 'unsubscribed');
+    } finally {
+      await closeAll();
+      await n3Cleanup(fx);
+    }
+  });
+
+n2test('§7.2 barrier: finalize waits for a prepare holding the issue row (no deadlock) and then reports pending', { timeout: 60_000 }, async () => {
+  let fx;
+  try {
+    fx = await n3Setup('f1', 2);
+    await n3Ready(fx, fx.emails[0]);
+    const row = await sendRow(fx, fx.emails[0]);
+    assert.equal(await n3Store(row.id), true);
+    const B = await serviceTx(N3_NOW);
+    const prep = await q(B.c, `select public.svc_nl_prepare($1, $2::uuid) as r`, [`nl:${row.id}`, N3W]);
+    assert.equal(prep.rows[0].r.go, true);
+    const F = await serviceTx(N3_NOW);
+    const fRes = q(F.c, `select public.svc_nl_issue_finalize($1::uuid) as r`, [fx.issueId]).then((r) => r.rows[0].r, (err) => ({ err }));
+    await waitBlocked(F.pid);
+    await finishTx(B);
+    const f = await fRes;
+    await finishTx(F);
+    assert.equal(f.err, undefined, String(f.err?.message));
+    assert.deepEqual(f, { ok: false, code: 'pending' });
+  } finally {
+    await closeAll();
+    await n3Cleanup(fx);
+  }
+});
+
+n2test('§7.2 barrier: two concurrent materializations -> one audience (the second waits, then changes nothing)', { timeout: 60_000 }, async () => {
+  let fx;
+  try {
+    fx = await n3Setup('m1', 3);
+    const A = await serviceTx(N3_NOW);
+    const a = await q(A.c, `select public.svc_nl_materialize($1::uuid) as r`, [fx.issueId]);
+    const B = await serviceTx(N3_NOW);
+    const bRes = q(B.c, `select public.svc_nl_materialize($1::uuid) as r`, [fx.issueId]).then((r) => r.rows[0].r, (err) => ({ err }));
+    await waitBlocked(B.pid);
+    await finishTx(A);
+    const b = await bRes;
+    await finishTx(B);
+    assert.ok(a.rows[0].r.rows >= 3, `first materialize rows ${a.rows[0].r.rows}`);
+    assert.deepEqual(b, { rows: 0, view: null });
+    const n = await q(obs, 'select count(*)::int n from private.nl_sends where issue_id = $1', [fx.issueId]);
+    assert.equal(n.rows[0].n, a.rows[0].r.rows);
+  } finally {
+    await closeAll();
+    await n3Cleanup(fx);
+  }
+});

@@ -1,0 +1,29 @@
+{
+  "code": "M-2027-01",
+  "kind": "monthly",
+  "period_start": "2027-01-01",
+  "period_end": "2027-02-01",
+  "intro": null,
+  "subject": "January picks: Super Diamond tribute night, Ullr Fest, Fun Fridays Apres DJ",
+  "month_label": "January 2027",
+  "postal": null,
+  "commercial": false,
+  "picks": [
+    {"event_id": "c3000000-0000-4000-8000-000000000013", "letter": "A", "rank": 3, "line": "Start the year with an apres-ski DJ set at the base.", "headline": false,
+     "title": "Fun Fridays Apres DJ", "slug": "nl-send-000013", "starts_at": "2027-01-01T23:00:00Z", "start_day": "2027-01-01",
+     "all_day": false, "time_known": true, "venue_name": "Nl Send Lodge", "area_label": "Kings Beach & North Shore",
+     "url": "https://diamond.example.test/fridays", "url_class": "organizer", "content_class": "editorial"},
+    {"event_id": "c3000000-0000-4000-8000-000000000014", "letter": "B", "rank": 4, "line": "Learn to wax your own skis.", "headline": false,
+     "title": "Hands-On Cross Country Ski Wax Clinic", "slug": "nl-send-000014", "starts_at": "2027-01-05T00:30:00Z", "start_day": "2027-01-04",
+     "all_day": false, "time_known": true, "venue_name": "Nl Send Hall", "area_label": "Truckee",
+     "url": "https://truckeevibes.com/?e=nl-send-000014", "url_class": "site", "content_class": "editorial"},
+    {"event_id": "c3000000-0000-4000-8000-000000000012", "letter": "C", "rank": 1, "line": "The Neil Diamond tribute band, seated.", "headline": false,
+     "title": "Super Diamond tribute night", "slug": "nl-send-000012", "starts_at": "2027-01-17T04:00:00Z", "start_day": "2027-01-16",
+     "all_day": false, "time_known": true, "venue_name": "Nl Send Lodge", "area_label": "Kings Beach & North Shore",
+     "url": "https://organizer.example.test/diamond", "url_class": "organizer", "content_class": "editorial"},
+    {"event_id": "c3000000-0000-4000-8000-000000000011", "letter": "D", "rank": 2, "line": "The snow-god festival during community weekend.", "headline": false,
+     "title": "Ullr Fest", "slug": "nl-send-000011", "starts_at": "2027-01-30T00:00:00Z", "start_day": "2027-01-29",
+     "all_day": false, "time_known": true, "venue_name": "Nl Send Hall", "area_label": "Truckee",
+     "url": "https://ullr.example.test/", "url_class": "organizer", "content_class": "editorial"}
+  ]
+}

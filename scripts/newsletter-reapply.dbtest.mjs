@@ -1,5 +1,5 @@
-// Spec_Newsletter §9.4 / AC-X-01 (N1 + N2): newsletter migrations re-apply cleanly and preserve §9.4 fixture state
-// (settings, subscriber, one ordinary issue); catalog = columns+defaults, RLS flags, constraints, triggers, indexes, function
+// Spec_Newsletter §9.4 / AC-X-01 (N1 + N2 + N3): newsletter migrations re-apply cleanly and preserve §9.4 fixture state
+// (settings, subscriber, one ordinary issue, one rehearsal issue with a send row); catalog = columns+defaults, RLS flags, constraints, triggers, indexes, function
 // signatures+bodies+config, EXECUTE ACLs and the newsletter cron jobs.
 // Run with `npm run db:test:reapply` (node:test) against a freshly reset local stack. Every case runs in a transaction that is rolled back.
 import { after, before, test } from 'node:test';
@@ -17,11 +17,12 @@ const mk = () => new pg.Client({
 });
 const dir = join(REPO_ROOT, 'supabase', 'migrations');
 const nlFiles = readdirSync(dir)
-  .filter((f) => /^20261202000[12]00_newsletter/.test(f))
+  .filter((f) => /^20261202000[123]00_newsletter/.test(f))
   .sort();
 const SQL = nlFiles.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n\n');
 
 const N2 = nlFiles.some((f) => f.includes('00200'));
+const N3 = nlFiles.some((f) => f.includes('00300'));
 const SEED_EMAIL = 'reapply-seed@example.test';
 const REH_EMAIL = 'rehearse-owner@example.test';
 
@@ -31,6 +32,9 @@ const SVC_NL = [
   'svc_nl_peek_unsub', 'svc_nl_prepare', 'svc_nl_provider_event', 'svc_nl_release', 'svc_nl_set_prefs',
   'svc_nl_subscribe', 'svc_nl_suppress', 'svc_nl_undo', 'svc_nl_unsubscribe', 'svc_nl_wake_due', 'svc_nl_worker_begin',
 ];
+// N3 (§9.1): six more service_role RPCs (27 in all)
+const SVC_NL_N3 = ['svc_nl_issue_claim', 'svc_nl_issue_due', 'svc_nl_issue_finalize', 'svc_nl_issue_skip', 'svc_nl_materialize', 'svc_nl_store_payload'];
+const SVC_EXPECTED = [...SVC_NL, ...(N3 ? SVC_NL_N3 : [])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
 const NL_FN = `((n.nspname = 'private' and (p.proname like 'nl\\_%' escape '\\' or p.proname in ('run_newsletter_send', 'run_newsletter', 'set_nl_secret')))
         or (n.nspname = 'public' and (p.proname like 'svc\\_nl\\_%' escape '\\' or p.proname like 'public\\_nl\\_%' escape '\\' or p.proname = 'admin_nl_stats')))`;
@@ -98,10 +102,20 @@ async function seedReplayState(c, { n2 = true } = {}) {
       '2030-01-07 06:00Z', '2030-01-07 14:30Z', '2030-01-07 15:00Z', '2030-01-07 19:00Z', 'proposed', 3, 3, 'Seeded issue intro.')`);
   await c.query(`insert into private.nl_pick_journal (issue_id, revision, op, by, at)
     select id, 3, 'propose', 'sql', '2030-01-05 12:30Z' from private.nl_issues where code = 'W-2030-01-07'`);
+  if (!N3) return;
+  // N3: one rehearsal issue with one send row holding a stored payload
+  await c.query(`insert into private.nl_issues (kind, code, rehearsal, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
+      fb_lock_at, fb_send_at, fb_cutoff_at, status, revision, locked_at)
+    values ('weekly', 'W-2030-01-07-R1', true, '2030-01-07', '2030-01-14', '2030-01-06 10:00Z', '2030-01-06 10:00Z', '2030-01-06 10:02Z',
+      '2030-01-06 12:00Z', '2030-01-06 10:00Z', '2030-01-06 10:02Z', '2030-01-06 12:00Z', 'sending', 3, '2030-01-06 10:00Z')`);
+  await c.query(`insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, payload_text, gate_ok_hash)
+    select i.id, s.id, 1, 'queued', 1, '{"to":"x"}', extensions.digest(convert_to('{"to":"x"}', 'UTF8'), 'sha256')
+      from private.nl_issues i, private.nl_subscribers s where i.code = 'W-2030-01-07-R1' and s.email = $1`, [SEED_EMAIL]);
 }
 
 const ISSUE_ROWS = `(select coalesce(string_agg(row_to_json(i)::text, '|' order by i.code), '-') from private.nl_issues i)
-      || '|' || (select coalesce(string_agg(row_to_json(j)::text, '|' order by j.id), '-') from private.nl_pick_journal j)`;
+      || '|' || (select coalesce(string_agg(row_to_json(j)::text, '|' order by j.id), '-') from private.nl_pick_journal j)`
+  + (N3 ? ` || '|' || (select coalesce(string_agg(row_to_json(x)::text, '|' order by x.id), '-') from private.nl_sends x)` : '');
 
 async function settingsSnap(c) {
   const { rows } = await c.query(`select limit_day::int, enroll_open, cardinality(rehearsal_hashes)::int as rh
@@ -153,8 +167,8 @@ async function assertGrantsAndCron(c, { requireSeed = true, n2 = false } = {}) {
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname like 'svc\\_nl\\_%' escape '\\'
        and has_function_privilege('service_role', p.oid, 'EXECUTE')`);
-  assert.deepEqual(svc.rows[0].v, SVC_NL);
-  assert.equal(svc.rows[0].v.length, 21);
+  assert.deepEqual(svc.rows[0].v, SVC_EXPECTED);
+  assert.equal(svc.rows[0].v.length, N3 ? 27 : 21);
 
   const anonSvc = await c.query(`select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname like 'svc\\_nl\\_%' escape '\\'
@@ -214,6 +228,11 @@ test('(a) AC-X-01: apply twice after the §9.4 seed; catalog identical before an
       assert.deepEqual(i.rows[0], { status: 'proposed', revision: 3, owner_ok_revision: 3, intro: 'Seeded issue intro.' });
       const w = await c.query(`select weekly_send_time::text from private.nl_settings where id = 1`);
       assert.equal(w.rows[0].weekly_send_time, '17:00:00', 'N2 schedule setting preserved');
+    }
+    if (N3) {
+      const r = await c.query(`select x.state, x.payload_text from private.nl_sends x join private.nl_issues i on i.id = x.issue_id
+          where i.code = 'W-2030-01-07-R1'`);
+      assert.deepEqual(r.rows, [{ state: 'queued', payload_text: '{"to":"x"}' }], 'N3 rehearsal send row preserved');
     }
     assert.deepEqual(await cronSnapExceptNewsletter(c), cronBefore, 'pre-existing cron jobs unchanged');
     await assertGrantsAndCron(c, { n2: N2 });
