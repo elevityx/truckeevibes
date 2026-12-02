@@ -29,3 +29,22 @@ describe('AC-S1-06 layout themeColor equals ground', () => {
     expect(src).toContain(`color: '${ground.afterdark}'`);
   });
 });
+
+describe('AC-S3-21 hover guard', () => {
+  it('every :hover sits inside @media (hover:hover) and (pointer:fine)', () => {
+    for (const f of files) {
+      let css = readFileSync(join(process.cwd(), f), 'utf8');
+      for (let i = css.indexOf('@media (hover:hover) and (pointer:fine)'); i !== -1; i = css.indexOf('@media (hover:hover) and (pointer:fine)')) {
+        let j = css.indexOf('{', i);
+        let depth = 1;
+        while (depth) {
+          j++;
+          if (css[j] === '{') depth++;
+          else if (css[j] === '}') depth--;
+        }
+        css = css.slice(0, i) + css.slice(j + 1);
+      }
+      expect(css.includes(':hover'), f).toBe(false);
+    }
+  });
+});
