@@ -2,6 +2,7 @@
 // (migrations 20261020000200_ingest_rpcs.sql and 20261020000400_jobs.sql), granted to service_role alone.
 // The client is built from function env, server-side only. Row shapes mirror those migrations; if a signature there
 // changes, this is the one file to edit. Modeled on TL:supabase/functions/_shared/db.ts.
+import type { IssueView } from './nlEmail.ts';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { secretKey } from './http.ts';
 
@@ -130,9 +131,19 @@ export interface NewsletterDb {
   providerEvent(args: Record<string, unknown>): Promise<'new' | 'dup'>;
   budgetReserve(klass: string, logicalKey: string): Promise<boolean>;
   sendRatePerS(): Promise<number>;
+  // N3 issue sending (Spec §7.2)
+  issueDue(): Promise<IssueDueRow[]>;
+  materialize(issue: string, site: string): Promise<{ rows: number; view: IssueView | null }>;
+  issueClaim(issue: string, worker: string, limit: number): Promise<IssueClaimRow[]>;
+  storePayload(ref: string, worker: string, payloadText: string, gateHash: Uint8Array): Promise<boolean>;
+  issueSkip(issue: string, reason: string): Promise<void>;
+  issueFinalize(issue: string): Promise<unknown>;
 }
 
-function bytesArg(b: Uint8Array<ArrayBuffer>): string {
+export type IssueDueRow = { issue_id: string; code: string; status: string; rehearsal: boolean; past_cutoff: boolean; view: IssueView | null };
+export type IssueClaimRow = { id: string; public_id: string; version: number; masked: string; email: string; payload_text: string | null };
+
+function bytesArg(b: Uint8Array): string {
   return '\\x' + [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
@@ -220,6 +231,30 @@ export function newsletterDb(sb: SupabaseClient): NewsletterDb {
     },
     async sendRatePerS() {
       return 2;
+    },
+    async issueDue() {
+      const r = await rpc<unknown>(sb, 'svc_nl_issue_due', {});
+      return Array.isArray(r) ? r as IssueDueRow[] : [];
+    },
+    async materialize(issue, site) {
+      const r = await rpc<{ rows?: unknown; view?: IssueView | null } | null>(sb, 'svc_nl_materialize', { p_issue: issue, p_site: site });
+      return r && typeof r === 'object' && typeof r.rows === 'number' ? { rows: r.rows, view: r.view ?? null } : { rows: 0, view: null };
+    },
+    async issueClaim(issue, worker, limit) {
+      const r = await rpc<unknown>(sb, 'svc_nl_issue_claim', { p_issue: issue, p_worker: worker, p_limit: limit });
+      return Array.isArray(r) ? r as IssueClaimRow[] : [];
+    },
+    async storePayload(ref, worker, payloadText, gateHash) {
+      const r = await rpc<unknown>(sb, 'svc_nl_store_payload', {
+        p_ref: ref, p_worker: worker, p_payload_text: payloadText, p_gate_hash: bytesArg(gateHash),
+      });
+      return r === true;
+    },
+    async issueSkip(issue, reason) {
+      await rpc(sb, 'svc_nl_issue_skip', { p_issue: issue, p_reason: reason });
+    },
+    async issueFinalize(issue) {
+      return await rpc<unknown>(sb, 'svc_nl_issue_finalize', { p_issue: issue });
     },
   };
 }
