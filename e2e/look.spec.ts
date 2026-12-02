@@ -32,6 +32,12 @@ const NORESULTS_SHOT = new Set(['desktop-light', 'phone-light']);
 export const NOW = new Date('2026-10-15T15:00:00Z'); // same Pacific day as the fixture builtAt 2026-10-15T13:04Z
 
 export async function settle(page: Page, url: string) {
+  // The newsletter entry points render only after an async enroll RPC (fixture stub answers true), so whether the
+  // "Get our picks by email" banner made it into a shot was a race (CI run 46827247473: phone-closed webkit-dark 3% diff).
+  // Pin enrollment closed, as on the live site today, so the brand baselines never depend on newsletter timing.
+  await page.route('**/rest/v1/rpc/public_nl_enroll_open', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: 'false' }),
+  );
   await page.clock.install({ time: NOW });
   await page.goto(url);
   await page.waitForLoadState('networkidle');
