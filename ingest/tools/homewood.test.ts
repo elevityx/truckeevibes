@@ -197,6 +197,25 @@ describe('AC-H-14 robots decides before any content request', () => {
   }, 30_000);
 });
 
+describe('AC-H-16 Tribe drops impossible calendar dates and clocks (H r1)', () => {
+  it('only the valid item survives; no Date.UTC overflow', async () => {
+    const bad = (id: number, start: string, utc?: string) => ({ ...tribeEvent(id, `Sample Bad ${id}`, '2027-01-05'), start_date: start, end_date: start, utc_start_date: utc ?? '2027-01-05 18:00:00', utc_end_date: utc ?? '2027-01-05 19:00:00' });
+    const events = [
+      { ...bad(9301, '2027-02-30 18:00:00'), utc_start_date: undefined, utc_end_date: undefined },
+      { ...bad(9302, '2027-02-28 25:00:00'), utc_start_date: undefined, utc_end_date: undefined },
+      { ...bad(9303, '2027-02-29 10:00:00'), utc_start_date: undefined, utc_end_date: undefined },
+      bad(9304, '2027-01-05 10:00:00', '2027-13-01 18:00:00'),
+      bad(9305, '2027-01-05 10:00:00', '2027-01-05 18:61:00'),
+      tribeEvent(9306, 'Sample Valid Day', '2027-01-06'),
+    ];
+    const r = await runMain((u) => (isRobots(u) ? ok(ROBOTS) : isApi(u) ? ok(page(events)) : { status: 404, body: 'unrouted' }));
+    expect(r.code, r.logs.join('\n')).toBe(0);
+    expect(r.submits).toHaveLength(1);
+    expect(r.submits[0].items.map((i) => `${i.externalKey}|${i.startsAt}`)).toEqual(['9306|2027-01-06T18:00:00Z']);
+    expect(r.logs.some((l) => /found=1 kept=1 /.test(l))).toBe(true);
+  }, 30_000);
+});
+
 describe('AC-H-15 migration text', () => {
   const code = MIGRATION.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
   const block = (text: string, name: string) => new RegExp(`-- BEGIN ${name}\\n([\\s\\S]*?)\\n-- END ${name}`).exec(text)?.[1];

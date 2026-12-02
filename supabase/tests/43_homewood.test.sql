@@ -208,6 +208,8 @@ select pg_temp.t($$private.in_drive_box(private.region_id(), 39.084097, -120.159
 select pg_temp.t($$private.in_local_box(private.region_id(), 39.084097, -120.159576)$$, 'AC-H-02 Homewood inside the local box');
 select pg_temp.t($$private.in_drive_box(private.region_id(), 39.07, -120.16)$$, 'AC-H-02 the 39.07 edge is inside');
 select pg_temp.eq($$private.in_drive_box(private.region_id(), 39.0699, -120.16)$$, 'false', 'AC-H-02 south of 39.07 is outside');
+select pg_temp.t($$private.in_local_box(private.region_id(), 39.095, -120.16)$$, 'AC-H-02b the 39.07-39.10 band is local now (outside_local reads in_local_box)');
+select pg_temp.eq($$(public.api_events_v1(p_scope => 'vibes', p_areas => array['truckee'], p_limit => 1) #>> '{region,localBox,minLat}')$$, '39.07', 'AC-H-02c the public API localBox.minLat is 39.07');
 
 -- AC-H-03 the Lights mirror box is Lights' decision: unchanged
 select pg_temp.eq($$(select b::text from private.lights_mirror_box('truckee') b)$$, '(39.09,39.6,-120.47,-119.6)', 'AC-H-03 lights_mirror_box(truckee) unchanged');
