@@ -194,11 +194,18 @@ select is(pg_temp.jn(pg_temp.q(format('private.nl_set_settings(%L::jsonb, ''test
                     '{"weekly_fb_lock_lead":"-1 hours"}', '{"monthly_fb_lock_lead":"73 hours"}', '{"weekly_fb_cutoff":"0 hours"}',
                     '{"monthly_fb_cutoff":"13 hours"}', '{"min_spacing":"30 minutes"}', '{"min_spacing":"25 hours"}',
                     '{"weekly_lock_lead":"40 hours"}', '{"weekly_fb_send":"49 hours"}', '{"weekly_send_time":"banana"}',
-                    '{"monthly_cutoff":"soon"}']) b;
+                    '{"monthly_cutoff":"soon"}',
+                    -- N2a-2 item 4: a fallback send falls after its primary cutoff; the fallback lock never precedes the draft
+                    '{"weekly_fb_send":"4 hours"}', '{"weekly_fb_send":"3 hours"}', '{"monthly_fb_send":"5 hours"}',
+                    '{"monthly_cutoff":"12 hours","monthly_fb_send":"12 hours"}',
+                    '{"weekly_fb_lock_lead":"72 hours"}', '{"monthly_fb_lock_lead":"72 hours","monthly_fb_send":"10 hours"}']) b;
 select is(pg_temp.sched() || pg_temp.issues_md5(), (select s || i from t_s0), 'AC-N2-03 bad settings change nothing');
--- same-kind windows are never compared (weekly fallback overlapping weekly primary is fine)
-select is(pg_temp.jn(pg_temp.q($$private.nl_set_settings('{"weekly_fb_send":"3 hours"}'::jsonb, 'test')$$), array['ok']), 'true',
-  'AC-N2-03 weekly fallback 3 h after the weekly send (same kind) → ok');
+-- same-kind windows are never compared (weekly fallback 1 h after the weekly cutoff, closer than min_spacing, is fine)
+select is(pg_temp.jn(pg_temp.q($$private.nl_set_settings('{"weekly_fb_send":"5 hours"}'::jsonb, 'test')$$), array['ok']), 'true',
+  'AC-N2-03 weekly fallback 1 h after the weekly cutoff (same kind) → ok');
+select pg_temp.defaults(); select pg_temp.replan('2026-12-01 20:00:00+00');
+select is(pg_temp.jn(pg_temp.q($$private.nl_set_settings('{"weekly_fb_lock_lead":"50 hours 30 minutes"}'::jsonb, 'test')$$), array['ok']), 'true',
+  'N2a-2 weekly fallback lock exactly at the draft instant (13 h + 37 h 30 − 50 h 30 = 0) → ok');
 select pg_temp.defaults(); select pg_temp.replan('2026-12-01 20:00:00+00');
 select is(pg_temp.jn(pg_temp.q($$private.nl_set_settings('{"monthly_fb_send":"46 hours"}'::jsonb, 'test')$$), array['ok']), 'true',
   'AC-N2-03 monthly_fb_send 46 h (Fri 16:00–20:00) → ok');
@@ -518,6 +525,22 @@ select pg_temp.x('select private.run_newsletter()');
 select is((select status || '|' || skip_reason from private.nl_issues where code = 'W-2026-12-07'), 'skipped|send_off', 'AC-N2-16 locked past cutoff, send_on false → send_off');
 select is((select status || '|' || skip_reason from private.nl_issues where code = 'W-2026-12-07-R2'), 'skipped|late', 'AC-N2-16 locked rehearsal past cutoff → late');
 select is((select status || '|' || revision from private.nl_issues where code = 'W-2026-12-07-R1'), 'planned|0', 'AC-N2-16 rehearsal still untouched');
+-- N2a-2 item 2: the bulk close-out runs in its own sub-transaction; a failure raises a code-only alert and changes nothing
+create function pg_temp.boom_close() returns trigger language plpgsql as $$
+begin
+  if old.status = 'locked' and new.status = 'skipped' then raise exception 'boom_close'; end if;
+  return new;
+end $$;
+select pg_temp.insert_issue('W-2026-12-07-R3', 'weekly', '2026-12-07', '2026-12-14', 'locked');
+update private.nl_issues set cutoff_at = '2026-12-07 05:00:00+00' where code = 'W-2026-12-07-R3';
+create trigger t_boom_close before update on private.nl_issues for each row execute function pg_temp.boom_close();
+select is(pg_temp.x('select private.run_newsletter()'), 'OK', 'N2a-2 run_newsletter does not raise when the close-out fails');
+drop trigger t_boom_close on private.nl_issues;
+select is((select kind || '|' || detail::text from private.nl_alerts where dedupe_key = 'close_error:2026-12-07'), 'close_error|{"sqlstate": "P0001"}',
+  'N2a-2 close-out failure → code-only alert close_error:<UTC date>');
+select is((select status from private.nl_issues where code = 'W-2026-12-07-R3'), 'locked', 'N2a-2 failed close-out changes nothing');
+select pg_temp.x('select private.run_newsletter()');
+select is((select status || '|' || skip_reason from private.nl_issues where code = 'W-2026-12-07-R3'), 'skipped|late', 'N2a-2 the next run closes it out');
 -- W-2026-12-14: lock after the owner swap/adds (P0 path through cron), then late close-out with send_on = true
 select pg_temp.fresh('2026-12-14 00:55:00+00');
 select pg_temp.clock('2026-12-14 01:02:00+00');
@@ -529,7 +552,7 @@ select pg_temp.clock('2026-12-14 06:01:00+00');
 select pg_temp.x('select private.run_newsletter()');
 select is((select status || '|' || skip_reason from private.nl_issues where code = 'W-2026-12-14'), 'skipped|late', 'AC-N2-16 send_on true, never materialized → late');
 update private.nl_settings set send_on = false where id = 1;
-select is((select count(*)::int from private.nl_issues where rehearsal and code !~ '^(W-2026-12-07-R[12]|W-2026-12-14-R1)$'), 0,
+select is((select count(*)::int from private.nl_issues where rehearsal and code !~ '^(W-2026-12-07-R[123]|W-2026-12-14-R1)$'), 0,
   'AC-N2-16 run_newsletter never creates rehearsal issues');
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -633,6 +656,43 @@ select is((select status || '|' || skip_reason || '|' || stage from private.nl_i
   'AC-N2-05 first run after the primary cutoff → skipped late (never moved to fallback)');
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- N2a-2 item 1 (Recheck_Newsletter_N2a_astra P1): an owner pick that is temporarily not visible is kept through draft
+-- proposals (row, letter, owner line) and only left out of the rendered draft; drop_invisible happens only at lock.
+-- Sequence: owner swaps 019 → 071 and writes 071's line; 071 hidden; propose; 071 republished; propose; lock.
+-- ---------------------------------------------------------------------------------------------------------------------
+select pg_temp.defaults(); select pg_temp.replan('2026-12-01 20:00:00+00');
+select pg_temp.clock('2026-12-12 13:00:00+00');
+select is(pg_temp.jn(pg_temp.propose('W-2026-12-14', 'sql', 0), array['revision']), '1', 'N2a-2 W-2026-12-14 proposed at revision 1');
+select is(pg_temp.edit('W-2026-12-14', format('[{"op":"swap","letter":"B","event_id":"%s"}]', pg_temp.ev(71)))::jsonb ->> 'revision', '2',
+  'N2a-2 owner swap B (019 → 071)');
+select is(pg_temp.edit('W-2026-12-14', '[{"op":"line","letter":"C","text":"Owner line for the 071 show."}]')::jsonb ->> 'revision', '3',
+  'N2a-2 owner line on 071 (letter C)');
+select is(pg_temp.select_ids('W-2026-12-14'), jsonb_build_array(pg_temp.ev(73), pg_temp.ev(18), pg_temp.ev(71), pg_temp.ev(74)),
+  'N2a-2 owner intent: 073,018,071,074');
+update public.events set status = 'hidden' where id = pg_temp.ev(71);
+create temp table t_hid as select pg_temp.jb(pg_temp.propose('W-2026-12-14', 'sql', 3)) j;
+select is((select j ->> 'ok' from t_hid), 'true', 'N2a-2 proposal while 071 is hidden → ok');
+select is((select jsonb_agg(p -> 'event_id' order by (p ->> 'letter')) from t_hid, jsonb_array_elements(j -> 'picks') p),
+  jsonb_build_array(pg_temp.ev(18), pg_temp.ev(70), pg_temp.ev(73), pg_temp.ev(74)), 'N2a-2 the rendered draft leaves the hidden owner pick out');
+select is((select chosen_by || '|' || line_by || '|' || line from private.nl_picks where issue_id = pg_temp.iid('W-2026-12-14') and event_id = pg_temp.ev(71)),
+  'owner|owner|Owner line for the 071 show.', 'N2a-2 the hidden owner pick keeps its row and owner line');
+select ok((select letter ~ '^[A-L]$' and letter not in (select x.p ->> 'letter' from t_hid, jsonb_array_elements(j -> 'picks') x(p))
+             from private.nl_picks where issue_id = pg_temp.iid('W-2026-12-14') and event_id = pg_temp.ev(71)), 'N2a-2 the hidden owner pick keeps a distinct letter');
+select is((select count(*)::int from private.nl_pick_journal where issue_id = pg_temp.iid('W-2026-12-14') and op = 'drop_invisible'), 0,
+  'N2a-2 no drop_invisible before lock');
+update public.events set status = 'published' where id = pg_temp.ev(71);
+select is(pg_temp.jn(pg_temp.propose('W-2026-12-14', 'sql', 4), array['ok']), 'true', 'N2a-2 proposal after 071 is republished');
+select is(pg_temp.picks_by_rank('W-2026-12-14'), jsonb_build_array(pg_temp.ev(73), pg_temp.ev(18), pg_temp.ev(71), pg_temp.ev(74)),
+  'N2a-2 owner intent restored: 073,018,071,074 (not 070)');
+select pg_temp.fresh('2026-12-12 12:55:00+00');
+select is(pg_temp.lock('W-2026-12-14', true)::jsonb ->> 'status', 'locked', 'N2a-2 lock → locked');
+select is((select e ->> 'line' from private.nl_lock_snapshots s, jsonb_array_elements(s.picks) e
+            where s.issue_id = pg_temp.iid('W-2026-12-14') and e ->> 'event_id' = pg_temp.ev(71)::text), 'Owner line for the 071 show.',
+  'N2a-2 the lock snapshot keeps the owner pick and its line');
+select is((select count(*)::int from private.nl_pick_journal where issue_id = pg_temp.iid('W-2026-12-14') and op = 'drop_invisible'), 0,
+  'N2a-2 nothing dropped as invisible');
+
+-- ---------------------------------------------------------------------------------------------------------------------
 -- §6.3 nl_budget_projection: per-issue max over stages, audience rules, reports_day, month sum; read-only; alerts from cron
 -- ---------------------------------------------------------------------------------------------------------------------
 select pg_temp.defaults(); select pg_temp.replan('2026-12-01 20:00:00+00');
@@ -665,6 +725,13 @@ select is((select count(*)::int from private.nl_alerts where dedupe_key in ('bud
   '§6.3 run_newsletter (minute < 5) records the projected alerts');
 select is((select detail ->> 'text' from private.nl_alerts where dedupe_key = 'budget_month:2026-12'),
   'Upgrade Resend to Pro ($20/mo) before Sunday, December 6', '§6.3 month alert text');
+-- N2a-2 item 3: an issue already sent leaves the forward demand (day and month)
+update private.nl_issues set status = 'sent' where code = 'W-2026-12-07';
+create temp table t_bp2 as select coalesce(pg_temp.jb(pg_temp.q('private.nl_budget_projection()')), '{}'::jsonb) j;
+select is((select jsonb_agg(d -> 'demand' order by d ->> 'date') from t_bp2, jsonb_array_elements(j -> 'days') d), '[5,5,5,5,5,5,5]'::jsonb,
+  'N2a-2 sent W-2026-12-07 omitted from the daily demand');
+select is((select jsonb_object_agg(m ->> 'month', m -> 'demand') from t_bp2, jsonb_array_elements(j -> 'months') m), '{"2026-12":152,"2027-01":139}'::jsonb,
+  'N2a-2 sent W-2026-12-07 omitted from the month demand (156 − 4)');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-N2-16 cron row; AC-X-02 anon denied
