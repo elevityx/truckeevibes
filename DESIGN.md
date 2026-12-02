@@ -83,6 +83,16 @@ Daylight is the default and the brand's face; After dark follows `prefers-color-
 | Food & drink | `cocoa` | `tint-food` |
 | Other / no list | `ink` | `surface-raised` |
 
+## Approved sizes not yet in tokens.json
+The approved combo uses a few sizes that differ from the revision-1 type and space tokens. They are part of the approved look; the redesign Spec adds them to `tokens.json` (with a new sha pin) before any component uses them. Until then the tokens stay as they are.
+
+| What | Approved look | Token today |
+|---|---|---|
+| Row title | 16/20 | `row-title` 16.5/20 |
+| Date-chip day numeral | 22 px display 800 (18 on phone) | `date-day` 21 px text 700 |
+| Gap between rows in a day | 6 px | `space-2` 8 px |
+| Event row radius | 10 px (`radius-md`) | `radius-lg` usage says 16 px for rows |
+
 ## Type
 Display **Bricolage Grotesque** (OFL; opsz 12–96, wdth 75–100, wght 200–800) for the wordmark, hero, titles, day heads and big counts. Text **Atkinson Hyperlegible Next** (OFL) for everything else. Both self-hosted (see Learnings: never fetch Google css2 at build). Counts and times always use `font-variant-numeric: tabular-nums`.
 
@@ -102,7 +112,7 @@ Display **Bricolage Grotesque** (OFL; opsz 12–96, wdth 75–100, wght 200–80
 | tag | 11.5/17 | 700 | caps, 0.04em |
 
 ## Space, radius, shadow, motion
-- Space: 4 px grid (`space-1` 4 … `space-12` 48). Tight inside groups (rows 6 px apart), generous between sections. Page max 1120 px, 16 px gutter. Breakpoints 760 (desktop type, finder row, row time column) and 1024 (rail).
+- Space: `space-1` 4 … `space-12` 48 (multiples of 4, plus the 6 px row gap listed above). Tight inside groups, generous between sections. Page max 1120 px, 16 px gutter. Breakpoints 760 (desktop type, finder row, row time column) and 1024 (rail).
 - Radius: `radius-sm` 4 for the search field, When buttons, quick-filter chips, phone list chips and tags; `radius-md` 10 for rows, date chips, notices; `radius-lg` 16 for the rail and cards; `radius-pill` for buttons and the Menu button; `radius-sheet` for sheets.
 - Shadow: rows and cards use a line, never a shadow. `shadow-sheet` for sheets, `shadow-float` for the one floating phone control.
 - Motion: 180 ms `cubic-bezier(0,0,.2,1)`; row hover 120 ms; the menu and sheets slide; nothing loops; `prefers-reduced-motion` removes every transition.
