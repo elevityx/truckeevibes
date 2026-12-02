@@ -211,7 +211,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
   return (
     <div className={`lp${active === 'all' ? '' : ' is-list'}`}>
       <div className="wrap">
-        <Hero now={now} list={def} listCount={listEvents.length} listLast={listLast} hero={model.hero} activeSources={model.activeSources} />
+        <Hero now={now} list={def} listCount={listEvents.length} listLast={listLast} hero={model.hero} activeSources={model.activeSources} picksOn={picks.length > 0} />
         <div ref={finderRef}>
           <FinderBar
             filters={filters}

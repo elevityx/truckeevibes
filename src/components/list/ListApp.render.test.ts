@@ -124,6 +124,10 @@ describe('AC-R1c-09 picks in the render', async () => {
     expect(h).toContain('Three a week, from the local who keeps this list.');
     expect(h.match(/class="card pick"/g)).toHaveLength(3);
   });
+  it('Amendment H1: the Music lede names the Our pick tag only while picks are on (its hidden height copy is on every page)', () => {
+    expect(html(picks)).toContain('with the facts and a link to the organizer. The ones we would go to wear the Our pick tag.');
+    expect(html([])).toContain('Live sets, open mics and bluegrass nights, with the facts and a link to the organizer.');
+  });
   it('no picks (the owner veto): no Our picks text and no pick tag anywhere', () => {
     const h = html([]);
     expect(h).not.toContain('Our pick');

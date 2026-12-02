@@ -42,6 +42,8 @@ interface Props {
   /** null = unknown: no proof line. */
   hero: HeroCounts | null;
   activeSources: number;
+  /** false = the owner veto ({ picks: [] }): no lede mentions the Our pick tag. */
+  picksOn: boolean;
 }
 
 /** `ghost`: the hidden height copy prints the link text without the anchor, so it holds nothing focusable. */
@@ -57,7 +59,7 @@ function Proof({ h, k, mode, ghost }: { h: HeroCounts; k: number; mode: 'desktop
 }
 
 /** The headline and proof (home) or list title and lede. `ghost` = a hidden copy that only reserves height. */
-function Head({ now, list, hero, activeSources, ghost }: { now: number; list: ListDef; hero: HeroCounts | null; activeSources: number; ghost?: boolean }) {
+function Head({ now, list, hero, activeSources, picksOn, ghost }: { now: number; list: ListDef; hero: HeroCounts | null; activeSources: number; picksOn: boolean; ghost?: boolean }) {
   const H = ghost ? 'div' : 'h1';
   const body =
     list.slug === 'all' ? (
@@ -69,7 +71,7 @@ function Head({ now, list, hero, activeSources, ghost }: { now: number; list: Li
     ) : (
       <>
         <H className="hero">{list.title}</H>
-        <p className="proof lede">{list.lede}</p>
+        <p className="proof lede">{picksOn && list.pickNote ? `${list.lede} ${list.pickNote}` : list.lede}</p>
       </>
     );
   return ghost ? (
@@ -86,7 +88,7 @@ function Head({ now, list, hero, activeSources, ghost }: { now: number; list: Li
  * Fixed height (Spec_Brand_Refresh_Build Amendment H1): every other list's head is laid out hidden in the same grid cell, so the block is
  * always as tall as the tallest list at the current width and nothing below it moves when the list changes.
  */
-export default function Hero({ now, list, listCount, listLast, hero, activeSources }: Props) {
+export default function Hero({ now, list, listCount, listLast, hero, activeSources, picksOn }: Props) {
   const iso = new Date(now).toISOString();
   const home = list.slug === 'all';
   return (
@@ -106,9 +108,9 @@ export default function Hero({ now, list, listCount, listLast, hero, activeSourc
       </p>
       <div className="rule" />
       <div className="hero-stack">
-        <Head now={now} list={list} hero={hero} activeSources={activeSources} />
+        <Head now={now} list={list} hero={hero} activeSources={activeSources} picksOn={picksOn} />
         {LISTS.filter((l) => l.slug !== list.slug).map((l) => (
-          <Head key={l.slug} now={now} list={l} hero={hero} activeSources={activeSources} ghost />
+          <Head key={l.slug} now={now} list={l} hero={hero} activeSources={activeSources} picksOn={picksOn} ghost />
         ))}
       </div>
     </section>
