@@ -92,6 +92,10 @@ function mapPeek(out: Record<string, unknown>, purpose?: string): Record<string,
   return { ok: false, code: 'forbidden' };
 }
 
+function rpcCode(row: Record<string, unknown>): string {
+  return typeof row.code === 'string' && /^[a-z0-9_]{1,40}$/.test(row.code) ? row.code : 'error';
+}
+
 function rpcFail(err: unknown): Response {
   if (err instanceof RpcError && err.code) return json(200, { ok: false, code: err.code });
   return json(503, { ok: false, code: 'config' });
@@ -217,7 +221,7 @@ export async function handle(req: Request, env: ManageEnv | null, deps: ManageDe
     if (op === 'confirm' && cred.kind === 'challenge') {
       const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', b64urlToBytes(cred.raw)!));
       const row = await deps.db.confirm(hash);
-      if (row.ok !== true) return json(200, row, extra);
+      if (row.ok !== true) return json(200, { ok: false, code: rpcCode(row) }, extra);
       const publicId = String(row.public_id);
       const version = Number(row.version);
       const prefsTok = await signNl(env.ring, { publicId, version, purpose: 'prefs', kid: env.ring.current, exp: nowS + PREFS_TTL_S });
@@ -237,7 +241,7 @@ export async function handle(req: Request, env: ManageEnv | null, deps: ManageDe
     }
     if (op === 'unsubscribe') {
       const row = await deps.db.unsubscribe(claims.publicId, claims.version, unsubExpArg(claims), true);
-      if (row.ok !== true) return json(200, { ok: false, code: row.code }, extra);
+      if (row.ok !== true) return json(200, { ok: false, code: rpcCode(row) }, extra);
       let undoToken: string | null = null;
       const nonce = row.undo_nonce;
       const undoExp = row.undo_expires_at;
@@ -252,7 +256,7 @@ export async function handle(req: Request, env: ManageEnv | null, deps: ManageDe
     }
     if (op === 'undo' && cred.kind === 'undo' && claims.nonce) {
       const row = await deps.db.undo(claims.publicId, claims.version, claims.nonce);
-      if (row.ok !== true) return json(200, row, extra);
+      if (row.ok !== true) return json(200, { ok: false, code: rpcCode(row) }, extra);
       const prefsTok = await signNl(env.ring, {
         publicId: claims.publicId, version: claims.version, purpose: 'prefs', kid: env.ring.current, exp: nowS + PREFS_TTL_S,
       });
@@ -262,7 +266,7 @@ export async function handle(req: Request, env: ManageEnv | null, deps: ManageDe
     if (op === 'delete') {
       const row = await deps.db.delete(claims.publicId, claims.version, prefsExpIso(claims));
       deps.log('manage_ok');
-      return json(200, row.ok === true ? { ok: true } : { ok: false, code: row.code }, extra);
+      return json(200, row.ok === true ? { ok: true } : { ok: false, code: rpcCode(row) }, extra);
     }
     if (op === 'fresh_link') {
       const cip = canonicalClientIp(req.headers.get('x-forwarded-for') ?? '');
@@ -273,7 +277,13 @@ export async function handle(req: Request, env: ManageEnv | null, deps: ManageDe
         return json(200, { ok: true }, extra);
       }
       const mailEnv: NlMailEnv = { siteUrl: env.siteUrl, nlFrom: env.nlFrom, nlReplyTo: env.nlReplyTo };
-      await fillAlreadyOutbox(mailEnv, env.ring, deps.db, row, String(row.email), nowS, true);
+      // {ok:true} always after a valid signature (§16.6 item 2): a fill failure is logged as a code only.
+      try {
+        await fillAlreadyOutbox(mailEnv, env.ring, deps.db, row, String(row.email), nowS, true);
+      } catch {
+        deps.log('manage_fill_fail');
+        return json(200, { ok: true }, extra);
+      }
       deps.log('manage_ok');
       return json(200, { ok: true }, extra);
     }

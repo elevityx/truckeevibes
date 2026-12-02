@@ -61,7 +61,11 @@ export async function handle(req: Request, env: SendEnv | null, deps: SendDeps):
       await bail();
       break;
     }
-    if (!(await deps.db.workerBegin(deps.workerId))) break;
+    if (!(await deps.db.workerBegin(deps.workerId))) {
+      await bail();
+      deps.log('send_lost_lease');
+      return json(200, { ok: true });
+    }
     const limit = Math.max(1, Math.floor((remaining - 12_000) * rate * 0.6 / 1000));
     const rows = await deps.db.outboxClaim(deps.workerId, limit);
     if (rows.length === 0) { break; }
@@ -97,9 +101,11 @@ export async function handle(req: Request, env: SendEnv | null, deps: SendDeps):
         await deps.db.mark(ref, deps.workerId, 'failed', null, sent.code);
         deps.log('send_failed', { n: 1 });
       }
+      // No further call fits after a pacing wait: release and exit (no wait, no new batch).
       if (BUDGET_MS - (deps.now().getTime() - start) < 12_000 + gapMs) {
         await bail();
-        break;
+        deps.log('send_done');
+        return json(200, { ok: true });
       }
       await deps.sleep(gapMs);
     }
