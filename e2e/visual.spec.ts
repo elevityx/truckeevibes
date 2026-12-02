@@ -961,7 +961,7 @@ test.describe('Brand refresh: phone header B', () => {
     const rot = bands.cv.match(/matrix\(([^)]+)\)/);
     expect(rot).toBeTruthy();
     const nums = rot![1].split(',').map((x) => parseFloat(x.trim()));
-    expect(Math.min(nums[0], nums[3])).toBeLessThan(-0.5);
+    expect(nums.map((n) => Math.round(n))).toEqual([-1, 0, 0, -1, 0, 0]);
   });
 
   test('BR-P4 picked chip into view', async ({ page }) => {
@@ -1007,19 +1007,40 @@ test.describe('Brand refresh: phone header B', () => {
     });
     const search = page.locator('.srow-p .search input');
     await search.focus();
-    let key: string = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    const key: string = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
     if (browserName === 'webkit') {
-      test.info().annotations.push({ type: 'fixme', description: 'WebKit Tab skips buttons; walked with Alt+Tab #119' });
+      test.info().annotations.push({
+        type: 'fixme',
+        description: 'Playwright WebKit Tab gap: buttons skipped; closed and open walks use Alt+Tab (issue 119)',
+      });
     }
     await page.keyboard.press(key);
     await expect(page.locator('button.whenbtn')).toBeFocused();
+    const listRow = page.locator('[aria-label="Lists"]');
     for (let i = 0; i < 8; i++) {
+      const before = await listRow.evaluate((el) => {
+        const row = el as HTMLElement;
+        const tiles = [...row.querySelectorAll('.tile')];
+        const ae = document.activeElement;
+        const idx = tiles.indexOf(ae as Element);
+        const next = tiles[idx + 1] as HTMLElement | undefined;
+        const off =
+          !!next &&
+          (() => {
+            const rr = row.getBoundingClientRect();
+            const cr = next.getBoundingClientRect();
+            const end = row.classList.contains('end');
+            return end ? cr.right > rr.right + 0.5 : cr.right > rr.right - 56 + 0.5;
+          })();
+        return { scrollLeft: row.scrollLeft, off };
+      });
       await page.keyboard.press(key);
       await expect.poll(() => page.evaluate(() => document.activeElement?.classList.contains('tile') ?? false), { timeout: 1000 }).toBe(true);
-      await page.evaluate(() => {
-        const el = document.activeElement as HTMLElement;
-        if (el.classList.contains('tile')) el.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'auto' });
-      });
+      if (before.off) {
+        await expect
+          .poll(async () => listRow.evaluate((el) => (el as HTMLElement).scrollLeft), { timeout: 2000 })
+          .toBeGreaterThan(before.scrollLeft);
+      }
       await page.clock.runFor(50);
       await chipClearance();
     }
@@ -1038,7 +1059,6 @@ test.describe('Brand refresh: phone header B', () => {
     await page.locator('[aria-label="Lists"] .tile').nth(3).focus();
     await page.keyboard.press(`Shift+${key}`);
     await chipClearance();
-    if (browserName === 'webkit') return; // open-panel tab order still on Alt+Tab; closed walk + fades done (#119)
     await openWhen(page);
     await search.focus();
     await page.keyboard.press(key);
@@ -1051,8 +1071,19 @@ test.describe('Brand refresh: phone header B', () => {
     await page.keyboard.press(key);
     await expect(page.locator('input[type="date"]')).toBeFocused();
     const qf = page.getByRole('group', { name: 'Quick filters' });
+    const dateInput = page.locator('input[type="date"]');
+    const advancePastDate = async () => {
+      for (let n = 0; n < 12; n++) {
+        if (!(await dateInput.evaluate((el) => el === document.activeElement))) return;
+        await page.keyboard.press(key);
+      }
+    };
     for (const re of [/^Free/, /^Kids/, /^Truckee/, /^Incline/, /^More areas$/]) {
-      await page.keyboard.press(key);
+      if (re.source.startsWith('^Free')) {
+        await advancePastDate();
+      } else {
+        await page.keyboard.press(key);
+      }
       await expect(qf.getByRole('button', { name: re })).toBeFocused();
     }
   });
