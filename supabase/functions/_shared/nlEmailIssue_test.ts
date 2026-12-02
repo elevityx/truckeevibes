@@ -293,6 +293,28 @@ Deno.test('Amendment N3a-2 gate probes: special-scheme URLs without "//" in the 
   }
 });
 
+// ---- Amendment N3a-4 #2 (Bugbot @ c0bd4e7): a non-http scheme counts as a URL only when its body follows the colon directly
+Deno.test('Amendment N3a-4 gate probes: a scheme name used as a title prefix ("Data: ...") is not a URL -> pass', () => {
+  for (const t of ['Data: weekly snow report', 'SMS: text alerts', 'File: the town archive', 'Tel: call ahead for seats',
+                   'Mailto: write in', 'JavaScript: a beginners talk', 'VBScript: legacy night', 'FTP: a history talk',
+                   'WS: west shore meetup', 'Data:  double space', 'Tel: +1 is the country code', 'SMS: 2 alerts a week']) {
+    const v = clone(WEEKLY);
+    v.picks[1].title = t;
+    assertEquals(gate(render(v), v), 'pass', t);
+  }
+});
+
+Deno.test('Amendment N3a-4 gate probes: the real non-http schemes with a body -> text_link', () => {
+  for (const t of ['Map data:text/html;base64,PGI+eDwvYj4=', 'Inline data:,hello', 'Open file:/etc/passwd', 'Open file:///etc/passwd',
+                   'Open FILE:\\\\host\\share', 'Text sms:+15305550100', 'Text SMS:5305550100', 'Call tel:+15305550100',
+                   'Call tel:5305550100 now', 'Run javascript:alert(1)', 'Run vbscript:msgbox(1)', 'Mail mailto:host@example.test',
+                   'Swap ftp:files.example.test', 'Live wss:/socket.example.test/x']) {
+    const v = clone(WEEKLY);
+    v.picks[1].title = t;
+    assertEquals(gate(render(v), v), 'content_gate:text_link', t);
+  }
+});
+
 Deno.test('Amendment N3a-1 gate probes: commercial with the postal address only in the body (not the footer) -> sponsored_needs_postal', () => {
   const v = clone(WEEKLY);
   v.intro = `Find us at ${POSTAL} anytime.`;

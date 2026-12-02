@@ -1070,6 +1070,58 @@ n2test('Amendment N3a-1 #2 barrier: a complaint crossing the stop threshold vs a
     }
   });
 
+// Amendment N3a-4 #1 (Bugbot @ c0bd4e7): prepare takes the settings row for share and then the issue row; a finalize whose complaint
+// check turns send_on off must take the settings row before the issue row, or the two deadlock and the stop can roll back.
+n2test('Amendment N3a-4 #1 barrier: prepare holding settings vs a finalize that turns send_on off -> no deadlock; the stop commits',
+  { timeout: 90_000 }, async () => {
+    let fx;
+    let filler;
+    const svix = `cmp-fin-${sfx}`;
+    try {
+      fx = await n3Setup('pf', 1);
+      await q(obs, `delete from private.nl_alerts where dedupe_key like 'complaints_%'`);
+      await q(obs, `delete from private.nl_issues where code = 'W-2032-12-27'`);
+      filler = (await q(obs, `insert into private.nl_issues (kind, code, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
+          fb_lock_at, fb_send_at, fb_cutoff_at, status)
+        values ('weekly', 'W-2032-12-27', '2032-12-27', '2033-01-03', '2032-12-24Z', '2032-12-26Z', '2032-12-27 02:00Z', '2032-12-27 06:00Z',
+          '2032-12-27 14:30Z', '2032-12-27 15:00Z', '2032-12-27 19:00Z', 'sent') returning id`)).rows[0].id;
+      await q(obs, `insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, done_at)
+        select $1, null, 1, 'sent', g, '2033-01-02 03:00Z' from generate_series(1, 300) g`, [filler]);
+      await n3Ready(fx, fx.emails[0]);
+      const row = await sendRow(fx, fx.emails[0]);
+      assert.equal(await n3Store(row.id), true);
+      // one complaint in 30 days against 300 sends: at the threshold, so finalize's complaint check turns send_on off
+      await q(obs, `insert into private.nl_provider_events (svix_id, type, email_hashes, received_at, applied_at)
+        values ($1, 'email.complained', '{}'::bytea[], '2033-01-02 12:00Z', '2033-01-02 12:00Z')`, [svix]);
+      // prepare's first step: the settings row for share (held open)
+      const P = await openTx(N3_NOW);
+      await q(P.c, 'select 1 from private.nl_settings where id = 1 for share');
+      await q(P.c, 'set local role service_role');
+      const F = await serviceTx(N3_NOW);
+      const fRes = q(F.c, `select public.svc_nl_issue_finalize($1::uuid) as r`, [fx.issueId]).then((r) => r.rows[0].r, (err) => ({ err }));
+      await waitBlocked(F.pid);
+      // prepare's next step takes the issue row: it must not be held by the waiting finalize
+      const pRes = await q(P.c, `select public.svc_nl_prepare($1, $2::uuid) as r`, [`nl:${row.id}`, N3W])
+        .then((r) => r.rows[0].r, (err) => ({ err }));
+      await finishTx(P, pRes.err ? 'rollback' : 'commit');
+      const f = await fRes;
+      await finishTx(F, f.err ? 'rollback' : 'commit');
+      assert.equal(pRes.err, undefined, `prepare: ${pRes.err?.message}`);
+      assert.equal(f.err, undefined, `finalize: ${f.err?.message}`);
+      assert.deepEqual(pRes, { go: false, code: 'send_off' }, 'the prepare saw the stop and did not authorize the send');
+      assert.deepEqual(f, { ok: false, code: 'pending' }, 'the queued row is still within the cutoff');
+      assert.equal((await q(obs, 'select send_on from private.nl_settings where id = 1')).rows[0].send_on, false, 'the stop committed');
+      const al = await q(obs, `select dedupe_key from private.nl_alerts where dedupe_key = 'complaints_stop:2033-01-03'`);
+      assert.equal(al.rows.length, 1);
+    } finally {
+      await closeAll();
+      await q(obs, 'delete from private.nl_provider_events where svix_id = $1', [svix]);
+      await q(obs, `delete from private.nl_alerts where dedupe_key like 'complaints_%:2033%'`);
+      if (filler) await q(obs, 'delete from private.nl_issues where id = $1', [filler]);
+      await n3Cleanup(fx);
+    }
+  });
+
 // ----------------------------------------------------------------------------------------------------------------------
 // Amendment N3a-2 #1: provider-event replay (run_newsletter_send) applies many events in one transaction. Every outbox and send-row
 // reconciliation takes the subscriber before the row, and no later event waits on a lock while the transaction holds an earlier
