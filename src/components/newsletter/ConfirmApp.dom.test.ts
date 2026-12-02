@@ -22,12 +22,11 @@ import ConfirmApp from './ConfirmApp';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-sessionStorage.setItem('nl:cred', 'c=abc');
-
 let root: Root | null = null;
 let box: HTMLElement;
 
 async function mount() {
+  sessionStorage.setItem('nl:cred', 'c=abc');
   peek.mockResolvedValue({ ok: true, kind: 'challenge', masked: 'a•••@example.test', intent: { weekly: true, monthly: true } });
   confirm.mockResolvedValue({ ok: true, prefsToken: 'prefs-tok' });
   nextSends.mockResolvedValue({ weekly: null, monthly: null });
@@ -66,9 +65,16 @@ describe('AC-N1-44 Confirm page', () => {
 
   it('links to plain /newsletter/manage/ without a token in the URL', async () => {
     await mount();
-    await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
+    await act(async () => {
+      for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(box.textContent).toContain('Confirm a•••@example.test');
+    const confirmBtn = [...box.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Confirm')!;
+    await act(async () => { confirmBtn.click(); });
     await act(async () => { await Promise.resolve(); });
-    const link = box.querySelector<HTMLAnchorElement>('a.btn.primary')!;
+    const link = [...box.querySelectorAll<HTMLAnchorElement>('a')].find((a) =>
+      a.textContent?.includes('Change what I get'),
+    )!;
     expect(link.getAttribute('href')).toBe('/newsletter/manage/');
     expect(link.getAttribute('href')).not.toMatch(/[#?]t=/);
   });

@@ -22,29 +22,36 @@ function fnUrl(name: string): string {
   return `${base}/functions/v1/${name}`;
 }
 
-async function manageGet(cred: string): Promise<unknown> {
-  const res = await fetch(`${fnUrl('newsletter-manage')}?op=peek`, {
-    method: 'GET',
-    headers: { Authorization: `Nl ${cred}`, Accept: 'application/json' },
-    cache: 'no-store',
-  });
-  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  return body;
+async function manageGet(cred: string): Promise<Record<string, unknown>> {
+  try {
+    const res = await fetch(`${fnUrl('newsletter-manage')}?op=peek`, {
+      method: 'GET',
+      headers: { Authorization: `Nl ${cred}`, Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    return (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  } catch {
+    return { ok: false, code: 'network' };
+  }
 }
 
-async function managePost(cred: string, op: string, extra?: Record<string, unknown>): Promise<unknown> {
-  const res = await fetch(fnUrl('newsletter-manage'), {
-    method: 'POST',
-    headers: {
-      Authorization: `Nl ${cred}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({ op, ...extra }),
-    cache: 'no-store',
-  });
-  if (res.status === 204 || res.headers.get('content-length') === '0') return {};
-  return (await res.json().catch(() => ({}))) as Record<string, unknown>;
+async function managePost(cred: string, op: string, extra?: Record<string, unknown>): Promise<Record<string, unknown>> {
+  try {
+    const res = await fetch(fnUrl('newsletter-manage'), {
+      method: 'POST',
+      headers: {
+        Authorization: `Nl ${cred}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ op, ...extra }),
+      cache: 'no-store',
+    });
+    if (res.status === 204 || res.headers.get('content-length') === '0') return {};
+    return (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  } catch {
+    return { ok: false, code: 'network' };
+  }
 }
 
 function parsePeek(raw: Record<string, unknown>): NlPeekResult {
@@ -76,9 +83,14 @@ function parsePeek(raw: Record<string, unknown>): NlPeekResult {
   return { ok: false, code: 'forbidden' };
 }
 
-/** Whether new subscriptions are accepted (false when RPC fails or returns false). */
-export async function nlEnrollOpen(): Promise<boolean> {
-  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('nlfixture')) return true;
+let enrollOpenOnce: Promise<boolean> | null = null;
+
+/** Test-only: clears the per-page-load enroll cache. */
+export function resetNlEnrollOpenCache(): void {
+  enrollOpenOnce = null;
+}
+
+async function loadEnrollOpen(): Promise<boolean> {
   if (!supabaseConfigured()) return false;
   try {
     const { data, error } = await getSupabase().rpc('public_nl_enroll_open');
@@ -87,6 +99,13 @@ export async function nlEnrollOpen(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Whether new subscriptions are accepted (false when RPC fails or returns false). */
+export async function nlEnrollOpen(): Promise<boolean> {
+  if (process.env.NEXT_PUBLIC_NL_FIXTURE === '1') return true;
+  if (!enrollOpenOnce) enrollOpenOnce = loadEnrollOpen();
+  return enrollOpenOnce;
 }
 
 /** Next ordinary weekly and monthly send instants (N1: both often null). */
@@ -119,8 +138,7 @@ export async function nlSubscribe(
 }
 
 export async function nlManagePeek(cred: string): Promise<NlPeekResult> {
-  const raw = (await manageGet(cred)) as Record<string, unknown>;
-  return parsePeek(raw);
+  return parsePeek(await manageGet(cred));
 }
 
 export type NlConfirmResult =
@@ -128,42 +146,44 @@ export type NlConfirmResult =
   | { ok: false; code: string };
 
 export async function nlManageConfirm(cred: string): Promise<NlConfirmResult> {
-  const raw = (await managePost(cred, 'confirm')) as Record<string, unknown>;
+  const raw = await managePost(cred, 'confirm');
   if (raw.ok === true && typeof raw.prefs_token === 'string') return { ok: true, prefsToken: raw.prefs_token };
-  if (raw.ok === true && typeof raw.token === 'string') return { ok: true, prefsToken: raw.token };
   return { ok: false, code: String(raw.code ?? 'forbidden') };
 }
 
 export async function nlManageSetPrefs(cred: string, prefs: NlEmailPrefs): Promise<NlPeekResult> {
-  const raw = (await managePost(cred, 'set_prefs', { prefs })) as Record<string, unknown>;
-  return parsePeek(raw);
+  return parsePeek(await managePost(cred, 'set_prefs', { prefs }));
 }
 
 export async function nlManagePause(cred: string, weeks = 4): Promise<NlPeekResult> {
-  const raw = (await managePost(cred, 'pause', { weeks })) as Record<string, unknown>;
-  return parsePeek(raw);
+  return parsePeek(await managePost(cred, 'pause', { weeks }));
 }
 
-export async function nlManageUnsubscribe(cred: string): Promise<{ ok: true; undoToken?: string } | { ok: false; code: string }> {
-  const raw = (await managePost(cred, 'unsubscribe', { issue_undo: true })) as Record<string, unknown>;
+export async function nlManageUnsubscribe(
+  cred: string,
+): Promise<{ ok: true; undoToken: string | null } | { ok: false; code: string }> {
+  const raw = await managePost(cred, 'unsubscribe', { issue_undo: true });
   if (raw.ok === true) {
-    const undo = typeof raw.undo_token === 'string' ? raw.undo_token : undefined;
+    const undo = typeof raw.undo_token === 'string' ? raw.undo_token : null;
     return { ok: true, undoToken: undo };
   }
   return { ok: false, code: String(raw.code ?? 'forbidden') };
 }
 
-export async function nlManageUndo(cred: string): Promise<{ ok: boolean; code?: string }> {
-  const raw = (await managePost(cred, 'undo')) as Record<string, unknown>;
-  return raw.ok === true ? { ok: true } : { ok: false, code: String(raw.code ?? 'forbidden') };
+export async function nlManageUndo(
+  cred: string,
+): Promise<{ ok: true; prefsToken: string } | { ok: false; code: string }> {
+  const raw = await managePost(cred, 'undo');
+  if (raw.ok === true && typeof raw.prefs_token === 'string') return { ok: true, prefsToken: raw.prefs_token };
+  return { ok: false, code: String(raw.code ?? 'forbidden') };
 }
 
 export async function nlManageDelete(cred: string): Promise<{ ok: boolean; code?: string }> {
-  const raw = (await managePost(cred, 'delete')) as Record<string, unknown>;
+  const raw = await managePost(cred, 'delete');
   return raw.ok === true ? { ok: true } : { ok: false, code: String(raw.code ?? 'forbidden') };
 }
 
 export async function nlManageFreshLink(cred: string): Promise<{ ok: boolean; code?: string }> {
-  const raw = (await managePost(cred, 'fresh_link')) as Record<string, unknown>;
+  const raw = await managePost(cred, 'fresh_link');
   return raw.ok === true ? { ok: true } : { ok: false, code: String(raw.code ?? 'forbidden') };
 }

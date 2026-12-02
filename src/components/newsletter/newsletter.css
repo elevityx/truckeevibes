@@ -1,5 +1,9 @@
 /* Newsletter subscribe sheet and /newsletter/* pages (Brand Kit v2 tokens). */
-.nl-sb h2{margin:var(--space-2) 0 var(--space-2);letter-spacing:-.015em}
+.nl-sb h2,.nl-page .nl-sb h2{margin:var(--space-2) 0 var(--space-2);font-family:var(--font-display);font-size:var(--fs-h2);line-height:var(--lh-h2);font-weight:var(--fw-h2);letter-spacing:var(--ls-h2)}
+.nl-page .nl-sb h3{font-family:var(--font-display);font-size:var(--fs-group-head);line-height:var(--lh-group-head);font-weight:var(--fw-group-head);margin:var(--space-4) 0 var(--space-2)}
+.nl-sb .field,.nl-page .nl-sb .field{width:100%;min-height:46px;padding:10px 14px;border-radius:var(--radius-sm);border:1.5px solid var(--line-strong);background:var(--surface);color:var(--ink);font-family:var(--font-body);font-size:16px;box-sizing:border-box}
+.nl-sb .field:focus-visible{outline:2px solid var(--river);outline-offset:2px}
+.nl-sb details summary{font-family:var(--font-body);list-style:revert}
 .nl-sb .lede{color:var(--ink-muted);font-size:var(--fs-small);line-height:var(--lh-small)}
 .nl-sb .choice{display:flex;gap:var(--space-3);align-items:flex-start;background:var(--surface);border:2px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-3);margin:var(--space-2) 0;cursor:pointer}
 .nl-sb .choice.def{border-color:var(--river)}

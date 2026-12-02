@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { clearCred, readCred, writeCred } from '@/lib/newsletter/cred';
 import type { NlEmailPrefs } from '@/lib/data/newsletter';
@@ -16,40 +17,51 @@ import './newsletter.css';
 
 type View =
   | { k: 'loading' }
-  | { k: 'expired' }
-  | { k: 'ready'; masked: string; prefs: NlEmailPrefs; saved: boolean; busy: boolean; msg: string }
+  | { k: 'expired'; busy: boolean; err: string }
+  | { k: 'freshSent' }
+  | { k: 'ready'; masked: string; prefs: NlEmailPrefs; saved: boolean; busy: boolean; msg: string; err: string }
   | { k: 'gone' };
 
+function initialView(): View {
+  if (typeof window === 'undefined') return { k: 'loading' };
+  const cred = readCred();
+  if (!cred?.startsWith('t=')) return { k: 'expired', busy: false, err: '' };
+  return { k: 'loading' };
+}
+
 export default function ManageApp() {
-  const [view, setView] = useState<View>({ k: 'loading' });
+  const router = useRouter();
+  const [view, setView] = useState<View>(initialView);
 
   useEffect(() => {
+    if (view.k !== 'loading') return;
     let live = true;
     const cred = readCred();
-    if (!cred?.startsWith('t=')) {
-      setView({ k: 'expired' });
-      return;
-    }
+    if (!cred?.startsWith('t=')) return;
     void nlManagePeek(cred).then((p) => {
       if (!live) return;
-      if (!p.ok) {
-        setView(p.code === 'expired' ? { k: 'expired' } : { k: 'gone' });
+      if (p.ok && p.kind === 'prefs') {
+        setView({
+          k: 'ready',
+          masked: p.masked,
+          prefs: p.prefs,
+          saved: false,
+          busy: false,
+          msg: '',
+          err: '',
+        });
         return;
       }
-      if (p.kind !== 'prefs') return setView({ k: 'gone' });
-      setView({
-        k: 'ready',
-        masked: p.masked,
-        prefs: p.prefs,
-        saved: false,
-        busy: false,
-        msg: '',
-      });
+      if (!p.ok) {
+        setView({ k: 'expired', busy: false, err: '' });
+        return;
+      }
+      setView({ k: 'gone' });
     });
     return () => {
       live = false;
     };
-  }, []);
+  }, [view.k]);
 
   const cred = () => readCred();
 
@@ -57,37 +69,53 @@ export default function ManageApp() {
     if (view.k !== 'ready') return;
     const c = cred();
     if (!c) return;
-    setView({ ...view, busy: true, msg: '' });
+    setView({ ...view, busy: true, err: '', msg: '' });
     const p = await nlManageSetPrefs(c, view.prefs);
     if (!p.ok) {
-      setView({ ...view, busy: false, msg: 'Could not save. Try again.' });
+      setView({ ...view, busy: false, err: 'Could not save. Try again.' });
       return;
     }
-    setView({ ...view, busy: false, saved: true, msg: '' });
+    setView({ ...view, busy: false, saved: true, err: '' });
   };
 
   const pause = async () => {
     const c = cred();
     if (!c || view.k !== 'ready') return;
-    setView({ ...view, busy: true });
-    await nlManagePause(c, 4);
-    setView({ ...view, busy: false, msg: 'Paused for 4 weeks.' });
+    setView({ ...view, busy: true, err: '', msg: '' });
+    const p = await nlManagePause(c, 4);
+    if (!p.ok) {
+      setView({ ...view, busy: false, err: 'Could not pause. Try again.' });
+      return;
+    }
+    setView({ ...view, busy: false, msg: 'Paused for 4 weeks.', err: '' });
   };
 
   const fresh = async () => {
     const c = cred();
-    if (!c) return;
-    setView({ k: 'loading' });
+    if (!c) {
+      setView({ k: 'expired', busy: false, err: 'This link has expired. Subscribe again from the home page.' });
+      return;
+    }
+    setView((v) => (v.k === 'expired' || v.k === 'ready' ? { ...v, busy: true, err: '' } : v));
     const r = await nlManageFreshLink(c);
-    setView(r.ok ? { k: 'ready', masked: '', prefs: { weekly: true, monthly: true }, saved: false, busy: false, msg: 'Check your email for a fresh link.' } : { k: 'expired' });
+    if (!r.ok) {
+      setView({ k: 'expired', busy: false, err: 'Could not send a fresh link. Try again.' });
+      return;
+    }
+    setView({ k: 'freshSent' });
   };
 
   const del = async () => {
     const c = cred();
     if (!c || !window.confirm('Delete your email from TruckeeVibes? This cannot be undone.')) return;
+    if (view.k === 'ready') setView({ ...view, busy: true, err: '' });
     const r = await nlManageDelete(c);
-    if (r.ok) clearCred();
-    window.location.href = '/';
+    if (!r.ok) {
+      if (view.k === 'ready') setView({ ...view, busy: false, err: 'Could not delete. Try again.' });
+      return;
+    }
+    clearCred();
+    router.push('/');
   };
 
   if (view.k === 'loading') {
@@ -100,13 +128,30 @@ export default function ManageApp() {
     );
   }
 
+  if (view.k === 'freshSent') {
+    return (
+      <NewsletterShell>
+        <h2>Check your email</h2>
+        <p className="lede">We sent a new settings link to your inbox.</p>
+        <Link className="btn primary" href="/">
+          Back to events
+        </Link>
+      </NewsletterShell>
+    );
+  }
+
   if (view.k === 'expired') {
     return (
       <NewsletterShell>
         <h2>This link has expired.</h2>
-        <button type="button" className="btn primary" onClick={() => void fresh()}>
-          Email me a fresh link
+        <button type="button" className="btn primary" disabled={view.busy} onClick={() => void fresh()}>
+          {view.busy ? 'Sending…' : 'Email me a fresh link'}
         </button>
+        {view.err ? (
+          <p className="lede danger" role="alert">
+            {view.err}
+          </p>
+        ) : null}
       </NewsletterShell>
     );
   }
@@ -126,6 +171,7 @@ export default function ManageApp() {
     setView({
       ...view,
       saved: false,
+      err: '',
       prefs: { ...view.prefs, [key]: !view.prefs[key] },
     });
 
@@ -155,6 +201,11 @@ export default function ManageApp() {
           {view.msg}
         </p>
       ) : null}
+      {view.err ? (
+        <p className="lede danger" role="alert">
+          {view.err}
+        </p>
+      ) : null}
       <h3>Take a break</h3>
       <button type="button" className="btn ghost" disabled={view.busy} onClick={() => void pause()}>
         Pause for 4 weeks
@@ -163,7 +214,7 @@ export default function ManageApp() {
         Unsubscribe from everything
       </Link>
       <p style={{ marginTop: 16 }}>
-        <button type="button" className="linkbtn danger" onClick={() => void del()}>
+        <button type="button" className="linkbtn danger" disabled={view.busy} onClick={() => void del()}>
           Delete my email from TruckeeVibes
         </button>
       </p>

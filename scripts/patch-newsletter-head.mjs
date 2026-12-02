@@ -14,8 +14,10 @@ for (const slug of ['confirm', 'manage', 'unsubscribed']) {
   const path = join(root, 'out', 'newsletter', slug, 'index.html');
   let html = readFileSync(path, 'utf8');
   html = html.replace(/<script id="nl-fragment-boot">[\s\S]*?<\/script>/g, '');
-  if (!html.includes('id="nl-fragment-boot"')) {
-    html = html.replace(/<head([^>]*)>/, `<head$1>${tag}`);
-  }
-  writeFileSync(path, html);
+  const headOpen = html.match(/<head([^>]*)>/i);
+  if (!headOpen) throw new Error(`missing <head> in ${path}`);
+  if (html.includes('id="nl-fragment-boot"')) throw new Error(`boot marker without head injection in ${path}`);
+  const replaced = html.replace(/<head([^>]*)>/i, `<head$1>${tag}`);
+  if (replaced === html) throw new Error(`could not inject boot script into ${path}`);
+  writeFileSync(path, replaced);
 }

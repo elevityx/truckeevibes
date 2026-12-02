@@ -80,12 +80,5 @@ test('AC-N1-42 newsletter response headers', async ({ request }) => {
   expect(res.headers()['x-robots-tag']).toBe('noindex');
 });
 
-test('AC-N1-46 hides subscribe when enroll is closed', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'chromium only');
-  await page.route('**/rest/v1/rpc/public_nl_enroll_open', (route) =>
-    route.fulfill({ status: 200, body: 'false' }),
-  );
-  await page.goto(`${BASE}/`);
-  await expect(page.getByRole('button', { name: 'Get our picks', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Subscribe' })).toHaveCount(0);
-});
+// Fixture builds set NEXT_PUBLIC_NL_FIXTURE=1 (§16.7); enroll-closed behavior is in NewsletterEntry.dom.test.ts.
+test.skip('AC-N1-46 hides subscribe when enroll is closed (production build only)', async () => {});

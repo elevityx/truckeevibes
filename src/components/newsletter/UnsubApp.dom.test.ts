@@ -2,11 +2,13 @@
 // AC-N1-45 Unsubscribed: unsub-only credential
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const peek = vi.fn();
+const unsub = vi.fn();
 vi.mock('@/lib/data/newsletter', () => ({
-  nlManagePeek: vi.fn().mockResolvedValue({ ok: true, kind: 'unsub', masked: 'y•••@example.test', status: 'active' }),
-  nlManageUnsubscribe: vi.fn(),
+  nlManagePeek: (...a: unknown[]) => peek(...a),
+  nlManageUnsubscribe: (...a: unknown[]) => unsub(...a),
   nlManageUndo: vi.fn(),
   nlManageFreshLink: vi.fn().mockResolvedValue({ ok: true }),
 }));
@@ -18,9 +20,13 @@ vi.mock('next/link', () => ({ default: (p: { href: string; children?: unknown })
 
 import UnsubApp from './UnsubApp';
 
-sessionStorage.setItem('nl:cred', 't=unsubonly');
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+beforeEach(() => {
+  sessionStorage.setItem('nl:cred', 't=unsubonly');
+  peek.mockResolvedValue({ ok: true, kind: 'unsub', masked: 'y•••@example.test', status: 'active' });
+  unsub.mockReset();
+});
 
 let root: Root | null = null;
 let box: HTMLElement;
@@ -33,8 +39,7 @@ afterEach(async () => {
 
 describe('AC-N1-45 Unsubscribed page', () => {
   it('shows done with Undo hidden when undo_token is null', async () => {
-    const unsub = vi.mocked((await import('@/lib/data/newsletter')).nlManageUnsubscribe);
-    unsub.mockResolvedValue({ ok: true });
+    unsub.mockResolvedValue({ ok: true, undoToken: null });
     box = document.createElement('div');
     document.body.appendChild(box);
     root = createRoot(box);
@@ -43,12 +48,11 @@ describe('AC-N1-45 Unsubscribed page', () => {
     await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
     await act(async () => { await Promise.resolve(); });
     expect(box.textContent).toContain("You're unsubscribed");
-    expect(box.querySelectorAll('button').some((b) => b.textContent?.includes('Undo'))).toBe(false);
+    expect([...box.querySelectorAll('button')].some((b) => b.textContent?.includes('Undo'))).toBe(false);
   });
 
   it('renders done for an undo credential on peek', async () => {
-  const data = await import('@/lib/data/newsletter');
-  vi.mocked(data.nlManagePeek).mockResolvedValue({ ok: true, kind: 'undo' });
+  peek.mockResolvedValue({ ok: true, kind: 'undo' });
   sessionStorage.setItem('nl:cred', 't=undo-token');
   box = document.createElement('div');
   document.body.appendChild(box);

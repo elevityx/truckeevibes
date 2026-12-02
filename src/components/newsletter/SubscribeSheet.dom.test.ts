@@ -18,8 +18,17 @@ vi.mock('@/components/ui/Turnstile', () => ({
 }));
 
 import SubscribeSheet from './SubscribeSheet';
+import './newsletter.css';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+if (!document.getElementById('nl-sheet-field-style')) {
+  const s = document.createElement('style');
+  s.id = 'nl-sheet-field-style';
+  s.textContent =
+    '.nl-sb .field{width:100%;min-height:46px;border:1.5px solid #7e7a6f;color:#182420;background:#fff}';
+  document.head.appendChild(s);
+}
 
 let root: Root | null = null;
 let box: HTMLElement;
@@ -79,8 +88,6 @@ describe('AC-N1-43 Subscribe sheet copy and toggles', () => {
       details.open = true;
       details.dispatchEvent(new Event('toggle', { bubbles: true }));
     });
-    const monthly = details.querySelector<HTMLInputElement>('#nl-sheet-monthly')!;
-    await act(async () => { monthly.click(); });
     const curated = box.querySelector<HTMLInputElement>('label.choice input')!;
     await act(async () => { curated.click(); });
     const email = box.querySelector<HTMLInputElement>('#nl-email')!;

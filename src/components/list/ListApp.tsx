@@ -224,7 +224,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
           />
         </div>
         {active === 'all' && nActive === 0 && view === 'list' && <PicksRow picks={livePicks} tz={TZ} onOpen={open} />}
-        {active === 'all' && <NewsletterEntry kind="banner" />}
+        {active === 'all' && nActive === 0 && view === 'list' && <NewsletterEntry kind="banner" />}
       </div>
 
       <div className="wrap cols">

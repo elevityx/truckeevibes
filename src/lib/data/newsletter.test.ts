@@ -16,11 +16,13 @@ import {
   nlManageConfirm,
   nlManageUndo,
   nlManageUnsubscribe,
+  resetNlEnrollOpenCache,
 } from './newsletter';
 
 describe('nlEnrollOpen (AC-N1-46, Amendment N1d-1 #1)', () => {
   afterEach(() => {
     rpc.mockReset();
+    resetNlEnrollOpenCache();
   });
 
   it('returns true when the RPC returns true', async () => {

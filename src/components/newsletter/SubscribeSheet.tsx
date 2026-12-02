@@ -21,16 +21,19 @@ const DEFAULT_PREFS: NlEmailPrefs = { weekly: true, monthly: true };
 /** Screen 1–2: subscribe by email with Turnstile (§4.7). */
 export default function SubscribeSheet({ source, onClose }: Props) {
   const [email, setEmail] = useState('');
-  const [curated, setCurated] = useState(true);
   const [prefs, setPrefs] = useState<NlEmailPrefs>(DEFAULT_PREFS);
   const [step, setStep] = useState<Step>('form');
   const [reset, setReset] = useState(0);
+  const [submittedEmail, setSubmittedEmail] = useState('');
   const tokenRef = useRef('');
-  const submittedEmail = useRef('');
 
-  const submit = () => {
+  const curated = prefs.weekly && prefs.monthly;
+  const setCurated = (on: boolean) => setPrefs({ weekly: on, monthly: on });
+
+  const submit = (e?: { preventDefault(): void }) => {
+    e?.preventDefault();
     if (!email.trim() || step !== 'form') return;
-    submittedEmail.current = email.trim();
+    setSubmittedEmail(email.trim());
     setStep('bot');
   };
 
@@ -39,14 +42,17 @@ export default function SubscribeSheet({ source, onClose }: Props) {
     setStep('sending');
   }, []);
 
+  const onTurnstileFail = useCallback(() => {
+    tokenRef.current = '';
+    setSubmittedEmail((cur) => email.trim() || cur);
+    setStep('done');
+  }, [email]);
+
   useEffect(() => {
     if (step !== 'sending') return;
     let live = true;
     const token = tokenRef.current;
-    const activePrefs = curated
-      ? { weekly: true, monthly: true }
-      : prefs;
-    void nlSubscribe(submittedEmail.current, token, source, activePrefs)
+    void nlSubscribe(submittedEmail, token, source, prefs)
       .then(() => live && setStep('done'))
       .catch(() => live && setStep('done'))
       .finally(() => {
@@ -56,11 +62,11 @@ export default function SubscribeSheet({ source, onClose }: Props) {
     return () => {
       live = false;
     };
-  }, [step, source, curated, prefs]);
+  }, [step, source, prefs, submittedEmail]);
 
   return (
     <Sheet label="Get our picks by email" onClose={onClose}>
-      <div className="nl-sb">
+      <form className="nl-sb" onSubmit={submit}>
         {step === 'done' ? (
           <>
             <div className="center">
@@ -68,7 +74,7 @@ export default function SubscribeSheet({ source, onClose }: Props) {
             </div>
             <h2 className="center">Check your email</h2>
             <p className="center lede">
-              We sent a confirmation link to <b>{submittedEmail.current}</b>. Tap <b>Confirm</b> in that email and the picks start this Sunday.
+              We sent a confirmation link to <b>{submittedEmail}</b>. Tap <b>Confirm</b> in that email and the picks start this Sunday.
             </p>
             <p className="center lede">Nothing there in a few minutes? Check spam or Promotions.</p>
             <button type="button" className="btn primary" onClick={onClose}>
@@ -86,7 +92,7 @@ export default function SubscribeSheet({ source, onClose }: Props) {
               <input
                 type="checkbox"
                 checked={curated}
-                onChange={() => setCurated((c) => !c)}
+                onChange={() => setCurated(!curated)}
                 aria-describedby="nl-curated-desc"
               />
               <span>
@@ -120,19 +126,20 @@ export default function SubscribeSheet({ source, onClose }: Props) {
               <div className="turnstile-wrap">
                 <Turnstile
                   onToken={onToken}
-                  onExpire={() => setStep('form')}
+                  onExpire={onTurnstileFail}
+                  onError={onTurnstileFail}
                   resetKey={reset}
                   action="subscribe"
                 />
               </div>
             ) : null}
-            <button type="button" className="btn primary" disabled={!email.trim() || step !== 'form'} onClick={submit}>
+            <button type="submit" className="btn primary" disabled={!email.trim() || step !== 'form'}>
               {step === 'sending' ? 'Subscribing…' : 'Subscribe'}
             </button>
             <PrivacyFine />
           </>
         )}
-      </div>
+      </form>
     </Sheet>
   );
 }
