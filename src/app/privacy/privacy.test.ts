@@ -26,7 +26,7 @@ describe('AC-N0-04 /privacy/ copy', () => {
     'email address',
     'weekly',
     'monthly',
-    'when you agreed',
+    'When you agreed',
     'Resend',
     'Turnstile',
     'Cloudflare Web Analytics',
