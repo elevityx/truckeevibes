@@ -194,6 +194,30 @@ Deno.test('Amendment N3a-1 gate probes: an unlisted URL of any scheme in a rende
   assertEquals(gate(render(ok), ok), 'pass', 'a colon in a title is not a URL');
 });
 
+// ---- Amendment N3a-2 #3 (recheck P2): the href is read the way a browser decodes it, and every URL form a mail client would follow
+// in the text part counts
+Deno.test('Amendment N3a-2 gate probes: a character reference in an href is decoded like HTML (numeric, hex, no semicolon)', () => {
+  const r = render(WEEKLY);
+  for (const h of ['https://truckeevibes.com/?r&#101;f=abc', 'https://truckeevibes.com/?r&#x65;f=abc', 'https://truckeevibes.com/?r&#101f=abc',
+                   "https://truckeevibes.com/?&#x61;ff=1"]) {
+    assertEquals(gate({ ...r, html: r.html + `<a href="${h}">x</a>` }, WEEKLY), 'content_gate:affiliate', h);
+  }
+  assertEquals(gate({ ...r, html: r.html + '<a href="https&#58;//elsewhere.example.test/x">x</a>' }, WEEKLY), 'content_gate:link_class');
+  assertEquals(gate({ ...r, html: r.html + '<a href="&#106;avascript:alert(1)">x</a>' }, WEEKLY), 'content_gate:scheme');
+  assertEquals(gate({ ...r, html: r.html + '<a href="https&colon;//elsewhere.example.test/x">x</a>' }, WEEKLY), 'content_gate:scheme',
+    'a named reference the gate does not decode is refused, not passed');
+  assertEquals(gate({ ...r, html: r.html + '<a href="https://truckeevibes.com/?a=1&amp;b=2">x</a>' }, WEEKLY), 'pass', '&amp; stays allowed');
+});
+
+Deno.test('Amendment N3a-2 gate probes: special-scheme URLs without "//" in the text part -> text_link', () => {
+  for (const t of ['Swap https:/elsewhere.example.test/x', 'Swap http:elsewhere.example.test', 'Swap HTTPS:\\elsewhere.example.test\\x',
+                   'Swap ftp:/files.example.test/x']) {
+    const v = clone(WEEKLY);
+    v.picks[1].title = t;
+    assertEquals(gate(render(v), v), 'content_gate:text_link', t);
+  }
+});
+
 Deno.test('Amendment N3a-1 gate probes: commercial with the postal address only in the body (not the footer) -> sponsored_needs_postal', () => {
   const v = clone(WEEKLY);
   v.intro = `Find us at ${POSTAL} anytime.`;

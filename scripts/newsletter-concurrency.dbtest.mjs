@@ -1,4 +1,4 @@
-// Spec_Newsletter AC-N1-05, -16, -17, -23, -24, AC-N2-03, -11, AC-N3-05 and Amendment N3a-1 #2 (concurrency halves). Committed fixtures, multiple pg clients.
+// Spec_Newsletter AC-N1-05, -16, -17, -23, -24, AC-N2-03, -11, AC-N3-05, Amendment N3a-1 #2 and N3a-2 #1 (concurrency halves). Committed fixtures, multiple pg clients.
 // N2 cases use a verified barrier: the first transaction is held open and the second is proven to wait on a lock
 // (pg_stat_activity wait_event_type = 'Lock') before the first commits.
 // Run with `npm run db:test:concurrency` (node:test). The `.dbtest.mjs` suffix keeps it out of vitest's `scripts/**/*.test.mjs` include.
@@ -1066,6 +1066,121 @@ n2test('Amendment N3a-1 #2 barrier: a complaint crossing the stop threshold vs a
       if (fx) {
         await q(obs, `delete from private.nl_suppressions where email_hash in (select email_hash from private.nl_subscribers where email = any($1::text[]))`, [fx.emails]);
       }
+      await n3Cleanup(fx);
+    }
+  });
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Amendment N3a-2 #1: provider-event replay (run_newsletter_send) applies many events in one transaction. Every outbox and send-row
+// reconciliation takes the subscriber before the row, and no later event waits on a lock while the transaction holds an earlier
+// event's rows (it is left unapplied and uncounted for the next tick). Backlog events are dated 1999 so the replay takes them first;
+// today's retention is marked done so the tick does not run it.
+// ----------------------------------------------------------------------------------------------------------------------
+async function replayPrep(events) {
+  const day = (await q(obs, `select ($1::timestamptz at time zone 'America/Los_Angeles')::date::text as d`, [N3_NOW])).rows[0].d;
+  const prev = (await q(obs, 'select retention_day::text as d from private.nl_worker where id = 1')).rows[0]?.d ?? null;
+  await q(obs, `insert into private.nl_worker (id, retention_day) values (1, $1::date)
+    on conflict (id) do update set retention_day = excluded.retention_day`, [day]);
+  for (const [i, e] of events.entries()) {
+    await q(obs, `insert into private.nl_provider_events (svix_id, type, email_hashes, send_ref, received_at)
+      values ($1, $2, $3::bytea[], $4, '1999-01-01Z'::timestamptz + make_interval(secs => $5))`, [e.svix, e.type, e.hashes ?? [], e.ref ?? null, i]);
+  }
+  return prev;
+}
+
+async function replayCleanup(svixIds, prevDay, hashes) {
+  await q(obs, 'delete from private.nl_provider_events where svix_id = any($1::text[])', [svixIds]);
+  await q(obs, 'delete from private.nl_suppressions where email_hash = any($1::bytea[])', [hashes]);
+  await q(obs, `delete from private.nl_alerts where dedupe_key like 'provider_backlog:2033%' or dedupe_key like 'send_config:2033%'`);
+  await q(obs, 'update private.nl_worker set retention_day = $1::date where id = 1', [prevDay]);
+}
+
+async function eventState(svix) {
+  return (await q(obs, `select applied_at is not null as applied, apply_error, apply_attempts from private.nl_provider_events where svix_id = $1`,
+    [svix])).rows[0];
+}
+
+n2test('Amendment N3a-2 #1 barrier: replay of email.sent (outbox row of S) then a complaint for S, racing delete of S -> no deadlock, no apply_failed',
+  { timeout: 60_000 }, async () => {
+    let fx;
+    let prev = null;
+    const ids = [`rd-sent-${sfx}`, `rd-cmp-${sfx}`];
+    let hash = null;
+    try {
+      fx = await n3Setup('rd', 1);
+      const sub = (await q(obs, 'select id, email_hash from private.nl_subscribers where email = $1', [fx.emails[0]])).rows[0];
+      hash = sub.email_hash;
+      const ob = (await q(obs, `insert into private.nl_outbox (kind, subscriber_id, state, sub_version, done_at)
+        values ('fresh_link', $1, 'sent', 1, now()) returning id`, [sub.id])).rows[0].id;
+      prev = await replayPrep([{ svix: ids[0], type: 'email.sent', ref: `ob:${ob}` }, { svix: ids[1], type: 'email.complained', hashes: [hash] }]);
+      const pid = await publicIdOf(fx.emails[0]);
+      const D = await deleteHoldingSubscriber(pid);
+      const R = await openTx(N3_NOW);
+      const rRes = q(R.c, 'select private.run_newsletter_send()').then(() => ({}), (err) => ({ err }));
+      await waitBlocked(R.pid);
+      const dP = q(D.c, `select public.svc_nl_delete($1::uuid, 1, $2::timestamptz) as r`, [pid, N3_EXP])
+        .then((r) => r.rows[0].r, (err) => ({ err }));
+      // whichever side returns first ends its transaction, so the other can finish (a deadlock victim returns first)
+      let dRes;
+      let r;
+      if ((await Promise.race([dP.then(() => 'D'), rRes.then(() => 'R')])) === 'D') {
+        dRes = await dP;
+        await finishTx(D, dRes.err ? 'rollback' : 'commit');
+        r = await rRes;
+        await finishTx(R, r.err ? 'rollback' : 'commit');
+      } else {
+        r = await rRes;
+        await finishTx(R, r.err ? 'rollback' : 'commit');
+        dRes = await dP;
+        await finishTx(D, dRes.err ? 'rollback' : 'commit');
+      }
+      assert.equal(dRes.err, undefined, `delete: ${dRes.err?.message}`);
+      assert.equal(r.err, undefined, `replay: ${r.err?.message}`);
+      assert.deepEqual(dRes, { ok: true });
+      assert.deepEqual(await eventState(ids[0]), { applied: true, apply_error: null, apply_attempts: 0 }, 'email.sent applied');
+      assert.deepEqual(await eventState(ids[1]), { applied: true, apply_error: null, apply_attempts: 0 }, 'the complaint applied (no apply_failed)');
+      assert.equal((await q(obs, 'select count(*)::int n from private.nl_subscribers where email = $1', [fx.emails[0]])).rows[0].n, 0);
+      assert.equal((await q(obs, 'select count(*)::int n from private.nl_outbox where id = $1', [ob])).rows[0].n, 0);
+      assert.equal((await q(obs, `select count(*)::int n from private.nl_suppressions where email_hash = $1 and reason = 'complaint'`, [hash])).rows[0].n, 1);
+    } finally {
+      await closeAll();
+      await replayCleanup(ids, prev, hash ? [hash] : []);
+      await n3Cleanup(fx);
+    }
+  });
+
+n2test('Amendment N3a-2 #1: a later replay event never waits while the replay holds an earlier event\'s locks -> left for the next tick, uncounted',
+  { timeout: 60_000 }, async () => {
+    let fx;
+    let prev = null;
+    const ids = [`rw-c1-${sfx}`, `rw-c2-${sfx}`];
+    let hashes = [];
+    try {
+      fx = await n3Setup('rw', 2);
+      hashes = (await q(obs, 'select email_hash from private.nl_subscribers where email = any($1::text[]) order by email', [fx.emails])).rows
+        .map((x) => x.email_hash);
+      prev = await replayPrep([{ svix: ids[0], type: 'email.complained', hashes: [hashes[0]] },
+        { svix: ids[1], type: 'email.complained', hashes: [hashes[1]] }]);
+      const H = await openTx(N3_NOW);
+      await q(H.c, 'select 1 from private.nl_subscribers where email = $1 for update', [fx.emails[1]]);
+      const R = await openTx(N3_NOW);
+      const rRes = q(R.c, 'select private.run_newsletter_send()').then(() => ({}), (err) => ({ err }));
+      const raced = await Promise.race([rRes.then(() => 'done'), sleep(5000).then(() => 'waiting')]);
+      if (raced !== 'done') await finishTx(H, 'rollback');
+      const r = await rRes;
+      await finishTx(R, r.err ? 'rollback' : 'commit');
+      assert.equal(raced, 'done', 'the replay returned while another transaction still held the second event\'s subscriber');
+      await finishTx(H, 'commit');
+      assert.equal(r.err, undefined, `replay: ${r.err?.message}`);
+      assert.deepEqual(await eventState(ids[0]), { applied: true, apply_error: null, apply_attempts: 0 }, 'the first event applied');
+      assert.deepEqual(await eventState(ids[1]), { applied: false, apply_error: null, apply_attempts: 0 }, 'the second is left, not counted');
+      const R2 = await openTx(N3_NOW);
+      await q(R2.c, 'select private.run_newsletter_send()');
+      await finishTx(R2, 'commit');
+      assert.deepEqual(await eventState(ids[1]), { applied: true, apply_error: null, apply_attempts: 0 }, 'the next tick applies it');
+    } finally {
+      await closeAll();
+      await replayCleanup(ids, prev, hashes);
       await n3Cleanup(fx);
     }
   });

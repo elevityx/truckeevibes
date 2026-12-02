@@ -348,6 +348,12 @@ select pg_temp.mk_sub('e2@example.test', p_rehearsal => true, p_created => '2026
 select is(pg_temp.v('service_role', format('public.svc_nl_materialize(%L::uuid, %L)', pg_temp.iid('W-2026-12-07-R1'), 'javascript:alert(1)'))
             like 'ERR:22023|%', true, 'Amendment N3a-1 #4 a malformed site origin -> invalid_input');
 select is(pg_temp.istat('W-2026-12-07-R1'), 'locked', 'Amendment N3a-1 #4 ... and the issue is still locked');
+-- Amendment N3a-2 #3: an origin new URL() rejects (port out of range, a non-IPv4 numeric host) is refused before any change too
+select is(pg_temp.v('service_role', format('public.svc_nl_materialize(%L::uuid, %L)', pg_temp.iid('W-2026-12-07-R1'), o)) like 'ERR:22023|%', true,
+  'Amendment N3a-2 #3 malformed site origin ' || o || ' -> invalid_input')
+  from unnest(array['https://truckeevibes.com:99999', 'https://256.256.256.256', 'https://truckeevibes.com:65536', 'https://a..b',
+                    'https://-x.example.test', 'https://1.2.3.999']) o;
+select is(pg_temp.istat('W-2026-12-07-R1'), 'locked', 'Amendment N3a-2 #3 ... and the issue is still locked');
 create temp table m_r1 as select pg_temp.mat('W-2026-12-07-R1', 'https://staging.truckeevibes.test') j;
 select is((select string_agg(p ->> 'url', ',' order by p ->> 'letter') filter (where p ->> 'url_class' = 'site')
              from m_r1, jsonb_array_elements(j -> 'view' -> 'picks') p),
@@ -746,6 +752,7 @@ select is((select string_agg(dedupe_key, ',') from private.nl_alerts where kind 
 select is((select send_on from private.nl_settings where id = 1), false, 'AC-N3-17 ... and send_on false');
 insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, done_at)
   select pg_temp.iid('W-2027-05-31'), null, 1, 'sent', 2000 + g, '2027-05-31 02:00Z' from generate_series(1, 700) g;
+select pg_temp.clock('2027-06-01 12:01:00Z');   -- the owner reopens after the stop (Amendment N3a-2 #2)
 update private.nl_settings set send_on = true where id = 1;
 select is((pg_temp.fin('W-2027-05-31')) ->> 'code', 'not_sending', '§7.2 finalize of a sent issue -> not_sending (no double close)');
 select pg_temp.x('postgres', 'select private.nl_complaint_check()');
@@ -793,7 +800,81 @@ select is((select count(*)::int from private.nl_alerts where kind = 'complaints_
 delete from private.nl_issues where code in ('W-2028-02-21', 'W-2028-02-28');
 delete from private.nl_subscribers where email in ('x1@example.test', 'x2@example.test', 'x3@example.test');
 delete from private.nl_provider_events where svix_id = 'svx-cross-1';
+select pg_temp.clock('2028-03-01 12:01:00Z');   -- the owner reopens after the stop (Amendment N3a-2 #2)
 update private.nl_settings set send_on = true, other_senders_day = (select other_senders_day from cross_s) where id = 1;
+
+-- Amendment N3a-2 #2: a complaint stop, once decided by a prepare, is persistent. 1 complaint at 299 sends (below the floor), then
+-- 333 sends: the prepare decides the stop and refuses; the worker dies before finalize; an ambiguous row reconciles to sent (334:
+-- 1/334 is now below 0.3%). The next invocation still sends nothing, the complaint check does not re-decide against the stop, and
+-- the next cron tick turns send_on off. Only the owner's reopen (send_on false -> true) clears it; a stop decided again the same
+-- UTC day re-arms the alert.
+select pg_temp.clock('2028-05-01 12:00:00Z');
+create temp table stop_s as select other_senders_day from private.nl_settings where id = 1;
+update private.nl_settings set send_on = true, other_senders_day = 0 where id = 1;
+insert into private.nl_worker (id, retention_day) values (1, '2028-05-01') on conflict (id) do update set retention_day = excluded.retention_day;
+insert into private.nl_issues (kind, code, period_start, period_end, draft_at, lock_at, send_at, cutoff_at, fb_lock_at, fb_send_at, fb_cutoff_at, status)
+  values ('weekly', 'W-2028-04-24', '2028-04-24', '2028-05-01', '2028-04-21Z', '2028-04-23Z', '2028-04-24 02:00Z', '2028-04-24 06:00Z',
+          '2028-04-24 14:30Z', '2028-04-24 15:00Z', '2028-04-24 19:00Z', 'sent'),
+         ('weekly', 'W-2028-05-01', '2028-05-01', '2028-05-08', '2028-04-28Z', '2028-05-01 11:00Z', '2028-05-01 11:59Z', '2028-05-01 16:00Z',
+          '2028-05-02 11:30Z', '2028-05-02 12:00Z', '2028-05-02 16:00Z', 'sending');
+insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, done_at)
+  select pg_temp.iid('W-2028-04-24'), null, 1, 'sent', g, '2028-04-24 03:00Z' from generate_series(1, 299) g;
+select is(pg_temp.sv($$public.svc_nl_provider_event('svx-stop-1', 'email.complained', null, array['\x00fd'::bytea], null, null)$$), 'new',
+  'Amendment N3a-2 #2 a complaint at 299 sends (below the floor)');
+insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, done_at)
+  select pg_temp.iid('W-2028-04-24'), null, 1, 'sent', 1000 + g, '2028-04-24 03:00Z' from generate_series(1, 34) g;
+insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, done_at, provider_id)
+  values (pg_temp.iid('W-2028-04-24'), null, 1, 'ambiguous', 2000, '2028-04-24 03:00Z', 'prov-stop-amb');
+select pg_temp.mk_sub('y' || g || '@example.test') from generate_series(1, 4) g;
+insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, not_before)
+  select pg_temp.iid('W-2028-05-01'), pg_temp.sid('y' || g || '@example.test'), 1, 'queued', g, '2028-05-01 11:59Z' from generate_series(1, 4) g;
+create temp table ry as select pg_temp.rid('W-2028-05-01', 'y1@example.test') y1, pg_temp.rid('W-2028-05-01', 'y2@example.test') y2,
+  pg_temp.rid('W-2028-05-01', 'y3@example.test') y3, pg_temp.rid('W-2028-05-01', 'y4@example.test') y4;
+select is(jsonb_array_length(pg_temp.claim('W-2028-05-01', current_setting('nl.w1'))), 4, 'Amendment N3a-2 #2 claim four rows');
+select pg_temp.store(y1, current_setting('nl.w1'), pg_temp.payload(y1)) || pg_temp.store(y2, current_setting('nl.w1'), pg_temp.payload(y2))
+       || pg_temp.store(y3, current_setting('nl.w1'), pg_temp.payload(y3)) || pg_temp.store(y4, current_setting('nl.w1'), pg_temp.payload(y4)) from ry;
+select is(pg_temp.prep((select y1 from ry), current_setting('nl.w1')), 'send_off', 'Amendment N3a-2 #2 1/333 (0.30%): the prepare decides the stop');
+select is((select count(*)::int from private.nl_alerts where dedupe_key = 'complaints_stop:2028-05-01'), 1, 'Amendment N3a-2 #2 ... recorded');
+select is((select send_on from private.nl_settings where id = 1), true, 'Amendment N3a-2 #2 ... send_on not yet applied (the worker dies here)');
+-- the webhook reconciles the ambiguous row: 334 sends, 1/334 < 0.3%
+select is(pg_temp.sv($$public.svc_nl_provider_event('svx-stop-2', 'email.delivered', null, '{}'::bytea[], 'prov-stop-amb', null)$$), 'new',
+  'Amendment N3a-2 #2 a delivery webhook arrives');
+update private.nl_sends set state = 'sent' where provider_id = 'prov-stop-amb';
+select is((select count(*)::int from private.nl_sends where state = 'sent' and done_at > '2028-04-01Z'), 334, 'Amendment N3a-2 #2 ... 334 sends now');
+select pg_temp.clock('2028-05-01 12:00:20Z');
+select is(pg_temp.prep((select y2 from ry), current_setting('nl.w1')), 'send_off',
+  'Amendment N3a-2 #2 the next invocation (1/334 now) still honors the recorded stop: no ordinary send');
+select is((select st from (select pg_temp.st(y2) st from ry) z), 'queued', 'Amendment N3a-2 #2 ... the row waits queued');
+select is(pg_temp.x('postgres', 'select private.nl_complaint_check()'), 'OK', 'Amendment N3a-2 #2 the complaint check runs at 1/334');
+select is((select count(*)::int from private.nl_alerts where dedupe_key = 'complaints_stop:2028-05-01'), 1,
+  'Amendment N3a-2 #2 ... and never clears the stop');
+update private.nl_settings set send_on = true where id = 1;
+select is(pg_temp.x('postgres', 'select private.run_newsletter_send()'), 'OK', 'Amendment N3a-2 #2 the next cron tick runs');
+select is((select send_on from private.nl_settings where id = 1), false, 'Amendment N3a-2 #2 ... and applies send_on := false (no finalize needed)');
+select is(pg_temp.prep((select y3 from ry), current_setting('nl.w1')), 'send_off', 'Amendment N3a-2 #2 ... still no ordinary send');
+-- the owner reopens: the stop is cleared; 1/334 is below the stop rate, so sending resumes
+select pg_temp.clock('2028-05-01 12:00:40Z');
+update private.nl_settings set send_on = true where id = 1;
+select is(pg_temp.v('postgres', '(select send_reopened_at from private.nl_settings where id = 1)'), ('2028-05-01 12:00:40Z'::timestamptz)::text,
+  'Amendment N3a-2 #2 the owner''s reopen (send_on false -> true) is stamped');
+select is(pg_temp.prep((select y3 from ry), current_setting('nl.w1')), 'go', 'Amendment N3a-2 #2 after the reopen the next row goes');
+select is(pg_temp.x('postgres', 'select private.run_newsletter_send()'), 'OK', 'Amendment N3a-2 #2 a cron tick after the reopen');
+select is((select send_on from private.nl_settings where id = 1), true, 'Amendment N3a-2 #2 ... leaves send_on on');
+-- a second complaint the same UTC day: 2/334 -> the stop is decided again and its alert re-armed (new instant, unsent markers)
+update private.nl_alerts set emailed_at = '2028-05-01 12:00:30Z', queued_at = '2028-05-01 12:00:30Z' where dedupe_key = 'complaints_stop:2028-05-01';
+insert into private.nl_provider_events (svix_id, type, email_hashes, received_at, applied_at)
+  values ('svx-stop-3', 'email.complained', array['\x00fc'::bytea], '2028-05-01 12:00:40Z', '2028-05-01 12:00:40Z');
+select pg_temp.clock('2028-05-01 12:00:50Z');
+select is(pg_temp.prep((select y4 from ry), current_setting('nl.w1')), 'send_off', 'Amendment N3a-2 #2 2/334 the same day -> stop decided again');
+select is((select created_at::text || '|' || (emailed_at is null)::text || '|' || (queued_at is null)::text from private.nl_alerts
+            where dedupe_key = 'complaints_stop:2028-05-01'), (('2028-05-01 12:00:50Z'::timestamptz)::text || '|true|true'),
+  'Amendment N3a-2 #2 ... the same-day alert is re-armed (both channels notify again)');
+delete from private.nl_issues where code in ('W-2028-04-24', 'W-2028-05-01');
+delete from private.nl_subscribers where email like 'y_@example.test';
+delete from private.nl_provider_events where svix_id like 'svx-stop-%';
+select pg_temp.clock('2028-05-01 12:01:00Z');
+update private.nl_settings set send_on = false where id = 1;
+update private.nl_settings set send_on = true, other_senders_day = (select other_senders_day from stop_s) where id = 1;
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-N3-19 retention of nl_sends (at 2027-04-15)
