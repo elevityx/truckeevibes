@@ -80,11 +80,10 @@ describe('Today chip at the Pacific midnight boundary', () => {
   });
   it('every day head starts with a date chip', () => {
     const h = renderAt(NOW);
-    expect(h.indexOf('class="dayh"')).toBeLessThan(h.indexOf('dchip day'));
     const gh = h.match(/<h2 class="gh">/g)!.length;
     const chips = h.match(/class="dchip day/g)!.length;
     expect(chips).toBe(gh - 1); // minus the standalone "Later" heading
-    expect(h.indexOf('<div class="dayh">')).toBeLessThan(h.indexOf('class="dchip day'));
+    expect(h.match(/<div class="dayh"><span class="dchip day/g)).toHaveLength(chips);
   });
 });
 

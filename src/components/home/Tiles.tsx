@@ -1,3 +1,6 @@
+'use client';
+
+import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import ListIcon from '@/components/list/ListIcon';
 import { LIST_ROUTES_LIVE } from '@/config/features';
 import { LISTS, type ListSlug } from '@/lib/lists';
@@ -10,11 +13,15 @@ interface Props {
 }
 
 /** While the routes are off the tiles are a group of toggle buttons; once they are links (R2a) they are a nav. */
-function Wrap({ children }: { children: React.ReactNode }) {
+function Wrap({ children, className, rowRef }: { children: ReactNode; className: string; rowRef: React.RefObject<HTMLDivElement | null> }) {
   return LIST_ROUTES_LIVE ? (
-    <nav className="tiles" aria-label="Lists">{children}</nav>
+    <nav ref={rowRef as React.Ref<HTMLElement>} className={className} aria-label="Lists">
+      {children}
+    </nav>
   ) : (
-    <div className="tiles" role="group" aria-label="Lists">{children}</div>
+    <div ref={rowRef} className={className} role="group" aria-label="Lists">
+      {children}
+    </div>
   );
 }
 
@@ -23,29 +30,89 @@ function Wrap({ children }: { children: React.ReactNode }) {
  * link. A list that is not ready shows a "Soon" badge instead of a count and does nothing.
  */
 export default function Tiles({ counts, active, onSelect }: Props) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const btns = useRef<Partial<Record<ListSlug, HTMLElement | null>>>({});
+  const [fade, setFade] = useState<'' | 'mid' | 'end'>('');
+  const phone = () => window.matchMedia('(max-width:759px)').matches;
+  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const max = el.scrollWidth - el.clientWidth - 2;
+      setFade(max > 0 && el.scrollLeft >= max ? 'end' : el.scrollLeft > 2 ? 'mid' : '');
+    };
+    const on = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    on();
+    el.addEventListener('scroll', on, { passive: true });
+    window.addEventListener('resize', on, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', on);
+      window.removeEventListener('resize', on);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (!phone()) return;
+    btns.current[active]?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+  }, [active]);
+
+  const onFocusChip = (ev: FocusEvent<HTMLElement>) => {
+    if (phone()) ev.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'auto' });
+  };
+
+  const rowCls = `tiles${fade ? ` ${fade}` : ''}`;
+
   return (
     <div className="tiles-sec">
       <p className="tiles-lbl">Pick a list</p>
-      <Wrap>
+      <Wrap className={rowCls} rowRef={rowRef}>
         {LISTS.map((l) => {
           const on = l.slug === active;
           const inner = (
             <>
-              <span className={`glyph ink-${l.slug}`} aria-hidden="true"><ListIcon slug={l.slug} /></span>
+              <span className={`glyph ink-${l.slug}`} aria-hidden="true">
+                <ListIcon slug={l.slug} />
+              </span>
               <span className="lb">{l.label}</span>
               {!l.ready ? <span className="n">Soon</span> : counts ? <span className="n">{counts[l.slug]}</span> : null}
             </>
           );
           const cls = `tile${on ? ' on' : ''}${l.ready ? '' : ' soon'}`;
+          const setRef = (el: HTMLElement | null) => {
+            btns.current[l.slug] = el;
+          };
           return LIST_ROUTES_LIVE ? (
-            <a key={l.slug} className={cls} href={l.path} aria-current={on ? 'page' : undefined}>{inner}</a>
+            <a
+              key={l.slug}
+              ref={setRef}
+              className={cls}
+              href={l.path}
+              aria-current={on ? 'page' : undefined}
+              onFocus={onFocusChip}
+            >
+              {inner}
+            </a>
           ) : (
             <button
               key={l.slug}
+              ref={setRef}
               type="button"
               className={cls}
               aria-pressed={on}
               aria-disabled={l.ready ? undefined : true}
+              onFocus={onFocusChip}
               onClick={() => l.ready && onSelect(l.slug)}
             >
               {inner}

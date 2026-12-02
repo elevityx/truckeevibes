@@ -40,19 +40,7 @@
 /* --font-count is the S3.F static face (width 75 / optical size 24 baked in), so no font-variation-settings */
 .tile.soon{cursor:default}
 .tile.soon .n{font-family:var(--font-body); font-size:var(--fs-tag); letter-spacing:var(--ls-tag); text-transform:uppercase; color:var(--alpenglow-ink); border:1px dashed var(--alpenglow-ink); border-radius:var(--radius-sm); padding:0 4px; line-height:16px}
-/* List index: phone */
-@media (max-width:759px){
-  /* S3 interim (replaced in S5): today's 2-column cards */
-  .tiles-sec{padding:0 0 var(--space-4)}
-  .tiles{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2)}
-  .tile{gap:10px; min-height:56px; padding:var(--space-2) var(--space-3); border:1.5px solid var(--line-strong); border-radius:var(--radius-md); background:var(--surface)}
-  .tile .glyph{width:19px; height:19px}
-  .tile .n{font-size:var(--fs-list-count-sm); line-height:var(--lh-list-count-sm)}
-  /* A list page on a phone: the tiles become a sideways strip. */
-  .is-list .tiles{display:flex; overflow-x:auto; margin:0 calc(var(--space-4) * -1); padding:0 var(--space-4) var(--space-3); scrollbar-width:none}
-  .is-list .tiles::-webkit-scrollbar{display:none}
-  .is-list .tile{flex:none; min-height:44px; padding:6px var(--space-3)}
-}
+/* List index: phone — swipe row and header B (S5) */
 /* List index: desktop */
 @media (min-width:760px){
   .tiles-sec{padding:4px 0 24px}
@@ -66,7 +54,8 @@
 }
 
 /* Finder (FinderBar): search, When pills, Free / Kids OK switches (from 760 px) or the chip row (phone). */
-.find{display:flex; flex-direction:column; align-items:stretch; gap:var(--space-1)}
+.find{display:flex; flex-direction:column; align-items:stretch; gap:0}
+.band-lbl{margin:0; font-size:var(--fs-band-label); line-height:var(--lh-band-label); font-weight:var(--fw-band-label); letter-spacing:var(--ls-band-label); text-transform:uppercase}
 .search{display:flex; align-items:center; gap:10px; min-height:44px; padding:0 14px; border-radius:var(--radius-sm); border:1.5px solid var(--line-strong); background:var(--surface); color:var(--ink-muted);
   font-size:var(--fs-body)}
 @media (hover:hover) and (pointer:fine){ .search:hover{border-color:var(--river)} }
@@ -80,8 +69,45 @@
 .chiprow{padding:0 0 var(--space-3)}
 .when-in::-webkit-scrollbar,.chiprow::-webkit-scrollbar{display:none}
 @media (max-width:759px){
-  /* Full-bleed sideways rows inside the 16 px page gutter. */
-  .when-in,.chiprow{margin-inline:calc(var(--space-4) * -1); padding-inline:var(--space-4)}
+  .find .srch-d{display:none}
+  .srow-p{display:flex; gap:var(--space-2); align-items:stretch; padding:4px 0 0}
+  .srow-p .search{flex:1; min-width:0}
+  .whenbtn{display:inline-flex; align-items:center; gap:6px; flex:none; min-height:44px; padding:0 12px; border:1.5px solid var(--line-strong); border-radius:var(--radius-sm);
+    background:var(--surface); color:var(--ink); font:inherit; font-size:var(--fs-control); line-height:var(--lh-control); font-weight:var(--fw-control); cursor:pointer}
+  .whenbtn .ic{width:18px; height:18px}
+  .whenbtn .cv{width:16px; height:16px; transition:transform var(--motion-duration) var(--motion-ease)}
+  .whenbtn svg{width:100%; height:100%; display:block}
+  .whenbtn[aria-expanded="true"]{border-color:var(--river); background:var(--wash); color:var(--river)}
+  .whenbtn[aria-expanded="true"] .cv{transform:rotate(180deg)}
+  .whenbtn .n{font-weight:400; font-variant-numeric:tabular-nums; color:var(--ink-muted)}
+  .fpanel{display:none}
+  .find.open .fpanel{display:block}
+  .tiles-sec{padding:2px 0 0}
+  .tiles-lbl{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; margin:0}
+  .tiles{display:flex; gap:var(--space-2); overflow-x:auto; margin-inline:calc(var(--space-4) * -1); padding:6px var(--space-4); scrollbar-width:none;
+    scroll-snap-type:x proximity; scroll-padding-inline:48px 64px;
+    -webkit-mask-image:linear-gradient(to right, black calc(100% - 56px), transparent); mask-image:linear-gradient(to right, black calc(100% - 56px), transparent)}
+  .tiles::-webkit-scrollbar{display:none}
+  .tiles.mid{-webkit-mask-image:linear-gradient(to right, transparent, black 40px, black calc(100% - 56px), transparent); mask-image:linear-gradient(to right, transparent, black 40px, black calc(100% - 56px), transparent)}
+  .tiles.end{-webkit-mask-image:linear-gradient(to right, transparent, black 40px); mask-image:linear-gradient(to right, transparent, black 40px)}
+  .tile{flex:none; scroll-snap-align:start; scroll-margin-inline:48px 64px; gap:7px; min-height:44px; padding:0 12px; border:1.5px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--surface); white-space:nowrap}
+  .tile.on{border-color:var(--river)}
+  .tile .glyph{width:19px; height:19px}
+  .tile .n{margin-left:2px; font-size:var(--fs-list-count-sm); line-height:var(--lh-list-count-sm)}
+  .find.open .tiles-sec{margin:var(--space-2) calc(var(--space-4) * -1) 0; padding:var(--space-2) var(--space-4) 6px; background:var(--band-lists)}
+  .find.open .tiles-lbl{position:static; width:auto; height:auto; overflow:visible; clip:auto; white-space:normal; margin:0; color:var(--river);
+    font-size:var(--fs-band-label); line-height:var(--lh-band-label); font-weight:var(--fw-band-label); letter-spacing:var(--ls-band-label); text-transform:uppercase}
+  .band{margin-inline:calc(var(--space-4) * -1); padding:var(--space-2) var(--space-4) var(--space-3)}
+  .b-dates{background:var(--band-dates)}
+  .b-dates .band-lbl{margin-bottom:6px; color:var(--ink-muted)}
+  .b-dates .when-in{flex-wrap:wrap; overflow:visible; margin-inline:0; padding:0}
+  .b-filters{background:var(--band-filters); padding-bottom:6px}
+  .b-filters .band-lbl{color:var(--pine)}
+  .b-filters .chiprow{margin-inline:calc(var(--space-4) * -1); padding:6px var(--space-4)}
+  .cols{padding-top:16px}
+}
+@media (hover:hover) and (pointer:fine){
+  .whenbtn:hover{border-color:var(--river)}
 }
 .lp .pill,.lp .chip{min-height:44px; padding:0 14px; border-radius:var(--radius-sm); border:1.5px solid var(--line-strong); background:var(--surface); color:var(--ink);
   font:inherit; font-size:var(--fs-control); line-height:var(--lh-control); font-weight:var(--fw-control); cursor:pointer; display:inline-flex; align-items:center; gap:var(--space-2); white-space:nowrap; text-decoration:none;
@@ -103,6 +129,10 @@
 .switches{display:none}
 @media (min-width:760px){
   .find{flex-direction:row; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:0 0 4px; border-bottom:1px solid var(--line)}
+  .find .srow-p{display:none}
+  .fpanel,.band{display:contents}
+  .band-lbl{display:none}
+  .find .tiles-sec{flex-basis:100%; padding:4px 0 20px}
   .search{flex:1 1 300px; margin-right:12px}
   .when-in{flex-wrap:wrap; overflow:visible; padding:0}
   .switches{display:flex; gap:24px; flex-basis:100%; padding-top:4px}

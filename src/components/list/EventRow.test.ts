@@ -108,11 +108,10 @@ describe('R1b-1 #6 list.css is on tokens', () => {
 
 describe('AC-R1c-CO6 tile corner radius', () => {
   const css = readFileSync(join(process.cwd(), 'src/components/list/list.css'), 'utf8');
-  it('desktop tiles are square; phone tiles use radius-md until S5', () => {
+  it('desktop tiles are square; phone tiles use radius-sm', () => {
     const desk = css.slice(css.indexOf('/* List index: desktop */'));
     expect(/\.tile\{[^}]*\}/.exec(desk)![0]).toContain('border-radius:0');
-    const ph = css.slice(css.indexOf('/* List index: phone */'), css.indexOf('/* List index: desktop */'));
-    expect(/\.tile\{[^}]*\}/.exec(ph)![0]).toContain('border-radius:var(--radius-md)');
+    expect(css).toMatch(/@media \(max-width:759px\)[\s\S]*\.tile\{[^}]*border-radius:var\(--radius-sm\)/);
   });
 });
 

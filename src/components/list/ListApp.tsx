@@ -51,6 +51,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
   const [eventId, setEventId] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const [toast, setToast] = useState('');
+  const [whenOpen, setWhenOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [liveSources, setLiveSources] = useState<SnapshotSource[] | null>(null);
   const ready = useRef(false);
@@ -211,7 +212,6 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
     <div className={`lp${active === 'all' ? '' : ' is-list'}`}>
       <div className="wrap">
         <Hero now={now} list={def} listCount={listEvents.length} listLast={listLast} hero={model.hero} activeSources={model.activeSources} />
-        <Tiles counts={model.tileCounts} active={active} onSelect={(s) => setActive((cur) => (cur === s ? 'all' : s))} />
         <div ref={finderRef}>
           <FinderBar
             filters={filters}
@@ -221,6 +221,9 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
             tz={TZ}
             onChange={setF}
             onMore={() => setSheet(true)}
+            whenOpen={whenOpen}
+            onToggleWhen={() => setWhenOpen((o) => !o)}
+            lists={<Tiles counts={model.tileCounts} active={active} onSelect={(s) => setActive((cur) => (cur === s ? 'all' : s))} />}
           />
         </div>
         {active === 'all' && nActive === 0 && view === 'list' && <PicksRow picks={livePicks} tz={TZ} onOpen={open} />}
