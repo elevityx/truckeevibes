@@ -193,6 +193,7 @@ create or replace function private.nl_maybe_supabase_pro() returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_n integer;
 begin
+  perform pg_advisory_xact_lock(7311046203);
   select count(*)::int into v_n from private.nl_subscribers s where s.status = 'active';
   if v_n >= 250 then perform private.nl_alert('supabase_pro:250', 'supabase_pro', '{}'::jsonb); end if;
 end $$;
@@ -422,7 +423,10 @@ begin
   end if;
   v_ver := case when c.reopt then sub.token_version + 1 else sub.token_version end;
   update private.nl_subscribers
-     set status = 'active', confirmed_at = v_now, token_version = v_ver, undo_nonce = null, undo_expires_at = null
+     set status = 'active', confirmed_at = v_now, token_version = v_ver,
+         paused_until = case when c.reopt then null else paused_until end,
+         unsubscribed_at = case when c.reopt then null else unsubscribed_at end,
+         undo_nonce = null, undo_expires_at = null
    where id = sub.id;
   insert into private.nl_prefs (subscriber_id, weekly, monthly, updated_at)
     values (sub.id, coalesce((c.intent #>> '{prefs,weekly}')::boolean, true), coalesce((c.intent #>> '{prefs,monthly}')::boolean, true), v_now)
@@ -588,6 +592,9 @@ begin
     return '{"act":"none"}'::jsonb;
   end if;
   if exists (select 1 from private.nl_suppressions x where x.email_hash = sub.email_hash) then return '{"act":"none"}'::jsonb; end if;
+  if not s.enroll_open and not (sub.rehearsal or sub.email_hash = any (coalesce(s.rehearsal_hashes, '{}'::bytea[]))) then
+    return '{"act":"none"}'::jsonb;
+  end if;
   if not private.nl_rate(sub.email_hash, p_ip_key, s.trust_xff, v_now) then return '{"act":"none"}'::jsonb; end if;
   insert into private.nl_outbox (kind, subscriber_id, sub_version, state, not_before, created_at)
     values ('fresh_link', sub.id, sub.token_version, 'awaiting_payload', v_now, v_now) returning id into v_ob;
