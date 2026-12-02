@@ -259,8 +259,12 @@ function htmlHrefs(html: string): (string | null)[] {
 }
 
 /** URL-like tokens in plain text: any `scheme://`; the special schemes in every form new URL() accepts (`https:/x`, `http:x`,
- * backslashes; Amendment N3a-2 #3); the non-hierarchical schemes mail clients act on; and bare `www.` hosts. */
-const TEXT_URL = /(?:\b[a-z][a-z0-9+.-]*:\/\/|\b(?:https?|ftp|wss?|file|javascript|data|vbscript|mailto|tel|sms):|\bwww\.)[^\s<>"]*/gi;
+ * backslashes; Amendment N3a-2 #3); the non-hierarchical schemes mail clients act on; and bare `www.` hosts. A non-http scheme
+ * counts only when its body follows the colon directly, in the scheme's minimal syntax (Amendment N3a-4 #2): `data:` + a
+ * media-type/base64 character, `file:` + a slash, `tel:`/`sms:` + a digit or `+`, the others + any non-space character. So a title
+ * such as "Data: weekly snow report" or "SMS: text alerts" is text, not a URL. */
+const TEXT_URL =
+  /(?:\b[a-z][a-z0-9+.-]*:\/\/|\bhttps?:|\b(?:ftp|wss?|javascript|vbscript|mailto):(?=[^\s<>"])|\bdata:(?=[a-z0-9!#$&^_.+=,;/-])|\bfile:(?=[/\\])|\b(?:tel|sms):(?=[0-9+])|\bwww\.)[^\s<>"]*/gi;
 
 /** Content gate (§6.4 table). Throws Error('content_gate:<reason>'); returns when the rendered mail may be stored and sent. */
 export function assertContentGate(r: Rendered, g: { view: IssueView; site: string; fnHost: string; postal: string | null; commercial: boolean }): void {
