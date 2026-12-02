@@ -1,4 +1,4 @@
-import EventGlyph from '@/components/list/EventGlyph';
+import ListIcon from '@/components/list/ListIcon';
 import { LIST_ROUTES_LIVE } from '@/config/features';
 import { LISTS, type ListSlug } from '@/lib/lists';
 
@@ -25,13 +25,13 @@ function Wrap({ children }: { children: React.ReactNode }) {
 export default function Tiles({ counts, active, onSelect }: Props) {
   return (
     <div className="tiles-sec">
-      <p className="eyebrow">The lists</p>
+      <p className="tiles-lbl">Pick a list</p>
       <Wrap>
         {LISTS.map((l) => {
           const on = l.slug === active;
           const inner = (
             <>
-              <span className="glyph" aria-hidden="true"><EventGlyph categories={l.glyph ? [l.glyph] : []} /></span>
+              <span className={`glyph ink-${l.slug}`} aria-hidden="true"><ListIcon slug={l.slug} /></span>
               <span className="lb">{l.label}</span>
               {!l.ready ? <span className="n">Soon</span> : counts ? <span className="n">{counts[l.slug]}</span> : null}
             </>

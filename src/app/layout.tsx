@@ -6,6 +6,9 @@ import './globals.css';
 // The wordmark only: Bricolage ExtraBold at width 90 / optical size 96 (the approved mockup's setting), subset to the letters of
 // "TruckeeVibes" (about 1 KB). Everything else in the display face comes from ./fonts/site.ts. OFL: see scripts/og/fonts.
 const wordmark = localFont({ src: './fonts/BricolageWordmark.woff2', weight: '800', variable: '--font-wordmark', display: 'swap' });
+// List-index counts only: Bricolage SemiBold at width 75 / optical size 24, digits 0-9 with tabular figures (about 2 KB).
+// Built by scripts/make-count-font.sh from the pinned OFL source. OFL: see scripts/og/fonts.
+const count = localFont({ src: './fonts/BricolageCount.woff2', weight: '600', variable: '--font-count', display: 'swap', preload: true });
 
 const TITLE = 'TruckeeVibes: events in Truckee and North Lake Tahoe';
 const DESCRIPTION = 'A free, plain list of what is happening in Truckee and North Lake Tahoe, gathered from local calendars with links back to the organizers.';
@@ -36,7 +39,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, them
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${siteFontVariables} ${wordmark.variable}`}>
+    <html lang="en" className={`${siteFontVariables} ${wordmark.variable} ${count.variable}`}>
       <body>{children}</body>
     </html>
   );
