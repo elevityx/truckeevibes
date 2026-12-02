@@ -601,3 +601,152 @@ test.describe('Brand refresh: desktop', () => {
     expect(fs).toBe('16px');
   });
 });
+
+async function tokenBg(page: Page, name: string) {
+  return page.evaluate((n) => {
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = `var(--${n})`;
+    document.documentElement.appendChild(probe);
+    const c = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return c;
+  }, name);
+}
+
+const TONE_TOKENS: Record<string, { bg: string; fg: string }> = {
+  'tone-art': { bg: 'tint-art', fg: 'lupine' },
+  'tone-music': { bg: 'tint-music', fg: 'river' },
+  'tone-21-plus': { bg: 'tint-21', fg: 'alpenglow-ink' },
+  'tone-kids': { bg: 'tint-kids', fg: 'aspen-ink' },
+  'tone-family': { bg: 'tint-family', fg: 'lake' },
+  'tone-outdoors': { bg: 'tint-outdoors', fg: 'pine' },
+  'tone-food-drink': { bg: 'tint-food', fg: 'cocoa' },
+  'tone-other': { bg: 'surface-raised', fg: 'ink' },
+};
+
+test.describe('Brand refresh: days and rows', () => {
+  test('BR-D1 day heads and date chips', async ({ page }, info) => {
+    await page.clock.install({ time: NOW });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(250);
+    const desk = info.project.name.startsWith('desktop');
+    const chipSz = desk ? 48 : 40;
+    const chipRad = desk ? 10 : 8;
+    const ghFs = desk ? '20px' : '18px';
+    const first = page.locator('.day .dchip.day').first();
+    const second = page.locator('.day .dchip.day').nth(1);
+    await expect(first).toHaveClass(/today/);
+    const alpenglow = await tokenBg(page, 'alpenglow');
+    const onAlp = await tokenColor(page, 'on-alpenglow');
+    const surf = await tokenBg(page, 'surface-raised');
+    const river = await tokenColor(page, 'river');
+  const ink = await tokenColor(page, 'ink');
+    const m0 = await first.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const mo = getComputedStyle(el.querySelector('.mo')!);
+      const dd = getComputedStyle(el.querySelector('.dd')!);
+      const box = el.getBoundingClientRect();
+      return { bg: cs.backgroundColor, mo: mo.color, dd: dd.color, w: box.width, h: box.height, rad: cs.borderRadius };
+    });
+    expect(m0.bg).toBe(alpenglow);
+    expect(m0.mo).toBe(onAlp);
+    expect(m0.dd).toBe(onAlp);
+    expect(Math.round(m0.w)).toBe(chipSz);
+    expect(Math.round(m0.h)).toBe(chipSz);
+    expect(parseFloat(m0.rad)).toBe(chipRad);
+    const m1 = await second.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const mo = getComputedStyle(el.querySelector('.mo')!);
+      return { bg: cs.backgroundColor, mo: mo.color };
+    });
+    expect(m1.bg).toBe(surf);
+    expect(m1.mo).toBe(river);
+    const gh = await page.locator('.day .dayh .gh').first().evaluate((el) => getComputedStyle(el).fontSize);
+    expect(gh).toBe(ghFs);
+    const rule = await page.locator('.day .dayh').first().evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { w: cs.borderBottomWidth, c: cs.borderBottomColor };
+    });
+    expect(rule.w).toBe('2px');
+    expect(rule.c).toBe(ink);
+  });
+
+  test('BR-D2 row glyph tones', async ({ page }, info) => {
+    await page.clock.install({ time: NOW });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(250);
+    const desk = info.project.name.startsWith('desktop');
+    if (desk) {
+      const glyphs = page.locator('.drow .glyph');
+      const count = await glyphs.count();
+      expect(count).toBeGreaterThan(0);
+      for (let i = 0; i < count; i++) {
+        const g = glyphs.nth(i);
+        if (!(await g.isVisible())) continue;
+        const m = await g.evaluate((el) => {
+          const cs = getComputedStyle(el);
+          const tones = [...el.classList].filter((c) => c.startsWith('tone-'));
+          return { tones, bg: cs.backgroundColor, color: cs.color, w: el.getBoundingClientRect().width };
+        });
+        expect(m.tones).toHaveLength(1);
+        const map = TONE_TOKENS[m.tones[0]];
+        expect(map).toBeTruthy();
+        expect(m.bg).toBe(await tokenBg(page, map.bg));
+        expect(m.color).toBe(await tokenColor(page, map.fg));
+        expect(Math.round(m.w)).toBe(36);
+      }
+      await page.getByRole('button', { name: /^Music/ }).click();
+      await page.waitForTimeout(250);
+      const after = await page.locator('.drow .glyph:visible').evaluateAll((els) =>
+        els.map((el) => [...el.classList].filter((c) => c.startsWith('tone-'))),
+      );
+      expect(after.length).toBeGreaterThan(0);
+      expect(after.every((t) => t.length === 1 && t[0] === 'tone-music')).toBe(true);
+    } else {
+      await expect(page.locator('.drow .glyph:visible')).toHaveCount(0);
+      await expect(page.locator('.drow .chev').first()).toBeVisible();
+    }
+  });
+
+  test('BR-D3 sheet date chip display numeral', async ({ page }) => {
+    await page.clock.install({ time: NOW });
+    await page.goto('/?event=00000000-0000-4000-8000-000000000005');
+    await page.waitForLoadState('networkidle');
+    const m = await page.locator('.dchip.x2 .dd').evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const box = (el.parentElement as HTMLElement).getBoundingClientRect();
+      return { fs: cs.fontSize, fw: cs.fontWeight, fam: cs.fontFamily, w: box.width, h: box.height };
+    });
+    expect(m.fs).toBe('44px');
+    expect(m.fw).toBe('800');
+    expect(m.fam).toMatch(/Bricolage/i);
+    expect(Math.round(m.w)).toBe(104);
+    expect(Math.round(m.h)).toBe(112);
+  });
+
+  test('BR-D4 row spacing and title type', async ({ page }) => {
+    await page.clock.install({ time: NOW });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(250);
+    const gap = await page.evaluate(() => {
+      for (const day of document.querySelectorAll('.day')) {
+        const rows = [...day.querySelectorAll('.rows > li')].filter((li) => li.querySelector('.drow'));
+        if (rows.length < 2) continue;
+        const a = rows[0].getBoundingClientRect();
+        const b = rows[1].getBoundingClientRect();
+        return Math.round(b.top - a.bottom);
+      }
+      return null;
+    });
+    expect(gap).toBe(6);
+    const title = await page.locator('.drow .i strong').first().evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { fs: cs.fontSize, lh: cs.lineHeight };
+    });
+    expect(title.fs).toBe('16px');
+    expect(title.lh).toBe('20px');
+  });
+});

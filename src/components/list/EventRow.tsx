@@ -4,6 +4,7 @@ import EventGlyph from './EventGlyph';
 import { ChevIcon } from './icons';
 import { ACCESS_TAG_LABELS } from '@/lib/categories';
 import { townOf } from './links';
+import type { RowTone } from '@/lib/lists';
 import { isFar, timeParts, timeText, whenLine } from './when';
 
 interface RowProps {
@@ -11,6 +12,8 @@ interface RowProps {
   tz: string;
   /** One of Our picks: the aspen top edge and the "Our pick" tag. */
   picked?: boolean;
+  /** Icon tone (rowList); default 'other'. */
+  tone?: RowTone;
   onOpen(id: string): void;
 }
 
@@ -25,7 +28,7 @@ export function shortVenue(v: string | null | undefined): string {
  * One day-list row (canvas .drow). A button in R1b (the sheet opens in place); an anchor from R2a. Every string is data and renders as
  * React text. Desktop: time | title + "venue · town" + tags | glyph. Phone: "time · town" above the title, venue as meta, chevron.
  */
-export const EventRow = memo(function EventRow({ e, tz, picked = false, onOpen }: RowProps) {
+export const EventRow = memo(function EventRow({ e, tz, picked = false, tone = 'other', onOpen }: RowProps) {
   const town = e.town ?? (e.address ? townOf(e.address) : '');
   const venue = shortVenue(e.venue);
   const free = e.priceKind === 'free';
@@ -67,7 +70,7 @@ export const EventRow = memo(function EventRow({ e, tz, picked = false, onOpen }
         </span>
       </span>
       <span className="r" aria-hidden="true">
-        <span className="glyph dsk">
+        <span className={`glyph dsk tone-${tone}`}>
           <EventGlyph categories={e.categories} />
         </span>
         <span className="chev phn">

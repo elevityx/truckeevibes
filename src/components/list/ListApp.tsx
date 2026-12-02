@@ -205,7 +205,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
         onClear={() => setF(EMPTY_FILTERS)}
       />
     );
-  } else body = <DayGroup events={shown} tz={TZ} now={now} fillEmpty={active === 'all' && nActive === 0} pickedIds={pickedIds} onOpen={open} />;
+  } else body = <DayGroup events={shown} tz={TZ} now={now} fillEmpty={active === 'all' && nActive === 0} pickedIds={pickedIds} active={active} onOpen={open} />;
 
   return (
     <div className={`lp${active === 'all' ? '' : ' is-list'}`}>
