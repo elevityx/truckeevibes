@@ -51,6 +51,10 @@ describe('AC-R1b-07 EventRow', () => {
     expect(h).not.toContain('Example Public House');
     expect(h).toContain('Truckee');
   });
+  it('glyph tone-other by default; tone-music when passed', () => {
+    expect(html({})).toContain('class="glyph dsk tone-other"');
+    expect(renderToStaticMarkup(createElement(EventRow, { e: base, tz: TZ, tone: 'music', onOpen: () => {} }))).toContain('tone-music');
+  });
 });
 
 describe('AC-B3A-09 sentinel-free render', () => {
