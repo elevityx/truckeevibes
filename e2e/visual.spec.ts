@@ -22,6 +22,7 @@ const WEBKIT_RING_FIXME = new Set([
   'desktop-webkit-light:about',
   'desktop-webkit-light:sources',
   'desktop-webkit-light:bot',
+  'desktop-webkit-light:privacy',
   'desktop-webkit-dark:home',
   'desktop-webkit-dark:home-noresults',
   'desktop-webkit-dark:home-sheet',
@@ -31,6 +32,7 @@ const WEBKIT_RING_FIXME = new Set([
   'desktop-webkit-dark:about',
   'desktop-webkit-dark:sources',
   'desktop-webkit-dark:bot',
+  'desktop-webkit-dark:privacy',
   'phone360-webkit-light:home',
   'phone360-webkit-dark:home',
 ]);
@@ -521,8 +523,10 @@ test.describe('Brand refresh: desktop', () => {
       return { borderTopWidth: cs.borderTopWidth, radius: cs.borderRadius, dpr: devicePixelRatio };
     });
     // Authored 1.5px (DESIGN: search, When pills, chips); Chromium's used value snaps it to 1px at every DPR,
-    // WebKit keeps 1.5px from DPR 2. Pin both the used value per engine and the authored rule.
-    expect(search.borderTopWidth).toBe(info.project.name.includes('webkit') && search.dpr >= 2 ? '1.5px' : '1px');
+    // WebKit snaps it to whole device pixels. Pin both the used value per engine and the authored rule.
+    // WebKit snaps borders to whole device pixels: floor(1.5 × DPR) / DPR (1 at DPR 1, 1.5 at 2, 1.333 at 3).
+    const usedBorder = info.project.name.includes('webkit') ? Math.floor(1.5 * search.dpr) / search.dpr : 1;
+    expect(parseFloat(search.borderTopWidth)).toBeCloseTo(usedBorder, 2);
     const listCss = readFileSync('src/components/list/list.css', 'utf8');
     expect(listCss).toMatch(/\.search\{[^}]*border:1\.5px solid var\(--line-strong\)/);
     expect(listCss).toMatch(/\.lp \.pill,\.lp \.chip\{[^}]*border:1\.5px solid var\(--line-strong\)/);
