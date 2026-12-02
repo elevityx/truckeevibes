@@ -1,0 +1,2 @@
+-- Spec §5.6 fixture pack (included by 45_newsletter_issues.test.sql only; not a pgTAP suite).
+\ir nl_events.sql

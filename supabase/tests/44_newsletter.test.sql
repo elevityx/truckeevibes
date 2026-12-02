@@ -186,14 +186,22 @@ delete from vault.secrets where name in ('project_url', 'nl_function_url', 'nl_c
 -- AC-N1-01 tables, RLS, no privileges, nl_prefs columns
 -- ---------------------------------------------------------------------------------------------------------------------
 select is((select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
-            where n.nspname = 'private' and c.relkind = 'r' and c.relname like 'nl\_%'), 13, 'AC-N1-01 13 private.nl_* tables');
+            where n.nspname = 'private' and c.relkind = 'r'
+              and c.relname = any (array['nl_abuse_counters','nl_alerts','nl_challenges','nl_consent_log','nl_mail_budget','nl_mail_reservations',
+                'nl_outbox','nl_prefs','nl_provider_events','nl_settings','nl_subscribers','nl_suppressions','nl_worker'])),
+          13, 'AC-N1-01 13 private.nl_* tables (N1 set only)');
 select is((select array_agg(c.relname::text order by c.relname::text collate "C") from pg_class c join pg_namespace n on n.oid = c.relnamespace
-            where n.nspname = 'private' and c.relkind = 'r' and c.relname like 'nl\_%'),
+            where n.nspname = 'private' and c.relkind = 'r'
+              and c.relname = any (array['nl_abuse_counters','nl_alerts','nl_challenges','nl_consent_log','nl_mail_budget','nl_mail_reservations',
+                'nl_outbox','nl_prefs','nl_provider_events','nl_settings','nl_subscribers','nl_suppressions','nl_worker'])),
           array['nl_abuse_counters','nl_alerts','nl_challenges','nl_consent_log','nl_mail_budget','nl_mail_reservations','nl_outbox',
                 'nl_prefs','nl_provider_events','nl_settings','nl_subscribers','nl_suppressions','nl_worker'],
           'AC-N1-01 the table names are the N1 set');
 select is((select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
-            where n.nspname = 'private' and c.relkind = 'r' and c.relname like 'nl\_%' and c.relrowsecurity and c.relforcerowsecurity),
+            where n.nspname = 'private' and c.relkind = 'r'
+              and c.relname = any (array['nl_abuse_counters','nl_alerts','nl_challenges','nl_consent_log','nl_mail_budget','nl_mail_reservations',
+                'nl_outbox','nl_prefs','nl_provider_events','nl_settings','nl_subscribers','nl_suppressions','nl_worker'])
+              and c.relrowsecurity and c.relforcerowsecurity),
           13, 'AC-N1-01 RLS enabled and forced on all 13');
 select is((select count(*)::int from pg_policy p join pg_class c on c.oid = p.polrelid join pg_namespace n on n.oid = c.relnamespace
             where n.nspname = 'private' and c.relname like 'nl\_%'), 0, 'AC-N1-01 no policies');
