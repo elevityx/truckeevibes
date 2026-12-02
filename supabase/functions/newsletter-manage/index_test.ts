@@ -278,3 +278,60 @@ Deno.test('AC-X-04 manage POST logs', async () => {
   await handle(postJson('get_prefs', await credAuth('prefs')), ENV, f.deps);
   for (const l of f.logs) assert(LINE_RE.test(l), l);
 });
+
+Deno.test('manage expired answer', async () => {
+  const handle = await load();
+  const { signNl } = await import('../_shared/nlToken.ts');
+  const expPast = nowS() - 60;
+  const expiredPrefs = await signNl(RING, { publicId: PID, version: 1, purpose: 'prefs', kid: 'k2', exp: expPast });
+  const expiredUndo = await signNl(RING, { publicId: PID, version: 1, purpose: 'undo', kid: 'k2', exp: expPast, nonce: NONCE });
+  const authPrefs = `Nl t=${expiredPrefs}`;
+  const authUndo = `Nl t=${expiredUndo}`;
+
+  const expectExpired = async (res: Response, label: string) => {
+    assertEquals(res.status, 200, label);
+    assertEquals(await res.json(), { ok: false, code: 'expired' }, label);
+  };
+  const expectForbidden = async (res: Response, label: string) => {
+    assertEquals(res.status, 403, label);
+    assertEquals(await res.json(), { ok: false, code: 'forbidden' }, label);
+  };
+
+  for (const op of ['get_prefs', 'set_prefs', 'pause', 'delete', 'unsubscribe'] as const) {
+    const f = makeDeps();
+    const extra = op === 'set_prefs' ? { prefs: { weekly: true, monthly: true } } : {};
+    const res = await handle(postJson(op, authPrefs, extra), ENV, f.deps);
+    await expectExpired(res, `POST ${op}`);
+    assertEquals(f.calls.length, 0, `POST ${op} no RPC`);
+  }
+
+  const fUndo = makeDeps();
+  await expectExpired(await handle(postJson('undo', authUndo), ENV, fUndo.deps), 'POST undo');
+  assertEquals(fUndo.calls.length, 0);
+
+  const fPeek = makeDeps();
+  await expectExpired(await handle(new Request(`${SITE}/functions/v1/newsletter-manage?op=peek`, {
+    method: 'GET',
+    headers: { Origin: SITE, Authorization: authPrefs },
+  }), ENV, fPeek.deps), 'GET peek');
+  assertEquals(fPeek.calls.length, 0);
+
+  const fFresh = makeDeps();
+  const freshRes = await handle(postJson('fresh_link', authPrefs), ENV, fFresh.deps);
+  assertEquals(freshRes.status, 200);
+  assertEquals(await freshRes.json(), { ok: true });
+  assert(fFresh.calls.includes('freshLink'), 'fresh_link allows expired');
+
+  const tampered = `${expiredPrefs}x`;
+  const fTam = makeDeps();
+  await expectForbidden(await handle(postJson('get_prefs', `Nl t=${tampered}`), ENV, fTam.deps), 'tampered');
+  assertEquals(fTam.calls.length, 0);
+
+  const bogusKid = await signNl(
+    { current: 'k9', keys: { k9: RING.keys.k2 } },
+    { publicId: PID, version: 1, purpose: 'prefs', kid: 'k9', exp: nowS() + 3600 },
+  );
+  const fKid = makeDeps();
+  await expectForbidden(await handle(postJson('get_prefs', `Nl t=${bogusKid}`), ENV, fKid.deps), 'unknown kid');
+  assertEquals(fKid.calls.length, 0);
+});
