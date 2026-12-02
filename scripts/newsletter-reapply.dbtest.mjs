@@ -1,4 +1,4 @@
-// Spec_Newsletter §9.4 / AC-X-01 (N1): the newsletter migration re-applies cleanly and preserves §9.4 fixture state.
+// Spec_Newsletter §9.4 / AC-X-01 (N1 + N2): newsletter migrations re-apply cleanly and preserve §9.4 fixture state.
 // Run with `npm run db:test:reapply` (node:test) against a freshly reset local stack. Every case runs in a transaction that is rolled back.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,8 +14,10 @@ const mk = () => new pg.Client({
   user: decodeURIComponent(u.username), password: decodeURIComponent(u.password) || 'postgres', connectionTimeoutMillis: 5000,
 });
 const dir = join(REPO_ROOT, 'supabase', 'migrations');
-const file = readdirSync(dir).find((f) => f.endsWith('_newsletter.sql'));
-const SQL = file ? readFileSync(join(dir, file), 'utf8') : '';
+const nlFiles = readdirSync(dir)
+  .filter((f) => /^20261202000[12]00_newsletter/.test(f))
+  .sort();
+const SQL = nlFiles.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n\n');
 
 const SEED_EMAIL = 'reapply-seed@example.test';
 const REH_EMAIL = 'rehearse-owner@example.test';
@@ -95,15 +97,22 @@ async function catalogSnap(c) {
 
 async function cronSnapExceptNewsletter(c) {
   const { rows } = await c.query(`select coalesce(json_agg(row_to_json(j) order by j.jobname), '[]'::json) as snap
-      from (select jobname, schedule, command from cron.job where jobname is distinct from 'tv-newsletter-send') j`);
+      from (select jobname, schedule, command from cron.job
+             where jobname is distinct from 'tv-newsletter-send' and jobname is distinct from 'tv-newsletter') j`);
   return rows[0].snap;
 }
 
-async function assertGrantsAndCron(c, { requireSeed = true } = {}) {
+async function assertGrantsAndCron(c, { requireSeed = true, n2 = false } = {}) {
   const cron = await c.query(`select count(*)::int n from cron.job j
       where j.jobname = 'tv-newsletter-send' and j.schedule = '* * * * *'
         and j.command like '%private.run_newsletter_send()%'`);
   assert.equal(cron.rows[0].n, 1, 'tv-newsletter-send * * * * *');
+  if (n2) {
+    const nl = await c.query(`select count(*)::int n from cron.job j
+        where j.jobname = 'tv-newsletter' and j.schedule = '*/5 * * * *'
+          and j.command like '%private.run_newsletter()%'`);
+    assert.equal(nl.rows[0].n, 1, 'tv-newsletter */5 * * * *');
+  }
 
   const anonNl = await c.query(`select coalesce(json_agg(p.proname order by p.proname), '[]'::json) v
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -145,7 +154,7 @@ async function dropNewsletterN1(c) {
 }
 
 before(async () => {
-  assert.ok(file, 'no migration named *_newsletter.sql');
+  assert.ok(nlFiles.length >= 1, 'no migration named 20261202000100_newsletter.sql');
   const c = mk();
   try { await c.connect(); await c.query('select 1'); } catch { throw new Error(`db_unreachable ${u.hostname}:${u.port}`); }
   await c.end();
@@ -173,7 +182,7 @@ test('(a) AC-X-01: apply twice after §9.4 seed; catalog unchanged; settings and
     assert.deepEqual(catalog1, catalog2, 'catalog identical after second apply');
     const cronAfter = await cronSnapExceptNewsletter(c);
     assert.deepEqual(cronAfter, cronBefore, 'pre-existing cron jobs unchanged');
-    await assertGrantsAndCron(c);
+    await assertGrantsAndCron(c, { n2: nlFiles.some((f) => f.includes('00200')) });
   });
 });
 
@@ -202,6 +211,6 @@ test('(c) AC-X-01 upgrade-from-b3c1328: drop N1, apply twice; catalog stable on 
     const cron = await c.query(`select count(*)::int n from cron.job j
         where j.jobname = 'tv-newsletter-send' and j.schedule = '* * * * *'`);
     assert.equal(cron.rows[0].n, 1);
-    await assertGrantsAndCron(c, { requireSeed: false });
+    await assertGrantsAndCron(c, { requireSeed: false, n2: nlFiles.some((f) => f.includes('00200')) });
   });
 });

@@ -47,13 +47,15 @@ select is(
      'private.autopilot_control', 'private.autopilot_log', 'private.autopilot_reports',
      'private.blocked_terms', 'private.ingest_grants', 'private.ingest_nonces', 'private.lights_mirror', 'private.lights_mirror_holds',
      'private.lights_mirror_runs', 'private.nl_abuse_counters', 'private.nl_alerts', 'private.nl_challenges', 'private.nl_consent_log',
-     'private.nl_mail_budget', 'private.nl_mail_reservations', 'private.nl_outbox', 'private.nl_prefs', 'private.nl_provider_events',
-     'private.nl_settings', 'private.nl_subscribers', 'private.nl_suppressions', 'private.nl_worker', 'private.notify_log',
+     'private.nl_issues', 'private.nl_lock_snapshots', 'private.nl_mail_budget', 'private.nl_mail_reservations', 'private.nl_outbox',
+     'private.nl_owner_buzz', 'private.nl_pick_exclusions', 'private.nl_pick_journal', 'private.nl_picks', 'private.nl_prefs',
+     'private.nl_provider_events', 'private.nl_sent_snapshots', 'private.nl_settings', 'private.nl_subscribers', 'private.nl_suppressions',
+     'private.nl_worker', 'private.notify_log',
      'public.admins', 'public.areas', 'public.categories', 'public.event_categories', 'public.event_changes', 'public.events',
      'public.geocode_usage', 'public.held_runs', 'public.owner_activity', 'public.regions', 'public.review_cards', 'public.series',
      'public.source_event_versions', 'public.source_events', 'public.source_runs', 'public.sources', 'public.suppressions',
      'public.venues']) x),
-  'M0 + M1 + W1 + Autopilot M1 + Newsletter N1 tables in public + private are exactly the expected set (41)');
+  'M0 + M1 + W1 + Autopilot M1 + Newsletter N1 + N2 issue tables in public + private are exactly the expected set (48)');
 select has_extension('pg_trgm', 'pg_trgm extension is installed');
 select has_extension('pg_cron', 'pg_cron extension is installed');
 select has_extension('pg_net', 'pg_net extension is installed');

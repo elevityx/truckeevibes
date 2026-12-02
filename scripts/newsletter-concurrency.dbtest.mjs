@@ -507,3 +507,52 @@ test('AC-N1-24 concurrent duplicate svc_nl_provider_event → one new and one du
   const n = await q(obs, `select count(*)::int n from private.nl_provider_events where svix_id = $1`, [svix]);
   assert.equal(n.rows[0].n, 1);
 });
+
+// ----------------------------------------------------------------------------------------------------------------------
+// AC-N2-03: nl_set_settings vs nl_edit_picks lock order (barrier; needs N2 migration)
+// ----------------------------------------------------------------------------------------------------------------------
+test('AC-N2-03(a) concurrent nl_set_settings and nl_edit_picks complete without deadlock', { timeout: 60_000 }, async () => {
+  const code = 'W-2026-12-07';
+  const hasIssues = (await q(obs, `select to_regclass('private.nl_issues') is not null as ok`)).rows[0].ok;
+  if (!hasIssues) return;
+  await q(obs, `select set_config('nl.now', '2026-12-05 12:30:00+00', false)`);
+  await q(obs, 'select private.nl_plan_issues()');
+  const row = await q(obs, `select id, revision from private.nl_issues where code = $1`, [code]);
+  if (!row.rows[0]) return;
+  const issue = row.rows[0].id;
+  const rev = row.rows[0].revision;
+  const settings = async () => {
+    const c = mk();
+    await c.connect();
+    try {
+      await q(c, 'begin');
+      await q(c, `select set_config('nl.now', '2026-12-05 12:30:00+00', true)`);
+      await sleep(10);
+      await q(c, `select private.nl_set_settings('{"weekly_send_time":"10:05"}'::jsonb, 'barrier')`);
+      await q(c, 'commit');
+    } catch (e) {
+      await q(c, 'rollback').catch(() => {});
+      throw e;
+    } finally {
+      await c.end();
+    }
+  };
+  const edits = async () => {
+    const c = mk();
+    await c.connect();
+    try {
+      await q(c, 'begin');
+      await q(c, `select set_config('nl.now', '2026-12-05 12:30:00+00', true)`);
+      await sleep(10);
+      await q(c, `select private.nl_edit_picks($1, $2, '[{"op":"ok"}]'::jsonb)`, [code, rev]);
+      await q(c, 'commit');
+    } catch (e) {
+      await q(c, 'rollback').catch(() => {});
+      if (String(e.message).includes('does not exist')) return;
+      throw e;
+    } finally {
+      await c.end();
+    }
+  };
+  await Promise.all([settings(), edits()]);
+});
