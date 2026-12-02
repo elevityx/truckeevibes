@@ -177,4 +177,3 @@ describe('Amendment N1d-2 #7: one POST per submit', () => {
     expect(box.textContent).toContain('Check your email');
   });
 });
-
