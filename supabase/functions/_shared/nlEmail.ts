@@ -47,3 +47,220 @@ export function buildNlEmail(
     headers: rendered.headers, tags: [{ name: 'nl_ref', value: nlRef }],
   };
 }
+// ---- N3 issue templates and the content gate (Spec §6.4, §7.4, §7.5) -------------------------------------------------
+// Every value comes from the frozen render view (§7.4); nothing here reads an event. Times are Pacific.
+
+export type IssuePick = {
+  event_id: string; letter: string; rank: number; line: string; headline: boolean;
+  title: string; slug: string; starts_at: string; start_day: string; all_day: boolean; time_known: boolean;
+  venue_name: string | null; area_label: string | null;
+  url: string; url_class: 'organizer' | 'ticket' | 'site'; content_class: 'editorial' | 'sponsored';
+};
+export type IssueView = {
+  code: string; kind: 'weekly' | 'monthly'; period_start: string; period_end: string; intro: string | null;
+  subject: string; month_label: string | null; postal?: string | null; commercial?: boolean; picks: IssuePick[];
+};
+
+const PT = 'America/Los_Angeles';
+const PROMO_RE = /\b(sale|discount|promo ?code|sponsored|buy now|deals?|coupon)\b/i;
+
+/** The TS twin of private.nl_line_ok (shared vectors: supabase/tests/fixtures/nl_line_ok.json). */
+export function lineOk(t: unknown): boolean {
+  if (typeof t !== 'string') return false;
+  const n = [...t].length;
+  return n >= 10 && n <= 160 && !/[<>]/.test(t) && !/(https?:\/\/|www\.)/i.test(t) && !PROMO_RE.test(t) && !/% off/i.test(t) &&
+    !t.includes('!!') && t !== t.toUpperCase();
+}
+
+function escA(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function unescA(s: string): string {
+  return s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+
+const dayUtc = (d: string) => new Date(`${d}T00:00:00Z`);
+function fmtDay(d: string, o: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(dayUtc(d));
+}
+function addDays(d: string, n: number): string {
+  return new Date(dayUtc(d).getTime() + n * 86_400_000).toISOString().slice(0, 10);
+}
+function timeLabel(iso: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: PT, hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(new Date(iso));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  const mm = get('minute');
+  return `${get('hour')}${mm === '00' ? '' : `:${mm}`} ${get('dayPeriod').toLowerCase()}`;
+}
+function metaLine(p: IssuePick): string {
+  const when = p.all_day ? 'All day' : p.time_known ? timeLabel(p.starts_at) : '';
+  const where = p.venue_name ? `${p.venue_name}${p.area_label ? `, ${p.area_label}` : ''}` : (p.area_label ?? '');
+  return [when, where].filter((x) => x !== '').join(' · ');
+}
+const weekdayOf = (p: IssuePick) => fmtDay(p.start_day, { weekday: 'short' }).toUpperCase();
+const dayNumOf = (p: IssuePick) => String(Number(p.start_day.slice(8, 10)));
+function byStart(a: IssuePick, b: IssuePick): number {
+  return a.start_day.localeCompare(b.start_day) || a.starts_at.localeCompare(b.starts_at) || a.letter.localeCompare(b.letter);
+}
+function isoMonday(d: string): string {
+  const dow = dayUtc(d).getUTCDay();          // 0 = Sunday
+  return addDays(d, -((dow + 6) % 7));
+}
+function rangeLabel(a: string, b: string): string {
+  const ma = fmtDay(a, { month: 'short' });
+  const mb = fmtDay(b, { month: 'short' });
+  const da = Number(a.slice(8, 10));
+  const db = Number(b.slice(8, 10));
+  if (a === b) return `${ma} ${da}`;
+  return ma === mb ? `${ma} ${da} – ${db}` : `${ma} ${da} – ${mb} ${db}`;
+}
+
+function pickHtml(p: IssuePick): string {
+  const badge = p.rank === 1 ? ' <span class="badge">TOP PICK</span>' : '';
+  return `<tr><td class="day"><span class="dow">${escA(weekdayOf(p))}</span><br><b>${escA(dayNumOf(p))}</b></td>` +
+    `<td class="ev"><a href="${escA(p.url)}"><b>${escA(p.title)}</b></a>${badge}<br>` +
+    `<span class="meta">${escA(metaLine(p))}</span><br>${escA(p.line)}</td></tr>\n`;
+}
+function pickText(p: IssuePick): string {
+  return `${weekdayOf(p)} ${dayNumOf(p)} · ${p.title}${p.rank === 1 ? ' (top pick)' : ''}\n${metaLine(p)}\n${p.line}\n${p.url}\n`;
+}
+
+export function renderIssue(i: {
+  view: IssueView; masked: string; prefsToken: string; unsubToken: string; site: string; fnHost: string; postal: string | null;
+}): Rendered {
+  const v = i.view;
+  const site = i.site.replace(/\/+$/, '');
+  const weekly = v.kind === 'weekly';
+  const picks = [...v.picks].sort(byStart);
+  const month = (v.month_label ?? fmtDay(v.period_start, { month: 'long' })).split(' ')[0]!;
+  const eyebrow = weekly
+    ? `OUR PICKS · ${fmtDay(v.period_start, { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '')} – ` +
+      `${fmtDay(addDays(v.period_end, -1), { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '')}`.toUpperCase()
+    : `THE MONTH AHEAD · ${(v.month_label ?? month).toUpperCase()}`;
+  const eyebrowU = eyebrow.toUpperCase();
+  const heading = weekly ? `${picks.length} picks for the week` : `${picks.length} picks for ${month}`;
+  const lead = weekly ? v.intro : (v.intro ?? "Save the dates. We'll send each week's details on Sundays.");
+  const prefsUrl = `${site}/newsletter/manage/#t=${encodeURIComponent(i.prefsToken)}`;
+  const unsubUrl = `${site}/newsletter/unsubscribed/#t=${encodeURIComponent(i.unsubToken)}`;
+  const cta = weekly ? 'See all events this week' : `See everything in ${month}`;
+  const ctaUrl = `${site}/`;
+
+  const groups: { head: string | null; picks: IssuePick[] }[] = [];
+  if (weekly) {
+    groups.push({ head: null, picks });
+  } else {
+    const last = addDays(v.period_end, -1);
+    for (const p of picks) {
+      const mon = isoMonday(p.start_day);
+      const a = mon < v.period_start ? v.period_start : mon;
+      const sun = addDays(mon, 6);
+      const b = sun > last ? last : sun;
+      const head = rangeLabel(a, b);
+      const g = groups[groups.length - 1];
+      if (g && g.head === head) g.picks.push(p);
+      else groups.push({ head, picks: [p] });
+    }
+  }
+
+  const footerText = [
+    `You get this because you subscribed to TruckeeVibes picks at ${i.masked}.`,
+    `Change what I get: ${prefsUrl}`,
+    `Unsubscribe: ${unsubUrl}`,
+    ...(weekly ? ['Every event links to its organizer; check details there.'] : []),
+    'TruckeeVibes · truckeevibes.com · picked by a local, no ads',
+    ...(i.postal ? [i.postal] : []),
+  ];
+
+  let html = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
+    `<title>${escA(v.subject)}</title>\n<style>body{margin:0;background:#f3f1ec;color:#1d1d1b;font-family:-apple-system,Helvetica,Arial,sans-serif}` +
+    '.wrap{max-width:560px;margin:0 auto;padding:24px 20px;background:#fff}.brand{font-size:22px;font-weight:700;margin:0}' +
+    '.brand span{color:#b8471f}.eyebrow{font-size:12px;letter-spacing:.08em;color:#55524c;margin:8px 0 0}h1{font-size:26px;margin:6px 0 12px}' +
+    'table{width:100%;border-collapse:collapse}td{vertical-align:top;padding:12px 0;border-top:1px solid #e4e0d8}' +
+    '.day{width:52px;text-align:center}.dow{font-size:11px;color:#55524c}.ev a{color:#1d1d1b;text-decoration:none}' +
+    '.meta{font-size:13px;color:#55524c}.badge{font-size:11px;background:#f0c34e;padding:1px 6px;border-radius:4px}' +
+    '.wk{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#55524c;margin:18px 0 0}.cta{display:inline-block;background:#1f6f86;color:#fff;' +
+    'padding:12px 22px;border-radius:24px;text-decoration:none;font-weight:700}.foot{font-size:13px;color:#55524c;border-top:1px solid #e4e0d8;' +
+    'margin-top:20px;padding-top:12px}</style></head>\n<body><div class="wrap">\n' +
+    '<p class="brand">Truckee<span>Vibes</span></p>\n' +
+    `<p class="eyebrow">${escA(eyebrowU)}</p>\n<h1>${escA(heading)}</h1>\n` +
+    (lead ? `<p class="lead">${escA(lead)}</p>\n` : '');
+  for (const g of groups) {
+    if (g.head) html += `<p class="wk">${escA(g.head)}</p>\n`;
+    html += '<table>\n' + g.picks.map(pickHtml).join('') + '</table>\n';
+  }
+  html += `<p><a class="cta" href="${escA(ctaUrl)}">${escA(cta)}</a></p>\n` +
+    `<div class="foot"><p>You get this because you subscribed to TruckeeVibes picks at ${escA(i.masked)}.</p>\n` +
+    `<p><a href="${escA(prefsUrl)}">Change what I get</a> · <a href="${escA(unsubUrl)}">Unsubscribe</a></p>\n` +
+    (weekly ? '<p>Every event links to its organizer; check details there.</p>\n' : '') +
+    '<p>TruckeeVibes · truckeevibes.com · picked by a local, no ads</p>\n' +
+    (i.postal ? `<p>${escA(i.postal)}</p>\n` : '') +
+    '</div>\n</div></body></html>\n';
+
+  let text = `TruckeeVibes\n${eyebrowU}\n${heading}\n${lead ? `${lead}\n` : ''}`;
+  for (const g of groups) {
+    text += '\n';
+    if (g.head) text += `${g.head}\n\n`;
+    text += g.picks.map(pickText).join('\n');
+  }
+  text += `\n${cta}: ${ctaUrl}\n\n${footerText.join('\n')}\n`;
+
+  return {
+    subject: v.subject,
+    html,
+    text,
+    headers: {
+      'List-Unsubscribe': `<https://${i.fnHost}/functions/v1/newsletter-manage?t=${encodeURIComponent(i.unsubToken)}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    },
+  };
+}
+
+function normUrl(u: string): string | null {
+  try {
+    const x = new URL(u);
+    x.hash = '';
+    return x.href;
+  } catch {
+    return null;
+  }
+}
+
+const AFF_KEY = /^(aff|affiliate|partner|ref|tag|irclickid|clickid)$/i;
+
+/** Content gate (§6.4 table). Throws Error('content_gate:<reason>'); returns when the rendered mail may be stored and sent. */
+export function assertContentGate(r: Rendered, g: { view: IssueView; site: string; fnHost: string; postal: string | null; commercial: boolean }): void {
+  const fail = (why: string): never => { throw new Error(`content_gate:${why}`); };
+  const picks = g.view.picks ?? [];
+  if (picks.length === 0) fail('empty');
+  for (const p of picks) if (!lineOk(p.line)) fail('lint');
+  if (g.view.intro !== null && g.view.intro !== undefined && !lineOk(g.view.intro)) fail('lint');
+  if (picks.some((p) => p.content_class !== 'editorial') || g.commercial) {
+    if (!g.postal || !r.html.includes(escA(g.postal)) || !r.text.includes(g.postal)) fail('sponsored_needs_postal');
+  }
+  const pickUrls = new Set(picks.map((p) => normUrl(p.url)).filter((x): x is string => x !== null));
+  const siteOrigin = new URL(g.site).origin;
+  const fnOrigin = `https://${g.fnHost}`;
+  const hrefs = [...r.html.matchAll(/\bhref\s*=\s*"([^"]*)"/gi)].map((m) => unescA(m[1]!.trim()));
+  const parsed = hrefs.map((h) => { try { return new URL(h); } catch { return null; } });
+  for (const u of parsed) {
+    if (!u) fail('scheme');
+    if (u!.protocol === 'https:') continue;
+    if (u!.protocol === 'http:' && pickUrls.has(normUrl(u!.href)!)) continue;
+    fail('scheme');
+  }
+  for (const u of parsed) {
+    for (const [k, val] of u!.searchParams) {
+      if (AFF_KEY.test(k) || (k.toLowerCase() === 'utm_source' && val !== 'truckeevibes')) fail('affiliate');
+    }
+  }
+  for (const u of parsed) {
+    const ok = u!.origin === siteOrigin ||
+      (u!.origin === fnOrigin && u!.pathname === '/functions/v1/newsletter-manage') ||
+      pickUrls.has(normUrl(u!.href)!);
+    if (!ok) fail('link_class');
+  }
+  const htmlSet = new Set(parsed.map((u) => normUrl(u!.href)));
+  for (const m of r.text.matchAll(/\b(?:https?|javascript):[^\s<>"]+/gi)) {
+    if (!htmlSet.has(normUrl(m[0]))) fail('text_link');
+  }
+}

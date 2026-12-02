@@ -307,7 +307,7 @@ select is((select j from r1), '{"ok":true,"code":"W-2026-12-07-R1","send_at":"20
 select is((select format('%s|%s|%s|%s|%s|%s|%s|%s|%s|%s', rehearsal, status, stage, draft_at = lock_at, lock_at, send_at, cutoff_at,
                          fb_lock_at = lock_at and fb_send_at = send_at and fb_cutoff_at = cutoff_at, locked_at, revision)
              from private.nl_issues where code = 'W-2026-12-07-R1'),
-  'true|locked|primary|true|2026-12-07 01:30:00+00|2026-12-07 01:32:00+00|2026-12-07 03:30:00+00|true|2026-12-07 01:30:00+00|2',
+  't|locked|primary|t|2026-12-07 01:30:00+00|2026-12-07 01:32:00+00|2026-12-07 03:30:00+00|t|2026-12-07 01:30:00+00|2',
   'AC-N3-16 born locked/primary with every instant, locked_at and the source snapshot revision');
 select is((select jsonb_agg(jsonb_build_object('e', event_id, 'l', letter, 'r', rank, 'line', line, 'cc', content_class) order by letter)
              from private.nl_picks where issue_id = pg_temp.iid('W-2026-12-07-R1')),
@@ -471,12 +471,14 @@ select is((select count(*)::int from private.nl_alerts where dedupe_key like 'is
 -- monthly repeat rule (§5.6): a sent rehearsal view never removes events from an ordinary monthly; the sent ordinary weekly does
 update private.nl_issues set status = 'sending' where code = 'W-2026-12-07';
 update private.nl_sent_snapshots set finalized_at = null where issue_id = pg_temp.iid('W-2026-12-07');
-select ok(exists (select 1 from private.nl_select(pg_temp.iid('M-2026-12')) s where s.event_id = pg_temp.eid(2)),
-  'AC-N3-16 with only the rehearsal sent, the monthly pool still holds event 2');
+select count(*) from private.nl_select(pg_temp.iid('M-2026-12'));
+select ok((select coalesce(s.excluded, 'none') from pg_temp.nl_sel s where s.event_id = pg_temp.eid(2)) = 'none',
+  'AC-N3-16 with only the rehearsal sent, event 2 stays in the monthly pool (not excluded weekly_sent)');
 update private.nl_issues set status = 'sent' where code = 'W-2026-12-07';
 update private.nl_sent_snapshots set finalized_at = '2026-12-07 02:10Z' where issue_id = pg_temp.iid('W-2026-12-07');
-select ok(not exists (select 1 from private.nl_select(pg_temp.iid('M-2026-12')) s where s.event_id = pg_temp.eid(2)),
-  'AC-N3-16 the sent ordinary weekly removes event 2 from the monthly pool');
+select count(*) from private.nl_select(pg_temp.iid('M-2026-12'));
+select ok((select s.excluded from pg_temp.nl_sel s where s.event_id = pg_temp.eid(2)) = 'weekly_sent',
+  'AC-N3-16 the sent ordinary weekly removes event 2 from the monthly pool (excluded weekly_sent)');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-N3-05 revocation after materialization; AC-N3-06 send_off mid-batch; AC-N3-07 cap; AC-N3-12 gate hash (W-2026-12-14)
