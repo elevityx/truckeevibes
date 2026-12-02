@@ -90,7 +90,7 @@ test.describe('AC-R1c-11 the event sheet', () => {
     const b = (await dialog(page).boundingBox())!;
     if (isPhone(info.project.name)) {
       expect(Math.round(b.y)).toBe(72);
-      expect(Math.round(b.width)).toBe(390);
+      expect(Math.round(b.width)).toBe(page.viewportSize()!.width);
     } else {
       expect(Math.round(b.width)).toBe(520);
       expect(Math.round(b.height)).toBe(900);
