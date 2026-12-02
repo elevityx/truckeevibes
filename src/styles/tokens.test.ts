@@ -4,13 +4,23 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-/** sha256 of the approved design-token file: Brand Kit v2 (2026-12-01; DESIGN.md rev 2). Change it only with an owner-approved token change. */
-const DS_TOKENS_SHA256 = 'b069476a0274be6ed011584e33091728c75f3220c62e7ee3e9048374c9ff7941';
+/** sha256 of the approved design-token file: Brand refresh build S1 (2026-12; DESIGN.md rev 3). Change it only with an owner-approved token change. */
+const DS_TOKENS_SHA256 = 'f8b16f443c7cdc4b47282badffb01884510e7f38372051c39cad613ccbbb4ba7';
 
 const raw = readFileSync(join(process.cwd(), 'src/styles/tokens.json'));
 type Mix = { mix: string; percent: number; into: string } | { token: string };
+type TypeStyle = {
+  name: string;
+  fontSize: string;
+  lineHeight: string;
+  fontWeight: number;
+  letterSpacing?: string;
+};
 const tokens = JSON.parse(raw.toString('utf8')) as {
   color: { tokens: { name: string; value: { daylight: string; afterdark: string }; derivation?: { daylight: Mix; afterdark: Mix } }[] };
+  type: { groups: { name: string; styles: TypeStyle[] }[] };
+  spacing: { tokens: { name: string; value: string }[] };
+  radius: { tokens: { name: string; value: string }[] };
 };
 
 type Theme = 'daylight' | 'afterdark';
@@ -142,4 +152,75 @@ describe('Brand Kit v2 contrast', () => {
 
 describe('AC-R1a-03 tokens.json is the approved file', () => {
   it('sha256 matches DS_TOKENS_SHA256', () => expect(createHash('sha256').update(raw).digest('hex')).toBe(DS_TOKENS_SHA256));
+});
+
+function styleByName(name: string): { style: TypeStyle; group: string } | undefined {
+  for (const g of tokens.type.groups) {
+    const style = g.styles.find((s) => s.name === name);
+    if (style) return { style, group: g.name };
+  }
+  return undefined;
+}
+
+describe('Brand refresh: approved sizes are tokens', () => {
+  const approved: [string, string, string, number, string][] = [
+    ['row-title', '16px', '20px', 700, 'Text'],
+    ['date-day', '22px', '22px', 800, 'Display'],
+    ['date-day-sm', '18px', '18px', 800, 'Display'],
+    ['list-count', '25px', '25px', 600, 'Display'],
+    ['list-count-sm', '20px', '20px', 600, 'Display'],
+    ['group-head-sm', '18px', '22px', 700, 'Display'],
+    ['band-label', '12px', '16px', 700, 'Text'],
+  ];
+
+  for (const [name, fontSize, lineHeight, fontWeight, groupHint] of approved) {
+    it(`${name} is ${fontSize}/${lineHeight}/${fontWeight} in ${groupHint}`, () => {
+      const hit = styleByName(name);
+      expect(hit, name).toBeDefined();
+      expect(hit!.style.fontSize).toBe(fontSize);
+      expect(hit!.style.lineHeight).toBe(lineHeight);
+      expect(hit!.style.fontWeight).toBe(fontWeight);
+      if (groupHint === 'Display') expect(hit!.group.startsWith('Display')).toBe(true);
+      else expect(hit!.group.startsWith('Text')).toBe(true);
+    });
+  }
+
+  it('each approved style name appears exactly once across groups', () => {
+    const names = approved.map(([n]) => n);
+    for (const name of names) {
+      const hits = tokens.type.groups.flatMap((g) => g.styles.filter((s) => s.name === name));
+      expect(hits).toHaveLength(1);
+    }
+  });
+
+  it('band-label letterSpacing is 0.12em', () => {
+    expect(styleByName('band-label')!.style.letterSpacing).toBe('0.12em');
+  });
+
+  it('space-row is 6px', () => {
+    expect(tokens.spacing.tokens.find((t) => t.name === 'space-row')?.value).toBe('6px');
+  });
+
+  it('radius-chip-sm is 8px', () => {
+    expect(tokens.radius.tokens.find((t) => t.name === 'radius-chip-sm')?.value).toBe('8px');
+  });
+
+  it('still has exactly 32 color tokens', () => {
+    expect(tokens.color.tokens).toHaveLength(32);
+  });
+});
+
+const LIST_INKS = ['river', 'lupine', 'alpenglow-ink', 'aspen-ink', 'lake', 'pine', 'cocoa'] as const;
+
+describe('Brand refresh contrast', () => {
+  for (const theme of THEMES) {
+    describe(theme, () => {
+      it('ink-muted on wash >= 4.5', () => expect(contrast(color('ink-muted', theme), color('wash', theme))).toBeGreaterThanOrEqual(4.5));
+      it('line-strong on wash >= 3.0', () => expect(contrast(color('line-strong', theme), color('wash', theme))).toBeGreaterThanOrEqual(3));
+      for (const icon of LIST_INKS)
+        it(`list ink ${icon} on wash >= 3.0`, () => expect(contrast(color(icon, theme), color('wash', theme))).toBeGreaterThanOrEqual(3));
+      it('on-alpenglow on alpenglow >= 4.5', () => expect(contrast(color('on-alpenglow', theme), color('alpenglow', theme))).toBeGreaterThanOrEqual(4.5));
+      it('ink on surface-raised >= 4.5', () => expect(contrast(color('ink', theme), color('surface-raised', theme))).toBeGreaterThanOrEqual(4.5));
+    });
+  }
 });

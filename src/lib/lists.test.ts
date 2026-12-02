@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { VibeEvent } from '@/lib/data/types';
-import { LISTS, countLists, listBySlug } from './lists';
+import { LISTS, ROW_TONE_ORDER, countLists, listBySlug, rowList } from './lists';
 
 const ev = (o: Partial<VibeEvent>): VibeEvent => ({ id: 'x', slug: 'x', title: 't', categories: [], age: 'unknown', ...o }) as VibeEvent;
 const inList = (slug: string, o: Partial<VibeEvent>) => listBySlug(slug)!.match(ev(o));
@@ -44,6 +44,35 @@ describe('AC-R1b-01 LISTS', () => {
     expect(inList('all', { categories: [] })).toBe(true);
   });
   it('listBySlug returns null for an unknown slug', () => expect(listBySlug('nope')).toBeNull());
+});
+
+describe('rowList (RQ2)', () => {
+  it('each list alone', () => {
+    expect(rowList(ev({ categories: ['arts'] }), 'all')).toBe('art');
+    expect(rowList(ev({ categories: ['music'] }), 'all')).toBe('music');
+    expect(rowList(ev({ age: '21_plus' }), 'all')).toBe('21-plus');
+    expect(rowList(ev({ categories: ['kids'] }), 'all')).toBe('kids');
+    expect(rowList(ev({ age: 'all_ages' }), 'all')).toBe('family');
+    expect(rowList(ev({ categories: ['outdoors'] }), 'all')).toBe('outdoors');
+    expect(rowList(ev({ categories: ['food-drink'] }), 'all')).toBe('food-drink');
+  });
+  it('overlaps follow ROW_TONE_ORDER', () => {
+    expect(rowList(ev({ categories: ['kids', 'music'] }), 'all')).toBe('kids');
+    expect(rowList(ev({ age: '21_plus', categories: ['music'] }), 'all')).toBe('21-plus');
+    expect(rowList(ev({ categories: ['arts', 'music'] }), 'all')).toBe('art');
+    expect(rowList(ev({ categories: ['music', 'food-drink'] }), 'all')).toBe('music');
+    expect(rowList(ev({ age: 'all_ages', categories: ['outdoors'] }), 'all')).toBe('outdoors');
+  });
+  it('active override and fallback', () => {
+    expect(rowList(ev({ categories: ['kids', 'music'] }), 'music')).toBe('music');
+    expect(rowList(ev({ categories: ['arts'] }), 'music')).toBe('art');
+    expect(rowList(ev({ categories: ['community'] }), 'all')).toBeNull();
+  });
+  it('ROW_TONE_ORDER has 7 distinct non-all slugs', () => {
+    expect(ROW_TONE_ORDER).toHaveLength(7);
+    expect(new Set(ROW_TONE_ORDER).size).toBe(7);
+    expect(ROW_TONE_ORDER).toEqual(['kids', '21-plus', 'art', 'music', 'outdoors', 'food-drink', 'family']);
+  });
 });
 
 describe('AC-R1b-02 countLists(snapshot-visual)', () => {

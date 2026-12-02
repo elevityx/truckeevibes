@@ -16,9 +16,22 @@ const snap = parseSnapshot(JSON.parse(readFileSync(join(process.cwd(), 'scripts/
 const events = snap.events.map((e) => withSpan(e, TZ));
 const upcoming = applyFilters(events, EMPTY_FILTERS, NOW, TZ);
 const f = (o: Partial<FilterState> = {}): FilterState => ({ ...EMPTY_FILTERS, ...o });
-const render = (filters: FilterState, counts: ReturnType<typeof finderCounts> | null) =>
+const render = (
+  filters: FilterState,
+  counts: ReturnType<typeof finderCounts> | null,
+  extra: { whenOpen?: boolean } = {},
+) =>
   renderToStaticMarkup(
-    createElement(FinderBar, { filters, counts, minDate: '2026-10-15', maxDate: '2027-02-12', tz: TZ, onChange: () => {}, onMore: () => {} }),
+    createElement(FinderBar, {
+      filters,
+      counts,
+      minDate: '2026-10-15',
+      maxDate: '2027-02-12',
+      tz: TZ,
+      onChange: () => {},
+      onMore: () => {},
+      ...extra,
+    }),
   ).replace(/<!-- -->/g, '');
 const text = (h: string) => h.replace(/<[^>]*>/g, '');
 
@@ -72,6 +85,28 @@ describe('FinderBar markup', () => {
   it('phone chips: Free, Kids, the top two areas, More areas', () => {
     const chips = [...h.matchAll(/<button type="button" class="chip"[^>]*>(.*?)<\/button>/g)].map((m) => text(m[1]));
     expect(chips).toEqual(['Free 0', 'Kids 1', 'Truckee 22', 'Incline 13', 'More areas']);
+  });
+  it('S5: two search inputs, desktop copy class, toggle and find-panel', () => {
+    expect([...h.matchAll(/type="search"/g)]).toHaveLength(2);
+    expect(h).toContain('class="search srch-d"');
+    expect(h).toContain('<button type="button" class="whenbtn" aria-expanded="false" aria-controls="find-panel">');
+    expect(h).toContain('>When<');
+    expect(h).toContain('id="find-panel" class="fpanel"');
+    expect(h).toContain('class="band-lbl" aria-hidden="true">When</p>');
+    expect(h).toContain('class="band-lbl" aria-hidden="true">Quick filters</p>');
+    expect(h).toContain('role="group" aria-label="Quick filters"');
+  });
+  it('S5: open state on the section and toggle', () => {
+    const open = render(EMPTY_FILTERS, counts, { whenOpen: true });
+    expect(open).toContain('class="find open"');
+    expect(open).toContain('<button type="button" class="whenbtn" aria-expanded="true"');
+  });
+  it('AC-S5-Q1: closed hint count excludes search; open hides hint', () => {
+    const hint = render(f({ free: true, when: '7d', q: 'x' }), counts);
+    expect(hint).toContain('class="n whenn"> 2</span>');
+    expect(hint).toContain('filters on</span>');
+    expect(render(f({ q: 'x' }), counts)).not.toContain('whenn');
+    expect(render(f({ free: true, when: 'weekend' }), counts, { whenOpen: true })).not.toContain('whenn');
   });
   it('selected areas stay on the chip row even when empty', () => {
     expect(chipAreas({ truckee: 5, incline_crystal_bay: 3, donner_lake: 2 }, ['reno_carson'])).toEqual(['truckee', 'incline_crystal_bay', 'reno_carson']);

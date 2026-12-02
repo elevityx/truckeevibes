@@ -132,3 +132,11 @@ describe('AC-R1b-CO3 wordmark notice', () => {
     expect(names[6]).toMatch(/Bricolage.*Wordmark|Bricolage/);
   });
 });
+
+describe('AC-S3-24 count face', () => {
+  const names = nameRecords(woff2Table(join(REPO_ROOT, 'src/app/fonts/BricolageCount.woff2'), 'name'));
+  it('AC-S3-24 the count face carries the OFL notice', () => {
+    expect(names[0]).toMatch(/Copyright .*Bricolage Grotesque Project Authors/);
+    expect(names[13]).toMatch(/SIL Open Font License, Version 1\.1/);
+  });
+});

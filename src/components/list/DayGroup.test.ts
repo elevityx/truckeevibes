@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { parseSnapshot } from '@/components/list/snapshot';
 import { applyFilters, withSpan } from '@/lib/filters/predicates';
 import { EMPTY_FILTERS } from '@/lib/filters/state';
+import { listBySlug } from '@/lib/lists';
 import DayGroup, { planDays } from './DayGroup';
 
 const TZ = 'America/Los_Angeles';
@@ -52,5 +53,57 @@ describe('AC-R1b-06 DayGroup render', () => {
     const f = applyFilters(all, { ...EMPTY_FILTERS, areas: ['truckee'] }, NOW, TZ);
     const h = html(f, { fillEmpty: false });
     expect(h).not.toContain('Nothing listed yet');
+  });
+});
+
+describe('Today chip at the Pacific midnight boundary', () => {
+  const at = (iso: string) => Date.parse(iso);
+  const renderAt = (now: number) =>
+    strip(
+      renderToStaticMarkup(
+        createElement(DayGroup, {
+          events: applyFilters(all, EMPTY_FILTERS, now, TZ),
+          tz: TZ,
+          now,
+          fillEmpty: true,
+          onOpen: () => {},
+        }),
+      ),
+    );
+  it('23:59 PDT Oct 15 labels Today with chip day 15; 00:01 PDT Oct 16 labels 16', () => {
+    const h15 = renderAt(at('2026-10-16T06:59:00Z'));
+    expect(h15.match(/class="dchip day today"/g)).toHaveLength(1);
+    expect(h15.match(/class="dchip day today"[^>]*>[\s\S]*?<span class="dd">15<\/span>/)).toBeTruthy();
+    const h16 = renderAt(at('2026-10-16T07:01:00Z'));
+    expect(h16.match(/class="dchip day today"/g)).toHaveLength(1);
+    expect(h16.match(/class="dchip day today"[^>]*>[\s\S]*?<span class="dd">16<\/span>/)).toBeTruthy();
+  });
+  it('every day head starts with a date chip', () => {
+    const h = renderAt(NOW);
+    const gh = h.match(/<h2 class="gh">/g)!.length;
+    const chips = h.match(/class="dchip day/g)!.length;
+    expect(chips).toBe(gh - 1); // minus the standalone "Later" heading
+    expect(h.match(/<div class="dayh"><span class="dchip day/g)).toHaveLength(chips);
+  });
+});
+
+describe('active list row tones', () => {
+  it('active music colors every glyph tone-music', () => {
+    const music = applyFilters(all, EMPTY_FILTERS, NOW, TZ).filter((e) => listBySlug('music')!.match(e));
+    const h = strip(
+      renderToStaticMarkup(
+        createElement(DayGroup, {
+          events: music,
+          tz: TZ,
+          now: NOW,
+          fillEmpty: true,
+          active: 'music',
+          onOpen: () => {},
+        }),
+      ),
+    );
+    const tones = [...h.matchAll(/class="glyph dsk tone-([^"]+)"/g)].map((m) => m[1]);
+    expect(tones.length).toBeGreaterThan(0);
+    expect(tones.every((t) => t === 'music')).toBe(true);
   });
 });

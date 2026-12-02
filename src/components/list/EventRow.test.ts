@@ -51,6 +51,10 @@ describe('AC-R1b-07 EventRow', () => {
     expect(h).not.toContain('Example Public House');
     expect(h).toContain('Truckee');
   });
+  it('glyph tone-other by default; tone-music when passed', () => {
+    expect(html({})).toContain('class="glyph dsk tone-other"');
+    expect(renderToStaticMarkup(createElement(EventRow, { e: base, tz: TZ, tone: 'music', onOpen: () => {} }))).toContain('tone-music');
+  });
 });
 
 describe('AC-B3A-09 sentinel-free render', () => {
@@ -104,9 +108,10 @@ describe('R1b-1 #6 list.css is on tokens', () => {
 
 describe('AC-R1c-CO6 tile corner radius', () => {
   const css = readFileSync(join(process.cwd(), 'src/components/list/list.css'), 'utf8');
-  it('the tile uses a radius token (tokens.json defines no 12 px; the nearest is radius-md, 10 px)', () => {
-    const tile = /\.tile\{[^}]*\}/.exec(css)![0];
-    expect(tile).toContain('border-radius:var(--radius-md)');
+  it('desktop tiles are square; phone tiles use radius-sm', () => {
+    const desk = css.slice(css.indexOf('/* List index: desktop */'));
+    expect(/\.tile\{[^}]*\}/.exec(desk)![0]).toContain('border-radius:0');
+    expect(css).toMatch(/@media \(max-width:759px\)[\s\S]*\.tile\{[^}]*border-radius:var\(--radius-sm\)/);
   });
 });
 

@@ -39,28 +39,38 @@ a{color:var(--river); text-decoration:underline; text-underline-offset:3px}
 .card{display:flex; flex-direction:column; gap:10px; padding:var(--space-4); border-radius:var(--radius-lg); background:var(--surface); border:1px solid var(--line)}
 
 /* Shell: header, lock-up, menu, footer (canvas .nav, .lock, .wm, .foot). */
-.nav{display:flex; align-items:center; justify-content:space-between; gap:var(--space-4); min-height:64px; padding:var(--space-3) 0}
+.site-header{border-bottom:1px solid var(--line-strong)}
 .lock{display:inline-flex; align-items:center; gap:10px; min-height:44px; color:var(--ink); text-decoration:none}
 .lock-badge{width:30px; height:30px; flex:none; display:block}
 .wm{font-family:var(--font-wordmark), var(--font-display); font-weight:var(--fw-wordmark); font-size:24px; line-height:1; letter-spacing:var(--ls-wordmark); color:var(--ink); white-space:nowrap}
 .wm b{font-weight:inherit; color:var(--alpenglow-ink)}
 .lock.sm .lock-badge{width:28px; height:28px}
 .lock.sm .wm{font-size:24px}
-.nav-links{display:none; align-items:center; gap:var(--space-1)}
-.nav-links a,.menu nav a{display:inline-flex; align-items:center; min-height:44px; padding:0 var(--space-3); border-radius:var(--radius-pill); color:var(--ink); font-size:var(--fs-control); font-weight:var(--fw-control); text-decoration:none}
-.nav-links a:hover,.menu nav a:hover{color:var(--river)}
-.nav-links a[aria-current="page"],.menu nav a[aria-current="page"]{background:var(--surface-raised)}
+.nav{display:flex; align-items:center; justify-content:space-between; gap:20px; min-height:70px}
+.nav-links{display:none; align-items:center; gap:26px}
+.nav-links a:not(.btn),.menu nav a:not(.btn){display:flex; align-items:center; justify-content:center; min-height:44px; min-width:44px; color:var(--ink);
+  font-size:var(--fs-control); line-height:var(--lh-control); font-weight:var(--fw-control); text-decoration:none}
+.nav-links a[aria-current="page"],.menu nav a[aria-current="page"]{text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px}
 .menu{position:relative}
-.menu summary{display:inline-flex; align-items:center; min-height:44px; padding:0 var(--space-4); border:1.5px solid var(--line-strong); border-radius:var(--radius-pill); cursor:pointer; list-style:none;
-  font-size:var(--fs-control); font-weight:var(--fw-control)}
-.menu summary::-webkit-details-marker{display:none}
-.menu nav{position:absolute; right:0; top:calc(100% + var(--space-1)); z-index:30; min-width:180px; display:flex; flex-direction:column; padding:var(--space-2); border-radius:var(--radius-lg);
-  background:var(--surface); border:1px solid var(--line); box-shadow:var(--shadow-float)}
+.menu>summary{display:flex; align-items:center; gap:12px; min-height:44px; padding:0 14px; border:1px solid var(--line-strong); border-radius:var(--radius-pill);
+  background:transparent; color:var(--ink); cursor:pointer; list-style:none; font-size:var(--fs-control); line-height:var(--lh-control); font-weight:var(--fw-control)}
+.menu>summary::-webkit-details-marker{display:none}
+.menu>summary::after{content:""; width:12px; height:7px; border-block:2px solid currentColor}
+.menu[open]>summary{background:var(--wash)}
+.menu nav{position:absolute; right:0; top:calc(100% + var(--space-2)); z-index:30; width:190px; display:flex; flex-direction:column; padding:var(--space-2) 18px;
+  background:var(--surface); border:1px solid var(--line-strong)}
+.menu[open] nav{animation:menu-in var(--motion-duration) var(--motion-ease)}
+@keyframes menu-in{from{opacity:0; transform:translateY(-8px)} to{opacity:1; transform:none}}
+@media (hover:hover) and (pointer:fine){
+  .nav-links a:not(.btn):hover,.menu nav a:not(.btn):hover{text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px}
+  .menu>summary:hover{background:var(--wash)}
+}
 @media (min-width:760px){
   .lock-badge{width:34px; height:34px}
   .wm{font-size:26px}
   .lock.sm .lock-badge{width:28px; height:28px}
   .lock.sm .wm{font-size:24px}
+  .nav{min-height:88px}
   .nav-links{display:flex}
   .menu{display:none}
 }

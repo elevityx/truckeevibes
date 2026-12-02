@@ -68,6 +68,14 @@ describe('AC-R1b-04 tiles', () => {
   it('counts', () => {
     expect(tiles.map((t) => /<span class="n">([^<]*)<\/span>/.exec(t)![1])).toEqual(['35', '11', '10', '2', '0', '1', '6', '23']);
   });
+  it('AC-S3-08/10 Pick a list label, ListIcon glyphs with per-list ink and 2.2 stroke', () => {
+    expect(html).toContain('<p class="tiles-lbl">Pick a list</p>');
+    const slugs = ['all', 'art', 'music', '21-plus', 'kids', 'family', 'outdoors', 'food-drink'] as const;
+    for (let i = 0; i < slugs.length; i++) {
+      expect(tiles[i]).toContain(`glyph ink-${slugs[i]}`);
+      expect(tiles[i]).toMatch(/stroke-width="2\.2"/);
+    }
+  });
 });
 
 describe('AC-R1b-14 empty snapshot render', () => {
