@@ -607,7 +607,7 @@ create temp table rg as select pg_temp.rid('W-2026-12-14', 'g1@example.test') id
 create temp table rg_text as select jsonb_build_object('subject', 'Picks', 'html',
   '<a href="' || replace((select view ->> 'cta_url' from private.nl_sent_snapshots where issue_id = pg_temp.iid('W-2026-12-14')), '&', '&amp;') || '">x</a>',
   'tags', jsonb_build_array(jsonb_build_object('name', 'nl_ref', 'value', 'nl:' || (select id from rg))))::text t;
-select is((select t from rg_text) like '%utm_campaign=W-2026-12-14"%', true, 'AC-N3-32 the payload holds the frozen campaign W-2026-12-14');
+select is((select t from rg_text) ~ 'utm_campaign=W-2026-12-14[^-0-9]', true, 'AC-N3-32 the payload holds the frozen campaign W-2026-12-14');
 select is(pg_temp.store((select id from rg), current_setting('nl.w1'), (select t from rg_text)), 'true', 'AC-N3-32 ... stored');
 update private.nl_sends set payload_text = replace(payload_text, 'utm_campaign=W-2026-12-14', 'utm_campaign=W-2026-12-21') where id = (select id from rg);
 select is((select payload_text <> (select t from rg_text) from private.nl_sends where id = (select id from rg)), true, 'AC-N3-32 ... campaign changed after storage');

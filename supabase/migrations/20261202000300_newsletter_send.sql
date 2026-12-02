@@ -508,7 +508,9 @@ end $$;
 -- Materialization (§7.2, §7.4): locked, inside the effective send window, send_on or rehearsal. Builds the frozen render view from
 -- the lock snapshot re-checked now (no later event edit changes it), then the audience in one statement. p_site is the sender's
 -- configured site origin (SITE_URL, the origin of every other link in the mail): a pick without an organizer or ticket URL links
--- to <p_site>/?e=<slug> (Amendment N3a-1 #4). A malformed origin is refused before anything changes.
+-- to <p_site>/?e=<slug> (Amendment N3a-1 #4). A malformed origin is refused before anything changes. Every site link (site-class
+-- picks and the see-all cta_url) carries utm_source=newsletter&utm_medium=email&utm_campaign=<issue code without any -R<n>
+-- rehearsal suffix>, frozen here so the payload hash and the content gate cover it; organizer/ticket links get none (N3a-3).
 drop function if exists public.svc_nl_materialize(uuid);
 create or replace function public.svc_nl_materialize(p_issue uuid, p_site text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -516,7 +518,7 @@ declare
   v_now timestamptz := private.nl_now(); v_today date := (private.nl_now() at time zone 'America/Los_Angeles')::date;
   i private.nl_issues; s private.nl_settings; snap private.nl_lock_snapshots; p jsonb; e public.events; sv public.events;
   v_picks jsonb := '[]'::jsonb; v_removed jsonb := '[]'::jsonb; v_listed uuid[] := '{}'; v_snap_ids uuid[]; v_hops int;
-  v_view jsonb; v_n int; v_titles text[]; v_cc text; v_none jsonb := '{"rows":0,"view":null}'::jsonb; v_reason text;
+  v_view jsonb; v_n int; v_titles text[]; v_cc text; v_none jsonb := '{"rows":0,"view":null}'::jsonb; v_reason text; v_utm text;
 begin
   -- host: DNS labels ending in a letter-led label, or a dotted-quad IPv4; port 0-65535 (what new URL() accepts; Amendment N3a-2 #3)
   if p_site is null or p_site !~ '^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$'
@@ -540,6 +542,7 @@ begin
     update private.nl_issues set status = 'skipped', skip_reason = 'thin', materialized_at = v_now where id = i.id;
     return v_none;
   end if;
+  v_utm := 'utm_source=newsletter&utm_medium=email&utm_campaign=' || regexp_replace(i.code, '-R[0-9]+$', '');
   select coalesce(array_agg((x.value ->> 'event_id')::uuid), '{}') into v_snap_ids from jsonb_array_elements(snap.picks) x;
   for p in select x.value from jsonb_array_elements(snap.picks) x order by x.value ->> 'letter' loop
     select * into e from public.events ev where ev.id = (p ->> 'event_id')::uuid;
@@ -576,7 +579,7 @@ begin
       'start_day', to_char(e.start_day, 'YYYY-MM-DD'), 'all_day', e.all_day, 'time_known', e.time_known,
       'venue_name', (select v.name from public.venues v where v.id = e.venue_id),
       'area_label', (select a.label from public.areas a where a.slug = e.area),
-      'url', coalesce(e.organizer_url, e.ticket_url, p_site || '/?e=' || e.slug),
+      'url', coalesce(e.organizer_url, e.ticket_url, p_site || '/?e=' || e.slug || '&' || v_utm),
       'url_class', case when e.organizer_url is not null then 'organizer' when e.ticket_url is not null then 'ticket' else 'site' end,
       'content_class', coalesce(v_cc, 'editorial')));
   end loop;
@@ -586,7 +589,7 @@ begin
     'code', i.code, 'kind', i.kind, 'period_start', to_char(i.period_start, 'YYYY-MM-DD'), 'period_end', to_char(i.period_end, 'YYYY-MM-DD'),
     'intro', i.intro, 'subject', private.nl_issue_subject(i.kind, i.period_start, v_titles),
     'month_label', case when i.kind = 'monthly' then to_char(i.period_start, 'FMMonth YYYY') end,
-    'postal', s.postal_address, 'commercial', coalesce(s.commercial_content, false),
+    'postal', s.postal_address, 'commercial', coalesce(s.commercial_content, false), 'cta_url', p_site || '/?' || v_utm,
     'picks', v_picks);
   insert into private.nl_sent_snapshots (issue_id, view, removed, materialized_at)
     values (i.id, v_view, v_removed, v_now)

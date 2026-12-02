@@ -58,8 +58,16 @@ export type IssuePick = {
 };
 export type IssueView = {
   code: string; kind: 'weekly' | 'monthly'; period_start: string; period_end: string; intro: string | null;
-  subject: string; month_label: string | null; postal?: string | null; commercial?: boolean; picks: IssuePick[];
+  subject: string; month_label: string | null; postal?: string | null; commercial?: boolean;
+  /** The frozen see-all link: <site>/?utm_source=newsletter&utm_medium=email&utm_campaign=<campaign> (Amendment N3a-3). */
+  cta_url: string; picks: IssuePick[];
 };
+
+/** utm_campaign of an issue: its code without any -R<n> rehearsal suffix (Amendment N3a-3). */
+export function nlCampaign(code: string): string {
+  return code.replace(/-R[0-9]+$/, '');
+}
+const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign'] as const;
 
 const PT = 'America/Los_Angeles';
 const PROMO_RE = /\b(sale|discount|promo ?code|sponsored|buy now|deals?|coupon)\b/i;
@@ -140,7 +148,7 @@ export function renderIssue(i: {
   const prefsUrl = `${site}/newsletter/manage/#t=${encodeURIComponent(i.prefsToken)}`;
   const unsubUrl = `${site}/newsletter/unsubscribed/#t=${encodeURIComponent(i.unsubToken)}`;
   const cta = weekly ? 'See all events this week' : `See everything in ${month}`;
-  const ctaUrl = `${site}/`;
+  const ctaUrl = v.cta_url;                      // frozen in the view with its utm keys (Amendment N3a-3)
 
   const groups: { head: string | null; picks: IssuePick[] }[] = [];
   if (weekly) {
@@ -279,9 +287,21 @@ export function assertContentGate(r: Rendered, g: { view: IssueView; site: strin
     if (u!.protocol === 'http:' && pickUrls.has(normUrl(u!.href)!)) continue;
     fail('scheme');
   }
+  // Amendment N3a-3: a site link (not a /newsletter/ token page) may carry exactly utm_source=newsletter, utm_medium=email and
+  // utm_campaign=<the view's campaign>, each once; any other utm key or a token link with any utm key -> affiliate. Off-site links
+  // keep the §6.4 rule (a utm_source other than truckeevibes -> affiliate).
+  const want = { utm_source: 'newsletter', utm_medium: 'email', utm_campaign: nlCampaign(g.view.code) };
   for (const u of parsed) {
+    const site = u!.origin === siteOrigin;
+    const utm: string[] = [];
     for (const [k, val] of u!.searchParams) {
-      if (AFF_KEY.test(k) || (k.toLowerCase() === 'utm_source' && val !== 'truckeevibes')) fail('affiliate');
+      if (AFF_KEY.test(k) || (!site && k.toLowerCase() === 'utm_source' && val !== 'truckeevibes')) fail('affiliate');
+      if (/^utm_/i.test(k)) utm.push(k);
+    }
+    if (!site || utm.length === 0) continue;
+    if (u!.pathname.startsWith('/newsletter/') || utm.length !== UTM_KEYS.length ||
+        UTM_KEYS.some((k) => u!.searchParams.getAll(k).length !== 1 || u!.searchParams.get(k) !== want[k])) {
+      fail('affiliate');
     }
   }
   for (const u of parsed) {
