@@ -1,7 +1,7 @@
 // Visual check protocol (VC): each web PR appends its routes and states here.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 
 const NOW = new Date('2026-10-15T15:00:00Z'); // Thu Oct 15, 8:00 am PDT
 
@@ -472,7 +472,7 @@ test.describe('Brand refresh: desktop', () => {
     const firstFromVar = m.fam.split(',')[0].trim().replace(/^["']|["']$/g, '');
     const firstFromTile = m.tileFam.split(',')[0].trim().replace(/^["']|["']$/g, '');
     expect(firstFromTile).toBe(firstFromVar);
-    expect(m.w8 - m.w1).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(m.w8 - m.w1)).toBeLessThanOrEqual(0.5);
     expect(m.w8).toBeLessThan(0.85 * m.wDisp);
     expect(m.loaded).toBe(true);
   });
@@ -488,8 +488,12 @@ test.describe('Brand refresh: desktop', () => {
       const cs = getComputedStyle(el);
       return { borderTopWidth: cs.borderTopWidth, radius: cs.borderRadius, dpr: devicePixelRatio };
     });
-    const bt = parseFloat(search.borderTopWidth);
-    expect(bt === 1.5 || bt === 1).toBe(true);
+    // Authored 1.5px (DESIGN: search, When pills, chips); Chromium's used value snaps it to 1px at every DPR,
+    // WebKit keeps 1.5px from DPR 2. Pin both the used value per engine and the authored rule.
+    expect(search.borderTopWidth).toBe(info.project.name.includes('webkit') && search.dpr >= 2 ? '1.5px' : '1px');
+    const listCss = readFileSync('src/components/list/list.css', 'utf8');
+    expect(listCss).toMatch(/\.search\{[^}]*border:1\.5px solid var\(--line-strong\)/);
+    expect(listCss).toMatch(/\.lp \.pill,\.lp \.chip\{[^}]*border:1\.5px solid var\(--line-strong\)/);
     expect(search.radius).toBe('4px');
     if (info.project.name.startsWith('desktop')) {
       const row = await page.evaluate(() => {
