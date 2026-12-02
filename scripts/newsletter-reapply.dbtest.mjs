@@ -71,13 +71,13 @@ async function assertGrantsAndCron(c) {
         and j.command like '%private.run_newsletter_send()%'`);
   assert.equal(cron.rows[0].n, 1, 'tv-newsletter-send * * * * *');
 
-  const anonNl = await c.query(`select array_agg(p.proname order by p.proname) v
+  const anonNl = await c.query(`select coalesce(json_agg(p.proname order by p.proname), '[]'::json) v
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname ~ '^public_nl_'
        and has_function_privilege('anon', p.oid, 'EXECUTE')`);
   assert.deepEqual(anonNl.rows[0].v, ['public_nl_enroll_open', 'public_nl_next_sends']);
 
-  const svc = await c.query(`select array_agg(p.proname order by p.proname collate "C") v
+  const svc = await c.query(`select coalesce(json_agg(p.proname order by p.proname collate "C"), '[]'::json) v
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname like 'svc\\_nl\\_%' escape '\\'
        and has_function_privilege('service_role', p.oid, 'EXECUTE')`);

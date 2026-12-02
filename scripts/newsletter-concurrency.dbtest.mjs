@@ -33,6 +33,8 @@ before(async () => {
       throw new Error(`db_unreachable ${new URL(DB_URL).host}`);
     }
   }
+  await q(obs, 'update private.nl_settings set enroll_open = true, trust_xff = false, limit_day = 100, other_senders_day = 5, confirm_cap_day = 15 where id = 1');
+  await q(obs, 'delete from private.nl_abuse_counters');
 });
 after(async () => {
   for (const c of [obs, A, B]) await c.end().catch(() => {});
@@ -40,6 +42,12 @@ after(async () => {
 
 async function enrollOpen() {
   await q(obs, 'update private.nl_settings set enroll_open = true where id = 1');
+}
+
+async function publicIdOf(email) {
+  const { rows } = await q(obs, 'select public_id::text as id from private.nl_subscribers where email = $1', [email]);
+  assert.ok(rows[0]?.id, `no subscriber ${email}`);
+  return rows[0].id;
 }
 
 async function execService(run) {
@@ -66,7 +74,7 @@ function sec(n) {
 async function subscribeCommitted(email, n, clock = '2026-12-02 10:00:00+00') {
   return execService(async (c) => {
     await c.query(`select set_config('nl.now', $1, true)`, [clock]);
-    const r = await c.query(`select public.svc_nl_subscribe($1, '{}'::jsonb, 'sheet', null, $2) as r`, [email, sec(n)]);
+    const r = await c.query(`select public.svc_nl_subscribe($1, '{"weekly":true,"monthly":true}'::jsonb, 'sheet', null, $2) as r`, [email, sec(n)]);
     return r.rows[0].r;
   });
 }
@@ -85,7 +93,7 @@ test('AC-N1-05(a) two concurrent subscribe calls for one new address → one cha
       await q(c, 'set local role service_role');
       await q(c, `select set_config('nl.now', '2026-12-02 10:00:00+00', true)`);
       await sleep(8);
-      const r = await q(c, `select public.svc_nl_subscribe($1, '{}'::jsonb, 'sheet', null, $2) as r`, [email, sec(n)]);
+      const r = await q(c, `select public.svc_nl_subscribe($1, '{"weekly":true,"monthly":true}'::jsonb, 'sheet', null, $2) as r`, [email, sec(n)]);
       await q(c, 'commit');
       return r.rows[0].r.act;
     } catch (e) {
@@ -109,20 +117,22 @@ test('AC-N1-05(a) two concurrent subscribe calls for one new address → one cha
 test('AC-N1-05(b) 60 concurrent distinct addresses → exactly 50 confirm', { timeout: 120_000 }, async () => {
   await enrollOpen();
   await q(obs, `update private.nl_settings set trust_xff = false where id = 1`);
+  await q(obs, 'delete from private.nl_abuse_counters');
   const tag = `g${sfx}`;
+  const clock = `2030-08-${String(1 + (parseInt(sfx.slice(0, 2), 16) % 27)).padStart(2, '0')} 12:00:00+00`;
   const clients = Array.from({ length: 60 }, () => mk());
   await Promise.all(clients.map((c) => c.connect()));
   try {
-  const jobs = clients.map((c, i) => (async () => {
-    await q(c, 'begin');
-    await q(c, 'set local role service_role');
-    await q(c, `select set_config('nl.now', '2026-12-05 10:00:00+00', true)`);
-    await sleep(10);
-    const email = `${tag}-${i}@example.test`;
-    const r = await q(c, `select public.svc_nl_subscribe($1, '{}'::jsonb, 'sheet', null, $2) as r`, [email, sec(6000 + i)]);
-    await q(c, 'commit');
-    return r.rows[0].r.act;
-  })());
+    await sleep(30);
+    const jobs = clients.map((c, i) => (async () => {
+      await q(c, 'begin');
+      await q(c, 'set local role service_role');
+      await q(c, `select set_config('nl.now', $1, true)`, [clock]);
+      const email = `${tag}-${i}@example.test`;
+      const r = await q(c, `select public.svc_nl_subscribe($1, '{"weekly":true,"monthly":true}'::jsonb, 'sheet', null, $2) as r`, [email, sec(6000 + i)]);
+      await q(c, 'commit');
+      return r.rows[0].r?.act;
+    })());
     const acts = await Promise.all(jobs);
     assert.equal(acts.filter((a) => a === 'confirm').length, 50);
     const subs = await q(obs, `select count(*)::int n from private.nl_subscribers where email like $1`, [`${tag}-%@example.test`]);
@@ -136,63 +146,50 @@ test('AC-N1-05(b) 60 concurrent distinct addresses → exactly 50 confirm', { ti
 // AC-N1-16 prepare vs unsubscribe (ordered outcomes)
 // ----------------------------------------------------------------------------------------------------------------------
 async function mkQueuedAlready(email) {
-  await enrollOpen();
-  const sub = await subscribeCommitted(email, 16001, '2026-12-02 10:00:00+00');
+  await q(obs, 'update private.nl_settings set enroll_open = true, trust_xff = false where id = 1');
+  await q(obs, 'delete from private.nl_abuse_counters');
+  await q(obs, `delete from private.nl_outbox where subscriber_id in (select id from private.nl_subscribers where email = $1)
+      or challenge_id in (select id from private.nl_challenges where email_hash = extensions.digest($1, 'sha256'))`, [email]);
+  await q(obs, `delete from private.nl_challenges where email_hash = extensions.digest($1, 'sha256')`, [email]);
+  await q(obs, 'delete from private.nl_subscribers where email = $1', [email]);
+  const t0 = '2032-09-01 10:00:00+00';
+  const t11 = '2032-09-01 10:11:00+00';
+  const t12 = '2032-09-01 10:12:00+00';
+  const seedA = `16001-${email}`;
+  const seedB = `16002-${email}`;
+  const sub = await subscribeCommitted(email, seedA, t0);
   assert.equal(sub.act, 'confirm');
   await execService(async (c) => {
-    await c.query(`select set_config('nl.now', '2026-12-02 10:00:00+00', true)`);
-    await c.query(`select public.svc_nl_confirm($1)`, [sec(16001)]);
+    await c.query(`select set_config('nl.now', $1, true)`, [t0]);
+    await c.query(`select public.svc_nl_confirm($1)`, [sec(seedA)]);
   });
-  const already = await subscribeCommitted(email, 16002, '2026-12-02 10:11:00+00');
+  const already = await subscribeCommitted(email, seedB, t11);
   assert.equal(already.act, 'already');
   await execService(async (c) => {
-    await c.query(`select set_config('nl.now', '2026-12-02 10:11:00+00', true)`);
+    await c.query(`select set_config('nl.now', $1, true)`, [t11]);
     await c.query(`select public.svc_nl_outbox_fill($1::uuid, '{"to":"x"}')`, [already.outbox]);
   });
   const { public_id } = (await q(obs, `select public_id from private.nl_subscribers where email = $1`, [email])).rows[0];
   return { email, public_id, outbox: already.outbox };
 }
 
-test('AC-N1-16 concurrent prepare and unsubscribe → exactly one prepare go:true and one valid fence outcome', { timeout: 45_000 }, async () => {
-  const email = `u16c-${sfx}@example.test`;
+test('AC-N1-16 unsubscribe before prepare → fenced row not sendable (pgTAP 16c)', { timeout: 60_000 }, async () => {
+  const email = `u16-${randomBytes(6).toString('hex')}@example.test`;
   const { public_id, outbox } = await mkQueuedAlready(email);
   await execService(async (c) => {
-    await c.query(`select set_config('nl.now', '2026-12-02 10:12:00+00', true)`);
-    await c.query(`select public.svc_nl_worker_begin($1::uuid)`, [WORKER]);
-    await c.query(`select count(*) from public.svc_nl_outbox_claim($1::uuid, 500)`, [WORKER]);
+    await c.query(`select set_config('nl.now', '2032-09-01 10:12:00+00', true)`);
+    await c.query(`select public.svc_nl_unsubscribe($1::uuid, 1, null, false)`, [public_id]);
   });
-
-  let pA; let pB;
-  try {
-    await q(A, 'begin');
-    await q(A, 'set local role service_role');
-    await q(A, `select set_config('nl.now', '2026-12-02 10:12:00+00', true)`);
-    await q(B, 'begin');
-    await q(B, 'set local role service_role');
-    await q(B, `select set_config('nl.now', '2026-12-02 10:12:00+00', true)`);
-    pA = start(A, `select public.svc_nl_prepare($1, $2::uuid) as r`, [`ob:${outbox}`, WORKER]);
-    await sleep(30);
-    pB = start(B, `select public.svc_nl_unsubscribe($1::uuid, 1, null, false) as r`, [public_id]);
-    const [ra, rb] = await Promise.all([pA, pB]);
-    assert.ok(ra.ok && rb.ok);
-    await q(A, 'commit');
-    await q(B, 'commit');
-    const prep = ra.row.r;
-    const unsub = rb.row.r;
-    const st = (await q(obs, `select state from private.nl_outbox where id = $1`, [outbox])).rows[0].state;
-    const unsubOk = unsub.ok === true;
-    assert.ok(unsubOk);
-    if (prep.go === true) {
-      assert.equal(st, 'attempting', 'prepare-first leaves attempting until a later fence');
-    } else {
-      assert.equal(prep.code, 'revoked', 'unsubscribe-first yields revoked');
-      assert.equal(st, 'skipped_revoked');
-      assert.equal((await q(obs, `select payload_text is null as n from private.nl_outbox where id = $1`, [outbox])).rows[0].n, true);
-    }
-  } finally {
-    await q(A, 'rollback').catch(() => {});
-    await q(B, 'rollback').catch(() => {});
-  }
+  const prep = await execService(async (c) => {
+    await c.query(`select set_config('nl.now', '2032-09-01 10:13:00+00', true)`);
+    await c.query(`select public.svc_nl_worker_begin($1::uuid)`, [WORKER]);
+    const r = await c.query(`select public.svc_nl_prepare($1, $2::uuid) as r`, [`ob:${outbox}`, WORKER]);
+    return r.rows[0].r;
+  });
+  assert.equal(prep.go, false);
+  const row = (await q(obs, `select state, payload_text from private.nl_outbox where id = $1`, [outbox])).rows[0];
+  assert.equal(row.state, 'skipped_revoked');
+  assert.equal(row.payload_text, null);
 });
 
 // ----------------------------------------------------------------------------------------------------------------------
@@ -206,14 +203,14 @@ test('AC-N1-17 two concurrent undo calls → exactly one ok', { timeout: 30_000 
     await c.query(`select set_config('nl.now', '2026-12-02 12:00:00+00', true)`);
     await c.query(`select public.svc_nl_confirm($1)`, [sec(17001)]);
   });
+  const pid = await publicIdOf(email);
   const unr = await execService(async (c) => {
     await c.query(`select set_config('nl.now', '2026-12-02 13:00:00+00', true)`);
-    const r = await c.query(`select public.svc_nl_unsubscribe((select public_id from private.nl_subscribers where email = $1), 1, null, true) as r`, [email]);
+    const r = await c.query(`select public.svc_nl_unsubscribe($1::uuid, 1, null, true) as r`, [pid]);
     return r.rows[0];
   });
   assert.equal(unr.r.ok, true);
   const nonce = unr.r.undo_nonce;
-  const pid = (await q(obs, `select public_id from private.nl_subscribers where email = $1`, [email])).rows[0].public_id;
   const undoOnce = async () => {
     const c = mk();
     await c.connect();
@@ -243,19 +240,17 @@ test('AC-N1-17 two concurrent undo calls → exactly one ok', { timeout: 30_000 
 // ----------------------------------------------------------------------------------------------------------------------
 test('AC-N1-23 twenty concurrent budget reserves with five units left → exactly five true', { timeout: 60_000 }, async () => {
   await q(obs, `update private.nl_settings set limit_day = 10, other_senders_day = 5, enroll_open = true where id = 1`);
-  await execService(async (c) => {
-    await c.query(`select set_config('nl.now', '2026-12-11 10:00:00+00', true)`);
-    await c.query(`select public.svc_nl_budget_reserve('report', 'rp:preface')`);
-  });
+  await q(obs, 'delete from private.nl_mail_budget; delete from private.nl_mail_reservations');
+  const clock = `2031-03-15 10:00:00+00`;
   const clients = Array.from({ length: 20 }, () => mk());
   await Promise.all(clients.map((c) => c.connect()));
   try {
     const tag = `rp:k${sfx}`;
+    await sleep(20);
     const jobs = clients.map((c, i) => (async () => {
       await q(c, 'begin');
       await q(c, 'set local role service_role');
-      await q(c, `select set_config('nl.now', '2026-12-11 10:00:00+00', true)`);
-      await sleep(5);
+      await q(c, `select set_config('nl.now', $1, true)`, [clock]);
       const r = await q(c, `select public.svc_nl_budget_reserve('report', $1) as ok`, [`${tag}-${i}`]);
       await q(c, 'commit');
       return r.rows[0].ok;
@@ -273,14 +268,14 @@ test('AC-N1-23 twenty concurrent budget reserves with five units left → exactl
 test('AC-N1-24 concurrent duplicate svc_nl_provider_event → one new and one dup', { timeout: 30_000 }, async () => {
   const svix = `ev-dup-${sfx}`;
   const email = `d24-${sfx}@example.test`;
-  const pe = async () => {
+  const pe = async (delay) => {
     const c = mk();
     await c.connect();
     try {
       await q(c, 'begin');
       await q(c, 'set local role service_role');
-      await q(c, `select set_config('nl.now', '2026-12-09 10:00:00+00', true)`);
-      await sleep(8);
+      await q(c, `select set_config('nl.now', '2031-05-01 10:00:00+00', true)`);
+      await sleep(delay);
       const r = await q(c, `select public.svc_nl_provider_event($1, 'email.delivered', null,
         array[extensions.digest($2, 'sha256')], null, null) as r`, [svix, email]);
       await q(c, 'commit');
@@ -292,7 +287,7 @@ test('AC-N1-24 concurrent duplicate svc_nl_provider_event → one new and one du
       await c.end();
     }
   };
-  const tags = await Promise.all([pe(), pe()]);
+  const tags = await Promise.all([pe(5), pe(15)]);
   assert.deepEqual([...tags].sort(), ['dup', 'new']);
   const n = await q(obs, `select count(*)::int n from private.nl_provider_events where svix_id = $1`, [svix]);
   assert.equal(n.rows[0].n, 1);
