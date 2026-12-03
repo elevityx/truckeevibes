@@ -70,7 +70,7 @@ select pg_temp.apply('alibi-truckee', pg_temp.item('t47.3407@alibi#', 'The Rescu
   'Alibi Ale Works - Truckee Public House T47', '10069 Bridge St, Truckee, CA 96161', 39.3291704, -120.1843897));
 select pg_temp.apply('truckee-chamber', pg_temp.item('t47.84619#', 'The Rescue - Avalanche Education Series w/ Tahoe Mountain Sports',
   '2027-12-17T02:00:00Z', '2027-12-17T05:00:00Z', null, null));
-select is(pg_temp.ev('truckee-chamber', 't47.84619#'), pg_temp.ev('alibi-truckee', 't47.3407@alibi#'), 'P4 similar title (0.61), same start: joins');
+select isnt(pg_temp.ev('truckee-chamber', 't47.84619#'), pg_temp.ev('alibi-truckee', 't47.3407@alibi#'), 'P4 a similar but different title (0.61) is not auto-joined (repair-only pair)');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Negative cases: never guess
@@ -92,6 +92,86 @@ select isnt(pg_temp.ev('truckee-chamber', 't47.ww2#'), pg_temp.ev('alibi-truckee
 -- a venue-less copy with an unrelated title at the same minute: its own event
 select pg_temp.apply('truckee-chamber', pg_temp.item('t47.other#', 'Snowshoe Tour T47', '2027-12-04T02:00:00Z', '2027-12-04T04:00:00Z', null, null));
 select isnt(pg_temp.ev('truckee-chamber', 't47.other#'), pg_temp.ev('alibi-truckee', 't47.3479@alibi#'), 'N4 a different title at the same minute stays apart');
+
+-- a short generic title (under 4 words), venue-less, same minute as a venued event: its own event
+select pg_temp.apply('alibi-truckee', pg_temp.item('t47.lm1#', 'Live Music T47', '2027-12-09T03:00:00Z', null,
+  'Alibi Ale Works - Truckee Public House T47', '10069 Bridge St, Truckee, CA 96161', 39.3291704, -120.1843897));
+select pg_temp.apply('truckee-chamber', pg_temp.item('t47.lm2#', 'Live Music T47', '2027-12-09T03:00:00Z', null, null, null));
+select isnt(pg_temp.ev('truckee-chamber', 't47.lm2#'), pg_temp.ev('alibi-truckee', 't47.lm1#'), 'N5 a short title (< 4 words) is never joined without a venue');
+-- a venue-less copy never joins a hidden event (e.g. a staff-hidden notice)
+select pg_temp.apply('alibi-truckee', pg_temp.item('t47.hid#', 'Holiday Craft Night For Everyone', '2027-12-12T02:00:00Z', null,
+  'Alibi Ale Works - Truckee Public House T47', '10069 Bridge St, Truckee, CA 96161', 39.3291704, -120.1843897));
+update public.events set status = 'hidden', status_by_admin = true where id = pg_temp.ev('alibi-truckee', 't47.hid#');
+select pg_temp.apply('truckee-chamber', pg_temp.item('t47.hid2#', 'Holiday Craft Night For Everyone', '2027-12-12T02:00:00Z', null, null, null));
+select isnt(pg_temp.ev('truckee-chamber', 't47.hid2#'), pg_temp.ev('alibi-truckee', 't47.hid#'), 'N6 a venue-less copy never joins a hidden event');
+
+-- D1 guard: two venues 50 m apart whose live areas differ stay two cards (fails if the area test is removed)
+insert into public.venues (name, normalized_name, address, town, area, lat, lng, geocoder)
+values ('Edge Venue A T47', 'edge venue a t47', '1 Edge Rd', 'Truckee', 'truckee', 39.3300, -120.1700, 'admin'),
+       ('Edge Venue B T47', 'edge venue b t47', '2 Edge Rd', 'Truckee', 'tahoe_city_west_shore', 39.3304, -120.1700, 'admin');
+select pg_temp.apply('alibi-truckee', pg_temp.item('t47.ea#', 'Edge Night T47', '2027-12-13T02:00:00Z', null, 'Edge Venue A T47', '1 Edge Rd'));
+select pg_temp.apply('truckee-chamber', pg_temp.item('t47.eb#', 'Edge Night T47', '2027-12-13T02:00:00Z', null, 'Edge Venue B T47', '2 Edge Rd'));
+select isnt(pg_temp.ev('truckee-chamber', 't47.eb#'), pg_temp.ev('alibi-truckee', 't47.ea#'), 'N7 venues within 150 m but in different live areas stay apart');
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Repair block (verbatim copy of the migration's DO body, as a function) against fixture rows with the real ids
+-- ---------------------------------------------------------------------------------------------------------------------
+create function pg_temp.repair() returns void language plpgsql as $R$
+declare
+  p record; a public.events; b public.events; v_surv public.events; v_loser public.events;
+begin
+  perform pg_advisory_xact_lock(7311046001);   -- the cluster drain lock first, as ingest takes it (no deadlock with a drain)
+  for p in select * from (values
+      ('573fb420-abd2-484c-b4d5-1c1d173efc1c'::uuid, 'model railroad',
+       'e665e579-5953-4416-9903-29dddd8d3309'::uuid, 'model railroad', '2026-12-03 23:00:00+00'::timestamptz),
+      ('bcf27d8a-1e27-4021-bf9e-9759ecfe4d12'::uuid, 'wild work reading book signing w dr libby ehlers',
+       'c018a924-ea64-464e-9061-7961b6f9d7fa'::uuid, 'wild work reading book signing w dr libby ehlers', '2026-12-04 02:00:00+00'::timestamptz),
+      ('3526b698-12cf-4329-938a-92686ad6d74c'::uuid, 'holiday block party at nonprofit row',
+       '5067b7ba-a4d0-4a1e-a5ca-78539b6cad34'::uuid, 'holiday block party at nonprofit row', '2026-12-11 00:30:00+00'::timestamptz),
+      ('b21a7d0a-8a70-46bf-9072-92c3e9fe0289'::uuid, 'the rescue avalanche education series 3',
+       'e24614c8-7935-4657-9b70-9cc853d2329a'::uuid, 'the rescue avalanche education series w tahoe mountain sports', '2026-12-17 02:00:00+00'::timestamptz)
+    ) as t(a_id, a_title, b_id, b_title, starts)
+  loop
+    perform 1 from public.events x where x.id in (p.a_id, p.b_id) order by x.id for update;
+    select * into a from public.events x where x.id = p.a_id;
+    select * into b from public.events x where x.id = p.b_id;
+    if a.id is null or b.id is null or a.merged_into is not null or b.merged_into is not null then
+      raise notice 'dedupe_repair: skip % / % (missing or already merged)', p.a_id, p.b_id;
+      continue;
+    end if;
+    if a.normalized_title <> p.a_title or b.normalized_title <> p.b_title or a.starts_at <> p.starts or b.starts_at <> p.starts
+       or a.status <> 'published' or b.status <> 'published' then
+      raise exception 'dedupe_repair: pair % / % changed since the pre-push read', p.a_id, p.b_id using errcode = '22023';
+    end if;
+    if private.event_is_exported(a.id) and not private.event_is_exported(b.id) then v_surv := a; v_loser := b;
+    elsif private.event_is_exported(b.id) and not private.event_is_exported(a.id) then v_surv := b; v_loser := a;
+    elsif (a.created_at, a.id) <= (b.created_at, b.id) then v_surv := a; v_loser := b;
+    else v_surv := b; v_loser := a; end if;
+    update public.events set merged_into = v_surv.id, status = 'hidden', status_by_admin = true where id = v_loser.id;
+    insert into public.event_changes (event_id, field, old_value, new_value, decided_by)
+      values (v_loser.id, 'status', to_jsonb(v_loser.status::text), to_jsonb('hidden'::text), 'rule:dedupe_repair'),
+             (v_loser.id, 'merged_into', null, to_jsonb(v_surv.id), 'rule:dedupe_repair');
+    update public.source_events set cluster_id = v_surv.id, needs_cluster = true where cluster_id = v_loser.id;
+    update public.review_cards set status = 'closed', decision = 'merged', decided_at = now()
+     where status = 'open' and kind in ('event', 'possible_duplicate') and (event_id = v_loser.id or other_event_id = v_loser.id);
+    perform private.recompute_event(v_surv.id);
+    raise notice 'dedupe_repair: merged % into %', v_loser.id, v_surv.id;
+  end loop;
+end $R$;
+
+insert into public.events (id, region_id, title, summary, starts_at, ends_at, time_known, status, created_at)
+values ('573fb420-abd2-484c-b4d5-1c1d173efc1c', private.region_id(), 'Model Railroad', 'Details on the organizer''s site.', '2026-12-03 23:00:00+00', '2026-12-04 01:00:00+00', true, 'published', '2026-10-19 13:05:09+00'),
+       ('e665e579-5953-4416-9903-29dddd8d3309', private.region_id(), 'Model Railroad', 'Details on the organizer''s site.', '2026-12-03 23:00:00+00', '2026-12-04 01:00:00+00', true, 'published', '2026-12-01 23:08:08+00');
+select lives_ok($$select pg_temp.repair()$$, 'R1 the repair runs (other pairs missing: skipped)');
+select is((select merged_into from public.events where id = 'e665e579-5953-4416-9903-29dddd8d3309'), '573fb420-abd2-484c-b4d5-1c1d173efc1c'::uuid, 'R1 the newer copy merges into the older one');
+select is((select status::text from public.events where id = 'e665e579-5953-4416-9903-29dddd8d3309'), 'hidden', 'R1 the loser is hidden');
+select is((select count(*)::int from public.event_changes where event_id = 'e665e579-5953-4416-9903-29dddd8d3309' and decided_by = 'rule:dedupe_repair'), 2, 'R1 two journal rows, rule:dedupe_repair');
+select lives_ok($$select pg_temp.repair()$$, 'R2 a re-run is a no-op');
+select is((select count(*)::int from public.event_changes where decided_by = 'rule:dedupe_repair'), 2, 'R2 the re-run writes nothing');
+insert into public.events (id, region_id, title, summary, starts_at, ends_at, time_known, status, created_at)
+values ('bcf27d8a-1e27-4021-bf9e-9759ecfe4d12', private.region_id(), 'Wild Work Reading Changed', 'Details on the organizer''s site.', '2026-12-04 02:00:00+00', null, true, 'published', '2026-11-18 00:59:52+00'),
+       ('c018a924-ea64-464e-9061-7961b6f9d7fa', private.region_id(), 'Wild Work Reading + Book Signing w/ Dr. Libby Ehlers', 'Details on the organizer''s site.', '2026-12-04 02:00:00+00', null, true, 'published', '2026-12-01 23:08:08+00');
+select throws_ok($$select pg_temp.repair()$$, '22023', null, 'R3 a drifted pair raises (the push rolls back)');
 
 select * from finish();
 rollback;

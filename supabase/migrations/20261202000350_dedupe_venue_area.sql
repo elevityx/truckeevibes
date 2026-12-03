@@ -4,14 +4,18 @@
 --    'source') never re-queues the events already at it, so those events keep area null and no later copy at the same venue,
 --    start and title can join them. Fix: compare the candidate's venue's live area (`ev.area`). Rows that reach this filter
 --    always have a venue (the venue test needs one), so venue-less behavior is unchanged.
--- D2 (Wild Work Reading: Alibi with venue + Chamber without): a copy with no venue could only ever match a venue-less event.
---    Fix: when the place rules find nothing and one side has no venue, join on the same day, the exact same start (or both
---    all-day), the same title rule (similarity >= 0.6 or token containment), and only when exactly one such event exists.
---    Two or more candidates: a new event, as before (no guessing). The TTUSD exact-twin path is untouched.
+-- D2 (Wild Work Reading: Alibi with venue + Chamber without): a copy with no venue never matched anything (two null venue
+--    ids do not compare equal; dist_m is null without coordinates). Fix: when the place rules find nothing and one side has no
+--    venue, join only an event with the SAME normalized title of at least 4 words, the exact same start (all-day: the same
+--    start and end date), status pending or published, at least one live contributor and no TTUSD contributor, and only when
+--    exactly one such event exists. Anything looser (similar titles like "The Rescue") stays two cards until a person merges.
+--    The TTUSD exact-twin path is untouched.
 -- Repair: merge the 4 live pairs this left behind (Model Railroad 12-03, Wild Work 12-03, Holiday Block Party 12-10,
 --    The Rescue 12-16) with admin_merge_events semantics (survivor = exported else oldest; V7: ids never re-keyed; loser
 --    merged_into + hidden + journaled; open event/possible_duplicate cards on the loser closed 'merged'), journaled as
---    rule:dedupe_repair. Guarded by both ids and their expected titles and start; a re-run finds them merged and does nothing.
+--    rule:dedupe_repair. Takes the cluster drain lock first (same lock order as ingest). A missing id or an already merged
+--    pair is skipped (a re-run, or a local database without these rows); a present, unmerged pair whose title, start or
+--    status (published, both) has drifted raises, so the push rolls back instead of silently leaving the duplicate.
 -- No table, no new function, no grant: `create or replace` keeps private.cluster_and_publish's existing (empty) ACL.
 
 -- cluster_and_publish: verbatim from 20261023000300_ttusd_schools.sql except the marked D1/D2 lines.
@@ -64,14 +68,19 @@ begin
         v_join := best.id;
       else
         -- D2 begin: venue-unknown join. When this copy or an existing event has no venue, the place rules above can never match.
-        -- Join only on the same day, the exact same start (or both all-day), the same title rule, and exactly one such event.
+        -- Same normalized title (>= 4 words), exact start, a listed live non-TTUSD event, and exactly one such event.
         select (array_agg(e.id order by e.id))[1], count(*) into v_vu, v_vu_n
           from public.events e
          where e.merged_into is null and e.start_day = se.start_day
            and (se.venue_id is null or e.venue_id is null)
-           and ((e.all_day and se.all_day) or (not e.all_day and not se.all_day and e.starts_at = se.starts_at))
-           and (extensions.similarity(e.normalized_title, se.normalized_title) >= 0.6
-                or private.token_contained(e.normalized_title, se.normalized_title));
+           and e.normalized_title = se.normalized_title
+           and cardinality(regexp_split_to_array(btrim(se.normalized_title), '\s+')) >= 4
+           and e.status in ('pending', 'published')
+           and ((e.all_day and se.all_day and e.end_date is not distinct from se.end_date)
+                or (not e.all_day and not se.all_day and e.starts_at = se.starts_at))
+           and exists (select 1 from public.source_events z where z.cluster_id = e.id and z.source_status = 'live')
+           and not exists (select 1 from public.source_events z join public.sources zs on zs.id = z.source_id
+                            where z.cluster_id = e.id and zs.slug like 'ttusd-%');
         if v_vu_n = 1 then v_join := v_vu; end if;
         -- D2 end
       end if;
@@ -105,6 +114,7 @@ do $$
 declare
   p record; a public.events; b public.events; v_surv public.events; v_loser public.events;
 begin
+  perform pg_advisory_xact_lock(7311046001);   -- the cluster drain lock first, as ingest takes it (no deadlock with a drain)
   for p in select * from (values
       ('573fb420-abd2-484c-b4d5-1c1d173efc1c'::uuid, 'model railroad',
        'e665e579-5953-4416-9903-29dddd8d3309'::uuid, 'model railroad', '2026-12-03 23:00:00+00'::timestamptz),
@@ -119,11 +129,13 @@ begin
     perform 1 from public.events x where x.id in (p.a_id, p.b_id) order by x.id for update;
     select * into a from public.events x where x.id = p.a_id;
     select * into b from public.events x where x.id = p.b_id;
-    if a.id is null or b.id is null or a.merged_into is not null or b.merged_into is not null
-       or a.normalized_title <> p.a_title or b.normalized_title <> p.b_title
-       or a.starts_at <> p.starts or b.starts_at <> p.starts then
-      raise notice 'dedupe_repair: skip % / % (missing, already merged or changed)', p.a_id, p.b_id;
+    if a.id is null or b.id is null or a.merged_into is not null or b.merged_into is not null then
+      raise notice 'dedupe_repair: skip % / % (missing or already merged)', p.a_id, p.b_id;
       continue;
+    end if;
+    if a.normalized_title <> p.a_title or b.normalized_title <> p.b_title or a.starts_at <> p.starts or b.starts_at <> p.starts
+       or a.status <> 'published' or b.status <> 'published' then
+      raise exception 'dedupe_repair: pair % / % changed since the pre-push read', p.a_id, p.b_id using errcode = '22023';
     end if;
     if private.event_is_exported(a.id) and not private.event_is_exported(b.id) then v_surv := a; v_loser := b;
     elsif private.event_is_exported(b.id) and not private.event_is_exported(a.id) then v_surv := b; v_loser := a;
