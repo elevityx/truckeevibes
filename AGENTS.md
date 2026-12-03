@@ -16,7 +16,7 @@ truckeevibes.com is a free, plain list of events in Truckee and North Lake Tahoe
 nvm use            # Node version from .nvmrc
 npm ci
 npm run dev
-npm run build      # snapshot (`scripts/build-snapshot.ts`: events, `.build/event-pages.json`, `public/build-info.json`; Pages gate when `CF_PAGES=1`), then static export to out/, patch newsletter head boot, then `post:export` (`scripts/postbuild/index.ts`: `_redirects` for merged slugs). The Pages build command must be `npm run build` (its dashboard env is outside the repo; no test-only flag may be set there). `SNAPSHOT_FIXTURE` / `MANIFEST_FIXTURE` copy committed fixtures instead of RPC reads (visual and SEO tests).
+npm run build      # snapshot (`scripts/build-snapshot.ts`: events, `.build/event-pages.json`, `public/build-info.json`; Pages gate when `CF_PAGES=1`), then static export to out/, patch newsletter head boot, then `post:export` (`scripts/postbuild/index.ts`: `_redirects` for merged slugs; strips RSC `.txt` prefetch payloads under `out/e/*/`). The Pages build command must be `npm run build` (its dashboard env is outside the repo; no test-only flag may be set there). `SNAPSHOT_FIXTURE` / `MANIFEST_FIXTURE` copy committed fixtures instead of RPC reads (visual and SEO tests).
 npm run test:seo   # SEO fixture build (`scripts/fixtures/snapshot-seo.json` + `event-pages-seo.json`; builtAt Fri 2026-12-04 10:00 PST) and `scripts/seo-build.seotest.mjs`
 npm run test:scale # 3,000-event fixture build and `scripts/out-files.budget.mjs` file-count gate (after `test:budget` in CI `visual`)
 npm run lint

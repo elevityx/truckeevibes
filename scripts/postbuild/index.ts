@@ -3,6 +3,7 @@ import { parseManifest } from '../lib/manifest';
 import { parseSnapshot } from '../../src/components/list/snapshot';
 import { eventRoutes } from '../../src/lib/seo/routes';
 import { writeRedirects } from './redirects';
+import { stripEventPrefetchPayloads } from './stripEventPrefetch';
 
 const OUT = 'out';
 const SNAP = 'public/data/events.json';
@@ -30,6 +31,8 @@ function main(): number {
     `post:export: upcomingMissing ${warnings.upcomingMissing} badSlug ${warnings.badSlug} redirectDropped ${warnings.redirectDropped}`,
   );
   writeRedirects(redirects, OUT);
+  const stripped = stripEventPrefetchPayloads(OUT);
+  if (stripped > 0) console.log(`post:export: stripped ${stripped} event prefetch txt`);
   return 0;
 }
 
