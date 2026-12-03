@@ -1,6 +1,7 @@
 /* Rules the list (rows, event sheet) and the event pages (/e/<slug>/) share: list inks, the row list, facts (.kv), actions (.eacts,
    .elinks, .btn svg), the date chip and the tag row. Imported by ListApp and EventPage (SEO A2-1), so /e/ pages are never unstyled.
-   Moved verbatim from list.css; tokens only. */
+   Moved verbatim from list.css; tokens only. This sheet loads before list.css, whose .day{display:grid} also matches the day chip
+   (class "dchip day"), so .dchip.day restates display:flex (it used to win by coming later in list.css). */
 .ink-all,.ink-music{color:var(--river)} .ink-art{color:var(--lupine)} .ink-21-plus{color:var(--alpenglow-ink)} .ink-kids{color:var(--aspen-ink)}
 .ink-family{color:var(--lake)} .ink-outdoors{color:var(--pine)} .ink-food-drink{color:var(--cocoa)}
 .rows{list-style:none; margin:0; padding:0; display:grid; gap:var(--space-row)}
@@ -20,7 +21,7 @@
 .dchip{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:52px; height:56px; border-radius:var(--radius-md); background:var(--surface-raised); line-height:1; font-variant-numeric:tabular-nums; flex:none}
 .dchip .mo{font-size:var(--fs-tag); font-weight:700; letter-spacing:.1em; color:var(--river)}
 .dchip .dd{font-family:var(--font-display); font-size:var(--fs-date-day); font-weight:var(--fw-date-day)}
-.dchip.day{width:40px; height:40px; gap:1px; border-radius:var(--radius-chip-sm); color:var(--ink)}
+.dchip.day{display:flex; width:40px; height:40px; gap:1px; border-radius:var(--radius-chip-sm); color:var(--ink)}
 .dchip.day .dd{font-size:var(--fs-date-day-sm); line-height:var(--lh-date-day-sm); font-weight:var(--fw-date-day-sm)}
 .dchip.day.today{background:var(--alpenglow)}
 .dchip.day.today .mo,.dchip.day.today .dd{color:var(--on-alpenglow)}
