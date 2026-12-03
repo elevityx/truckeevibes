@@ -159,7 +159,9 @@ describe('AC-SEO-S3-04 eventJsonLd properties', () => {
   });
 
   it('M4 free manifest offers without url', () => {
-    const o = eventJsonLd(route('example-market-days-aa0104')) as { offers?: { url?: string } };
+    const o = eventJsonLd(route('example-market-days-aa0104')) as {
+      offers?: { url?: string; price?: number };
+    };
     expect(o.offers?.url).toBeUndefined();
     expect(o.offers?.price).toBe(0);
   });

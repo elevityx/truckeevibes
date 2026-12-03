@@ -4,7 +4,8 @@
       "startServerCommand": "node scripts/serve-out.mjs --port 4173",
       "startServerReadyPattern": "on http://",
       "url": [
-        "http://127.0.0.1:4173/"
+        "http://127.0.0.1:4173/",
+        "http://127.0.0.1:4173/e/example-event-05/"
       ],
       "numberOfRuns": 3,
       "settings": {

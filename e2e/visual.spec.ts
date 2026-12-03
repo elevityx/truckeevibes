@@ -7,7 +7,11 @@ import { openWhen } from './finder';
 const NOW = new Date('2026-10-15T15:00:00Z'); // Thu Oct 15, 8:00 am PDT
 
 /** Routes covered so far. `admin` keeps its own look, so its focus ring is its own --focus token. */
-const VARIANT = { empty: 'http://127.0.0.1:4174', error: 'http://127.0.0.1:4175' }; // R1b state builds (e2e/global-setup.mjs)
+const VARIANT = {
+  empty: 'http://127.0.0.1:4174',
+  error: 'http://127.0.0.1:4175',
+  seo: 'http://127.0.0.1:4176',
+}; // R1b state builds + S3 SEO fixture (e2e/global-setup.mjs)
 /** Step (e) ring assertion: WebKit projects and routes where Tab outline does not match (issue 119). */
 const WEBKIT_RING_FIXME = new Set([
   'phone-webkit-light:home',
@@ -56,6 +60,13 @@ const ROUTES: { path: string; name: string; admin?: boolean; hydrate?: boolean; 
   { path: '/sources/', name: 'sources' },
   { path: '/bot/', name: 'bot' },
   { path: '/privacy/', name: 'privacy' },
+  { path: `${VARIANT.seo}/e/example-free-show-aa0001/`, name: 'event', hydrate: true },
+  { path: `${VARIANT.seo}/e/example-paid-night-aa0002/`, name: 'event-price', hydrate: true },
+  { path: `${VARIANT.seo}/e/example-long-class-aa0009/`, name: 'event-noevent', hydrate: true },
+  { path: `${VARIANT.seo}/e/example-cancelled-aa0102/`, name: 'event-cancelled', hydrate: true },
+  { path: `${VARIANT.seo}/e/example-ended-show-aa0101/`, name: 'event-ended', hydrate: true },
+  { path: `${VARIANT.seo}/e/example-market-days-aa0104/`, name: 'event-allday', hydrate: true },
+  { path: `${VARIANT.seo}/e/never-seen-abc123/`, name: 'notfound' },
   // The main fixture build has a (stub) database since Amendment N1d-2; the no-database admin screen lives on a variant build.
   { path: `${VARIANT.empty}/admin/`, name: 'admin', admin: true },
 ];
