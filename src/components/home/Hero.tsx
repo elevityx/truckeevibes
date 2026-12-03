@@ -44,6 +44,10 @@ interface Props {
   activeSources: number;
   /** false = the owner veto ({ picks: [] }): no lede mentions the Our pick tag. */
   picksOn: boolean;
+  /** true on home only: hidden copies of every other list's head reserve the height. Route pages (SEO S5) reserve it with --hero-h. */
+  ghosts: boolean;
+  /** Area pages (SEO S5): replaces the whole home branch with one h1 and its intro; the eyebrow is the list eyebrow. */
+  head?: { title: string; lede: string };
 }
 
 /** `ghost`: the hidden height copy prints the link text without the anchor, so it holds nothing focusable. */
@@ -59,10 +63,14 @@ function Proof({ h, k, mode, ghost }: { h: HeroCounts; k: number; mode: 'desktop
 }
 
 /** The headline and proof (home) or list title and lede. `ghost` = a hidden copy that only reserves height. */
-function Head({ now, list, hero, activeSources, picksOn, ghost }: { now: number; list: ListDef; hero: HeroCounts | null; activeSources: number; picksOn: boolean; ghost?: boolean }) {
+function Head({ now, list, hero, activeSources, picksOn, ghost, head }: { now: number; list: ListDef; hero: HeroCounts | null; activeSources: number; picksOn: boolean; ghost?: boolean; head?: { title: string; lede: string } }) {
   const H = ghost ? 'div' : 'h1';
-  const body =
-    list.slug === 'all' ? (
+  const body = head ? (
+    <>
+      <H className="hero">{head.title}</H>
+      <p className="proof lede">{head.lede}</p>
+    </>
+  ) : list.slug === 'all' ? (
       <>
         <H className="hero">{heroLine(now)}</H>
         {hero && <Proof h={hero} k={activeSources} mode="desktop" ghost={ghost} />}
@@ -86,11 +94,12 @@ function Head({ now, list, hero, activeSources, picksOn, ghost }: { now: number;
 /**
  * The page head: eyebrow, alpenglow rule, headline and proof (home) or list title and lede (a list). No photo element (launch default).
  * Fixed height (Spec_Brand_Refresh_Build Amendment H1): every other list's head is laid out hidden in the same grid cell, so the block is
- * always as tall as the tallest list at the current width and nothing below it moves when the list changes.
+ * always as tall as the tallest list at the current width and nothing below it moves when the list changes. Route pages (SEO S5, SD7:
+ * `ghosts` false) render only the current head in a `.hero-stack.fixed` that reserves the tallest head's height with --hero-h (list.css).
  */
-export default function Hero({ now, list, listCount, listLast, hero, activeSources, picksOn }: Props) {
+export default function Hero({ now, list, listCount, listLast, hero, activeSources, picksOn, ghosts, head }: Props) {
   const iso = new Date(now).toISOString();
-  const home = list.slug === 'all';
+  const home = list.slug === 'all' && !head;
   return (
     <section className="hero-sec">
       <p className="eyebrow">
@@ -107,11 +116,12 @@ export default function Hero({ now, list, listCount, listLast, hero, activeSourc
         )}
       </p>
       <div className="rule" />
-      <div className="hero-stack">
-        <Head now={now} list={list} hero={hero} activeSources={activeSources} picksOn={picksOn} />
-        {LISTS.filter((l) => l.slug !== list.slug).map((l) => (
-          <Head key={l.slug} now={now} list={l} hero={hero} activeSources={activeSources} picksOn={picksOn} ghost />
-        ))}
+      <div className={ghosts ? 'hero-stack' : 'hero-stack fixed'}>
+        <Head now={now} list={list} hero={hero} activeSources={activeSources} picksOn={picksOn} head={head} />
+        {ghosts &&
+          LISTS.filter((l) => l.slug !== list.slug).map((l) => (
+            <Head key={l.slug} now={now} list={l} hero={hero} activeSources={activeSources} picksOn={picksOn} ghost />
+          ))}
       </div>
     </section>
   );

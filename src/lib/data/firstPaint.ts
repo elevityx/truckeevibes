@@ -4,7 +4,7 @@ import { AREAS } from '@/lib/filters/state';
 import { CATEGORY_SLUGS } from '@/lib/categories';
 import { LISTS, countLists, listBySlug, type ListSlug } from '@/lib/lists';
 import { addDays, localDate, startOfDay } from '@/lib/time/pacific';
-import type { VibeEvent } from './types';
+import type { Area, VibeEvent } from './types';
 
 /** DR6: the most rows a page embeds. */
 export const FIRST_PAINT_ROWS = 300;
@@ -75,19 +75,20 @@ export function buildCounts(events: readonly VibeEvent[], sources: Snapshot['sou
 
 /**
  * First paint (DR6): the list's rows that start before the build day + 30 days, the first 300 by start, plus counts from the
- * FULL snapshot at the build time. Server-side only in practice, but pure.
+ * FULL snapshot at the build time. Server-side only in practice, but pure. With `area` (SEO S5 area pages) the rows are also limited to
+ * that area; counts are unchanged.
  */
 export function firstPaint(
   snapshot: Snapshot,
   list: ListSlug,
-  opts: { tz?: string } = {},
+  opts: { tz?: string; area?: Area } = {},
 ): { initialSnapshot: Pick<Snapshot, 'builtAt' | 'events'>; counts: BuildCounts } {
   const tz = opts.tz ?? REGION_TZ;
   const builtMs = snapshot.builtAt ? Date.parse(snapshot.builtAt) : Date.now();
   const def = listBySlug(list) ?? LISTS[0];
   const cutoff = startOfDay(addDays(localDate(builtMs, tz), WINDOW_DAYS), tz);
   const rows = snapshot.events
-    .filter((e) => def.match(e) && Date.parse(e.startsAt) < cutoff)
+    .filter((e) => def.match(e) && (!opts.area || e.area === opts.area) && Date.parse(e.startsAt) < cutoff)
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
     .slice(0, FIRST_PAINT_ROWS);
   return { initialSnapshot: { builtAt: snapshot.builtAt, events: rows }, counts: buildCounts(snapshot.events, snapshot.sources, builtMs, tz) };

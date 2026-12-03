@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import ListIcon from '@/components/list/ListIcon';
+import { isPlainClick } from '@/components/list/links';
 import { LIST_ROUTES_LIVE } from '@/config/features';
 import { LISTS, type ListSlug } from '@/lib/lists';
 
@@ -10,6 +11,8 @@ interface Props {
   counts: Record<ListSlug, number> | null;
   active: ListSlug;
   onSelect(slug: ListSlug): void;
+  /** SEO S5: `switch` (home and list pages) takes a plain click in place through onSelect; `navigate` (area pages) leaves the links alone. */
+  linkMode: 'switch' | 'navigate';
 }
 
 /** While the routes are off the tiles are a group of toggle buttons; once they are links (R2a) they are a nav. */
@@ -29,7 +32,7 @@ function Wrap({ children, className, rowRef }: { children: ReactNode; className:
  * The lists as tiles (canvas .tile). While LIST_ROUTES_LIVE is false (DR3) a tile is a button that toggles the in-page list; from R2a it is a
  * link. A list that is not ready shows a "Soon" badge instead of a count and does nothing.
  */
-export default function Tiles({ counts, active, onSelect }: Props) {
+export default function Tiles({ counts, active, onSelect, linkMode }: Props) {
   const rowRef = useRef<HTMLDivElement>(null);
   const btns = useRef<Partial<Record<ListSlug, HTMLElement | null>>>({});
   const [fade, setFade] = useState<'' | 'mid' | 'end'>('');
@@ -103,6 +106,16 @@ export default function Tiles({ counts, active, onSelect }: Props) {
               href={l.path}
               aria-current={on ? 'page' : undefined}
               onFocus={onFocusChip}
+              onClick={
+                linkMode === 'switch'
+                  ? (ev) => {
+                      if (isPlainClick(ev)) {
+                        ev.preventDefault();
+                        onSelect(l.slug);
+                      }
+                    }
+                  : undefined
+              }
             >
               {inner}
             </a>

@@ -5,13 +5,13 @@ import { firstPaint } from '@/lib/data/firstPaint';
 import { readBuildSnapshot } from '@/lib/data/snapshotFile';
 import JsonLd from '@/lib/seo/JsonLd';
 import { organizationJsonLd, websiteJsonLd } from '@/lib/seo/structuredData';
-import { pageMeta } from '@/lib/seo/meta';
+import { HOME_TITLE, pageMeta } from '@/lib/seo/meta';
 import { loadPicks } from '@/lib/picks';
 import { readPicks } from '@/lib/picksFile';
 
 export const metadata = pageMeta({
   path: '/',
-  title: 'TruckeeVibes: events in Truckee and North Lake Tahoe',
+  title: HOME_TITLE,
   description:
     'A free, plain list of what is happening in Truckee and North Lake Tahoe, gathered from local calendars with links back to the organizers.',
 });

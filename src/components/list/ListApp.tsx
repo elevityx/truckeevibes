@@ -12,7 +12,9 @@ import Tiles from '@/components/home/Tiles';
 import { supabaseConfigured } from '@/config/public-env';
 import { areaCounts, kindCounts, type BuildCounts } from '@/lib/data/firstPaint';
 import { applyFilters, REGION_TZ, withSpan } from '@/lib/filters/predicates';
-import { EMPTY_FILTERS, activeFilterCount, pageUrl, parseFilters, type FilterState } from '@/lib/filters/state';
+import { EMPTY_FILTERS, activeFilterCount, filtersToSearch, pageUrl, parseFilters, type FilterState } from '@/lib/filters/state';
+import type { Area } from '@/lib/data/types';
+import { HOME_TITLE, listTitle } from '@/lib/seo/meta';
 import { LISTS, listBySlug, type ListSlug } from '@/lib/lists';
 import type { Pick as PickItem } from '@/lib/picks';
 import { addDays, formatDay, formatTimes, localDate } from '@/lib/time/pacific';
@@ -41,10 +43,19 @@ interface Props {
   counts: BuildCounts;
   /** Our picks, already joined to events at build (src/lib/picks.ts). */
   picks: readonly PickItem[];
+  /** SEO S5: `home` (/), `list` (/music/ …) or `area` (/area/<slug>/). Home and list pages switch lists in place; area tiles are links. */
+  mode?: 'home' | 'list' | 'area';
+  /** Area pages: only this area's events. */
+  area?: Area;
+  /** Area pages: the hero head (h1 and intro). */
+  head?: { title: string; lede: string };
 }
 
+/** The document title for a list switched in place (All = the home title). */
+const titleFor = (slug: ListSlug) => (slug === 'all' ? HOME_TITLE : listTitle(listBySlug(slug) ?? LISTS[0]));
+
 /** The public list: first paint from the build snapshot, then the live read. Filters and the open event live in the URL. */
-export default function ListApp({ list, initialSnapshot, counts, picks }: Props) {
+export default function ListApp({ list, initialSnapshot, counts, picks, mode = 'home', area, head }: Props) {
   // The first render uses the build time as "now" so server and hydration agree; the real clock takes over right after mount.
   const builtMs = initialSnapshot.builtAt ? Date.parse(initialSnapshot.builtAt) : 0;
   const now = useClock(CLOCK_TICK_MS, builtMs);
@@ -87,13 +98,19 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
     const onPop = () => {
       setFilters(parseFilters(window.location.search));
       setEventId(new URLSearchParams(window.location.search).get('event'));
+      // SEO S5: Back/Forward across in-place list switches (pushState) restores the list from the path.
+      if (mode !== 'area') {
+        const slug = LISTS.find((l) => l.path === window.location.pathname)?.slug ?? list;
+        setActive(slug);
+        document.title = titleFor(slug);
+      }
     };
     window.addEventListener('popstate', onPop);
     return () => {
       clearTimeout(t);
       window.removeEventListener('popstate', onPop);
     };
-  }, []);
+  }, [list, mode]);
 
   // The snapshot is already state; the live read only reconciles it. A retry (attempt > 0) always tries.
   useEffect(() => {
@@ -154,7 +171,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
   const def = listBySlug(active) ?? LISTS[0];
   const events = useMemo(() => load.events.map((e) => withSpan(e, TZ)), [load.events]);
   const upcoming = useMemo(() => applyFilters(events, EMPTY_FILTERS, now, TZ), [events, now]);
-  const listEvents = useMemo(() => upcoming.filter((e) => def.match(e)), [upcoming, def]);
+  const listEvents = useMemo(() => upcoming.filter((e) => def.match(e) && (!area || e.area === area)), [upcoming, def, area]);
   const shown = useMemo(() => applyFilters(listEvents, filters, now, TZ), [listEvents, filters, now]);
   const selected = useMemo(() => (eventId ? events.find((e) => e.id === eventId) ?? null : null), [events, eventId]);
   const today = localDate(now, TZ);
@@ -170,7 +187,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
 
   // Build-time counts cover the full snapshot (first paint embeds at most 300 rows); live rows replace them. Unknown counts show nothing.
   const model = homeModel({ load, counts, liveSources, now });
-  const fromBuild = load.source === 'snapshot' && active === list;
+  // Build counts cover the whole region; an area page counts its own rows.
+  const fromBuild = load.source === 'snapshot' && active === list && !area;
   const railCounts = useMemo(
     () => ({
       areas: fromBuild ? counts.areas : areaCounts(listEvents),
@@ -191,6 +209,19 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
 
   const asOf = load.builtAt ? `${formatDay(load.builtAt, TZ)} · ${formatTimes(load.builtAt, null, TZ)}` : null;
   const empty = events.length === 0;
+
+  // SEO S5 (home and list pages): a plain tile click switches the list in place (clicking the active tile goes back to All), the URL
+  // becomes that list's page (with the current filters) and the title follows. Modified clicks follow the link (Tiles).
+  const selectList = useCallback(
+    (s: ListSlug) => {
+      const next = active === s ? 'all' : s;
+      setActive(next);
+      const search = filtersToSearch(filtersRef.current);
+      window.history.pushState(null, '', (listBySlug(next) ?? LISTS[0]).path + (search ? `?${search}` : ''));
+      document.title = titleFor(next);
+    },
+    [active],
+  );
 
   const finder = useMemo(() => finderCounts(listEvents, filters, now, TZ), [listEvents, filters, now]);
 
@@ -226,7 +257,17 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
   return (
     <div ref={rootRef} className={`lp${active === 'all' ? '' : ' is-list'}`}>
       <div className="wrap">
-        <Hero now={now} list={def} listCount={listEvents.length} listLast={listLast} hero={model.hero} activeSources={model.activeSources} picksOn={picks.length > 0} />
+        <Hero
+          now={now}
+          list={def}
+          listCount={listEvents.length}
+          listLast={listLast}
+          hero={model.hero}
+          activeSources={model.activeSources}
+          picksOn={picks.length > 0}
+          ghosts={mode === 'home'}
+          head={head}
+        />
         <div ref={finderRef}>
           <FinderBar
             filters={filters}
@@ -238,7 +279,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
             onMore={() => setSheet(true)}
             whenOpen={whenOpen}
             onToggleWhen={() => setWhenOpen((o) => !o)}
-            lists={<Tiles counts={model.tileCounts} active={active} onSelect={(s) => setActive((cur) => (cur === s ? 'all' : s))} />}
+            lists={<Tiles counts={model.tileCounts} active={active} onSelect={selectList} linkMode={mode === 'area' ? 'navigate' : 'switch'} />}
           />
         </div>
         {active === 'all' && nActive === 0 && view === 'list' && <PicksRow picks={livePicks} tz={TZ} onOpen={open} />}
@@ -246,7 +287,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
       </div>
 
       <div className="wrap cols">
-        <Rail counts={railCounts} filters={filters} known={model.known} onChange={setF} />
+        <Rail counts={railCounts} filters={filters} known={model.known} onChange={setF} areas={mode !== 'area'} />
         <div className="col">
           {refreshNotice(load, empty) && (
             <p className="notice" role="status">
