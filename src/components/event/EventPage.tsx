@@ -1,3 +1,4 @@
+import Crumb from '@/components/list/Crumb';
 import DateChip from '@/components/list/DateChip';
 import { DirIcon, TicketIcon, WebIcon } from '@/components/list/icons';
 import {
@@ -146,15 +147,7 @@ export default function EventPage({
     <div className="ep-page">
       <JsonLd data={breadcrumbJsonLd(crumb)} />
       {ld && <JsonLd data={ld} />}
-      <nav aria-label="Breadcrumb">
-        <ol className="ep-crumb">
-          {crumb.map((item, i) => (
-            <li key={item.name}>
-              {i < crumb.length - 1 && item.path ? <a href={item.path}>{item.name}</a> : item.name}
-            </li>
-          ))}
-        </ol>
-      </nav>
+      <Crumb items={crumb} />
       <StatusBanner state={state} e={e} />
       <div className="ep-grid">
         <article className="ep-main">

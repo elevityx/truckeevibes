@@ -71,15 +71,18 @@ describe('A3-5 area pages never fill empty days', () => {
 });
 
 describe('A3-6 an empty list or area says it has nothing coming up', () => {
+  // The state after the live read: the region's rows are in, and none is on this list or in this area. (The first paint of an empty
+  // list embeds no rows, so it shows the loading state until the live read lands.)
+  const withRegionRows = (p: Record<string, unknown>) => clean(renderToString(createElement(ListApp, { ...firstPaint(snap, 'all'), picks: [], ...p } as never)));
   it('/kids/ (0 rows): the list empty state with the add-your-calendar link, never "Try clearing a filter"', () => {
-    const h = listPage('kids');
+    const h = withRegionRows({ list: 'kids', mode: 'list' });
     expect(h).toContain('Nothing on the Kids list yet');
     expect(h).toContain('href="/sources/#add"');
     expect(h).not.toContain('Try clearing a filter');
     expect(h).not.toContain('Nothing matches yet');
   });
   it('/area/donner-lake/ (0 rows): the area empty state', () => {
-    const h = areaPage('donner_lake', 'Donner Lake');
+    const h = withRegionRows({ list: 'all', mode: 'area', area: 'donner_lake', head: { title: 'Events in Donner Lake', lede: 'Intro.' } });
     expect(h).toContain('Nothing listed in Donner Lake yet');
     expect(h).toContain('href="/sources/#add"');
     expect(h).not.toContain('Try clearing a filter');
