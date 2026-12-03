@@ -106,16 +106,17 @@ describe('AC-R1c-09 picks in the render', async () => {
   const picks = loadPicks(file, snap.events, () => {});
   const html = (p: typeof picks) =>
     renderToString(createElement(ListApp, { list: 'all', ...firstPaint(snap, 'all'), picks: p })).replace(/<!-- -->/g, '');
-  const rows = (h: string) => [...h.matchAll(/<button type="button" class="drow[^"]*"[^>]*>.*?<\/button>/g)].map((m) => m[0]);
+  // S4: rows are <a class="drow" href="/e/<slug>/"> (plain click still opens the sheet).
+  const rows = (h: string) => [...h.matchAll(/<a class="drow[^"]*" href="\/e\/[^"]+\/"[^>]*>.*?<\/a>/g)].map((m) => m[0]);
 
   it('the fixture has three picks inside the week', () => expect(picks).toHaveLength(3));
   it('a picked event\'s row carries the Our pick tag and the aspen class; an unpicked row carries neither', () => {
     const h = html(picks);
     const r = rows(h);
-    const picked = r.filter((x) => x.startsWith('<button type="button" class="drow pick"'));
+    const picked = r.filter((x) => x.startsWith('<a class="drow pick"'));
     expect(picked).toHaveLength(3);
     for (const x of picked) expect(x).toContain('<span class="tg pick">Our pick</span>');
-    const plain = r.filter((x) => !x.startsWith('<button type="button" class="drow pick"'));
+    const plain = r.filter((x) => !x.startsWith('<a class="drow pick"'));
     expect(plain.length).toBeGreaterThan(0);
     for (const x of plain) expect(x).not.toContain('Our pick');
   });
