@@ -279,8 +279,9 @@ export function parseSquarespaceList(html: string, cfg: SquarespaceConfig, now: 
 
     if (!parsed || !d1 || !startsAt) continue;
 
-    if (!allDay && Date.parse(startsAt) < now.getTime()) { drop('past'); continue; }
-    if (allDay && d1 < today) { drop('past'); continue; }
+    if (!allDay && Date.parse(endsAt ?? startsAt) < now.getTime()) { drop('past'); continue; }
+    if (allDay && endDate && endDate <= today) { drop('past'); continue; }
+    if (allDay && !endDate && d1 < today) { drop('past'); continue; }
     if (outWindow(today, d1)) { drop('out_of_window'); continue; }
 
   if (hasContact(href, title)) { drop('contact_in_fact'); continue; }
