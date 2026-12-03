@@ -38,8 +38,6 @@
 .tile:focus-visible{outline:3px solid var(--river); outline-offset:3px; z-index:1}
 .tile .glyph{flex:none; display:block}
 .tile .glyph svg{width:100%; height:100%; display:block}
-.ink-all,.ink-music{color:var(--river)} .ink-art{color:var(--lupine)} .ink-21-plus{color:var(--alpenglow-ink)} .ink-kids{color:var(--aspen-ink)}
-.ink-family{color:var(--lake)} .ink-outdoors{color:var(--pine)} .ink-food-drink{color:var(--cocoa)}
 .tile .n{margin-left:auto; font-family:var(--font-count); font-weight:var(--fw-list-count); font-variant-numeric:tabular-nums; color:var(--ink-muted); white-space:nowrap}
 /* --font-count is the S3.F static face (width 75 / optical size 24 baked in), so no font-variation-settings */
 .tile.soon{cursor:default}
@@ -171,7 +169,6 @@
 .day > .small{margin:var(--space-1) 0 0}
 .day .dayh{align-items:center; gap:10px; padding:4px 0 6px; margin-bottom:var(--space-1)}
 .day .dayh .gh{font-size:var(--fs-group-head-sm); line-height:var(--lh-group-head-sm)}
-.rows{list-style:none; margin:0; padding:0; display:grid; gap:var(--space-row)}
 .later{display:grid; gap:20px}
 .later-h{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-2) 0}
 .later-h .gh{white-space:nowrap}
@@ -231,36 +228,9 @@
 .ehead{display:flex; gap:var(--space-4); align-items:flex-start}
 .ehead-t{min-width:0; display:flex; flex-direction:column; gap:6px}
 .ewhenl{margin:0; font-size:var(--fs-control); line-height:var(--lh-control); color:var(--ink)}
-.etags{margin:var(--space-1) 0 0; display:flex; flex-wrap:wrap; gap:6px; align-items:center}
-.etags .tg{border-color:currentColor}
-.etags .tg:not(.pick):not(.free):not(.t21):not(.drive):not(.members){color:var(--ink-muted)}
-.tg.members{color:var(--river)}
 .pickline{margin:0; font-size:var(--fs-body); line-height:var(--lh-body)}
-.kv{display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--space-1) var(--space-3); font-size:var(--fs-control); line-height:22px; margin:0}
-.kv dt{font-weight:700; color:var(--ink-muted)}
-.kv dd{margin:0; overflow-wrap:anywhere}
-.edesc{margin:0; white-space:pre-line; overflow-wrap:anywhere}
-.eacts{display:grid; grid-template-columns:1fr 1fr; gap:var(--space-2)}
-.eacts .btn{padding:0 10px; white-space:normal; text-align:center; line-height:1.15; justify-content:center}
-.elinks{margin:0; display:flex; flex-wrap:wrap; gap:var(--space-3) var(--space-4); align-items:center}
-.elinks > a:not(.btn){display:inline-flex; align-items:center; min-height:44px}
-.btn svg{width:20px; height:20px; flex:none}
-.dchip{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:52px; height:56px; border-radius:var(--radius-md); background:var(--surface-raised); line-height:1; font-variant-numeric:tabular-nums; flex:none}
-.dchip .mo{font-size:var(--fs-tag); font-weight:700; letter-spacing:.1em; color:var(--river)}
-.dchip .dd{font-family:var(--font-display); font-size:var(--fs-date-day); font-weight:var(--fw-date-day)}
-.dchip.day{width:40px; height:40px; gap:1px; border-radius:var(--radius-chip-sm); color:var(--ink)}
-.dchip.day .dd{font-size:var(--fs-date-day-sm); line-height:var(--lh-date-day-sm); font-weight:var(--fw-date-day-sm)}
-.dchip.day.today{background:var(--alpenglow)}
-.dchip.day.today .mo,.dchip.day.today .dd{color:var(--on-alpenglow)}
-.dchip .wd{font-size:var(--fs-tag); color:var(--ink-muted); letter-spacing:.08em; text-transform:uppercase}
-.dchip.x2{width:104px; height:112px; border-radius:var(--radius-lg)}
-.dchip.x2 .mo{font-size:calc(var(--fs-tag) * 2)}
-.dchip.x2 .dd{font-size:calc(var(--fs-date-day) * 2)}
-.dchip.x2 .wd{font-size:calc(var(--fs-tag) * 1.65)}
 @media (min-width:760px){
   .day .dayh .gh{font-size:var(--fs-group-head); line-height:var(--lh-group-head)}
-  .dchip.day{width:48px; height:48px; border-radius:var(--radius-md)}
-  .dchip.day .dd{font-size:var(--fs-date-day); line-height:var(--lh-date-day); font-weight:var(--fw-date-day)}
 }
 .ltoast{position:fixed; z-index:60; left:50%; bottom:24px; transform:translateX(-50%); padding:var(--space-3) var(--space-4); border-radius:var(--radius-md); background:var(--surface-raised); border:1px solid var(--line); font-weight:700}
 .chips{display:flex; flex-wrap:wrap; gap:var(--space-2)}
