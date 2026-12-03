@@ -6,5 +6,6 @@ export default defineConfig([
   ...nextVitals,
   ...nextTs,
   { rules: { 'react/no-danger': 'error' } },
+  { files: ['src/lib/seo/JsonLd.tsx'], rules: { 'react/no-danger': 'off' } },
   globalIgnores(['out/**', 'out-*/**', '.next/**', 'supabase/**', 'next-env.d.ts']),
 ]);

@@ -1,13 +1,13 @@
-import type { Metadata } from 'next';
 import Footer from '@/components/layout/Footer';
 import Header from '@/components/layout/Header';
 import { readBuildSnapshot } from '@/lib/data/snapshotFile';
+import { pageMeta } from '@/lib/seo/meta';
 
-export const metadata: Metadata = {
+export const metadata = pageMeta({
+  path: '/about/',
   title: 'About TruckeeVibes',
   description: 'What TruckeeVibes is, how events get on the list, and how to reach us.',
-  alternates: { canonical: '/about/' },
-};
+});
 
 const LISTS = ['Art', 'Music', '21+', 'Kids', 'Family friendly', 'Outdoors', 'Food & drink'];
 

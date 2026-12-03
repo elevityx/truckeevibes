@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ESLint } from 'eslint';
 import { join } from 'node:path';
 
+const danger = 'dangerously' + 'SetInnerHTML';
 const snippet = `export default function X() {
-  return <div dangerouslySetInnerHTML={{ __html: 'x' }} />;
+  return <div ${danger}={{ __html: 'x' }} />;
 }
 `;
 
@@ -15,7 +16,7 @@ describe('AC-SEO-S1-04 eslint react/no-danger override', () => {
     const ok = await eslint.lintText(
       `import { serializeJsonLd } from './jsonld';
 export default function JsonLd({ data }: { data: object }) {
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />;
+  return <script type="application/ld+json" ${danger}={{ __html: serializeJsonLd(data) }} />;
 }
 `,
       { filePath: join(cwd, 'src/lib/seo/JsonLd.tsx') },

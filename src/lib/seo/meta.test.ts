@@ -16,7 +16,8 @@ describe('AC-SEO-S1-01 pageMeta', () => {
     expect(Array.isArray(imgs) ? imgs : imgs ? [imgs] : []).toEqual([
       expect.objectContaining({ url: '/og/site.png', width: 1200, height: 630 }),
     ]);
-    expect(m.twitter?.card).toBe('summary_large_image');
+    const tw = m.twitter;
+    expect(tw && 'card' in tw && tw.card).toBe('summary_large_image');
   });
 
   it('maps robots noindex,follow', () => {
