@@ -22,7 +22,8 @@
 .hero-ghost{visibility:hidden; pointer-events:none; user-select:none}
 /* Route pages (SEO S5, SD7): no hidden copies; the stack reserves the tallest head (every list head, every area head, the home head)
    measured at the narrowest width of each range in Chromium and WebKit (scripts/measure-hero.mjs), rounded up to 4 px. */
-.hero-stack.fixed{min-height:var(--hero-h)}
+/* `fixed` is also a Tailwind utility (position:fixed); this unlayered rule keeps the stack in flow. */
+.hero-stack.fixed{position:static; min-height:var(--hero-h)}
 .lp{--hero-h:164px}
 @media (min-width:375px){ .lp{--hero-h:144px} }
 @media (min-width:760px){ .lp{--hero-h:128px} }
