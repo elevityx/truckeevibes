@@ -18,12 +18,28 @@ const tokenFile = JSON.parse(readFileSync(join(ROOT, 'src/styles/tokens.json'), 
 };
 const palette = (theme: Theme) => {
   const get = (name: string) => tokenFile.color.tokens.find((c) => c.name === name)!.value[theme];
-  return { ground: get('ground'), surface: get('surface'), line: get('line'), ink: get('ink'), river: get('river'), alpenglow: get('alpenglow'), alpenglowInk: get('alpenglow-ink') };
+  return {
+    ground: get('ground'),
+    surface: get('surface'),
+    line: get('line'),
+    ink: get('ink'),
+    inkMuted: get('ink-muted'),
+    river: get('river'),
+    alpenglow: get('alpenglow'),
+    alpenglowInk: get('alpenglow-ink'),
+  };
 };
 type Palette = ReturnType<typeof palette>;
 
 const bricolage = readFileSync(join(FONTS, 'BricolageGrotesque-ExtraBold.ttf'));
-const fontOptions = [{ name: 'Bricolage Grotesque', data: bricolage, weight: 800 as const, style: 'normal' as const }];
+const atkinson = readFileSync(join(FONTS, 'AtkinsonHyperlegibleNext-Regular.ttf'));
+const fontOptions = [
+  { name: 'Bricolage Grotesque', data: bricolage, weight: 800 as const, style: 'normal' as const },
+  { name: 'Atkinson Hyperlegible Next', data: atkinson, weight: 400 as const, style: 'normal' as const },
+];
+
+const SHARE_LINE1 = 'Everything happening around Truckee and North Lake Tahoe, on one list';
+const SHARE_LINE2 = 'Music, art, kids, outdoors and nights out, from local calendars.';
 
 /** hhea ascender/descender and unitsPerEm of a TrueType font, to place a baseline inside satori's line box. */
 function metrics(buf: Buffer) {
@@ -114,6 +130,85 @@ function write(rel: string, data: string | Buffer) {
 }
 const png = (svg: string, width: number) => Buffer.from(new Resvg(svg, { fitTo: { mode: 'width', value: width } }).render().asPng());
 
+/** Default Open Graph share card (1200×630, always Daylight). */
+export async function renderShareCard(p: Palette) {
+  const W = 1200;
+  const H = 630;
+  const margin = 64;
+  const stripe = 24;
+  const lockupSvg = readFileSync(join(PUB, 'brand', 'lockup.svg'), 'utf8');
+  const lockupSrc = `data:image/svg+xml,${encodeURIComponent(lockupSvg)}`;
+  const svg = await satori(
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        width: W,
+        height: H,
+        backgroundColor: p.ground,
+        position: 'relative',
+      }}
+    >
+      <div style={{ height: stripe, width: W, backgroundColor: p.alpenglow, flexShrink: 0 }} />
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          flexGrow: 1,
+          paddingLeft: margin,
+          paddingRight: margin,
+          paddingTop: margin,
+          paddingBottom: margin,
+        }}
+      >
+        <div
+          style={{
+            fontFamily: 'Bricolage Grotesque',
+            fontWeight: 800,
+            fontSize: 56,
+            lineHeight: '62px',
+            color: p.ink,
+            maxWidth: W - margin * 2,
+          }}
+        >
+          {SHARE_LINE1}
+        </div>
+        <div
+          style={{
+            fontFamily: 'Atkinson Hyperlegible Next',
+            fontWeight: 400,
+            fontSize: 28,
+            lineHeight: '36px',
+            color: p.inkMuted,
+            marginTop: 20,
+            maxWidth: W - margin * 2,
+          }}
+        >
+          {SHARE_LINE2}
+        </div>
+      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text -- satori PNG source, not a page image */}
+      <img src={lockupSrc} width={186} height={34} style={{ position: 'absolute', left: margin, bottom: margin }} alt="" />
+      <div
+        style={{
+          position: 'absolute',
+          right: margin,
+          bottom: margin,
+          fontFamily: 'Atkinson Hyperlegible Next',
+          fontWeight: 400,
+          fontSize: 24,
+          lineHeight: '32px',
+          color: p.inkMuted,
+        }}
+      >
+        truckeevibes.com
+      </div>
+    </div>,
+    { width: W, height: H, fonts: fontOptions },
+  );
+  write('og/site.png', png(svg, W));
+}
+
 async function main() {
   const light = palette('daylight');
   const dark = palette('afterdark');
@@ -166,6 +261,7 @@ async function main() {
     ],
   };
   write('site.webmanifest', JSON.stringify(manifest, null, 2) + '\n');
+  await renderShareCard(light);
 }
 
 void main();

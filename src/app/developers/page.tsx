@@ -1,13 +1,14 @@
-import type { Metadata } from 'next';
 import Footer from '@/components/layout/Footer';
 import Header from '@/components/layout/Header';
+import { pageMeta } from '@/lib/seo/meta';
 import schema from '../../../functions/_lib/events.v1.schema.json';
 
-export const metadata: Metadata = {
+export const metadata = pageMeta({
+  path: '/developers/',
   title: 'TruckeeVibes events API',
-  description: 'A free, read-only JSON API for the TruckeeVibes event list: endpoint, parameters, response fields, errors and caching.',
-  alternates: { canonical: '/developers/' },
-};
+  description:
+    'A free, read-only JSON API for the TruckeeVibes event list: endpoint, parameters, response fields, errors and caching.',
+});
 
 type Prop = { type?: string | string[]; enum?: unknown[]; const?: unknown; description?: string; items?: Prop; $ref?: string; format?: string };
 type Obj = { properties: Record<string, Prop>; required?: string[] };

@@ -1,13 +1,13 @@
-import type { Metadata } from 'next';
 import Footer from '@/components/layout/Footer';
 import Header from '@/components/layout/Header';
 import { WORDING_VERSION } from '@/lib/newsletter/wording';
+import { pageMeta } from '@/lib/seo/meta';
 
-export const metadata: Metadata = {
+export const metadata = pageMeta({
+  path: '/privacy/',
   title: 'Privacy | TruckeeVibes',
   description: 'What TruckeeVibes stores for email picks, who processes it, and how to delete your address.',
-  alternates: { canonical: '/privacy/' },
-};
+});
 
 // Server component: static copy in step with newsletter storage (spec §2 step 6).
 export default function PrivacyPage() {

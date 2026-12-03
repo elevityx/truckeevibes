@@ -26,14 +26,14 @@ function collectRawHtmlHits(files: string[], fileRoot = ROOT): string[] {
   for (const f of files) {
     const rel = f.startsWith(fileRoot) ? f.slice(fileRoot.length + 1) : f;
     const lines = readFileSync(f, 'utf8').split('\n');
-  const danger = BAD[0];
+    const danger = BAD[0];
     const isJsonLd = rel === JSONLD;
-    let jsonLdHits = 0;
+    let jsonLdDanger = 0;
     lines.forEach((line, i) => {
       if (line.includes(danger)) {
         if (isJsonLd && line.includes('serializeJsonLd(')) {
-          jsonLdHits++;
-          if (jsonLdHits > 1) hits.push(`${rel}:${i + 1}`);
+          jsonLdDanger++;
+          if (jsonLdDanger > 1) hits.push(`${rel}:${i + 1}`);
           return;
         }
         hits.push(`${rel}:${i + 1}`);
@@ -43,9 +43,6 @@ function collectRawHtmlHits(files: string[], fileRoot = ROOT): string[] {
         if (line.includes(b)) hits.push(`${rel}:${i + 1}`);
       }
     });
-    if (isJsonLd && jsonLdHits === 1 && hits.some((h) => h.startsWith(JSONLD))) {
-      // line allowed but another sink on same file still fails
-    }
   }
   return hits;
 }
@@ -71,7 +68,7 @@ describe('AC-SEO-S1-03 ui-static JsonLd boundary (temp tree)', () => {
   const danger = BAD[0];
   const jsonLdOk = `import { serializeJsonLd } from './jsonld';
 export default function JsonLd({ data }: { data: object }) {
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />;
+  return <script type="application/ld+json" ${danger}={{ __html: serializeJsonLd(data) }} />;
 }
 `;
   function treeHits(files: Record<string, string>) {

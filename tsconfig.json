@@ -19,6 +19,9 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@/lib/seo/JsonLd": [
+        "./src/lib/seo/JsonLd.tsx"
       ]
     },
     "types": [

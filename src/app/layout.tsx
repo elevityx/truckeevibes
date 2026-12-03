@@ -15,11 +15,8 @@ const DESCRIPTION = 'A free, plain list of what is happening in Truckee and Nort
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://truckeevibes.com'),
-  alternates: { canonical: '/' },
   title: TITLE,
   description: DESCRIPTION,
-  openGraph: { type: 'website', url: '/', siteName: 'TruckeeVibes', title: TITLE, description: DESCRIPTION },
-  twitter: { card: 'summary', title: TITLE, description: DESCRIPTION },
   icons: {
     icon: [
       { url: '/favicon.svg', type: 'image/svg+xml' },
