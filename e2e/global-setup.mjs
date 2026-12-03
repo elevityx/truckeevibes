@@ -9,6 +9,14 @@ import { createOutServer } from '../scripts/serve-out.mjs';
 const VARIANTS = [
   { name: 'empty', port: 4174, env: { SNAPSHOT_FIXTURE: 'scripts/fixtures/snapshot-empty.json' } },
   { name: 'error', port: 4175, env: { SNAPSHOT_FIXTURE: 'scripts/fixtures/snapshot-empty.json', NEXT_PUBLIC_FORCE_LIVE_ERROR: '1' } },
+  {
+    name: 'seo',
+    port: 4176,
+    env: {
+      SNAPSHOT_FIXTURE: 'scripts/fixtures/snapshot-seo.json',
+      MANIFEST_FIXTURE: 'scripts/fixtures/event-pages-seo.json',
+    },
+  },
 ];
 
 export default async function globalSetup() {

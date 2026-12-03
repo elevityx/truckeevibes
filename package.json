@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "node --run snapshot && next build && node scripts/patch-newsletter-head.mjs",
+    "build": "node --run snapshot && next build && node scripts/patch-newsletter-head.mjs && node --run post:export",
+    "post:export": "tsx scripts/postbuild/index.ts",
     "snapshot": "tsx scripts/build-snapshot.ts",
+    "test:seo": "SNAPSHOT_FIXTURE=scripts/fixtures/snapshot-seo.json MANIFEST_FIXTURE=scripts/fixtures/event-pages-seo.json npm run build && node --test scripts/seo-build.seotest.mjs",
+    "test:scale": "node scripts/fixtures/make-big-fixture.mjs --events 3000 --seed 2 && SNAPSHOT_FIXTURE=.build/fixture/snapshot-3000.json MANIFEST_FIXTURE=.build/fixture/event-pages-3000.json npm run build && node --test scripts/out-files.budget.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

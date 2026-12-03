@@ -1,7 +1,8 @@
 // AC-R1b-10: the 700-event HTML budget. Run by `npm run test:budget` after it rebuilds out/ from .build/fixture/snapshot-700.json.
 // The .budget.mjs suffix keeps `npm test` from picking it up without that build.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 
@@ -11,6 +12,23 @@ test('AC-R1b-10 gzip(out/index.html) <= 102,400 bytes', () => {
   const n = gzipSync(html, { level: 6 }).length;
   console.log(`index.html: ${html.length} bytes, ${n} bytes gzipped`);
   assert.ok(n <= 102_400, `gzipped index.html is ${n} bytes (budget 102,400)`);
+});
+
+test('AC-SEO-S3-18 largest out/e/*/index.html <= 40 KiB gzipped', () => {
+  let worst = 0;
+  let path = '';
+  const base = join('out', 'e');
+  for (const d of readdirSync(base, { withFileTypes: true })) {
+    if (!d.isDirectory()) continue;
+    const f = join(base, d.name, 'index.html');
+    const n = gzipSync(readFileSync(f, 'utf8'), { level: 6 }).length;
+    if (n > worst) {
+      worst = n;
+      path = f;
+    }
+  }
+  console.log(`largest event page: ${path} ${worst} bytes gzipped`);
+  assert.ok(worst <= 40_960, `${path} is ${worst} bytes gzipped`);
 });
 
 test('AC-R1b-10 the embedded rows are <= 300', () => {

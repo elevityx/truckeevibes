@@ -83,6 +83,15 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
   it('classify-report equals the Package scripts table (R4b)', () => {
     expect(scripts['classify-report']).toBe('tsx ingest/tools/classify-report.ts');
   });
+  it('build chains snapshot, next build, patch, post:export (S3)', () => {
+    expect(scripts.build).toBe(
+      'node --run snapshot && next build && node scripts/patch-newsletter-head.mjs && node --run post:export',
+    );
+    expect(scripts['post:export']).toBe('tsx scripts/postbuild/index.ts');
+    expect(scripts['test:seo']).toBe(
+      'SNAPSHOT_FIXTURE=scripts/fixtures/snapshot-seo.json MANIFEST_FIXTURE=scripts/fixtures/event-pages-seo.json npm run build && node --test scripts/seo-build.seotest.mjs',
+    );
+  });
   it('test:lhci and test:budget equal the Package scripts table (R1b)', () => {
     // Brand refresh (#116): Lighthouse measures the visual fixture moved to today (redate-fixture.mjs), since it cannot freeze
     // the page clock and the 2026-10-15 fixture collapses after hydration (CLS 0.6) once S5 put the list on the first screen.
@@ -112,7 +121,14 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
     expect(read('vitest.config.ts')).toContain("include: ['src/**/*.test.ts', 'ingest/**/*.test.ts', 'scripts/**/*.test.{mjs,ts}', 'functions/**/*.test.ts', 'widget/**/*.test.ts']");
   });
 
-  const VISUAL_RUNS = ['npm ci', 'npx playwright install --with-deps chromium webkit', 'npm run test:visual', 'npm run test:lhci', 'npm run test:budget']; // R2c appends og:bench; R3b test:clarity; Newsletter §16.16 adds webkit
+  const VISUAL_RUNS = [
+    'npm ci',
+    'npx playwright install --with-deps chromium webkit',
+    'npm run test:visual',
+    'npm run test:lhci',
+    'npm run test:budget',
+    'npm run test:scale',
+  ]; // R2c appends og:bench; R3b test:clarity; Newsletter §16.16 adds webkit; S3 test:scale
   const steps = parseYaml(read('.github', 'workflows', 'ci.yml')).jobs.visual.steps;
   it('jobs.visual has the pinned job keys', () => {
     const job = parseYaml(read('.github', 'workflows', 'ci.yml')).jobs.visual;

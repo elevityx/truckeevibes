@@ -39,6 +39,7 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run check:repo
       - run: npm run test:static
+      - run: npm run test:seo
 
   db:
     runs-on: ubuntu-latest
@@ -89,6 +90,7 @@ jobs:
       - run: npm run test:visual
       - run: npm run test:lhci
       - run: npm run test:budget
+      - run: npm run test:scale
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
