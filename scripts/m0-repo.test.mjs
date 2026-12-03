@@ -61,12 +61,13 @@ describe('AC-M0-11 /bot/ page content [build-time: needs `npm run build`]', () =
 });
 
 describe('AC-M0-12 robots.txt', () => {
-  it('disallows /admin/ and /feed/', () => {
+  it('disallows /admin/ and /feed/, and points Sitemap at the index', () => {
     const f = p('public', 'robots.txt');
     expect(existsSync(f)).toBe(true);
     const t = readFileSync(f, 'utf8');
     expect(t).toContain('Disallow: /admin/');
     expect(t).toContain('Disallow: /feed/');
+    expect(t).toContain('Sitemap: https://truckeevibes.com/sitemap.xml');
   });
 });
 

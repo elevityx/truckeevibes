@@ -9,8 +9,8 @@ const p = (...s) => join(REPO_ROOT, ...s);
 const read = (...s) => readFileSync(p(...s), 'utf8');
 
 describe('AC-W1-27 /developers/', () => {
-  it('is in public/sitemap.xml (and /admin/ still is not)', () => {
-    const sm = read('public', 'sitemap.xml');
+  it('is in out/sitemap-pages.xml (and /admin/ still is not)', () => {
+    const sm = read('out', 'sitemap-pages.xml');
     expect(sm).toContain('<url><loc>https://truckeevibes.com/developers/</loc></url>');
     expect(sm).not.toContain('/admin/');
   });
