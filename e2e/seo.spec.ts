@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 const SEO = process.env.SEO_BASE ?? 'http://127.0.0.1:4176';
@@ -34,5 +35,25 @@ test.describe('AC-SEO-S3-16 event page network and actions', () => {
     await expect(page.getByText('Link copied')).toBeVisible();
     const text = await page.evaluate(() => navigator.clipboard.readText());
     expect(text).toBe('https://truckeevibes.com/e/example-free-show-aa0001/');
+  });
+
+  test('F1 Add to calendar ics UID uses event id', async ({ page }) => {
+    await page.goto(`${SEO}/e/example-free-show-aa0001/`);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Add to calendar' }).click(),
+    ]);
+    const path = await download.path();
+    expect(readFileSync(path!, 'utf8')).toMatch(/UID:10000000-0000-4000-8000-000000000001@truckeevibes\.com/);
+  });
+
+  test('M4 Add to calendar ics UID uses slug', async ({ page }) => {
+    await page.goto(`${SEO}/e/example-market-days-aa0104/`);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Add to calendar' }).click(),
+    ]);
+    const path = await download.path();
+    expect(readFileSync(path!, 'utf8')).toMatch(/UID:example-market-days-aa0104@truckeevibes\.com/);
   });
 });
