@@ -1,7 +1,7 @@
 // SEO S5 (SD7): measures the tallest route-page hero head for each --hero-h range in Chromium and WebKit. Run once by hand after
 // `npm run build:fixture`:  npx tsx scripts/measure-hero.mjs [--port 4199]
 // Heads: every list head (title + lede, no pick note: route pages have no picks), every area head ("Events in {label}" + intro) and the
-// home head (shown on /music/ when the All tile is picked; both hero lines). Each head is laid out in the page's own .hero-stack.fixed
+// home head (shown on /music/ when the All tile is picked; both hero lines). Each head is laid out in the page's own .hero-stack.is-fixed
 // with its min-height lifted, at the NARROWEST width of each range. The value for list.css is the max over both engines, rounded up
 // to 4 px. Prints a Markdown table (for the PR) and the CSS lines.
 import { resolve } from 'node:path';
@@ -36,7 +36,7 @@ try {
       await page.waitForTimeout(250);
       const sw = await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth);
       const lists = await page.evaluate((heads) => {
-        const stack = document.querySelector('.hero-stack.fixed');
+        const stack = document.querySelector('.hero-stack.is-fixed');
         const h1 = stack.querySelector('h1');
         const lede = stack.querySelector('p.lede');
         stack.style.minHeight = '0px';
@@ -50,9 +50,9 @@ try {
       }, HEADS);
       // The home head: pick All in place (real proof lines from the fixture counts), with both hero lines.
       await page.locator('nav[aria-label="Lists"] a.tile').first().click();
-      await page.waitForFunction(() => !document.querySelector('.hero-stack.fixed p.lede'));
+      await page.waitForFunction(() => !document.querySelector('.hero-stack.is-fixed p.lede'));
       const home = await page.evaluate(() => {
-        const stack = document.querySelector('.hero-stack.fixed');
+        const stack = document.querySelector('.hero-stack.is-fixed');
         const h1 = stack.querySelector('h1');
         stack.style.minHeight = '0px';
         let max = 0;

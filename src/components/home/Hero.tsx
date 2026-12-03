@@ -95,7 +95,7 @@ function Head({ now, list, hero, activeSources, picksOn, ghost, head }: { now: n
  * The page head: eyebrow, alpenglow rule, headline and proof (home) or list title and lede (a list). No photo element (launch default).
  * Fixed height (Spec_Brand_Refresh_Build Amendment H1): every other list's head is laid out hidden in the same grid cell, so the block is
  * always as tall as the tallest list at the current width and nothing below it moves when the list changes. Route pages (SEO S5, SD7:
- * `ghosts` false) render only the current head in a `.hero-stack.fixed` that reserves the tallest head's height with --hero-h (list.css).
+ * `ghosts` false) render only the current head in a `.hero-stack.is-fixed` that reserves the tallest head's height with --hero-h (list.css).
  */
 export default function Hero({ now, list, listCount, listLast, hero, activeSources, picksOn, ghosts, head }: Props) {
   const iso = new Date(now).toISOString();
@@ -116,7 +116,7 @@ export default function Hero({ now, list, listCount, listLast, hero, activeSourc
         )}
       </p>
       <div className="rule" />
-      <div className={ghosts ? 'hero-stack' : 'hero-stack fixed'}>
+      <div className={ghosts ? 'hero-stack' : 'hero-stack is-fixed'}>
         <Head now={now} list={list} hero={hero} activeSources={activeSources} picksOn={picksOn} head={head} />
         {ghosts &&
           LISTS.filter((l) => l.slug !== list.slug).map((l) => (
