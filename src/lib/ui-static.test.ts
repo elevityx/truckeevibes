@@ -187,3 +187,63 @@ describe('AC-R1b-13 no legacy color aliases outside the back office', () => {
     expect(read('src/app/globals.css')).not.toContain('R1a legacy aliases');
   });
 });
+
+// SEO A2-10 (P2-5): post:export strips the per-event RSC prefetch payloads (out/e/*/*.txt), so a next/link <Link> to an event page would
+// prefetch a 404. Any <Link> whose href names /e/ must carry prefetch={false}.
+function tagEnd(s: string, from: number): number {
+  let depth = 0;
+  let q: string | null = null;
+  for (let i = from; i < s.length; i++) {
+    const c = s[i];
+    if (q) {
+      if (c === q && s[i - 1] !== '\\') q = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') q = c;
+    else if (c === '{') depth++;
+    else if (c === '}') depth--;
+    else if (c === '>' && depth === 0) return i;
+  }
+  return s.length;
+}
+function eventLinkPrefetchHits(files: string[], fileRoot = ROOT): string[] {
+  const hits: string[] = [];
+  for (const f of files) {
+    const text = readFileSync(f, 'utf8');
+    const imp = /import\s+(\w+)\s+from\s+['"]next\/link['"]/.exec(text);
+    if (!imp) continue;
+    const re = new RegExp(`<${imp[1]}\\b`, 'g');
+    for (let m = re.exec(text); m; m = re.exec(text)) {
+      const tag = text.slice(m.index, tagEnd(text, m.index + m[0].length) + 1);
+      const href = /\bhref=(\{[\s\S]*?\}|"[^"]*"|'[^']*')/.exec(tag)?.[1] ?? '';
+      if (!/\/e\//.test(href)) continue;
+      if (!/\bprefetch=\{false\}/.test(tag)) {
+        const line = text.slice(0, m.index).split('\n').length;
+        hits.push(`${f.startsWith(fileRoot) ? f.slice(fileRoot.length + 1) : f}:${line}`);
+      }
+    }
+  }
+  return hits;
+}
+
+describe('SEO A2-10 next/link to /e/ needs prefetch={false}', () => {
+  it('the detector flags a bad Link and passes a good one (controls)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'linkpf-'));
+    try {
+      const bad = join(dir, 'Bad.tsx');
+      const good = join(dir, 'Good.tsx');
+      const other = join(dir, 'Other.tsx');
+      writeFileSync(bad, `import L from 'next/link';\nexport const A = () => (\n  <L className="x" href={\`/e/\${s}/\`}>x</L>\n);\nexport const B = () => <L href="/e/abc-123/">y</L>;\n`);
+      writeFileSync(good, `import Link from 'next/link';\nexport const A = () => <Link href={\`/e/\${s}/\`} prefetch={false}>x</Link>;\n`);
+      writeFileSync(other, `import Link from 'next/link';\nexport const A = () => <Link href="/">home</Link>;\nexport const B = () => <a href="/e/abc/">plain</a>;\n`);
+      expect(eventLinkPrefetchHits([bad, good, other], dir)).toEqual(['Bad.tsx:3', 'Bad.tsx:5']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it('no <Link> under src/ targets /e/ without prefetch={false}', () => {
+    const files = walk(join(ROOT, 'src')).filter((f) => /\.tsx$/.test(f) && !/\.test\.tsx$/.test(f));
+    expect(files.length).toBeGreaterThan(20);
+    expect(eventLinkPrefetchHits(files)).toEqual([]);
+  });
+});

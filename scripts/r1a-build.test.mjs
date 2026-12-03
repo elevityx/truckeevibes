@@ -116,6 +116,17 @@ describe('AC-R1b-14 home with an empty snapshot [build-time]', () => {
   });
 });
 
+// AC-SEO-S3-14 [build-time] (A2-7): the no-env build has no events, so /e/ holds only the placeholder page, noindex + nofollow.
+describe('AC-SEO-S3-14 empty-manifest build emits only the placeholder [build-time]', () => {
+  it('out/e/ has exactly none-000000/index.html, with noindex, nofollow', () => {
+    const pages = [...walk(out('e'))].filter((f) => f.endsWith('index.html')).map((f) => f.slice(out('e').length + 1));
+    expect(pages).toEqual(['none-000000/index.html']);
+    const h = html('e/none-000000/index.html');
+    expect(h).toContain('<meta name="robots" content="noindex, nofollow"/>');
+    expect(h).toContain('<title>Not on the list | TruckeeVibes</title>');
+  });
+});
+
 // AC-R1b-16: the force-error flag cannot reach a production build.
 describe('AC-R1b-16 NEXT_PUBLIC_FORCE_LIVE_ERROR guard', () => {
   const run = (env) => spawnSync('npm', ['run', 'snapshot'], { cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, ...env }, timeout: 60000 });

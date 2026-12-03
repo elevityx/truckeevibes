@@ -1,7 +1,7 @@
 // AC-SEO-S3-06 … AC-SEO-S3-13. Run via `npm run test:seo` (fixture build).
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -76,7 +76,7 @@ function whereText(h) {
 }
 
 function epActs(h) {
-  return h.match(/class="ep-acts"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+  return h.match(/class="[^"]*\bep-acts\b[^"]*"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
 }
 
 function monthDayFromIsoStart(start) {
@@ -106,10 +106,16 @@ test('AC-SEO-S3-06 routes, redirects, and build counts', () => {
   }
   const redirects = readFileSync(join(ROOT, '_redirects'), 'utf8');
   assert.equal(redirects, '/e/example-old-name-aa0201/ /e/example-free-show-aa0001/ 301\n');
-  const { warnings } = fixtureRoutes();
-  assert.equal(warnings.upcomingMissing, 1);
-  assert.equal(warnings.badSlug, 0);
-  assert.equal(warnings.redirectDropped, 1);
+  // A2-8: the counts come from the build's own log line. post:export is idempotent on a finished out/ (it rewrites _redirects
+  // and strips nothing new), so the test runs the real script and reads the line it prints.
+  const r = spawnSync(join(REPO, 'node_modules/.bin/tsx'), [join(REPO, 'scripts/postbuild/index.ts')], { cwd: REPO, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const line = r.stdout.split('\n').find((l) => l.startsWith('post:export: upcomingMissing'));
+  assert.equal(line, 'post:export: upcomingMissing 1 badSlug 0 redirectDropped 1');
+  // No page for the dropped redirect (its target was never built), the missing upcoming slug, or the placeholder.
+  const built = readdirSync(join(ROOT, 'e')).filter((d) => existsSync(join(ROOT, 'e', d, 'index.html'))).sort();
+  assert.deepEqual(built, [...FIXTURE_SLUGS].sort());
+  for (const slug of ['example-old-gone-aa0202', 'example-not-built-aa0299', 'none-000000']) assert.ok(!built.includes(slug), slug);
 });
 
 test('AC-SEO-S3-07 noindex matrix', () => {
@@ -225,7 +231,7 @@ test('AC-SEO-S3-11 facts and actions matrix', () => {
   }
 
   const m1 = html('example-ended-show-aa0101');
-  assert.match(m1, /class="ep-banner"[\s\S]*href="\/music\/"/);
+  assert.match(m1, /class="ep-banner[^"]*"[\s\S]*href="\/music\/"/);
 
   for (const slug of ['example-ended-show-aa0101', 'example-craft-fair-aa0105']) {
     assert.match(html(slug), /Coming up instead/, slug);
@@ -233,12 +239,18 @@ test('AC-SEO-S3-11 facts and actions matrix', () => {
 });
 
 test('AC-SEO-S3-12 one embedded startsAt per page', () => {
+  // A2-8: exactly one on every page whose island carries the row (Add to calendar, upcoming pages); none on the others
+  // (cancelled pages keep only the Share island, which gets { slug, title }; ended pages have no island).
+  let withIsland = 0;
   for (const slug of FIXTURE_SLUGS) {
     const h = html(slug);
     const n = (h.match(/startsAt/g) ?? []).length;
-    assert.ok(n <= 1, `${slug}: ${n} startsAt`);
+    const island = />Add to calendar</.test(epActs(h));
+    if (island) withIsland++;
+    assert.equal(n, island ? 1 : 0, `${slug}: ${n} startsAt`);
     assert.doesNotMatch(h, /\/data\/events\.json/);
   }
+  assert.ok(withIsland >= 20, `${withIsland} pages with the calendar island`);
 });
 
 test('AC-SEO-S3-13 liveness at build', () => {
@@ -253,4 +265,64 @@ test('AC-SEO-S3-13 liveness at build', () => {
   assert.ok(!robots(f3)?.startsWith('noindex'), 'F3 indexed');
   assert.ok(!robots(m4)?.startsWith('noindex'), 'M4 indexed');
   assert.match(robots(m5) ?? '', /^noindex, follow$/, 'M5 noindex');
+});
+// Amendment 2 (A2-3, A2-4): the page follows the approved mockup's structure.
+const factsBlock = (h) => h.match(/<dl class="[^"]*\bep-facts\b[^"]*">([\s\S]*?)<\/dl>/)?.[1] ?? '';
+const factValue = (h, label) => {
+  const m = factsBlock(h).match(new RegExp(`<dt>${label}</dt><dd[^>]*>([\\s\\S]*?)</dd>`));
+  return m ? decodeHtmlEntities(m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()) : null;
+};
+const chips = (h) => (h.match(/class="ep-chips"[^>]*>([\s\S]*?)<\/div>/)?.[1].match(/class="dchip x2"/g) ?? []).length;
+const aside = (h) => h.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
+
+test('A2-4 price and ages rows only when known', () => {
+  const f1 = html('example-free-show-aa0001');
+  assert.equal(factValue(f1, 'Price'), 'Free');
+  assert.equal(factValue(f1, 'Ages'), null, 'F1 age unknown: no Ages row');
+  const f4 = html('example-time-tbd-aa0004');
+  assert.equal(factValue(f4, 'Price'), null, 'F4 price unknown: no Price row');
+  assert.equal(factValue(html('example-paid-night-aa0002'), 'Ages'), '21+');
+  assert.equal(factValue(html('example-all-ages-aa0023'), 'Ages'), 'All ages');
+  for (const slug of FIXTURE_SLUGS) {
+    const h = html(slug);
+    assert.doesNotMatch(h, /Not listed\./, slug);
+    assert.doesNotMatch(h, /Not listed\. Check the organizer/, slug);
+  }
+});
+
+test('A2-3 head, facts card, actions, breadcrumb and related follow the mockup', () => {
+  const f1 = html('example-free-show-aa0001');
+  // Breadcrumb: Home › Music › title, separators drawn between items.
+  const crumb = f1.match(/<ol class="ep-crumb">([\s\S]*?)<\/ol>/)?.[1] ?? '';
+  assert.deepEqual([...crumb.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1].replace(/<[^>]+>/g, '')), ['Home', 'Music', 'Example Free Show']);
+  // One date chip for a one-day event; two (start and end) for multi-day runs.
+  assert.equal(chips(f1), 1, 'F1 one chip');
+  assert.equal(chips(html('example-winter-fest-aa0003')), 2, 'F3 two chips');
+  assert.equal(chips(html('example-market-days-aa0104')), 2, 'M4 two chips');
+  assert.equal(chips(html('example-long-class-aa0009')), 2, 'F9 two chips');
+  // The h1 carries the page title class; the summary is body text, not .small.
+  assert.match(f1, /<h1 class="[^"]*\bep-title\b[^"]*">Example Free Show<\/h1>/);
+  assert.match(f1, /<p class="ep-sum[^"]*">Synthetic summary/);
+  // Facts: a card with the Lists chip (icon + name) linking to the list.
+  assert.match(f1, /<dl class="kv ep-facts">/);
+  assert.match(factsBlock(f1), /<a class="ep-lchip" href="\/music\/"><span class="ink-music"[^>]*><svg[\s\S]*?<\/svg><\/span>Music<\/a>/);
+  // Actions: primary full width, Add to calendar / Tickets / Directions two-up, Share full width, then the text link.
+  const acts = epActs(f1);
+  assert.match(acts, /^<a class="btn ep-primary"[^>]*>[\s\S]*More info at example\.org<\/a><button[^>]*>[\s\S]*Add to calendar<\/button><a class="btn ghost"[^>]*>[\s\S]*Tickets<\/a><a class="btn ghost"[^>]*>[\s\S]*Directions<\/a><button[^>]*class="btn share[^"]*"/);
+  assert.match(f1, /<p class="elinks ep-links"><a[^>]*>Google Calendar<\/a><\/p>/);
+  // Related: a rule heading, one row card per event with its kind label, and the list count.
+  const a = aside(f1);
+  assert.match(a, /<h2 id="ep-related-h" class="gh ep-rel-h">More like this<\/h2>/);
+  const kinds = [...a.matchAll(/<span class="ep-why">([^<]+)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(kinds, ['Same place', 'Same place', 'Same day, same area', 'Next in Music']);
+  assert.equal((a.match(/<a class="ep-rrow" href="\/e\/[a-z0-9-]+\/">/g) ?? []).length, 4);
+  assert.match(a, /<span class="ep-rmeta meta">Sat Dec 5 · 11 am · Truckee<\/span>/);
+  assert.match(a, />See all Music \(2\)<\/a>/);
+  assert.match(a, />Everything in Truckee<\/a>/);
+});
+
+test('A2-3 banners: cancelled in danger, ended neutral, both above the head', () => {
+  assert.match(html('example-cancelled-aa0102'), /<p class="ep-banner cancel">Cancelled\. This date is not happening\./);
+  assert.match(html('example-ended-show-aa0101'), /<p class="ep-banner ended">This event has ended\./);
+  assert.match(html('example-cancelled-aa0102'), /<span class="tg cx">Cancelled<\/span>/);
 });

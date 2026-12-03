@@ -1,4 +1,5 @@
-// AC-M1-75 (d): readBuildSnapshot never throws and whitelists VibeEvent keys.
+// AC-M1-75 (d), as amended by SEO A2-5 (fail closed): a missing snapshot is empty; a file that exists but does not parse throws.
+// readBuildSnapshot whitelists VibeEvent keys.
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,10 +17,15 @@ describe('readBuildSnapshot', () => {
   it('a missing file is the empty snapshot', () => {
     expect(readBuildSnapshot(join(dir, 'nope.json'))).toEqual({ builtAt: null, events: [], sources: [] });
   });
-  it('invalid JSON is the empty snapshot', () => {
+  it('invalid JSON throws (A2-5)', () => {
     const p = join(dir, 'bad.json');
     writeFileSync(p, '{not json');
-    expect(readBuildSnapshot(p)).toEqual({ builtAt: null, events: [], sources: [] });
+    expect(() => readBuildSnapshot(p)).toThrow();
+  });
+  it('valid JSON that is not a snapshot throws (A2-5)', () => {
+    const p = join(dir, 'bad-shape.json');
+    writeFileSync(p, JSON.stringify({ events: 'nope' }));
+    expect(() => readBuildSnapshot(p)).toThrow();
   });
   it('keeps good rows and builtAt, and drops keys that are not VibeEvent keys', () => {
     const p = join(dir, 'ok.json');
