@@ -132,13 +132,14 @@ export default function EventPage({
     <div className="ep-page">
       <JsonLd data={breadcrumbJsonLd(crumb)} />
       {ld && <JsonLd data={ld} />}
-      <nav className="ep-crumb" aria-label="Breadcrumb">
-        {crumb.map((item, i) => (
-          <span key={item.name}>
-            {i > 0 && ' › '}
-            {i < crumb.length - 1 && item.path ? <a href={item.path}>{item.name}</a> : item.name}
-          </span>
-        ))}
+      <nav aria-label="Breadcrumb">
+        <ol className="ep-crumb">
+          {crumb.map((item, i) => (
+            <li key={item.name}>
+              {i < crumb.length - 1 && item.path ? <a href={item.path}>{item.name}</a> : item.name}
+            </li>
+          ))}
+        </ol>
       </nav>
       <StatusBanner state={state} e={e} />
       <div className="ep-layout">
