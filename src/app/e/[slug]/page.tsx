@@ -55,15 +55,15 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
     <>
       <Header />
       <main className="wrap">
-        <div className="pg">
-          {route ? (
-            <EventPage route={route} allRoutes={build.routes} builtAtMs={build.builtAtMs} />
-          ) : (
+        {route ? (
+          <EventPage route={route} allRoutes={build.routes} builtAtMs={build.builtAtMs} />
+        ) : (
+          <div className="pg">
             <MessageCard title="This event is not on the list.">
               <Link href="/">See what&apos;s on</Link>
             </MessageCard>
-          )}
-        </div>
+          </div>
+        )}
       </main>
       <Footer />
     </>

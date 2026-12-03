@@ -22,12 +22,14 @@ export default function ShareIsland({ slug, title }: { slug: string; title: stri
   };
 
   return (
-  <>
-      <button type="button" className="btn share" onClick={() => void onShare()}>
+    <>
+      <button type="button" className="btn share ep-wide" onClick={() => void onShare()}>
         <ShareIcon />
         Share
       </button>
-      {msg && <p className="small" role="status">{msg}</p>}
+      <p className="ep-copied small" role="status">
+        {msg}
+      </p>
     </>
   );
 }

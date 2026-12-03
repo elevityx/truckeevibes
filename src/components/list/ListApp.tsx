@@ -23,6 +23,7 @@ import { initialLoad, liveFailedLoad, liveLoaded, retryLoad } from './listLoad';
 import { EmptyState, ErrorState, LoadingState, NoResultsState } from './ListStates';
 import Rail from './Rail';
 import type { Snapshot, SnapshotSource } from './snapshot';
+import './shared.css';
 import './list.css';
 
 const TZ = REGION_TZ;

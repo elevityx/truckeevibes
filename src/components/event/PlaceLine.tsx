@@ -1,5 +1,6 @@
 import type { VibeEvent } from '@/lib/data/types';
 
+/** Venue, else address, else town; the address as a second small line under a venue. `href` is the venue-page seam (#96). */
 export default function PlaceLine({ e }: { e: VibeEvent }) {
   if (e.venue) {
     return (
@@ -7,8 +8,8 @@ export default function PlaceLine({ e }: { e: VibeEvent }) {
         {e.venue}
         {e.address && (
           <>
-            <br />
-            <span className="small">{e.address}</span>
+            {' '}
+            <span className="ep-addr">{e.address}</span>
           </>
         )}
       </>

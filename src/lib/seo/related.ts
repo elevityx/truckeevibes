@@ -6,11 +6,14 @@ import type { AreaDef } from '@/lib/areas';
 import { areaDef } from '@/lib/areas';
 import type { EventRoute } from './routes';
 
+/** Why a related row is offered: same venue, same Pacific day in the same area, or next on this event's first list. */
+export type RelatedWhy = 'venue' | 'day' | 'list';
+
 export function related(
   r: EventRoute,
   all: Map<string, EventRoute>,
   builtAtMs: number,
-): { rows: EventRoute[]; list: ListDef | null; area: AreaDef | null } {
+): { rows: EventRoute[]; why: RelatedWhy[]; list: ListDef | null; area: AreaDef | null } {
   const tz = REGION_TZ;
   const e = r.event;
   const [selfStart] = interval(e, tz);
@@ -20,8 +23,9 @@ export function related(
   const upcoming = [...all.values()].filter((x) => x.state === 'upcoming' && x.slug !== r.slug);
   const seen = new Set<string>();
   const out: EventRoute[] = [];
+  const why: RelatedWhy[] = [];
 
-  const pick = (cands: EventRoute[], limit: number) => {
+  const pick = (cands: EventRoute[], limit: number, kind: RelatedWhy) => {
     const sorted = cands
       .filter((x) => !seen.has(x.slug))
       .sort((a, b) => Date.parse(a.event.startsAt) - Date.parse(b.event.startsAt));
@@ -29,6 +33,7 @@ export function related(
       if (out.length >= 6 || limit <= 0) break;
       seen.add(x.slug);
       out.push(x);
+      why.push(kind);
       limit--;
     }
   };
@@ -37,6 +42,7 @@ export function related(
     pick(
       upcoming.filter((x) => x.event.venue === e.venue),
       2,
+      'venue',
     );
   }
 
@@ -48,6 +54,7 @@ export function related(
         return day === selfDay;
       }),
       2,
+      'day',
     );
   }
 
@@ -61,9 +68,10 @@ export function related(
         return interval(x.event, tz)[0] >= minStart;
       }),
       6 - out.length,
+      'list',
     );
   }
 
   const area = e.area ? areaDef(e.area) : null;
-  return { rows: out.slice(0, 6), list, area };
+  return { rows: out.slice(0, 6), why: why.slice(0, 6), list, area };
 }

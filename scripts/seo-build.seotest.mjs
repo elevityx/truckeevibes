@@ -305,7 +305,7 @@ test('A2-3 head, facts card, actions, breadcrumb and related follow the mockup',
   assert.match(f1, /<p class="ep-sum[^"]*">Synthetic summary/);
   // Facts: a card with the Lists chip (icon + name) linking to the list.
   assert.match(f1, /<dl class="kv ep-facts">/);
-  assert.match(factsBlock(f1), /<a class="ep-lchip" href="\/music\/"><span class="ink-music"[^>]*><svg[\s\S]*?<\/svg><\/span>Music<\/a>/);
+  assert.match(factsBlock(f1), /<a class="ep-lchip" href="\/music\/"><span class="ep-lchip-in"><span class="ink-music"[^>]*><svg[\s\S]*?<\/svg><\/span>Music<\/span><\/a>/);
   // Actions: primary full width, Add to calendar / Tickets / Directions two-up, Share full width, then the text link.
   const acts = epActs(f1);
   assert.match(acts, /^<a class="btn ep-primary"[^>]*>[\s\S]*More info at example\.org<\/a><button[^>]*>[\s\S]*Add to calendar<\/button><a class="btn ghost"[^>]*>[\s\S]*Tickets<\/a><a class="btn ghost"[^>]*>[\s\S]*Directions<\/a><button[^>]*class="btn share[^"]*"/);

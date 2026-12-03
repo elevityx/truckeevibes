@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const files = ['src/app/globals.css', 'src/components/list/list.css', 'src/components/event/event.css'];
+const files = ['src/app/globals.css', 'src/components/list/list.css', 'src/components/list/shared.css', 'src/components/event/event.css'];
 
 describe('AC-S1-05 public CSS has no raw color literals', () => {
   for (const f of files) {

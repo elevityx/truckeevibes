@@ -1,102 +1,78 @@
-.ep-page {
-  display: grid;
-  gap: var(--space-4);
-  margin-top: var(--space-3);
+/* Event page (/e/<slug>/): layout from the approved SEO mockup v4 (seo-mockup.html: .main, .evgrid, .ehead, .facts, .acts, .side).
+   Tokens only (src/styles/tokens.css); the date chip, .kv, .eacts, .elinks, .btn svg and the tag row come from list/shared.css. */
+.ep-page{padding:20px 0 var(--space-8); min-width:0}
+
+/* Breadcrumb: Home › Music › Title */
+.ep-crumb{display:flex; flex-wrap:wrap; gap:6px; margin:0 0 var(--space-4); padding:0; list-style:none; font-size:var(--fs-meta); line-height:var(--lh-meta); color:var(--ink-muted)}
+.ep-crumb li{display:flex; gap:6px; min-width:0; overflow-wrap:anywhere}
+.ep-crumb li + li::before{content:"\203A"}
+.ep-crumb a{text-underline-offset:2px}
+
+/* Banners (above the head) */
+.ep-banner{margin:0 0 var(--space-4); padding:var(--space-3) 14px; border-radius:var(--radius-md); border:1.5px solid; font-weight:700}
+.ep-banner.cancel{border-color:var(--danger); color:var(--danger); background:var(--surface)}
+.ep-banner.ended{border-color:var(--line-strong); color:var(--ink); background:var(--surface-raised)}
+
+/* Main column + related aside: one column on phones; from 1024 px the aside is a 360 px right column. */
+.ep-grid{display:grid; grid-template-columns:minmax(0,1fr); gap:28px}
+.ep-main{min-width:0}
+@media (min-width:1024px){
+  .ep-grid{grid-template-columns:minmax(0,1fr) 360px; gap:var(--space-12); align-items:start}
 }
-@media (min-width: 1024px) {
-  .ep-layout {
-    display: grid;
-    grid-template-columns: 1fr min(22rem, 32vw);
-    gap: var(--space-5);
-    align-items: start;
-  }
+
+/* Head: date chip(s) + title, when line, tags */
+.ep-head{display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--space-4); align-items:start}
+.ep-chips{display:flex; flex-direction:column; gap:6px}
+.ep-page .dchip.x2{width:72px; height:80px; gap:2px; border-radius:var(--radius-md)}
+.ep-page .dchip.x2 .mo{font-size:var(--fs-eyebrow); letter-spacing:.06em}
+.ep-page .dchip.x2 .dd{font-size:calc(var(--fs-date-day) + 12px); line-height:1}
+.ep-page .dchip.x2 .wd{font-size:var(--fs-eyebrow)}
+.ep-headt{min-width:0}
+.ep-title{overflow-wrap:anywhere}
+.ep-when{margin:6px 0 0; color:var(--ink-muted); font-size:var(--fs-control); line-height:var(--lh-control)}
+.ep-head .etags{margin-top:var(--space-2)}
+@media (min-width:760px){
+  .ep-page .dchip.x2{width:88px; height:96px}
+  .ep-page .dchip.x2 .dd{font-size:calc(var(--fs-date-day) + 20px)}
+  .ep-title{font-size:calc(var(--fs-h1) + 4px); line-height:calc(var(--lh-h1) + 4px)}
 }
-.ep-crumb {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-  font-size: var(--text-small-size);
-  color: var(--ink-muted);
-}
-.ep-crumb li + li::before {
-  content: ' › ';
-}
-.ep-crumb a {
-  text-decoration: none;
-}
-.ep-banner {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--wash);
-  font-size: var(--text-small-size);
-}
-.ep-head {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--space-3);
-  align-items: start;
-}
-.ep-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.ep-title {
-  margin: 0;
-  font-size: var(--text-display-size);
-  line-height: var(--text-display-line);
-}
-.ep-when {
-  margin: var(--space-1) 0 0;
-  color: var(--ink-muted);
-  font-size: var(--text-small-size);
-}
-.ep-facts {
-  margin: var(--space-3) 0 0;
-}
-.ep-facts dt {
-  font-size: var(--text-small-size);
-  color: var(--ink-muted);
-  margin-top: var(--space-2);
-}
-.ep-facts dd {
-  margin: var(--space-1) 0 0;
-}
-.ep-list-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.ep-acts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
-}
-.ep-acts .share {
-  width: 100%;
-}
-.ep-related {
-  margin-top: var(--space-4);
-}
-@media (min-width: 1024px) {
-  .ep-related {
-    margin-top: 0;
-  }
-}
-.ep-related ul {
-  list-style: none;
-  padding: 0;
-  margin: var(--space-2) 0 0;
-  display: grid;
-  gap: var(--space-2);
-}
-.ep-source {
-  margin-top: var(--space-3);
-  font-size: var(--text-small-size);
-  color: var(--ink-muted);
-}
+
+/* Facts: a card with the two-column label/value grid */
+.ep-facts{margin:20px 0 0; padding:var(--space-4); gap:var(--space-2) 18px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-md);
+  font-size:var(--fs-body); line-height:var(--lh-body)}
+.ep-facts dt{color:var(--ink)}
+.ep-addr{display:block; color:var(--ink-muted); font-size:var(--fs-small); line-height:var(--lh-small)}
+.ep-lists{display:flex; flex-wrap:wrap; gap:0 6px}
+/* The chip looks small (mockup .lchip); its link box is 44 px tall for touch, pulled back into the row with negative margins. */
+.ep-lchip{display:inline-flex; align-items:center; min-height:44px; margin-block:-8px; text-decoration:none; color:var(--ink)}
+.ep-lchip-in{display:inline-flex; align-items:center; gap:6px; padding:2px var(--space-2); background:var(--surface); border:1.5px solid var(--line-strong);
+  border-radius:var(--radius-sm); font-size:var(--fs-small); line-height:22px; font-weight:700}
+.ep-lchip-in > span{display:inline-flex; width:18px; height:18px}
+.ep-lchip-in svg{width:100%; height:100%; display:block}
+
+/* Summary at body size */
+.ep-sum{margin:var(--space-4) 0 0; color:var(--ink)}
+
+/* Actions: primary and Share span both columns; the others sit two-up */
+.ep-acts{margin-top:18px; gap:10px}
+.ep-acts .btn{width:100%; min-width:0}
+.ep-acts .ep-primary,.ep-acts .ep-wide,.ep-acts .ep-copied{grid-column:1 / -1}
+.ep-copied{margin:0}
+.ep-copied:empty{display:none}
+.ep-links{margin-top:var(--space-1)}
+.ep-source{margin:10px 0 0}
+
+/* Related aside */
+.ep-rel-h{margin:0 0 10px; padding-bottom:var(--space-2); border-bottom:2px solid var(--ink)}
+.ep-rrow{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:center; min-height:56px; padding:10px 14px;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-md); color:var(--ink); text-decoration:none;
+  transition:border-color 120ms var(--motion-ease)}
+@media (hover:hover) and (pointer:fine){ .ep-rrow:hover{border-color:var(--line-strong)} }
+.ep-rtext{display:flex; flex-direction:column; min-width:0}
+.ep-why{font-size:var(--fs-tag); line-height:14px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-muted)}
+.ep-rtitle{margin:2px 0; font-size:var(--fs-row-title); line-height:var(--lh-row-title); font-weight:var(--fw-row-title); overflow-wrap:anywhere}
+.ep-rmeta{font-variant-numeric:tabular-nums}
+.ep-chev{display:block; width:20px; height:20px; color:var(--ink-muted)}
+.ep-chev svg{width:100%; height:100%; display:block}
+.ep-more{display:flex; flex-wrap:wrap; gap:0 18px; margin:var(--space-2) 0 0; font-weight:700}
+.ep-more a{display:inline-flex; align-items:center; min-height:44px}

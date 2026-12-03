@@ -9,20 +9,20 @@ export default function StatusBanner({ state, e }: { state: EventPageState; e: V
     const list = listSlug ? LISTS.find((l) => l.slug === listSlug) : null;
     if (list) {
       return (
-        <p className="ep-banner">
+        <p className="ep-banner ended">
           This event has ended. See what&apos;s coming up in <a href={list.path}>{list.label}</a>.
         </p>
       );
     }
     return (
-      <p className="ep-banner">
+      <p className="ep-banner ended">
         This event has ended. <Link href="/">See what&apos;s on</Link>
       </p>
     );
   }
   if (state === 'cancelled' || state === 'cancelled-ended') {
     return (
-      <p className="ep-banner">
+      <p className="ep-banner cancel">
         Cancelled. This date is not happening. Check the organizer&apos;s page for other dates.
       </p>
     );
