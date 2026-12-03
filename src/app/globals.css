@@ -81,6 +81,14 @@ a{color:var(--river); text-decoration:underline; text-underline-offset:3px}
 /* A button that reads as a link (footer "Get our picks by email", list and newsletter pages). */
 .linkbtn{display:inline-flex; align-items:center; background:none; border:0; color:var(--river); font:inherit; font-weight:700; cursor:pointer; padding:0; min-height:44px; text-decoration:underline; text-underline-offset:3px}
 .foot > .nl-entry{justify-self:start}
+/* Lists and Areas (SEO A3-2, mockup v4 .fcols): two headed columns at every width; from 760 px they take the left half (the mockup's
+   4-column grid, whose other two columns are the site links row above). Links are inline text in 28 px lines (target size). */
+.foot-index{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--space-4)}
+.foot-h{margin:0 0 6px; font-size:var(--fs-eyebrow); line-height:var(--lh-eyebrow); font-weight:var(--fw-eyebrow); letter-spacing:var(--ls-eyebrow); text-transform:uppercase; color:var(--ink-muted)}
+.foot-index ul{margin:0; padding:0; list-style:none}
+.foot-index li{line-height:28px}
+.foot .foot-index a{display:inline; min-height:0; color:var(--ink); text-decoration:none}
+@media (min-width:760px){ .foot-index{grid-template-columns:repeat(4, minmax(0, 1fr))} }
 
 /* Content pages (About, Sources, Bot): the text block is 760 px wide, left-aligned inside the 1120 px .wrap. */
 .pg{padding-top:28px; max-width:760px}
