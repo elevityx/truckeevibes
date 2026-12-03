@@ -67,15 +67,15 @@ export function areaTitle(a: Pick<AreaDef, 'label'>): string {
 }
 
 function withCount(lead: string, n: number, last: string | null): string {
-  return n > 0 && last ? `${lead} ${n} upcoming events through ${monthDay(last)}.` : lead;
+  return n > 0 && last ? `${lead} ${n} upcoming ${n === 1 ? 'event' : 'events'} through ${monthDay(last)}.` : lead;
 }
 
-/** The list lede, then "{n} upcoming events through {Mon D}."; n = 0: the lede alone. */
+/** The list lede, then "{n} upcoming events through {Mon D}." ("1 upcoming event", A3-4); n = 0: the lede alone. */
 export function listDescription(l: Pick<ListDef, 'lede'>, n: number, last: string | null): string {
   return withCount(l.lede, n, last);
 }
 
-/** The area intro, then "{n} upcoming events through {Mon D}."; n = 0: the intro alone. */
+/** The area intro, then "{n} upcoming events through {Mon D}." ("1 upcoming event", A3-4); n = 0: the intro alone. */
 export function areaDescription(a: Pick<AreaDef, 'intro'>, n: number, last: string | null): string {
   return withCount(a.intro, n, last);
 }
