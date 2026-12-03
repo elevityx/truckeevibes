@@ -71,7 +71,10 @@ describe('AC-R1a-07 header [build-time]', () => {
     expect(readFileSync(join(REPO_ROOT, 'src/components/layout/ListsMenu.tsx'), 'utf8')).toMatch(/return null;?/);
     const header = /<header[\s\S]*?<\/header>/.exec(h())[0];
     expect(header).not.toContain('>Lists<');
-    expect(h()).not.toContain('>Lists<');
+    // SEO A3-2: the footer's "Lists" column heading is the only other "Lists" on the page (no menu anywhere else).
+    expect(h().replace(/<footer[\s\S]*?<\/footer>/, '')).not.toContain('>Lists<');
+    expect(/<footer[\s\S]*?<\/footer>/.exec(h())[0].match(/>Lists</g)).toEqual(['>Lists<']);
+    expect(h()).toContain('<h2 class="foot-h">Lists</h2>');
   });
 });
 
