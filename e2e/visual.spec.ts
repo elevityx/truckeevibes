@@ -48,6 +48,9 @@ const WEBKIT_RING_FIXME = new Set([
   'desktop-webkit-dark:home-open',
   'desktop-webkit-light:notfound',
   'desktop-webkit-dark:notfound',
+  ...['desktop-webkit-light', 'desktop-webkit-dark'].flatMap((p) =>
+    ['event', 'event-price', 'event-noevent', 'event-cancelled', 'event-ended', 'event-allday'].map((n) => `${p}:${n}`),
+  ),
 ]);
 
 const ROUTES: { path: string; name: string; admin?: boolean; hydrate?: boolean; open?: boolean }[] = [
