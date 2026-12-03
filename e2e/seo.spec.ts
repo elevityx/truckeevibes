@@ -13,7 +13,7 @@ test.describe('AC-SEO-S3-15 redirects and 404', () => {
   test('unknown slug serves 404 page', async ({ page }) => {
     const res = await page.goto(`${SEO}/e/never-seen-abc123/`);
     expect(res?.status()).toBe(404);
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await expect(page.locator('meta[name="robots"][content="noindex, nofollow"]')).toBeAttached();
   });
 });
 
