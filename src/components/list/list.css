@@ -23,10 +23,10 @@
 /* Route pages (SEO S5, SD7): no hidden copies; the stack reserves the tallest head (every list head, every area head, the home head)
    measured at the narrowest width of each range in Chromium and WebKit (scripts/measure-hero.mjs), rounded up to 4 px. */
 .hero-stack.fixed{min-height:var(--hero-h)}
-.lp{--hero-h:0px}
-@media (min-width:375px){ .lp{--hero-h:0px} }
-@media (min-width:760px){ .lp{--hero-h:0px} }
-@media (min-width:1024px){ .lp{--hero-h:0px} }
+.lp{--hero-h:164px}
+@media (min-width:375px){ .lp{--hero-h:144px} }
+@media (min-width:760px){ .lp{--hero-h:128px} }
+@media (min-width:1024px){ .lp{--hero-h:108px} }
 @media (min-width:760px){
   .hero-sec{padding:28px 0 20px}
   .hero-sec .rule{margin:var(--space-3) 0 var(--space-4)}
