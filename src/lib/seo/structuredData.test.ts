@@ -115,8 +115,14 @@ describe('AC-SEO-S3-03 eventEligible', () => {
     const r = route(slug);
     if (slug !== 'example-ended-show-aa0101' && slug !== 'example-cancelled-old-aa0103') {
       expect(isIndexableState(r.state)).toBe(true);
-      if (slug !== 'example-online-talk-aa0007' && slug !== 'example-venue-only-aa0008') {
+      // F7 is the no-venue rule; every other indexable case (F5, F6, F8, F9) has a venue, so null comes from its own rule.
+      if (slug !== 'example-online-talk-aa0007') {
         expect(r.event.venue).toBeTruthy();
+      }
+      if (slug === 'example-venue-only-aa0008') {
+        expect(r.event.venue).toBe('Example Room');
+        expect(r.event.address).toBeNull();
+        expect(r.event.town).toBeNull();
       }
     }
     expect(eventJsonLd(r)).toBeNull();
@@ -167,6 +173,38 @@ describe('AC-SEO-S3-04 eventJsonLd properties', () => {
 
   it('paid has no offers', () => {
     expect((eventJsonLd(route('example-paid-night-aa0002')) as { offers?: unknown }).offers).toBeUndefined();
+  });
+
+  it('donation and unknown price have no offers (A2-8)', () => {
+    const f1 = route('example-free-show-aa0001');
+    for (const priceKind of ['donation', 'unknown'] as const) {
+      const r: EventRoute = { ...f1, event: { ...f1.event, priceKind } };
+      const o = eventJsonLd(r) as { offers?: unknown } | null;
+      expect(o).not.toBeNull();
+      expect(o!.offers).toBeUndefined();
+    }
+  });
+
+  it('no Event object anywhere in the fixture carries a banned key, at any depth (A2-8)', () => {
+    const hits: string[] = [];
+    const sweep = (v: unknown, path: string) => {
+      if (Array.isArray(v)) v.forEach((x, i) => sweep(x, `${path}[${i}]`));
+      else if (v && typeof v === 'object') {
+        for (const [k, x] of Object.entries(v)) {
+          if (banned.includes(k)) hits.push(`${path}.${k}`);
+          sweep(x, `${path}.${k}`);
+        }
+      }
+    };
+    let n = 0;
+    for (const [slug, r] of routes()) {
+      const o = eventJsonLd(r);
+      if (!o) continue;
+      n++;
+      sweep(o, slug);
+    }
+    expect(n).toBeGreaterThanOrEqual(20);
+    expect(hits).toEqual([]);
   });
 
   it('never includes banned keys; geo only with both coordinates', () => {

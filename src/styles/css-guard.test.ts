@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const files = ['src/app/globals.css', 'src/components/list/list.css'];
+const files = ['src/app/globals.css', 'src/components/list/list.css', 'src/components/event/event.css'];
 
 describe('AC-S1-05 public CSS has no raw color literals', () => {
   for (const f of files) {
@@ -46,5 +46,15 @@ describe('AC-S3-21 hover guard', () => {
       }
       expect(css.includes(':hover'), f).toBe(false);
     }
+  });
+});
+describe('SEO A2-2 event.css uses only defined tokens', () => {
+  it('every var(--x) in event.css is defined in src/styles/tokens.css', () => {
+    const tokens = readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+    const defined = new Set([...tokens.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+    const css = readFileSync(join(process.cwd(), 'src/components/event/event.css'), 'utf8');
+    const used = [...new Set([...css.matchAll(/var\(\s*(--[a-z0-9-]+)/g)].map((m) => m[1]))];
+    expect(used.length).toBeGreaterThan(10);
+    expect(used.filter((v) => !defined.has(v))).toEqual([]);
   });
 });

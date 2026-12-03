@@ -127,6 +127,18 @@ for (const r of ROUTES) {
     const serious = axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
 
+    // (g) SEO A2-1: event pages load the shared list styles (date chip tile, 20 px button icons), so the page is never unstyled.
+    if (r.name.startsWith('event')) {
+      const look = await page.evaluate(() => ({
+        chips: [...document.querySelectorAll<HTMLElement>('.dchip')].map((el) => getComputedStyle(el).backgroundColor),
+        icons: [...document.querySelectorAll<SVGElement>('.btn svg')].map((el) => el.getBoundingClientRect().height),
+      }));
+      expect(look.chips.length).toBeGreaterThan(0);
+      for (const bg of look.chips) expect(['rgba(0, 0, 0, 0)', 'transparent']).not.toContain(bg);
+      for (const h of look.icons) expect(h).toBe(20);
+      if (r.name !== 'event-ended') expect(look.icons.length).toBeGreaterThan(0);
+    }
+
     // (d) no CSP violations, no console errors
     expect(await page.evaluate(() => (window as unknown as { __csp: number }).__csp)).toBe(0);
     expect(problems).toEqual([]);

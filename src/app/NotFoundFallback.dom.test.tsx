@@ -64,6 +64,33 @@ describe('AC-SEO-S3-15 NotFoundFallback', () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it('does nothing for a path outside /e/ (A2-8)', async () => {
+    listEventsWithMeta.mockResolvedValue({
+      events: [{ id: '00000000-0000-4000-8000-000000000005', slug: 'example-event-05' }],
+      truncated: false,
+    });
+    mount('/x/example-event-05/');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(listEventsWithMeta).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a slug that is not lowercase-kebab ("Bad Slug") (A2-8)', async () => {
+    listEventsWithMeta.mockResolvedValue({
+      events: [{ id: '00000000-0000-4000-8000-000000000005', slug: 'Bad Slug' }],
+      truncated: false,
+    });
+    for (const p of ['/e/Bad Slug/', '/e/Bad%20Slug/', '/e/BadSlug/']) {
+      mount(p);
+      await new Promise((r) => setTimeout(r, 20));
+      act(() => root.unmount());
+      container.remove();
+    }
+    mount('/'); // afterEach unmounts this one
+    expect(listEventsWithMeta).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it('does nothing when Supabase not configured', () => {
     mockConfigured = false;
     mount('/e/example-event-05/');

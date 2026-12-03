@@ -28,13 +28,24 @@ test.describe('AC-SEO-S3-16 event page network and actions', () => {
     expect(bad).toEqual([]);
   });
 
-  test('share copies event URL', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  // A2-9: every engine. WebKit has no 'clipboard-write' permission, so the clipboard is stubbed (and navigator.share removed, so the
+  // copy path runs); the permission grant stays on Chromium only.
+  test('share copies event URL', async ({ page, context, browserName }) => {
+    if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.addInitScript(() => {
+      const w = window as unknown as { __copied: string[] };
+      w.__copied = [];
+      Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async (t: string) => void w.__copied.push(t) },
+        configurable: true,
+      });
+    });
     await page.goto(`${SEO}/e/example-free-show-aa0001/`);
     await page.getByRole('button', { name: 'Share' }).click();
     await expect(page.getByText('Link copied')).toBeVisible();
-    const text = await page.evaluate(() => navigator.clipboard.readText());
-    expect(text).toBe('https://truckeevibes.com/e/example-free-show-aa0001/');
+    const copied = await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
+    expect(copied).toEqual(['https://truckeevibes.com/e/example-free-show-aa0001/']);
   });
 
   test('F1 Add to calendar ics UID uses event id', async ({ page }) => {

@@ -116,11 +116,19 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
       'http://127.0.0.1:4173/e/example-event-05/',
     ]);
     expect(rc.collect.settings?.preset ?? 'mobile').not.toBe('desktop');
-    expect(rc.assert.assertions['largest-contentful-paint']).toEqual(['warn', { maxNumericValue: 2500, aggregationMethod: 'median' }]) // warn: local median is 2.7-2.8 s (framework floor 2.4 s); see the PR description;
-    expect(rc.assert.assertions['label-content-name-mismatch']).toEqual(['error', { minScore: 1 }]);
+    // SEO A2-6: assertMatrix. `.*` keeps the site-wide gates; `.*/e/.*` adds SEO = 1 (median) for event pages (AC-SEO-S3-20).
+    expect(rc.assert.assertions).toBeUndefined();
+    const m = rc.assert.assertMatrix;
+    expect(m.map((x) => x.matchingUrlPattern)).toEqual(['.*', '.*/e/.*']);
+    const all = m[0].assertions;
+    expect(all['largest-contentful-paint']).toEqual(['warn', { maxNumericValue: 2500, aggregationMethod: 'median' }]) // warn: local median is 2.7-2.8 s (framework floor 2.4 s); see the PR description;
+    expect(all['label-content-name-mismatch']).toEqual(['error', { minScore: 1 }]);
     for (const c of ['performance', 'accessibility', 'best-practices', 'seo']) {
-      expect(rc.assert.assertions[`categories:${c}`]).toEqual(['error', { minScore: 0.9, aggregationMethod: 'median' }]);
+      expect(all[`categories:${c}`]).toEqual(['error', { minScore: 0.9, aggregationMethod: 'median' }]);
     }
+    expect(m[1].assertions).toEqual({ 'categories:seo': ['error', { minScore: 1, aggregationMethod: 'median' }] });
+    expect(new RegExp(m[1].matchingUrlPattern).test('http://127.0.0.1:4173/e/example-event-05/')).toBe(true);
+    expect(new RegExp(m[1].matchingUrlPattern).test('http://127.0.0.1:4173/')).toBe(false);
   });
   it('check:repo includes the token check', () => expect(scripts['check:repo']).toContain('node scripts/build-tokens.mjs --check'));
   it('vitest include equals the r2 value plus the W0 functions/widget globs', () => {
