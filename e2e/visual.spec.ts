@@ -334,7 +334,8 @@ test.describe('R1b home layout', () => {
   test('the sheet opens from a row', async ({ page }) => {
     await page.clock.install({ time: NOW });
     await page.goto('/');
-    await page.locator('button.drow').first().click();
+    await page.waitForSelector('.lp[data-hydrated="1"]');
+    await page.locator('a.drow').first().click();
     await expect(page.getByRole('dialog', { name: 'Event details' })).toBeVisible();
   });
 });

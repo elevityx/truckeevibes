@@ -175,6 +175,7 @@
 .later-rule{flex:1; height:1px; background:var(--line)}
 .later > .btn{justify-self:stretch; justify-content:center}
 @media (min-width:760px){.later > .btn{justify-self:start}}
+a.drow,a.card.pick{color:inherit; text-decoration:none}
 .drow{position:relative; overflow:hidden; width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-3); align-items:center; text-align:left; min-height:56px; padding:var(--space-2) var(--space-3);
   background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-md); color:var(--ink); font:inherit; cursor:pointer; text-decoration:none; transition:border-color 120ms var(--motion-ease)}
 @media (hover:hover) and (pointer:fine){ .drow:hover{border-color:var(--line-strong)} }
@@ -225,6 +226,9 @@
 .sheet-h .etitle{font-size:var(--fs-h2); line-height:var(--lh-h2); font-weight:var(--fw-h2)}
 .iconbtn{flex:none; width:44px; height:44px; display:grid; place-items:center; border-radius:50%; border:1px solid var(--line); background:var(--ground); color:var(--ink); cursor:pointer}
 .iconbtn svg{width:20px; height:20px}
+.openpage{display:flex; align-items:center; gap:var(--space-2); min-height:44px; font-weight:700; color:var(--river); text-decoration:none}
+.openpage svg{width:20px; height:20px; flex:none}
+.openpage .chev{margin-left:auto; width:18px; height:18px; color:var(--ink-muted)}
 .ehead{display:flex; gap:var(--space-4); align-items:flex-start}
 .ehead-t{min-width:0; display:flex; flex-direction:column; gap:6px}
 .ewhenl{margin:0; font-size:var(--fs-control); line-height:var(--lh-control); color:var(--ink)}

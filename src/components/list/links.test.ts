@@ -119,7 +119,7 @@ describe('AC-SEO-S4-01 event page links', () => {
       altKey: false,
       defaultPrevented: false,
       ...o,
-    } as ReactMouseEvent);
+    } as unknown as ReactMouseEvent);
 
   it('isPlainClick is true for a plain left click', () => {
     expect(plain()).toBe(true);

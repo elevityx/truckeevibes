@@ -3,7 +3,7 @@ import type { VibeEvent } from '@/lib/data/types';
 import EventGlyph from './EventGlyph';
 import { ChevIcon } from './icons';
 import { ACCESS_TAG_LABELS } from '@/lib/categories';
-import { townOf } from './links';
+import { eventPagePath, isPlainClick, townOf } from './links';
 import type { RowTone } from '@/lib/lists';
 import { isFar, timeParts, timeText, whenLine } from './when';
 
@@ -14,7 +14,7 @@ interface RowProps {
   picked?: boolean;
   /** Icon tone (rowList); default 'other'. */
   tone?: RowTone;
-  onOpen(id: string): void;
+  onOpen(id: string, from?: HTMLElement): void;
 }
 
 /** "Example Ale Works - Example Public House" -> "Example Ale Works". */
@@ -37,10 +37,15 @@ export const EventRow = memo(function EventRow({ e, tz, picked = false, tone = '
   const a21 = e.age === '21_plus';
   const a18 = e.age === '18_plus';
   return (
-    <button
-      type="button"
+    <a
       className={`drow${picked ? ' pick' : ''}`}
-      onClick={() => onOpen(e.id)}
+      href={eventPagePath(e.slug)}
+      onClick={(ev) => {
+        if (isPlainClick(ev)) {
+          ev.preventDefault();
+          onOpen(e.id, ev.currentTarget);
+        }
+      }}
     >
       <span className="t">
         {timeParts(timeText(e, tz)).map((p, k) => (
@@ -84,6 +89,6 @@ export const EventRow = memo(function EventRow({ e, tz, picked = false, tone = '
         {a18 ? ', 18 and over' : ''}
         {far ? ', worth the drive' : ''}
       </span>
-    </button>
+    </a>
   );
 });

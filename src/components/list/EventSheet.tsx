@@ -8,7 +8,8 @@ import AlsoOn, { alsoOn } from './AlsoOn';
 import DateChip from './DateChip';
 import { buildIcs, icsFileName } from './ics';
 import { CalIcon, DirIcon, ShareIcon, TicketIcon, WebIcon, XIcon } from './icons';
-import { directionsUrl, eventShareUrl, googleCalendarUrl, hasPlace, placeLine, safeWebsite } from './links';
+import { ChevIcon, PageIcon } from './icons';
+import { directionsUrl, eventPagePath, eventPageUrl, googleCalendarUrl, hasPlace, placeLine, safeWebsite } from './links';
 import { agesText, isFar, priceText, sheetWhenLine } from './when';
 
 interface Props {
@@ -23,6 +24,7 @@ interface Props {
   onOpenEvent(id: string): void;
   onClose(): void;
   onToast(msg: string): void;
+  returnFocusTo?: HTMLElement | null;
 }
 
 /** Download the event as a calendar file. A blob URL made from our own generated text; nothing is injected as HTML. */
@@ -38,7 +40,7 @@ function downloadIcs(e: VibeEvent) {
 }
 
 /** Event details. Every data string renders as React text; links pass through safeWebsite or are built from our own URLs. */
-export default function EventSheet({ event: e, events, now, tz, pickLine = null, onOpenEvent, onClose, onToast }: Props) {
+export default function EventSheet({ event: e, events, now, tz, pickLine = null, onOpenEvent, onClose, onToast, returnFocusTo = null }: Props) {
   const organizer = safeWebsite(e.url) ?? safeWebsite(e.ticketUrl);
   const tickets = safeWebsite(e.ticketUrl);
   const price = priceText(e);
@@ -47,7 +49,7 @@ export default function EventSheet({ event: e, events, now, tz, pickLine = null,
   const cats = e.categories.slice(0, 2).map((c) => CATEGORY_LABELS[c]).filter(Boolean);
 
   const share = async () => {
-    const url = eventShareUrl(publicEnv.siteUrl, e.id);
+    const url = eventPageUrl(publicEnv.siteUrl, e.slug);
     try {
       if (typeof navigator.share === 'function') {
         await navigator.share({ title: e.title, url });
@@ -61,7 +63,7 @@ export default function EventSheet({ event: e, events, now, tz, pickLine = null,
   };
 
   return (
-    <Sheet label="Event details" onClose={onClose}>
+    <Sheet label="Event details" onClose={onClose} returnFocusTo={returnFocusTo}>
       <div className="sheet-in esheet">
         <div className="sheet-top">
           <p className="eyebrow">Event</p>
@@ -87,6 +89,13 @@ export default function EventSheet({ event: e, events, now, tz, pickLine = null,
             </p>
           </div>
         </div>
+        <a className="openpage" href={eventPagePath(e.slug)}>
+          <PageIcon />
+          Open the event page
+          <span className="chev" aria-hidden="true">
+            <ChevIcon />
+          </span>
+        </a>
         {pickLine && <p className="pickline">{pickLine}</p>}
         <dl className="kv">
           <dt>Where</dt>
@@ -119,7 +128,7 @@ export default function EventSheet({ event: e, events, now, tz, pickLine = null,
         {e.summary && <p className="small edesc">{e.summary}</p>}
         <div className="eacts">
           {organizer && (
-            <a className="btn" href={organizer} target="_blank" rel="nofollow ugc noopener noreferrer">
+            <a className="btn" href={organizer} target="_blank" rel="nofollow noopener">
               <WebIcon />
               Organizer&apos;s page
             </a>
@@ -142,7 +151,7 @@ export default function EventSheet({ event: e, events, now, tz, pickLine = null,
         <p className="elinks">
           <a href={googleCalendarUrl(e, tz)} target="_blank" rel="noopener noreferrer">Google Calendar</a>
           {tickets && tickets !== organizer && (
-            <a className="btn ghost" href={tickets} target="_blank" rel="nofollow ugc noopener noreferrer">
+            <a className="btn ghost" href={tickets} target="_blank" rel="nofollow noopener">
               <TicketIcon />
               Tickets
             </a>

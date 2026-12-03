@@ -23,6 +23,8 @@ import { initialLoad, liveFailedLoad, liveLoaded, retryLoad } from './listLoad';
 import { EmptyState, ErrorState, LoadingState, NoResultsState } from './ListStates';
 import Rail from './Rail';
 import type { Snapshot, SnapshotSource } from './snapshot';
+import { eventPagePath, utmSearch } from './links';
+import { SLUG_RE } from '@/lib/seo/routes';
 import './shared.css';
 import './list.css';
 
@@ -56,6 +58,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
   const [attempt, setAttempt] = useState(0);
   const [liveSources, setLiveSources] = useState<SnapshotSource[] | null>(null);
   const ready = useRef(false);
+  const [sheetOpener, setSheetOpener] = useState<HTMLElement | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   // The floating Filters button only appears once the finder has scrolled out of view (it would sit on the first screen's content).
   const finderRef = useRef<HTMLDivElement>(null);
   const [finderInView, setFinderInView] = useState(true);
@@ -71,6 +75,11 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
   // Filters and ?event= come from the URL after mount (the static export has no search string at build time).
   useEffect(() => {
     const t = setTimeout(() => {
+      const s = new URLSearchParams(window.location.search).get('e');
+      if (s && SLUG_RE.test(s)) {
+        location.replace(eventPagePath(s) + utmSearch(window.location.search));
+        return;
+      }
       setFilters(parseFilters(window.location.search));
       setEventId(new URLSearchParams(window.location.search).get('event'));
       ready.current = true;
@@ -130,12 +139,17 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
     filtersRef.current = filters;
   }, [filters]);
   const open = useCallback(
-    (id: string | null) => {
+    (id: string | null, from?: HTMLElement) => {
+      if (from) setSheetOpener(from);
       setEventId(id);
       writeUrl(filtersRef.current, id);
     },
     [writeUrl],
   );
+
+  useEffect(() => {
+    if (rootRef.current) rootRef.current.dataset.hydrated = '1';
+  }, []);
 
   const def = listBySlug(active) ?? LISTS[0];
   const events = useMemo(() => load.events.map((e) => withSpan(e, TZ)), [load.events]);
@@ -210,7 +224,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
   } else body = <DayGroup events={shown} tz={TZ} now={now} fillEmpty={active === 'all' && nActive === 0} pickedIds={pickedIds} active={active} onOpen={open} />;
 
   return (
-    <div className={`lp${active === 'all' ? '' : ' is-list'}`}>
+    <div ref={rootRef} className={`lp${active === 'all' ? '' : ' is-list'}`}>
       <div className="wrap">
         <Hero now={now} list={def} listCount={listEvents.length} listLast={listLast} hero={model.hero} activeSources={model.activeSources} picksOn={picks.length > 0} />
         <div ref={finderRef}>
@@ -249,7 +263,17 @@ export default function ListApp({ list, initialSnapshot, counts, picks }: Props)
       <FilterButton count={nActive} hidden={view !== 'list' || finderInView} onClick={() => setSheet(true)} />
       {sheet && <FilterSheet state={filters} resultCount={shown.length} onChange={setF} onClose={() => setSheet(false)} />}
       {selected && (
-        <EventSheet event={selected} events={events} now={now} tz={TZ} pickLine={pickLine} onOpenEvent={open} onClose={() => open(null)} onToast={setToast} />
+        <EventSheet
+          event={selected}
+          events={events}
+          now={now}
+          tz={TZ}
+          pickLine={pickLine}
+          onOpenEvent={open}
+          onClose={() => open(null)}
+          onToast={setToast}
+          returnFocusTo={sheetOpener}
+        />
       )}
       {toast && <div className="ltoast" role="status">{toast}</div>}
     </div>

@@ -1,3 +1,4 @@
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { VibeEvent } from '@/lib/data/types';
 import { DEFAULT_LENGTH_MS, addDays } from '@/lib/time/pacific';
 
@@ -75,9 +76,35 @@ export function townOf(address: string): string {
   return parts[1];
 }
 
-/** Link that opens one event's sheet (`/?event=<id>`). */
-export function eventShareUrl(base: string, eventId: string): string {
-  const u = new URL('/', base);
-  u.searchParams.set('event', eventId);
-  return u.toString();
+/** Static event-page path (`/e/<slug>/`, trailing slash per export). */
+export function eventPagePath(slug: string): string {
+  return `/e/${slug}/`;
+}
+
+/** Absolute event-page URL on the site origin. */
+export function eventPageUrl(base: string, slug: string): string {
+  return new URL(eventPagePath(slug), base).toString();
+}
+
+/** True for a plain left click with no modifiers (in-page sheet); modified or non-primary clicks follow the href. */
+export function isPlainClick(ev: ReactMouseEvent): boolean {
+  return (
+    ev.button === 0 &&
+    !ev.metaKey &&
+    !ev.ctrlKey &&
+    !ev.shiftKey &&
+    !ev.altKey &&
+    !ev.defaultPrevented
+  );
+}
+
+/** UTM query string from the current search, or '' if none (newsletter slug links). */
+export function utmSearch(search: string): string {
+  const sp = new URLSearchParams(search);
+  const keep = new URLSearchParams();
+  for (const [k, v] of sp.entries()) {
+    if (/^utm_/i.test(k)) keep.append(k, v);
+  }
+  const q = keep.toString();
+  return q ? `?${q}` : '';
 }

@@ -72,7 +72,7 @@ describe('AC-R1c-CO5 live events read', () => {
     listEventsWithMeta.mockRejectedValue(new Error('network'));
     await mount(props(snap.events));
     expect(listEventsWithMeta).toHaveBeenCalled();
-    expect(box.querySelectorAll('button.drow').length).toBeGreaterThan(0);
+    expect(box.querySelectorAll('a.drow').length).toBeGreaterThan(0);
     expect(text()).toContain('Showing events as of');
     expect(text()).toContain('We could not reach the server, so this list may be out of date.');
     expect(text()).not.toContain("Couldn't load the list");
@@ -82,7 +82,7 @@ describe('AC-R1c-CO5 live events read', () => {
     await mount(props([]));
     expect(text()).toContain("Couldn't load the list");
     expect(text()).toContain('Try again');
-    expect(box.querySelectorAll('button.drow')).toHaveLength(0);
+    expect(box.querySelectorAll('a.drow')).toHaveLength(0);
   });
   it('resolves: the live rows replace the snapshot and no notice shows', async () => {
     const live = snap.events.slice(0, 3).map((e, i) => ({ ...e, title: `Live row ${i}` }));
@@ -190,7 +190,7 @@ describe('FinderBar in the page', () => {
     expect(window.location.search).toBe('');
     await act(async () => { vi.advanceTimersByTime(260); });
     expect(window.location.search).toBe('?q=Sunday+Market');
-    const titles = [...box.querySelectorAll('button.drow strong')].map((n) => n.textContent);
+    const titles = [...box.querySelectorAll('a.drow strong')].map((n) => n.textContent);
     expect(titles.length).toBeGreaterThan(0);
     expect(titles.every((t) => t === 'Example Sunday Market')).toBe(true);
   });
