@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { main, type BuildDeps } from './build-snapshot';
+import { readManifest } from '../src/lib/data/manifestFile';
 
 const REPO = join(import.meta.dirname, '..');
 const SNAP = join(REPO, 'scripts/fixtures/snapshot-seo.json');
@@ -252,6 +253,19 @@ describe('AC-SEO-S2-05 build-snapshot main()', () => {
     );
     expect(await main(deps)).toBe(0);
     expect(prev).not.toHaveBeenCalled();
+    restore();
+  });
+});
+describe('manifest round trip (S2 fix: written file must parse back)', () => {
+  it('the .build/event-pages.json main() writes is read back by readManifest with every page', async () => {
+    const { deps, root, restore } = makeDeps({ SNAPSHOT_FIXTURE: SNAP, MANIFEST_FIXTURE: MAN });
+    expect(await main(deps)).toBe(0);
+    const written = JSON.parse(readFileSync(join(root, '.build/event-pages.json'), 'utf8'));
+    expect(written.v).toBe(1);
+    const m = readManifest(join(root, '.build/event-pages.json'));
+    expect(m.pageTotal).toBe(written.pageTotal);
+    expect(m.pages.length).toBe(written.pages.length);
+    expect(m.pages.length).toBeGreaterThan(0);
     restore();
   });
 });

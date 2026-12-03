@@ -196,7 +196,7 @@ export async function main(deps: BuildDeps = REAL): Promise<number> {
   }
 
   deps.mkdir(dirname(MANIFEST_OUT));
-  deps.writeFile(MANIFEST_OUT, JSON.stringify({ builtAt: snapshot.builtAt, ...m }) + '\n');
+  deps.writeFile(MANIFEST_OUT, JSON.stringify({ v: 1, builtAt: snapshot.builtAt, ...m }) + '\n');
   deps.mkdir(dirname(BUILD_INFO));
   deps.writeFile(BUILD_INFO, JSON.stringify({ builtAt: snapshot.builtAt, eventPages: cur.eventPages, redirects: cur.redirects }) + '\n');
 
