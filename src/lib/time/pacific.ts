@@ -57,6 +57,19 @@ export function wallClock(t: number, tz: string): WallClock {
   };
 }
 
+/** `YYYY-MM-DDTHH:MM:00±HH:MM` for schema.org in `tz`. */
+export function isoWithOffset(iso: string, tz: string): string {
+  const t = Date.parse(iso);
+  const w = wallClock(t, tz);
+  const off = offsetMs(t, tz);
+  const sign = off <= 0 ? '-' : '+';
+  const abs = Math.abs(off);
+  const oh = Math.floor(abs / 3_600_000);
+  const om = Math.floor((abs % 3_600_000) / 60_000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${w.year}-${pad(w.month)}-${pad(w.day)}T${pad(w.hour)}:${pad(w.minute)}:00${sign}${pad(oh)}:${pad(om)}`;
+}
+
 /** UTC offset of `tz` at instant `t`, in ms (PDT = -7 h). */
 function offsetMs(t: number, tz: string): number {
   const s = Math.floor(t / 1000) * 1000;
