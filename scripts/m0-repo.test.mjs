@@ -86,7 +86,7 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
   it('test:lhci and test:budget equal the Package scripts table (R1b)', () => {
     // Brand refresh (#116): Lighthouse measures the visual fixture moved to today (redate-fixture.mjs), since it cannot freeze
     // the page clock and the 2026-10-15 fixture collapses after hydration (CLS 0.6) once S5 put the list on the first screen.
-    expect(scripts['test:lhci']).toMatch(/^node scripts\/fixtures\/redate-fixture\.mjs && .*SNAPSHOT_FIXTURE=\.build\/lhci\/snapshot-visual\.json .*PICKS_PATH=\.build\/lhci\/picks-visual\.json npm run build && lhci autorun$/);
+    expect(scripts['test:lhci']).toMatch(/^node scripts\/fixtures\/redate-fixture\.mjs && .*SNAPSHOT_FIXTURE=\.build\/lhci\/snapshot-visual\.json .*MANIFEST_FIXTURE=\.build\/lhci\/event-pages-visual\.json .*PICKS_PATH=\.build\/lhci\/picks-visual\.json npm run build && lhci autorun$/);
     expect(scripts['test:budget']).toBe(
       'node scripts/fixtures/make-big-fixture.mjs --events 700 --seed 1 && SNAPSHOT_FIXTURE=.build/fixture/snapshot-700.json MANIFEST_FIXTURE=.build/fixture/event-pages-700.json npm run build && node --test scripts/html-budget.budget.mjs',
     );
