@@ -44,9 +44,9 @@ describe('AC-R1b-07 EventRow', () => {
     expect(html({ age: '21_plus' })).toMatch(/<span class="sr-only">[^<]*21 and over<\/span>/);
     expect(h.indexOf('class="t"')).toBeLessThan(h.indexOf('class="sr-only"'));
   });
-  it('a button, with the short venue and town', () => {
-    const h = html({});
-    expect(h).toMatch(/^<button type="button" class="drow"/);
+  it('AC-SEO-S4-02 is an anchor to the event page, with the short venue and town', () => {
+    const h = html({ slug: 'example-event-99' });
+    expect(h).toMatch(/^<a class="drow" href="\/e\/example-event-99\/"/);
     expect(h).toContain('Example Ale Works');
     expect(h).not.toContain('Example Public House');
     expect(h).toContain('Truckee');

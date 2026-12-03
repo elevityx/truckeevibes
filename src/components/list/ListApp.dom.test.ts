@@ -142,6 +142,40 @@ describe('AC-R1c-09 sheet shows the pick line', () => {
   });
 });
 
+describe('AC-SEO-S4-04 slug ?e= redirect', () => {
+  it('/?e=<slug>&utm_* redirects to the event page with utm params only', async () => {
+    const replace = vi.spyOn(window.location, 'replace').mockImplementation(() => {});
+    window.history.replaceState(null, '', '/?e=example-event-05&utm_source=newsletter&x=1');
+    listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
+    await mount(props(snap.events));
+    expect(replace).toHaveBeenCalledWith('/e/example-event-05/?utm_source=newsletter');
+    replace.mockRestore();
+  });
+
+  it('/?e=Bad%20Slug stays on /', async () => {
+    const replace = vi.spyOn(window.location, 'replace').mockImplementation(() => {});
+    window.history.replaceState(null, '', '/?e=Bad%20Slug');
+    listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
+    await mount(props(snap.events));
+    expect(replace).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/');
+    replace.mockRestore();
+  });
+});
+
+describe('AC-SEO-S4-02 rows are anchors', () => {
+  it('renders event rows as links to /e/<slug>/', async () => {
+    listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
+    await mount(props(snap.events));
+    const rows = [...box.querySelectorAll('a.drow')];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const a of rows) {
+      const href = a.getAttribute('href') ?? '';
+      expect(href).toMatch(/^\/e\/[a-z0-9-]+\/$/);
+    }
+  });
+});
+
 describe('FinderBar in the page', () => {
   it('typing in search filters the list and writes ?q= after 250 ms', async () => {
     listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
