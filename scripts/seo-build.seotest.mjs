@@ -292,8 +292,8 @@ test('A2-4 price and ages rows only when known', () => {
 
 test('A2-3 head, facts card, actions, breadcrumb and related follow the mockup', () => {
   const f1 = html('example-free-show-aa0001');
-  // Breadcrumb: Home › Music › title, separators drawn between items.
-  const crumb = f1.match(/<ol class="ep-crumb">([\s\S]*?)<\/ol>/)?.[1] ?? '';
+  // Breadcrumb: Home › Music › title, separators drawn between items (A3-1: one shared .crumb class with the list and area pages).
+  const crumb = f1.match(/<ol class="crumb">([\s\S]*?)<\/ol>/)?.[1] ?? '';
   assert.deepEqual([...crumb.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1].replace(/<[^>]+>/g, '')), ['Home', 'Music', 'Example Free Show']);
   // One date chip for a one-day event; two (start and end) for multi-day runs.
   assert.equal(chips(f1), 1, 'F1 one chip');
@@ -403,5 +403,56 @@ test('AC-SEO-S5-03 route pages carry no other list lede or area intro (ghosts on
   for (const p of S5_PAGES) {
     const text = decodeHtmlEntities(page(p.path));
     for (const o of S5_PAGES) if (o !== p && o.lede !== p.lede) assert.ok(!text.includes(o.lede), `${p.path} has ${o.path}'s lede`);
+  }
+});
+
+// Amendment 3 (Review_SEO_S5_Grok): the visible crumb, the footer columns, singular counts, no day filler on area pages.
+const visibleCrumb = (h) => {
+  const m = h.match(/<nav([^>]*aria-label="Breadcrumb"[^>]*)><ol class="crumb">([\s\S]*?)<\/ol><\/nav>/);
+  if (!m) return null;
+  return {
+    attrs: m[1],
+    items: [...m[2].matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((x) => ({
+      text: decodeHtmlEntities(x[1].replace(/<[^>]+>/g, '')),
+      href: x[1].match(/href="([^"]*)"/)?.[1] ?? null,
+    })),
+  };
+};
+
+test('A3-1 list and area pages: a visible Home › {label} crumb above the hero, matching the BreadcrumbList', () => {
+  for (const [path, label] of [['/music/', 'Music'], ['/area/truckee/', 'Truckee'], ['/food-drink/', 'Food & drink'], ['/area/reno-carson/', 'Reno & Carson']]) {
+    const h = page(path);
+    const c = visibleCrumb(h);
+    assert.ok(c, `${path} crumb`);
+    assert.doesNotMatch(c.attrs, /aria-hidden/, path);
+    assert.deepEqual(c.items, [{ text: 'Home', href: '/' }, { text: label, href: null }], path);
+    assert.ok(h.indexOf('aria-label="Breadcrumb"') < h.indexOf('class="hero-sec"'), `${path}: crumb above the hero`);
+    const ld = ldBlocks(h).find((b) => b['@type'] === 'BreadcrumbList');
+    assert.deepEqual(ld.itemListElement.map((i) => i.name), c.items.map((i) => i.text), path);
+  }
+  assert.equal(visibleCrumb(page('/')), null, 'home has no crumb');
+});
+
+test('A3-2 footer: headed Lists and Areas columns on every page', () => {
+  for (const path of ['/', '/music/', '/area/truckee/']) {
+    const nav = page(path).match(/<nav[^>]*aria-label="Lists and areas"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
+    const col = (name) => [...(nav.match(new RegExp(`<h2 class="foot-h">${name}</h2><ul>([\\s\\S]*?)</ul>`))?.[1] ?? '').matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+    assert.deepEqual(col('Lists'), S5_LISTS.map(([s]) => `/${s}/`), `${path} Lists`);
+    assert.deepEqual(col('Areas'), S5_AREAS.map(([s]) => `/area/${s}/`), `${path} Areas`);
+  }
+});
+
+test('A3-4 one upcoming event is singular in the description', () => {
+  const desc = decodeHtmlEntities(page('/area/incline-crystal-bay/').match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '');
+  assert.match(desc, / 1 upcoming event through /);
+  assert.doesNotMatch(desc, /1 upcoming events/);
+});
+
+test('A3-5/A3-7 area pages: no empty-day filler and no tile marked as the current page', () => {
+  for (const [slug] of S5_AREAS) {
+    const h = page(`/area/${slug}/`);
+    assert.ok(!h.includes('Nothing listed yet. Organizers:'), `${slug}: day filler`);
+    const nav = h.match(/<nav[^>]*aria-label="Lists"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
+    assert.ok(nav && !nav.includes('aria-current'), `${slug}: aria-current`);
   }
 });

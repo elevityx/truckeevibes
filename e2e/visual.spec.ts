@@ -1332,14 +1332,15 @@ test.describe('Amendment H1 fixed hero height', () => {
         const sec = document.querySelector('.hero-sec')!;
         const stack = sec.querySelector<HTMLElement>('.hero-stack')!;
         const h = sec.getBoundingClientRect().height;
+        const heroTop = sec.getBoundingClientRect().top + window.scrollY;
         const cols = document.querySelector('.lp .cols')!.getBoundingClientRect().top + window.scrollY;
         // The head's own height: lift the reserved min-height for one measurement.
         stack.style.minHeight = '0px';
         const natural = stack.getBoundingClientRect().height;
         stack.style.minHeight = '';
-        // The stack is in flow (Tailwind's `fixed` utility must not make it position:fixed) and its text ends inside the hero block.
+        // The stack is in flow (A3-10: the class is is-fixed, never Tailwind's `fixed`) and its text ends inside the hero block.
         const inFlow = getComputedStyle(stack).position === 'static' && stack.getBoundingClientRect().bottom <= sec.getBoundingClientRect().bottom + 0.5;
-        return { h, cols, natural, inFlow, reserved: parseFloat(getComputedStyle(stack).minHeight), fixed: stack.classList.contains('fixed'), ghosts: sec.querySelectorAll('.hero-ghost').length };
+        return { h, heroTop, cols, natural, inFlow, reserved: parseFloat(getComputedStyle(stack).minHeight), fixed: stack.classList.contains('is-fixed') && !stack.classList.contains('fixed'), ghosts: sec.querySelectorAll('.hero-ghost').length };
       });
     const labels = ['Art', 'Music', '21+', 'Kids', 'Family friendly', 'Outdoors', 'Food & drink', 'All'];
     await settle('/music/');
@@ -1357,6 +1358,16 @@ test.describe('Amendment H1 fixed hero height', () => {
       expect.soft(Math.abs(m.h - first.h), `${label}: hero height`).toBeLessThanOrEqual(1);
       expect.soft(Math.abs(m.cols - first.cols), `${label}: .cols top`).toBeLessThanOrEqual(1);
       expect.soft(m.inFlow, `${label}: hero stack in flow, inside .hero-sec`).toBe(true);
+    }
+    // A3-1: the loop ended on All (URL /), where the visible crumb keeps its box hidden; Music → All → Art leaves the hero and the rows put.
+    for (const label of ['Music', 'All', 'Art']) {
+      await page.locator('.tiles').getByRole('link', { name: new RegExp(`^${label}`) }).first().click();
+      await page.waitForTimeout(100);
+      const m = await read();
+      const heroTop = await page.locator('.hero-sec').evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+      expect.soft(Math.abs(m.h - first.h), `crumb pass ${label}: hero height`).toBeLessThanOrEqual(1);
+      expect.soft(Math.abs(m.cols - first.cols), `crumb pass ${label}: .cols top`).toBeLessThanOrEqual(1);
+      expect.soft(Math.abs(heroTop - first.heroTop), `crumb pass ${label}: hero top`).toBeLessThanOrEqual(1);
     }
     await settle('/area/truckee/');
     const area = await read();

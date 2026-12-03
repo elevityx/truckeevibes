@@ -52,6 +52,12 @@ describe('AC-SEO-S5-04 list and area titles and descriptions', () => {
     expect(listDescription(music, 0, null)).toBe(music.lede);
   });
 
+  it('A3-4: one event is "1 upcoming event" (singular); two or more are plural', () => {
+    expect(listDescription(music, 1, '2026-12-05')).toBe(`${music.lede} 1 upcoming event through Dec 5.`);
+    expect(listDescription(music, 2, '2026-12-05')).toBe(`${music.lede} 2 upcoming events through Dec 5.`);
+    expect(areaDescription(truckee, 1, '2026-12-05')).toBe(`${truckee.intro} 1 upcoming event through Dec 5.`);
+  });
+
   it('areaDescription: intro, count and the last start date; n = 0 is the intro alone', () => {
     expect(areaDescription(truckee, 19, '2027-01-05')).toBe(`${truckee.intro} 19 upcoming events through Jan 5.`);
     expect(areaDescription(truckee, 0, null)).toBe(truckee.intro);

@@ -231,3 +231,109 @@ test.describe('AC-SEO-S5-05 tiles switch in place on / and navigate from area pa
     await expect(page.locator('h1')).toHaveText('Music around Truckee');
   });
 });
+
+test.describe('SEO S5 Amendment 3 (Review_SEO_S5_Grok)', () => {
+  test.use({ baseURL: process.env.PW_BASE_URL ?? 'http://127.0.0.1:4173' });
+  type Page = import('@playwright/test').Page;
+
+  async function ready(page: Page, url: string) {
+    await page.clock.install({ time: new Date('2026-10-15T15:00:00Z') });
+    await page.goto(url);
+    await page.waitForSelector('.lp[data-hydrated="1"]');
+    await page.waitForLoadState('networkidle');
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(250);
+  }
+  const tile = (page: Page, label: string) => page.locator('nav[aria-label="Lists"] a.tile', { hasText: new RegExp(`^${label}`) });
+  const crumbState = (page: Page) =>
+    page.evaluate(() => {
+      const nav = document.querySelector<HTMLElement>('nav[aria-label="Breadcrumb"]');
+      if (!nav) return null;
+      const r = nav.getBoundingClientRect();
+      const hero = document.querySelector('.hero-sec')!.getBoundingClientRect();
+      return {
+        text: [...nav.querySelectorAll('li')].map((li) => li.textContent),
+        hidden: nav.getAttribute('aria-hidden'),
+        visibility: getComputedStyle(nav.querySelector('ol')!).visibility,
+        height: r.height,
+        heroTop: hero.top + window.scrollY,
+      };
+    });
+
+  test('A3-1 on /music/ the crumb follows the in-place list; All keeps its box hidden', async ({ page }) => {
+    await ready(page, '/music/');
+    const first = (await crumbState(page))!;
+    expect(first.text).toEqual(['Home', 'Music']);
+    expect(first.hidden).toBeNull();
+    expect(first.visibility).toBe('visible');
+    await tile(page, 'Art').click();
+    await expect(page.locator('h1')).toHaveText('Art around Truckee');
+    expect((await crumbState(page))!.text).toEqual(['Home', 'Art']);
+    // Clicking the active tile goes to All (URL /): the crumb keeps its box, hidden from sight and from assistive tech.
+    await tile(page, 'Art').click();
+    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    const all = (await crumbState(page))!;
+    expect(all.hidden).toBe('true');
+    expect(all.visibility).toBe('hidden');
+    expect(Math.abs(all.height - first.height)).toBeLessThanOrEqual(1);
+    expect(Math.abs(all.heroTop - first.heroTop)).toBeLessThanOrEqual(1);
+    await tile(page, 'Art').click();
+    const art = (await crumbState(page))!;
+    expect(art.text).toEqual(['Home', 'Art']);
+    expect(art.visibility).toBe('visible');
+    expect(Math.abs(art.heroTop - first.heroTop)).toBeLessThanOrEqual(1);
+    // Back to /music/: the crumb follows the path.
+    await page.goBack();
+    await page.goBack();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/music\/$/);
+    expect((await crumbState(page))!.text).toEqual(['Home', 'Music']);
+  });
+
+  test('A3-1 home (/) never renders a crumb, even after an in-place switch to a list', async ({ page }) => {
+    await ready(page, '/');
+    expect(await crumbState(page)).toBeNull();
+    await tile(page, 'Music').click();
+    await expect(page).toHaveURL(/\/music\/$/);
+    expect(await crumbState(page)).toBeNull();
+  });
+
+  test('A3-1 /area/truckee/ shows Home › Truckee; the Home link goes to /', async ({ page }) => {
+    await ready(page, '/area/truckee/');
+    expect((await crumbState(page))!.text).toEqual(['Home', 'Truckee']);
+    await expect(page.locator('nav[aria-label="Breadcrumb"] a')).toHaveAttribute('href', '/');
+  });
+
+  test('A3-5/7/9 /area/truckee/ after the live read: no day filler, no aria-current tile, no subscribe banner or picks row (enrollment open)', async ({ page }) => {
+    // The fixture stub answers public_nl_enroll_open = true; pin it anyway so the test does not depend on the stub's default.
+    await page.route('**/rest/v1/rpc/public_nl_enroll_open', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'true' }));
+    await ready(page, '/area/truckee/');
+    await expect(page.locator('.drow').first()).toBeVisible();
+    await expect(page.getByText('Nothing listed yet. Organizers:')).toHaveCount(0);
+    await expect(page.locator('nav[aria-label="Lists"] [aria-current]')).toHaveCount(0);
+    await expect(page.locator('.lp .nl-banner')).toHaveCount(0);
+    await expect(page.locator('.lp .card.pick')).toHaveCount(0);
+    // Control: home with the same stub shows the banner, so the check above can fail.
+    await ready(page, '/');
+    await expect(page.locator('.lp .nl-banner')).toHaveCount(1);
+  });
+
+  test('A3-6 an empty list or area says it has nothing coming up (after the live read)', async ({ page }) => {
+    await ready(page, '/kids/');
+    await expect(page.getByRole('heading', { name: 'Nothing on the Kids list yet' })).toBeVisible();
+    await expect(page.getByText('Try clearing a filter')).toHaveCount(0);
+    await ready(page, '/area/donner-lake/');
+    await expect(page.getByRole('heading', { name: 'Nothing listed in Donner Lake yet' })).toBeVisible();
+    await expect(page.getByText('Try clearing a filter')).toHaveCount(0);
+  });
+
+  test('A3-8 the phone filter sheet has no Area group on an area page', async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('phone'), 'phone sheet only');
+    await ready(page, '/area/truckee/');
+    await page.getByRole('button', { name: 'More areas' }).first().click();
+    const sheet = page.getByRole('dialog', { name: 'Filters' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.locator('legend', { hasText: /^Kind$/ })).toBeVisible();
+    await expect(sheet.locator('legend', { hasText: /^Area$/ })).toHaveCount(0);
+  });
+});
