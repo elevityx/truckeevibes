@@ -83,11 +83,14 @@ describe('AC-SEO-S6-03 sitemaps in out/ [build-time: needs npm run build]', () =
     expect(pages).not.toContain('/admin/');
   });
 
-  it('out/sitemap-events.xml is a valid empty urlset when no indexable event pages', () => {
+  it('out/sitemap-events.xml is a valid urlset; empty when the build has no event pages', () => {
     const events = readFileSync(join(OUT, 'sitemap-events.xml'), 'utf8');
     expect(events).toMatch(/^<\?xml version="1\.0" encoding="UTF-8"\?>/);
     expect(events).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
-    expect(locs(events)).toEqual([]);
+    // A no-env build has eventPages 0 (empty urlset); a fixture build (test:seo) leaves real pages in out/.
+    const info = JSON.parse(readFileSync(join(OUT, 'build-info.json'), 'utf8')) as { eventPages?: number };
+    if (!info.eventPages) expect(locs(events)).toEqual([]);
+    else for (const u of locs(events)) expect(u).toMatch(new RegExp(`^${SITE}/e/[a-z0-9-]+/$`));
   });
 
   it('public/sitemap.xml is gone', () => {
