@@ -148,7 +148,7 @@ test.describe('AC-R1c-11 the event sheet', () => {
 
   test('the Also on dates of a series open the other occurrences', async ({ page }) => {
     await open(page);
-    await page.getByRole('button', { name: /Example Sunday Market/ }).first().click();
+    await page.getByRole('link', { name: /Example Sunday Market/ }).first().click();
     await expect(dialog(page)).toContainText('Also on');
     await expect(dialog(page).locator('dd').nth(3)).toHaveText('Oct 25, Nov 1, Nov 8');
     await dialog(page).getByRole('button', { name: 'Nov 1' }).click();

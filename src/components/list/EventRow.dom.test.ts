@@ -91,14 +91,12 @@ describe('AC-SEO-S4-02 EventRow click routing', () => {
   ] as const)('%s click does not call onOpen or prevent default', async (_label, init) => {
     const onOpen = await mount();
     const el = anchor();
-    let prevented = false;
-    el.addEventListener('click', (e) => {
-      if (e.defaultPrevented) prevented = true;
-    });
+    // dispatchEvent returns false once any listener (React's root delegate included) called preventDefault.
+    let notPrevented = false;
     await act(async () => {
-      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
+      notPrevented = el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
     });
-    expect(prevented).toBe(false);
+    expect(notPrevented).toBe(true);
     expect(onOpen).not.toHaveBeenCalled();
   });
 });

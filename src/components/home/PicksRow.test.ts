@@ -59,5 +59,5 @@ describe('AC-R1c-08 PickCard', () => {
     expect(h).toContain('Example line 1.');
     expect(h).toContain('>Example Hall<');
   });
-  it('is a button', () => expect(card(mk(1)).startsWith('<button type="button"')).toBe(true));
+  it('is a link to its event page (S4)', () => expect(card(mk(1))).toMatch(/^<a class="card pick" href="\/e\/[a-z0-9-]+\/"/));
 });
