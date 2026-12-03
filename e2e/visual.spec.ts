@@ -51,6 +51,10 @@ const WEBKIT_RING_FIXME = new Set([
   ...['desktop-webkit-light', 'desktop-webkit-dark'].flatMap((p) =>
     ['event', 'event-price', 'event-noevent', 'event-cancelled', 'event-ended', 'event-allday'].map((n) => `${p}:${n}`),
   ),
+  // SEO S5 route pages share home's first-Tab target (the header lock-up), so they share home's WebKit gap (issue 119).
+  ...['phone-webkit-light', 'phone-webkit-dark', 'phone360-webkit-light', 'phone360-webkit-dark', 'desktop-webkit-light', 'desktop-webkit-dark'].flatMap((p) =>
+    ['music', 'area-truckee', 'area-thin'].map((n) => `${p}:${n}`),
+  ),
 ]);
 
 const ROUTES: { path: string; name: string; admin?: boolean; hydrate?: boolean; open?: boolean }[] = [
