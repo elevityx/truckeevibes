@@ -6,7 +6,8 @@ export function readManifest(path = '.build/event-pages.json'): Manifest {
     if (!existsSync(path)) return EMPTY_MANIFEST;
     const raw = JSON.parse(readFileSync(path, 'utf8')) as unknown;
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-      const { builtAt: _builtAt, ...envelope } = raw as Record<string, unknown>;
+      const envelope = { ...(raw as Record<string, unknown>) };
+      delete envelope.builtAt;
       return parseManifest(envelope);
     }
     return parseManifest(raw);

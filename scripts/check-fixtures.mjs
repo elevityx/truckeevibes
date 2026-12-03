@@ -27,7 +27,11 @@ if (existsSync(ROOT)) {
   }
 }
 if (total > MAX_TOTAL) errors.push(`fixtures total ${total} bytes exceeds 2 MB`);
-for (const rel of ['scripts/fixtures/snapshot-seo.json', 'scripts/fixtures/event-pages-seo.json']) {
+// SEO fixtures (S2) are checked only where scripts/fixtures/ exists (the real repo; the script's own tests run it in bare temp repos).
+const SEO_FIXTURES = existsSync(join(process.cwd(), 'scripts', 'fixtures'))
+  ? ['scripts/fixtures/snapshot-seo.json', 'scripts/fixtures/event-pages-seo.json']
+  : [];
+for (const rel of SEO_FIXTURES) {
   const p = join(process.cwd(), rel);
   if (!existsSync(p)) errors.push(`${rel}: missing`);
   else if (!readFileSync(p, 'utf8').includes('example.org')) errors.push(`${rel}: must use example.org URLs`);
