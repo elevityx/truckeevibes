@@ -40,6 +40,18 @@ export function EmptyState({ builtAt, now, tz }: { builtAt: string | null; now: 
   );
 }
 
+/** Empty for one list or area (SEO A3-6): the page's own rows are none while the region has some, so no filter is to blame. */
+export function ScopeEmptyState({ title }: { title: string }) {
+  return (
+    <div className="state">
+      <MessageCard title={title}>
+        <p>Nothing is coming up here in the calendars we read. Organizers: add your calendar.</p>
+        <a className="btn" href="/sources/#add">Add your calendar</a>
+      </MessageCard>
+    </div>
+  );
+}
+
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** One-day When values name the day; the rest are "Nothing matches yet". */

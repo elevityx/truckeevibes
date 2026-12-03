@@ -12,7 +12,7 @@ import Tiles from '@/components/home/Tiles';
 import { supabaseConfigured } from '@/config/public-env';
 import { areaCounts, kindCounts, type BuildCounts } from '@/lib/data/firstPaint';
 import { applyFilters, REGION_TZ, withSpan } from '@/lib/filters/predicates';
-import { EMPTY_FILTERS, activeFilterCount, filtersToSearch, pageUrl, parseFilters, type FilterState } from '@/lib/filters/state';
+import { AREA_LABELS, EMPTY_FILTERS, activeFilterCount, filtersToSearch, pageUrl, parseFilters, type FilterState } from '@/lib/filters/state';
 import type { Area } from '@/lib/data/types';
 import { HOME_TITLE, listTitle } from '@/lib/seo/meta';
 import { LISTS, listBySlug, type ListSlug } from '@/lib/lists';
@@ -22,7 +22,8 @@ import { CLOCK_TICK_MS, useClock } from '@/lib/time/useClock';
 import DayGroup from './DayGroup';
 import { chooseView, homeModel, refreshNotice } from './homeModel';
 import { initialLoad, liveFailedLoad, liveLoaded, retryLoad } from './listLoad';
-import { EmptyState, ErrorState, LoadingState, NoResultsState } from './ListStates';
+import Crumb from './Crumb';
+import { EmptyState, ErrorState, LoadingState, NoResultsState, ScopeEmptyState } from './ListStates';
 import Rail from './Rail';
 import type { Snapshot, SnapshotSource } from './snapshot';
 import { eventPagePath, utmSearch } from './links';
@@ -225,7 +226,10 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
 
   const finder = useMemo(() => finderCounts(listEvents, filters, now, TZ), [listEvents, filters, now]);
 
-  const view = chooseView({ load, empty, upcoming: upcoming.length, shown: shown.length });
+  // A3-6: the view comes from this page's own rows (the list, and the area on an area page), not the whole region.
+  const view = chooseView({ load, empty, upcoming: listEvents.length, shown: shown.length });
+  // A3-5/A3-9: the home extras (empty-day filler, picks row, subscribe banner) belong to the unfiltered All list, never to an area page.
+  const homeAll = mode !== 'area' && active === 'all' && nActive === 0;
   let body;
   if (view === 'loading') body = <LoadingState calendars={model.activeSources} />;
   else if (view === 'error') {
@@ -240,7 +244,15 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         }}
       />
     );
-  } else if (view === 'empty') body = <EmptyState builtAt={load.builtAt} now={now} tz={TZ} />;
+  } else if (view === 'empty') {
+    body = area ? (
+      <ScopeEmptyState title={`Nothing listed in ${AREA_LABELS[area]} yet`} />
+    ) : active !== 'all' ? (
+      <ScopeEmptyState title={`Nothing on the ${def.label} list yet`} />
+    ) : (
+      <EmptyState builtAt={load.builtAt} now={now} tz={TZ} />
+    );
+  }
   else if (view === 'noresults') {
     body = (
       <NoResultsState
@@ -252,11 +264,17 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         onClear={() => setF(EMPTY_FILTERS)}
       />
     );
-  } else body = <DayGroup events={shown} tz={TZ} now={now} fillEmpty={active === 'all' && nActive === 0} pickedIds={pickedIds} active={active} onOpen={open} />;
+  } else body = <DayGroup events={shown} tz={TZ} now={now} fillEmpty={homeAll} pickedIds={pickedIds} active={active} onOpen={open} />;
 
   return (
     <div ref={rootRef} className={`lp${active === 'all' ? '' : ' is-list'}`}>
       <div className="wrap">
+        {/* A3-1: list and area pages only (never home, even after an in-place switch). On All (URL /) the crumb keeps its box, hidden. */}
+        {mode === 'area' && area ? (
+          <Crumb items={[{ name: 'Home', path: '/' }, { name: AREA_LABELS[area] }]} />
+        ) : mode === 'list' ? (
+          active === 'all' ? <Crumb items={[{ name: 'Home' }]} hidden /> : <Crumb items={[{ name: 'Home', path: '/' }, { name: def.label }]} />
+        ) : null}
         <Hero
           now={now}
           list={def}
@@ -282,8 +300,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
             lists={<Tiles counts={model.tileCounts} active={active} onSelect={selectList} linkMode={mode === 'area' ? 'navigate' : 'switch'} />}
           />
         </div>
-        {active === 'all' && nActive === 0 && view === 'list' && <PicksRow picks={livePicks} tz={TZ} onOpen={open} />}
-        {active === 'all' && nActive === 0 && view === 'list' && <NewsletterEntry kind="banner" />}
+        {homeAll && view === 'list' && <PicksRow picks={livePicks} tz={TZ} onOpen={open} />}
+        {homeAll && view === 'list' && <NewsletterEntry kind="banner" />}
       </div>
 
       <div className="wrap cols">
@@ -302,7 +320,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       </div>
 
       <FilterButton count={nActive} hidden={view !== 'list' || finderInView} onClick={() => setSheet(true)} />
-      {sheet && <FilterSheet state={filters} resultCount={shown.length} onChange={setF} onClose={() => setSheet(false)} />}
+      {sheet && <FilterSheet state={filters} resultCount={shown.length} onChange={setF} onClose={() => setSheet(false)} areas={mode !== 'area'} />}
       {selected && (
         <EventSheet
           event={selected}
