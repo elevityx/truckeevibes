@@ -67,8 +67,10 @@ describe('AC-R1a-07 header [build-time]', () => {
   it('no "Thursday email" anywhere in out/**/*.html', () => {
     for (const f of walk(out())) if (f.endsWith('.html')) expect(readFileSync(f, 'utf8'), f).not.toContain('Thursday email');
   });
-  it('no Lists menu while LIST_ROUTES_LIVE is false', () => {
-    expect(readFileSync(join(REPO_ROOT, 'src/config/features.ts'), 'utf8')).toContain('LIST_ROUTES_LIVE = false');
+  it('ListsMenu returns null and the built header has no Lists menu', () => {
+    expect(readFileSync(join(REPO_ROOT, 'src/components/layout/ListsMenu.tsx'), 'utf8')).toMatch(/return null;?/);
+    const header = /<header[\s\S]*?<\/header>/.exec(h())[0];
+    expect(header).not.toContain('>Lists<');
     expect(h()).not.toContain('>Lists<');
   });
 });

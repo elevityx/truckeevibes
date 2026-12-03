@@ -72,6 +72,10 @@ const ROUTES: { path: string; name: string; admin?: boolean; hydrate?: boolean; 
   { path: `${VARIANT.seo}/e/example-ended-show-aa0101/`, name: 'event-ended', hydrate: true },
   { path: `${VARIANT.seo}/e/example-market-days-aa0104/`, name: 'event-allday', hydrate: true },
   { path: `${VARIANT.seo}/e/never-seen-abc123/`, name: 'notfound' },
+  // SEO S5: a list page and an area page on the main fixture, and a thin (no events, noindex) area page on the SEO build.
+  { path: '/music/', name: 'music', hydrate: true },
+  { path: '/area/truckee/', name: 'area-truckee', hydrate: true },
+  { path: `${VARIANT.seo}/area/donner-lake/`, name: 'area-thin', hydrate: true },
   // The main fixture build has a (stub) database since Amendment N1d-2; the no-database admin screen lives on a variant build.
   { path: `${VARIANT.empty}/admin/`, name: 'admin', admin: true },
 ];
@@ -250,7 +254,8 @@ test.describe('AC-R1b-CO2 footer links', () => {
     const m = await page.evaluate(() => {
       const foot = document.querySelector('footer.foot') as HTMLElement;
       const lock = foot.querySelector('.lock') as HTMLElement;
-      const links = [...foot.querySelectorAll<HTMLElement>('nav a')];
+      // The site links row (aria-label "Footer"); SEO S5's "Lists and areas" index sits on its own line below it.
+      const links = [...foot.querySelectorAll<HTMLElement>('nav[aria-label="Footer"] a')];
       const pad = links.map((a) => [getComputedStyle(a).paddingLeft, getComputedStyle(a).paddingRight]);
       return {
         lockLeft: lock.getBoundingClientRect().left,
@@ -287,14 +292,16 @@ test.describe('R1b home layout', () => {
       expect(new Set(lefts).size).toBe(4);
     }
   });
-  test('a tile toggles the in-page list and back (no navigation)', async ({ page }) => {
+  test('a tile toggles the in-page list and back (no navigation; SEO S5: the URL follows)', async ({ page }) => {
     await page.clock.install({ time: NOW });
     await page.goto('/');
-    await page.getByRole('button', { name: /^Music/ }).click();
+    await page.waitForSelector('.lp[data-hydrated="1"]');
+    await page.locator('.tiles').getByRole('link', { name: /^Music/ }).click();
     await expect(page.locator('h1')).toHaveText('Music around Truckee');
-    await expect(page).toHaveURL(/\/$/);
-    await page.getByRole('button', { name: /^Music/ }).click();
+    await expect(page).toHaveURL(/\/music\/$/);
+    await page.locator('.tiles').getByRole('link', { name: /^Music/ }).click();
     await expect(page.locator('h1')).toHaveText('Around Truckee this week');
+    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
   });
   test('a mouse press on a chip near the row end still picks it (focus does not scroll the row mid-click)', async ({ page }, info) => {
     test.skip(!info.project.name.startsWith('phone'), 'phone swipe row only');
@@ -302,7 +309,7 @@ test.describe('R1b home layout', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(250);
-    const music = page.getByRole('button', { name: /^Music/ });
+    const music = page.locator('.tiles').getByRole('link', { name: /^Music/ });
     const box = (await music.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
@@ -777,7 +784,7 @@ test.describe('Brand refresh: days and rows', () => {
         expect(m.color).toBe(await tokenColor(page, map.fg));
         expect(Math.round(m.w)).toBe(36);
       }
-      await page.getByRole('button', { name: /^Music/ }).click();
+      await page.locator('.tiles').getByRole('link', { name: /^Music/ }).click();
       await page.waitForTimeout(250);
       const after = await page.locator('.drow .glyph:visible').evaluateAll((els) =>
         els.map((el) => [...el.classList].filter((c) => c.startsWith('tone-'))),
@@ -1275,7 +1282,7 @@ test.describe('Amendment H1 fixed hero height', () => {
       });
     const first = await read();
     for (const [label, title] of lists) {
-      await page.locator('.tiles').getByRole('button', { name: new RegExp(`^${label.replace(/[+&]/g, (c) => `\\${c}`)}`) }).first().click();
+      await page.locator('.tiles').getByRole('link', { name: new RegExp(`^${label.replace(/[+&]/g, (c) => `\\${c}`)}`) }).first().click();
       await expect(page.locator('h1')).toHaveCount(1);
       await expect(page.locator('h1')).toHaveText(title);
       const m = await read();
@@ -1300,5 +1307,81 @@ test.describe('Amendment H1 fixed hero height', () => {
         expect(axe.violations.map((v) => v.id)).toEqual([]);
       }
     }
+  });
+
+  // AC-SEO-S5-06: route pages (no hidden copies) hold the hero with a per-range min-height (--hero-h, SD7). Switching every list in
+  // place on /music/ keeps .hero-sec and the top of .lp .cols put, the area page has the same height, and the reserved height is at
+  // least the tallest head (every list head, every area head and the home head) measured at this width.
+  test('AC-SEO-S5-06 /music/ and /area/truckee/ keep one hero height', async ({ page }) => {
+    // Pin newsletter enrollment closed (as look.spec.ts does): the All list's banner then never races the measurement.
+    await page.route('**/rest/v1/rpc/public_nl_enroll_open', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'false' }));
+    await page.clock.install({ time: NOW });
+    const settle = async (url: string) => {
+      await page.goto(url);
+      await page.waitForSelector('.lp[data-hydrated="1"]');
+      await page.waitForLoadState('networkidle');
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(250);
+    };
+    const read = () =>
+      page.evaluate(() => {
+        const sec = document.querySelector('.hero-sec')!;
+        const stack = sec.querySelector<HTMLElement>('.hero-stack')!;
+        const h = sec.getBoundingClientRect().height;
+        const cols = document.querySelector('.lp .cols')!.getBoundingClientRect().top + window.scrollY;
+        // The head's own height: lift the reserved min-height for one measurement.
+        stack.style.minHeight = '0px';
+        const natural = stack.getBoundingClientRect().height;
+        stack.style.minHeight = '';
+        return { h, cols, natural, reserved: parseFloat(getComputedStyle(stack).minHeight), fixed: stack.classList.contains('fixed'), ghosts: sec.querySelectorAll('.hero-ghost').length };
+      });
+    const labels = ['Art', 'Music', '21+', 'Kids', 'Family friendly', 'Outdoors', 'Food & drink', 'All'];
+    await settle('/music/');
+    const first = await read();
+    expect(first.fixed).toBe(true);
+    expect(first.ghosts).toBe(0);
+    let tallest = first.natural;
+    for (const label of labels) {
+      await page.locator('.tiles').getByRole('link', { name: new RegExp(`^${label.replace(/[+&]/g, (c) => `\\${c}`)}`) }).first().click();
+      await expect(page.locator('h1')).toHaveCount(1);
+      await page.waitForTimeout(100);
+      const m = await read();
+      tallest = Math.max(tallest, m.natural);
+      expect.soft(Math.abs(m.h - first.h), `${label}: hero height`).toBeLessThanOrEqual(1);
+      expect.soft(Math.abs(m.cols - first.cols), `${label}: .cols top`).toBeLessThanOrEqual(1);
+    }
+    await settle('/area/truckee/');
+    const area = await read();
+    expect(area.fixed).toBe(true);
+    expect(Math.abs(area.h - first.h), 'area hero height = list hero height').toBeLessThanOrEqual(1);
+    expect(Math.abs(area.cols - first.cols), 'area .cols top = list .cols top').toBeLessThanOrEqual(1);
+    // Every area head (title + intro) in the same cell.
+    const areaHeads: [string, string][] = [
+      ['Events in Truckee', 'Downtown Truckee, the river corridor and the neighborhoods around them.'],
+      ['Events in Donner Lake', 'Donner Lake and Donner Summit.'],
+      ['Events in Tahoe City & West Shore', 'Tahoe City and the West Shore down to Homewood.'],
+      ['Events in Olympic Valley & Northstar', 'Palisades Tahoe, Olympic Valley and Northstar.'],
+      ['Events in Kings Beach & North Shore', 'Kings Beach, Tahoe Vista and Carnelian Bay.'],
+      ['Events in Incline & Crystal Bay', 'Incline Village and Crystal Bay on the Nevada side of the North Shore.'],
+      ['Events in Reno & Carson', 'Reno and Carson City, worth the drive.'],
+    ];
+    const areaMax = await page.evaluate((heads) => {
+      const stack = document.querySelector<HTMLElement>('.hero-sec .hero-stack')!;
+      const h1 = stack.querySelector('h1')!;
+      const lede = stack.querySelector('p.lede')!;
+      const keep = [h1.textContent, lede.textContent];
+      stack.style.minHeight = '0px';
+      let max = 0;
+      for (const [t, l] of heads) {
+        h1.textContent = t;
+        lede.textContent = l;
+        max = Math.max(max, stack.getBoundingClientRect().height);
+      }
+      [h1.textContent, lede.textContent] = keep;
+      stack.style.minHeight = '';
+      return max;
+    }, areaHeads);
+    tallest = Math.max(tallest, areaMax);
+    expect(first.reserved, 'reserved hero height >= tallest head').toBeGreaterThanOrEqual(tallest - 0.5);
   });
 });

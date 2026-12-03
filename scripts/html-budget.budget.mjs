@@ -40,3 +40,17 @@ test('AC-R1b-10 the embedded rows are <= 300', () => {
   assert.ok(embedded <= 300, `${embedded} rows embedded`);
   assert.ok(rendered <= 300, `${rendered} rows rendered`);
 });
+
+test('AC-SEO-S5-07 out/music/ and out/area/truckee/: <= 100 KiB gzipped and <= 300 embedded rows', () => {
+  for (const f of ['out/music/index.html', 'out/area/truckee/index.html']) {
+    const h = readFileSync(f, 'utf8');
+    const n = gzipSync(h, { level: 6 }).length;
+    const embedded = (h.match(/startsAt/g) ?? []).length;
+    const rendered = (h.match(/class="drow[ "]/g) ?? []).length;
+    console.log(`${f}: ${n} bytes gzipped, embedded rows: ${embedded}, rendered rows: ${rendered}`);
+    assert.ok(n <= 102_400, `${f} is ${n} bytes gzipped (budget 102,400)`);
+    assert.ok(embedded > 0, `${f}: no rows embedded`);
+    assert.ok(embedded <= 300, `${f}: ${embedded} rows embedded`);
+    assert.ok(rendered <= 300, `${f}: ${rendered} rows rendered`);
+  }
+});
