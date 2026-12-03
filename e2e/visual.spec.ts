@@ -1337,13 +1337,16 @@ test.describe('Amendment H1 fixed hero height', () => {
         stack.style.minHeight = '0px';
         const natural = stack.getBoundingClientRect().height;
         stack.style.minHeight = '';
-        return { h, cols, natural, reserved: parseFloat(getComputedStyle(stack).minHeight), fixed: stack.classList.contains('fixed'), ghosts: sec.querySelectorAll('.hero-ghost').length };
+        // The stack is in flow (Tailwind's `fixed` utility must not make it position:fixed) and its text ends inside the hero block.
+        const inFlow = getComputedStyle(stack).position === 'static' && stack.getBoundingClientRect().bottom <= sec.getBoundingClientRect().bottom + 0.5;
+        return { h, cols, natural, inFlow, reserved: parseFloat(getComputedStyle(stack).minHeight), fixed: stack.classList.contains('fixed'), ghosts: sec.querySelectorAll('.hero-ghost').length };
       });
     const labels = ['Art', 'Music', '21+', 'Kids', 'Family friendly', 'Outdoors', 'Food & drink', 'All'];
     await settle('/music/');
     const first = await read();
     expect(first.fixed).toBe(true);
     expect(first.ghosts).toBe(0);
+    expect(first.inFlow, 'hero stack in flow, inside .hero-sec').toBe(true);
     let tallest = first.natural;
     for (const label of labels) {
       await page.locator('.tiles').getByRole('link', { name: new RegExp(`^${label.replace(/[+&]/g, (c) => `\\${c}`)}`) }).first().click();
@@ -1353,10 +1356,12 @@ test.describe('Amendment H1 fixed hero height', () => {
       tallest = Math.max(tallest, m.natural);
       expect.soft(Math.abs(m.h - first.h), `${label}: hero height`).toBeLessThanOrEqual(1);
       expect.soft(Math.abs(m.cols - first.cols), `${label}: .cols top`).toBeLessThanOrEqual(1);
+      expect.soft(m.inFlow, `${label}: hero stack in flow, inside .hero-sec`).toBe(true);
     }
     await settle('/area/truckee/');
     const area = await read();
     expect(area.fixed).toBe(true);
+    expect(area.inFlow, 'area hero stack in flow').toBe(true);
     expect(Math.abs(area.h - first.h), 'area hero height = list hero height').toBeLessThanOrEqual(1);
     expect(Math.abs(area.cols - first.cols), 'area .cols top = list .cols top').toBeLessThanOrEqual(1);
     // Every area head (title + intro) in the same cell.
