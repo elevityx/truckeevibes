@@ -42,6 +42,8 @@
 .ep-facts{margin:20px 0 0; padding:var(--space-4); gap:var(--space-2) 18px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-md);
   font-size:var(--fs-body); line-height:var(--lh-body)}
 .ep-facts dt{color:var(--ink)}
+/* Text links in the facts card stay inline (VC 44 px rule is for block controls) but get a 24 px tall target (Lighthouse target-size). */
+.ep-facts dd > a:not(.ep-lchip){padding-block:3px}
 .ep-addr{display:block; color:var(--ink-muted); font-size:var(--fs-small); line-height:var(--lh-small)}
 .ep-lists{display:flex; flex-wrap:wrap; gap:0 6px}
 /* The chip looks small (mockup .lchip); its link box is 44 px tall for touch, pulled back into the row with negative margins. */
