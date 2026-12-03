@@ -289,6 +289,88 @@ describe('AC-B3B-07 createPoliteFetch scheduled path', () => {
     expect(pf.urls()).toEqual(['https://www.tahoesnowfest.org/robots.txt']);
   });
 });
+describe('issue #99 multi-day past filter uses end, not start', () => {
+  const page = (...cards: string[]) =>
+    `<!DOCTYPE html><html><body><div class="eventlist eventlist--upcoming">${cards.join('\n')}</div></body></html>`;
+  const timedRange = (slug: string, title: string, d0: string, d1: string, t0: string, t1: string) =>
+    `<article class="eventlist-event eventlist-event--upcoming">
+  <h1 class="eventlist-title"><a href="/events/${slug}" class="eventlist-title-link">${title}</a></h1>
+  <ul class="eventlist-meta event-meta">
+    <li class="eventlist-meta-item eventlist-meta-date event-meta-item"><time class="event-date" datetime="${d0}">${d0}</time></li>
+    <li class="eventlist-meta-item eventlist-meta-date event-meta-item"><time class="event-date" datetime="${d1}">${d1}</time></li>
+    <li class="eventlist-meta-item eventlist-meta-time event-meta-item"><time class="event-time-localized" datetime="${d0}">${t0}</time><time class="event-time-localized" datetime="${d1}">${t1}</time></li>
+  </ul>
+</article>`;
+  const allDayRange = (slug: string, title: string, d0: string, d1: string) =>
+    `<article class="eventlist-event eventlist-event--upcoming">
+  <h1 class="eventlist-title"><a href="/events/${slug}" class="eventlist-title-link">${title}</a></h1>
+  <ul class="eventlist-meta event-meta">
+    <li class="eventlist-meta-item eventlist-meta-date event-meta-item"><time class="event-date" datetime="${d0}">${d0}</time></li>
+    <li class="eventlist-meta-item eventlist-meta-date event-meta-item"><time class="event-date" datetime="${d1}">${d1}</time></li>
+  </ul>
+</article>`;
+  const timedOneDay = (slug: string, title: string, day: string, start: string, end?: string) => {
+    const endLi = end
+      ? `<time class="event-time-localized-end" datetime="${day}">${end}</time>`
+      : '';
+    return `<article class="eventlist-event eventlist-event--upcoming">
+  <h1 class="eventlist-title"><a href="/events/${slug}" class="eventlist-title-link">${title}</a></h1>
+  <ul class="eventlist-meta event-meta">
+    <li class="eventlist-meta-item eventlist-meta-date event-meta-item"><time class="event-date" datetime="${day}">${day}</time></li>
+    <li class="eventlist-meta-item eventlist-meta-time event-meta-item"><time class="event-time-localized-start" datetime="${day}">${start}</time>${endLi}</li>
+  </ul>
+</article>`;
+  };
+  const allDayOne = (slug: string, title: string, day: string) =>
+    `<article class="eventlist-event eventlist-event--upcoming">
+  <h1 class="eventlist-title"><a href="/events/${slug}" class="eventlist-title-link">${title}</a></h1>
+  <ul class="eventlist-meta event-meta">
+    <li class="eventlist-meta-item eventlist-meta-date event-meta-item"><time class="event-date" datetime="${day}">${day}</time></li>
+  </ul>
+</article>`;
+
+  // 2027-01-04 noon America/Los_Angeles (same calendar day as NOW in cfg tz)
+  const dayTwo = new Date('2027-01-04T20:00:00Z');
+
+  it('(a) keeps a 3-day timed card on day two while endsAt is still in the future', () => {
+    const html = page(timedRange('md-a', 'Multi Day Timed Active', '2027-01-02', '2027-01-05', '5:00 PM', '11:00 AM'));
+    const r = parseSquarespaceList(html, cfg(), dayTwo);
+    expect(r.items.some((i) => i.title === 'Multi Day Timed Active')).toBe(true);
+    expect(r.filteredBy.past ?? 0).toBe(0);
+  });
+
+  it('(b) keeps a 2-day all-day card when yesterday–today spans are still open (exclusive end tomorrow)', () => {
+    const html = page(allDayRange('md-b', 'Multi Day All Day Active', '2027-01-03', '2027-01-04'));
+    const r = parseSquarespaceList(html, cfg(), dayTwo);
+    expect(r.items.some((i) => i.title === 'Multi Day All Day Active')).toBe(true);
+    expect(r.filteredBy.past ?? 0).toBe(0);
+  });
+
+  it('(c) drops a timed card past when endsAt is before now', () => {
+    const html = page(timedRange('md-c', 'Multi Day Timed Ended', '2027-01-01', '2027-01-03', '5:00 PM', '9:00 AM'));
+    const r = parseSquarespaceList(html, cfg(), dayTwo);
+    expect(r.items.some((i) => i.title === 'Multi Day Timed Ended')).toBe(false);
+    expect(r.filteredBy.past).toBe(1);
+  });
+
+  it('(d) drops a single-day timed card with no end when start is before now', () => {
+    const html = page(timedOneDay('md-d', 'Single Timed Started', '2027-01-04', '8:00 AM'));
+    const r = parseSquarespaceList(html, cfg(), dayTwo);
+    expect(r.items.some((i) => i.title === 'Single Timed Started')).toBe(false);
+    expect(r.filteredBy.past).toBe(1);
+  });
+
+  it('(e) drops an all-day card when exclusive endDate is on or before today', () => {
+    const html = page(
+      allDayRange('md-e1', 'All Day Span Ended', '2027-01-01', '2027-01-02'),
+      allDayOne('md-e2', 'All Day Single Ended', '2027-01-03'),
+    );
+    const r = parseSquarespaceList(html, cfg(), dayTwo);
+    expect(r.items).toHaveLength(0);
+    expect(r.filteredBy.past).toBe(2);
+  });
+});
+
 describe('Amendment R4 (Bugbot on #86): venue fallback and q= decoding', () => {
   const card = (slug: string, title: string, day: string, meta: string) => `<article class="eventlist-event eventlist-event--upcoming">
   <h1 class="eventlist-title"><a href="/events/${slug}" class="eventlist-title-link">${title}</a></h1>
