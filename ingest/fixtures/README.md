@@ -10,3 +10,7 @@ all human-written text with synthetic text. Rules:
 ## Mindbody (`ingest/fixtures/mindbody/`, B4)
 
 Synthetic Mindbody schedule widget JSON (`class_sessions` HTML, `calendar`, `filters`) for `manualMindbody.test.ts` and Roundhouse manual-read tests.
+
+## Proximity ICS (`ingest/fixtures/proximity/`, Lift Workspace #166)
+
+Synthetic iCalendar feeds in the Proximity subscribe shape (`DTSTART;TZID=UTC:`, folded `URL` lines, `CLASS:PUBLIC`, `DTSTAMP`, `SEQUENCE`, `TRANSP`, no `LOCATION`, no `VTIMEZONE`) for `icsProximity.test.ts`. `lift-current.ics` mirrors today's real feed layout (two long-span series placeholders); `lift-mixed.ics` exercises title cleanup, members-only drops, and venue defaults.

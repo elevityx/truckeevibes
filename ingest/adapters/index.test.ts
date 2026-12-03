@@ -25,6 +25,10 @@ describe('adapter registry', () => {
   it('has no scheduled adapter for rec1_catalog: TDRPD is read only on request by scripts/tdrpd-refresh.sh (Amendment K3)', () => {
     expect(adapters.rec1_catalog).toBeUndefined();
   });
+  it('AC-LW-05 registers ics_proximity; plain ics stays unregistered', () => {
+    expect(adapters.ics_proximity?.family).toBe('ics_proximity');
+    expect(adapters.ics).toBeUndefined();
+  });
 });
 
 describe('AC-B3B-08 CATEGORY_MAPS', () => {
@@ -36,5 +40,9 @@ describe('AC-B3B-08 CATEGORY_MAPS', () => {
     expect(CATEGORY_MAPS.html_webflow.alpine).toBe('sports');
     expect(CATEGORY_MAPS.html_webflow.snowboard).toBe('sports');
     for (const [f, m] of Object.entries(CATEGORY_MAPS)) expect(Object.values(m).includes('members-only'), f).toBe(false);
+  });
+  it('AC-LW-05 defines ics_proximity without members-only', () => {
+    expect(CATEGORY_MAPS.ics_proximity).toBeDefined();
+    expect(Object.values(CATEGORY_MAPS.ics_proximity).includes('members-only')).toBe(false);
   });
 });

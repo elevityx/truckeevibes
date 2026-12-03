@@ -274,7 +274,7 @@ select pg_temp.eq($$(select page_cap::text || '|' || cadence || '|' || homepage_
 select pg_temp.eq($$(select config = '{"base":"https://www.moodysbistro.com","tz":"America/Los_Angeles","defaultCategories":["music"]}'::jsonb from public.sources where slug = 'moodys-bistro')$$, 'true', 'AC-M1-140 moodys-bistro config');
 select pg_temp.eq($$(select jsonb_array_length(config -> 'dates') || '|' || (config -> 'dates' -> 0 ->> 'date') || '|' || (config ->> 'provenance') from public.sources where slug = 'eaa-1073-breakfast')$$,
   '3|2026-11-14|listed on tahoe.com, checked 2026-10-19', 'AC-M1-140 the EAA config lists three dates with provenance');
-select pg_temp.eq($$(select count(*) from public.sources where enabled and slug <> 'airport-holiday-block-party')$$, '36', 'AC-M1-140 enabled census B4 +2');
+select pg_temp.eq($$(select count(*) from public.sources where enabled and slug not in ('airport-holiday-block-party','lift-futurepreneurs'))$$, '37', 'AC-M1-140 enabled census B4 +2; Lift #166 +lift-workspace');
 
 create temp table manifest (slug text, url text);
 insert into manifest values

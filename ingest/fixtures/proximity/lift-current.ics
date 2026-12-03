@@ -1,0 +1,29 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:Sample Venue - Synthetic Feed
+X-PUBLISHED-TTL:P1W
+BEGIN:VEVENT
+UID:sample-prox-fitness-series
+DTSTART;TZID=UTC:20260105T200000
+SEQUENCE:0
+TRANSP:OPAQUE
+DTEND;TZID=UTC:20281231T160000
+URL:https://members.liftworkspace.com/events/sample-functional-fitness-series
+SUMMARY:Sample Functional Fitness Series (incl. in the Sample All-Access Membership)
+CLASS:PUBLIC
+DESCRIPTION:Synthetic description for a long-running sample fitness series.
+DTSTAMP:20261202T120000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:sample-prox-meetup-series
+DTSTART;TZID=UTC:20260930T003000
+SEQUENCE:0
+TRANSP:OPAQUE
+DTEND;TZID=UTC:20270225T023000
+URL:https://members.liftworkspace.com/events/sample-meetup-series
+SUMMARY:Sample Entrepreneurs Club Monthly Meetup
+CLASS:PUBLIC
+DESCRIPTION:Synthetic description for a multi-month sample meetup placeholder.
+DTSTAMP:20261202T120000Z
+END:VEVENT
+END:VCALENDAR
