@@ -7,16 +7,19 @@ import { AREAS, AREA_LABELS, type FilterState } from '@/lib/filters/state';
 interface Props {
   state: FilterState;
   onChange(next: FilterState): void;
+  /** false on area pages (SEO A3-8): the page is one area, so the Area group is left out (as the desktop rail does). */
+  areas?: boolean;
 }
 
 /** Area chips, Kind chips, and the Free and Kids switches. Used in the phone sheet. */
-export default function FilterControls({ state, onChange }: Props) {
+export default function FilterControls({ state, onChange, areas = true }: Props) {
   const toggleArea = (a: Area) =>
     onChange({ ...state, areas: state.areas.includes(a) ? state.areas.filter((x) => x !== a) : AREAS.filter((x) => x === a || state.areas.includes(x)) });
   const toggleCat = (c: string) =>
     onChange({ ...state, cats: state.cats.includes(c) ? state.cats.filter((x) => x !== c) : CATEGORY_SLUGS.filter((x) => x === c || state.cats.includes(x)) });
   return (
     <div className="fctl">
+      {areas && (
       <fieldset className="fset">
         <legend>Area</legend>
         <div className="chips">
@@ -27,6 +30,7 @@ export default function FilterControls({ state, onChange }: Props) {
           ))}
         </div>
       </fieldset>
+      )}
       <fieldset className="fset">
         <legend>Kind</legend>
         <div className="chips">
