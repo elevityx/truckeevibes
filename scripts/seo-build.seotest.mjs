@@ -456,3 +456,61 @@ test('A3-5/A3-7 area pages: no empty-day filler and no tile marked as the curren
     assert.ok(nav && !nav.includes('aria-current'), `${slug}: aria-current`);
   }
 });
+
+// ---- S6 · generated sitemaps (SEO fixture) ----
+const sitemapLocs = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+
+function builtIndexablePages() {
+  const skip = (p) => p.startsWith('/admin/') || p.startsWith('/newsletter/') || p.startsWith('/data/') || p.includes('_next');
+  const pages = [];
+  function walk(dir, urlPath) {
+    const idx = join(dir, 'index.html');
+    if (existsSync(idx) && urlPath !== '404.html') {
+      const path = urlPath ? `/${urlPath}/` : '/';
+      if (!skip(path)) {
+        const h = readFileSync(idx, 'utf8');
+        if (!robots(h)?.startsWith('noindex')) pages.push(path);
+      }
+    }
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      if (!ent.isDirectory()) continue;
+      walk(join(dir, ent.name), urlPath ? `${urlPath}/${ent.name}` : ent.name);
+    }
+  }
+  walk(ROOT, '');
+  return pages.sort();
+}
+
+test('AC-SEO-S6-02 sitemap URLs match built indexable HTML (both directions)', () => {
+  assert.ok(existsSync(join(ROOT, 'sitemap.xml')), 'sitemap index');
+  const indexLocs = sitemapLocs(readFileSync(join(ROOT, 'sitemap.xml'), 'utf8'));
+  assert.deepEqual(indexLocs, [`${SITE}/sitemap-pages.xml`, `${SITE}/sitemap-events.xml`]);
+  const pageLocs = sitemapLocs(readFileSync(join(ROOT, 'sitemap-pages.xml'), 'utf8'));
+  const eventLocs = sitemapLocs(readFileSync(join(ROOT, 'sitemap-events.xml'), 'utf8'));
+  const sitemapPaths = new Set([...pageLocs, ...eventLocs].map((u) => u.slice(SITE.length)));
+  for (const url of [...pageLocs, ...eventLocs]) {
+    const path = url.slice(SITE.length);
+    const htmlPath = path === '/' ? join(ROOT, 'index.html') : join(ROOT, path.slice(1), 'index.html');
+    assert.ok(existsSync(htmlPath), `${path} html`);
+    const h = readFileSync(htmlPath, 'utf8');
+    assert.ok(!robots(h)?.startsWith('noindex'), `${path} noindex`);
+  }
+  const built = builtIndexablePages();
+  assert.equal(sitemapPaths.size, pageLocs.length + eventLocs.length);
+  for (const path of built) {
+    assert.ok(sitemapPaths.has(path), `built ${path} missing from sitemap`);
+  }
+  for (const path of sitemapPaths) {
+    assert.ok(built.includes(path), `sitemap ${path} not built indexable`);
+  }
+  for (const slug of ['example-ended-show-aa0101', 'example-cancelled-old-aa0103', 'example-craft-fair-aa0105', 'none-000000']) {
+    assert.ok(!eventLocs.includes(`${SITE}/e/${slug}/`), slug);
+  }
+  assert.ok(eventLocs.includes(`${SITE}/e/example-cancelled-aa0102/`), 'M2');
+  assert.ok(eventLocs.includes(`${SITE}/e/example-market-days-aa0104/`), 'M4');
+  assert.ok(!pageLocs.includes(`${SITE}/outdoors/`));
+  assert.ok(!pageLocs.includes(`${SITE}/kids/`));
+  for (const path of NOINDEX_S5) {
+    assert.ok(!pageLocs.includes(`${SITE}${path}`), path);
+  }
+});
