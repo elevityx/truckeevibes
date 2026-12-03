@@ -91,6 +91,52 @@ const BLOCK_PARTY = {
   dates: [{ date: '2026-12-10', start: '16:30', end: '20:30' }],
 };
 
+const FUTUREPRENEURS = {
+  tz: 'America/Los_Angeles',
+  provenance: 'Lift event page dates list, checked 2026-12-02',
+  title: 'FuturePreneurs Club Monthly Meetup',
+  venueName: 'Lift Workspace',
+  address: '10266 Truckee Airport Rd Suite C, Truckee, CA 96161',
+  town: 'Truckee',
+  lat: 39.3185864,
+  lng: -120.146143,
+  url: 'https://members.liftworkspace.com/events/30-sep-2026-futurepreneurs-club-monthly-meetup',
+  categories: ['learning', 'community'],
+  dates: [
+    { date: '2026-12-16', start: '17:30', end: '18:30' },
+    { date: '2027-01-27', start: '17:30', end: '18:30' },
+    { date: '2027-02-24', start: '17:30', end: '18:30' },
+  ],
+};
+
+describe('AC-LW-08 lift-futurepreneurs frozen clock', () => {
+  it('now = 2026-12-03T08:00Z yields 3 items at 01:30Z on the following UTC days', async () => {
+    const now = Date.parse('2026-12-03T08:00:00Z');
+    const clock = makeClock(now);
+    const net = fakeNet(() => text('nf', 404), clock.now);
+    const src = source({
+      slug: 'lift-futurepreneurs',
+      family: 'curated_dates',
+      allowed_hosts: ['members.liftworkspace.com'],
+      allowed_methods: ['feed'],
+      page_cap: 1,
+      config: FUTUREPRENEURS,
+    });
+    const pf = createPoliteFetch(src, { fetch: net.fetch, now: clock.now, sleep: clock.sleep });
+    const r = await adapter.fetch({ source: src, fetch: pf, now: new Date(now) });
+    expect(r.items).toHaveLength(3);
+    expect(r.items.map((i) => i.startsAt)).toEqual([
+      '2026-12-17T01:30:00Z',
+      '2027-01-28T01:30:00Z',
+      '2027-02-25T01:30:00Z',
+    ]);
+    for (const i of r.items) {
+      expect(i.venueName).toBe('Lift Workspace');
+      expect(i.categoriesHint).toEqual(expect.arrayContaining(['learning']));
+    }
+  });
+});
+
 describe('AC-B4-12 airport-holiday-block-party frozen clock', () => {
   it('now = 2026-12-01T20:00:00Z yields exactly 1 item 2026-12-10 16:30–20:30 America/Los_Angeles', async () => {
     const now = Date.parse('2026-12-01T20:00:00Z');

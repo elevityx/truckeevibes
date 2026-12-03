@@ -268,7 +268,7 @@ select pg_temp.eq($$(select count(*) from public.sources where slug like 'ttusd-
 select pg_temp.eq($$(select count(*) from public.sources where slug like 'ttusd-%' and enabled and trust = 'auto' and cadence = '24h' and ingest_disposition = 'permitted'
     and allowed_methods = array['html']::text[] and terms_recheck_at > now() and config ->> 'allowlist' = 'ttusd')$$, '7', 'AC-M1-115 seven enabled auto 24h permitted html sources with future recheck and allowlist ttusd');
 select pg_temp.eq($$(select string_agg(slug, ',' order by slug) from public.sources where slug in ('ttusd-kbe', 'ttusd-dte') and not enabled)$$, 'ttusd-dte,ttusd-kbe', 'AC-M1-115 kbe and dte are disabled');
-select pg_temp.eq($$(select count(*) from public.sources where enabled and slug <> 'airport-holiday-block-party')$$, '36', 'AC-M1-115 enabled census excludes airport-holiday-block-party; B4 +truckee-roundhouse, +nvdm-discovery');
+select pg_temp.eq($$(select count(*) from public.sources where enabled and slug not in ('airport-holiday-block-party','lift-futurepreneurs'))$$, '37', 'AC-M1-115 enabled census excludes airport-holiday-block-party and lift-futurepreneurs; B4 +truckee-roundhouse, +nvdm-discovery; Lift #166 +lift-workspace');
 select pg_temp.eq($$(select count(*) from public.categories where slug = 'schools')$$, '1', 'AC-M1-115 the schools category exists');
 select pg_temp.eq($$(select count(*) from public.categories)$$, '15', 'AC-M1-115 fifteen categories (A13 adds members-only)');
 select pg_temp.t($$(select pg_temp.x('postgres', $s$insert into public.sources (slug, name, homepage_url, allowed_hosts, family, class) values ('ttusd-bogus', 'Bogus Family', 'https://example.test/', array['example.test'], 'html_bogus', 'organizer')$s$)) like 'ERR:23514%'$$,

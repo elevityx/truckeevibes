@@ -82,6 +82,7 @@ export const CATEGORY_MAPS: Record<string, Record<string, string>> = {
   mindbody_widget: libcalMap(),
   html_squarespace: { ...COMMON },
   html_webflow: { ...COMMON, nordic: 'sports', biathlon: 'sports', alpine: 'sports', snowboard: 'sports' },
+  ics_proximity: { ...COMMON },
 };
 
 const slugForm = (l: string) => l.replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
