@@ -134,7 +134,7 @@ describe('AC-R1b-CO3 wordmark notice', () => {
 });
 
 const LINE1 = 'Everything happening around Truckee and North Lake Tahoe, on one list';
-const LINE2 = 'Music, art, kids, outdoors and nights out, from local calendars.';
+const LINE2 = 'Music, art, kids, outdoors and nights out. Free, no account.';
 
 describe('AC-SEO-S1-07 share card', () => {
   it('public/og/site.png exists at 1200x630 and <= 300 KiB', () => {

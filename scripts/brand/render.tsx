@@ -39,7 +39,7 @@ const fontOptions = [
 ];
 
 const SHARE_LINE1 = 'Everything happening around Truckee and North Lake Tahoe, on one list';
-const SHARE_LINE2 = 'Music, art, kids, outdoors and nights out, from local calendars.';
+const SHARE_LINE2 = 'Music, art, kids, outdoors and nights out. Free, no account.';
 
 /** hhea ascender/descender and unitsPerEm of a TrueType font, to place a baseline inside satori's line box. */
 function metrics(buf: Buffer) {
