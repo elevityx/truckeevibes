@@ -18,6 +18,8 @@ walk('out');
 const elapsed = performance.now() - t0;
 
 test('AC-SEO-S3-19 out/ file count <= 15,000', () => {
+  const buildMs = process.env.SCALE_BUILD_MS;
+  if (buildMs) console.log(`build: ${buildMs} ms`);
   console.log(`out/ files: ${count}, walk ${Math.round(elapsed)} ms`);
   assert.ok(count <= 15_000, `${count} files in out/`);
 });

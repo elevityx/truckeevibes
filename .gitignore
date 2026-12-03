@@ -20,4 +20,5 @@ playwright-report/
 out-main/
 out-empty/
 out-error/
+out-seo/
 .lighthouseci/

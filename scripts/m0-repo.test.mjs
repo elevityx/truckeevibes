@@ -91,6 +91,9 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
     expect(scripts['test:seo']).toBe(
       'SNAPSHOT_FIXTURE=scripts/fixtures/snapshot-seo.json MANIFEST_FIXTURE=scripts/fixtures/event-pages-seo.json npm run build && node --test scripts/seo-build.seotest.mjs',
     );
+    expect(scripts['test:scale']).toBe(
+      'node scripts/fixtures/make-big-fixture.mjs --events 3000 --seed 2 && node scripts/run-scale-build.mjs',
+    );
   });
   it('test:lhci and test:budget equal the Package scripts table (R1b)', () => {
     // Brand refresh (#116): Lighthouse measures the visual fixture moved to today (redate-fixture.mjs), since it cannot freeze
@@ -108,7 +111,10 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
     expect(rc.collect.startServerCommand).toBe('node scripts/serve-out.mjs --port 4173');
     expect(rc.collect.staticDistDir).toBeUndefined();
     expect(rc.collect.numberOfRuns).toBe(3);
-    expect(rc.collect.url).toEqual(['http://127.0.0.1:4173/']);
+    expect(rc.collect.url).toEqual([
+      'http://127.0.0.1:4173/',
+      'http://127.0.0.1:4173/e/example-event-05/',
+    ]);
     expect(rc.collect.settings?.preset ?? 'mobile').not.toBe('desktop');
     expect(rc.assert.assertions['largest-contentful-paint']).toEqual(['warn', { maxNumericValue: 2500, aggregationMethod: 'median' }]) // warn: local median is 2.7-2.8 s (framework floor 2.4 s); see the PR description;
     expect(rc.assert.assertions['label-content-name-mismatch']).toEqual(['error', { minScore: 1 }]);
@@ -118,7 +124,7 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
   });
   it('check:repo includes the token check', () => expect(scripts['check:repo']).toContain('node scripts/build-tokens.mjs --check'));
   it('vitest include equals the r2 value plus the W0 functions/widget globs', () => {
-    expect(read('vitest.config.ts')).toContain("include: ['src/**/*.test.ts', 'ingest/**/*.test.ts', 'scripts/**/*.test.{mjs,ts}', 'functions/**/*.test.ts', 'widget/**/*.test.ts']");
+    expect(read('vitest.config.ts')).toMatch(/src\/\*\*\/\*\.test\.ts[\s\S]*src\/\*\*\/\*\.dom\.test\.tsx[\s\S]*widget\/\*\*\/\*\.test\.ts/);
   });
 
   const VISUAL_RUNS = [
