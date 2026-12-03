@@ -144,3 +144,90 @@ test.describe('AC-SEO-S4-04 ?e= slug bootstrap', () => {
     expect(page.url()).not.toMatch(/\/e\//);
   });
 });
+test.describe('AC-SEO-S5-05 tiles switch in place on / and navigate from area pages', () => {
+  test.use({ baseURL: process.env.PW_BASE_URL ?? 'http://127.0.0.1:4173' });
+  const MUSIC_TITLE = 'Music around Truckee & North Lake Tahoe | TruckeeVibes';
+  const HOME_TITLE = 'TruckeeVibes: events in Truckee and North Lake Tahoe';
+
+  async function ready(page: import('@playwright/test').Page, url: string) {
+    await page.clock.install({ time: new Date('2026-10-15T15:00:00Z') });
+    await page.goto(url);
+    await page.waitForSelector('.lp[data-hydrated="1"]');
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(250);
+    // A marker that a real navigation (a new document) would wipe.
+    await page.evaluate(() => ((window as unknown as { __same: number }).__same = 1));
+  }
+  const same = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as { __same?: number }).__same === 1);
+  const box = (page: import('@playwright/test').Page) => page.locator('.hero-sec').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { top: r.top + window.scrollY, height: r.height };
+  });
+  const tile = (page: import('@playwright/test').Page, label: string) => page.locator('nav[aria-label="Lists"] a.tile', { hasText: new RegExp(`^${label}`) });
+
+  test('S5 plain click on Music switches in place: no navigation, no hero jump, URL and title follow', async ({ page }) => {
+    await ready(page, '/');
+    const before = await box(page);
+    await tile(page, 'Music').click();
+    await expect(page.locator('h1')).toHaveText('Music around Truckee');
+    await expect(page).toHaveURL(/\/music\/$/);
+    await expect(page).toHaveTitle(MUSIC_TITLE);
+    expect(await same(page)).toBe(true);
+    const after = await box(page);
+    expect(Math.abs(after.top - before.top)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(1);
+    await expect(tile(page, 'Music')).toHaveAttribute('aria-current', 'page');
+    // Back returns to / with the All list
+    await page.goBack();
+    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    await expect(tile(page, 'All')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('h1')).not.toHaveText('Music around Truckee');
+    expect(await same(page)).toBe(true);
+  });
+
+  test('S5 the active filters ride along: /?when=weekend → /music/?when=weekend', async ({ page }) => {
+    await ready(page, '/?when=weekend');
+    await tile(page, 'Music').click();
+    await expect(page).toHaveURL(/\/music\/\?when=weekend$/);
+    expect(await same(page)).toBe(true);
+    // Clicking the active tile goes back to All at /
+    await tile(page, 'Music').click();
+    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/\?when=weekend$/);
+    await expect(page).toHaveTitle(HOME_TITLE);
+  });
+
+  test('S5 a ctrl/meta click opens /music/ as a page', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await ready(page, '/');
+    const [popup] = await Promise.all([context.waitForEvent('page'), tile(page, 'Music').click({ modifiers: ['ControlOrMeta'] })]);
+    await expect(popup).toHaveURL(/\/music\/$/);
+    expect(new URL(page.url()).pathname).toBe('/');
+    await expect(page.locator('h1')).not.toHaveText('Music around Truckee');
+    await context.close();
+  });
+
+  test('S5 on /area/truckee/ a tile click navigates to /music/', async ({ page }) => {
+    await ready(page, '/area/truckee/');
+    await expect(page.locator('h1')).toHaveText('Events in Truckee');
+    await tile(page, 'Music').click();
+    await expect(page).toHaveURL(/\/music\/$/);
+    await expect(page.locator('h1')).toHaveText('Music around Truckee');
+    expect(await same(page)).toBe(false);
+  });
+
+  test('S5 on /music/ the switch works in place and Back returns to /music/', async ({ page }) => {
+    await ready(page, '/music/');
+    await expect(page.locator('h1')).toHaveText('Music around Truckee');
+    const before = await box(page);
+    await tile(page, 'Art').click();
+    await expect(page).toHaveURL(/\/art\/$/);
+    await expect(page.locator('h1')).toHaveText('Art around Truckee');
+    expect(await same(page)).toBe(true);
+    const after = await box(page);
+    expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(1);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/music\/$/);
+    await expect(page.locator('h1')).toHaveText('Music around Truckee');
+  });
+});

@@ -326,3 +326,82 @@ test('A2-3 banners: cancelled in danger, ended neutral, both above the head', ()
   assert.match(html('example-ended-show-aa0101'), /<p class="ep-banner ended">This event has ended\./);
   assert.match(html('example-cancelled-aa0102'), /<span class="tg cx">Cancelled<\/span>/);
 });
+
+// ---- S5 · list + area pages (SEO fixture: outdoors and kids have 0 events; only Truckee has >= 10) ----
+const S5_LISTS = [
+  ['art', 'Art around Truckee', 'Gallery nights, theater, film and classes where you make something. The facts, and a link to the organizer.'],
+  ['music', 'Music around Truckee', 'Live sets, open mics and bluegrass nights, with the facts and a link to the organizer.'],
+  ['21-plus', '21+ around Truckee', 'Shows and nights out that card at the door. Only events the organizer lists as 21 and over.'],
+  ['kids', "Kids' events around Truckee", 'Storytimes, camps and things made for kids. Tagged only when the organizer says so.'],
+  ['family', 'Family friendly around Truckee', 'Things the whole family can do together. Nothing here is listed as adults only.'],
+  ['outdoors', 'Outdoors around Truckee', 'Trail days, races, paddles and ski events around the lake and the summit.'],
+  ['food-drink', 'Food & drink around Truckee', 'Tastings, brunches, trivia nights and pints with a cause, at local spots.'],
+];
+const S5_AREAS = [
+  ['truckee', 'Truckee', 'Downtown Truckee, the river corridor and the neighborhoods around them.'],
+  ['donner-lake', 'Donner Lake', 'Donner Lake and Donner Summit.'],
+  ['tahoe-city-west-shore', 'Tahoe City & West Shore', 'Tahoe City and the West Shore down to Homewood.'],
+  ['olympic-valley-northstar', 'Olympic Valley & Northstar', 'Palisades Tahoe, Olympic Valley and Northstar.'],
+  ['kings-beach-north-shore', 'Kings Beach & North Shore', 'Kings Beach, Tahoe Vista and Carnelian Bay.'],
+  ['incline-crystal-bay', 'Incline & Crystal Bay', 'Incline Village and Crystal Bay on the Nevada side of the North Shore.'],
+  ['reno-carson', 'Reno & Carson', 'Reno and Carson City, worth the drive.'],
+];
+const S5_PAGES = [
+  ...S5_LISTS.map(([slug, h1, lede]) => ({ path: `/${slug}/`, h1, lede, area: false })),
+  ...S5_AREAS.map(([slug, label, intro]) => ({ path: `/area/${slug}/`, h1: `Events in ${label}`, lede: intro, area: true })),
+];
+const page = (path) => readFileSync(join(ROOT, path.slice(1), 'index.html'), 'utf8');
+const NOINDEX_S5 = new Set(['/outdoors/', '/kids/', ...S5_AREAS.filter(([s]) => s !== 'truckee').map(([s]) => `/area/${s}/`)]);
+
+test('AC-SEO-S5-02 list and area pages: files, robots, h1, lede, meta, breadcrumb, no Event/ItemList', () => {
+  const titles = new Set();
+  const descs = new Set();
+  for (const p of S5_PAGES) {
+    assert.ok(existsSync(join(ROOT, p.path.slice(1), 'index.html')), p.path);
+    const h = page(p.path);
+    const text = decodeHtmlEntities(h);
+    // robots: noindex, follow exactly on the thin pages; the rest carry no robots noindex
+    if (NOINDEX_S5.has(p.path)) assert.equal(robots(h), 'noindex, follow', p.path);
+    else assert.ok(!(robots(h) ?? '').startsWith('noindex'), p.path);
+    // one h1 with the list title / Events in {label}, and the lede or intro
+    assert.equal([...h.matchAll(/<h1[^>]*>/g)].length, 1, p.path);
+    assert.equal(h1Text(h), p.h1, p.path);
+    assert.ok(text.includes(p.lede), `${p.path} lede`);
+    // unique title and description
+    const title = decodeHtmlEntities(h.match(/<title>([^<]*)<\/title>/)?.[1] ?? '');
+    const desc = decodeHtmlEntities(h.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '');
+    assert.ok(title && !titles.has(title), `${p.path} unique title "${title}"`);
+    assert.ok(desc && !descs.has(desc), `${p.path} unique description`);
+    titles.add(title);
+    descs.add(desc);
+    // self canonical, og:url, og:image, summary_large_image
+    assert.equal(canon(h), `${SITE}${p.path}`, p.path);
+    assert.equal(h.match(/property="og:url" content="([^"]+)"/)?.[1], `${SITE}${p.path}`, p.path);
+    assert.match(h, /property="og:image" content="https:\/\/truckeevibes\.com\/og\/site\.png"/);
+    assert.match(h, /<meta name="twitter:card" content="summary_large_image"/);
+    // JSON-LD: a BreadcrumbList (Home > label), no Event, no ItemList
+    const blocks = ldBlocks(h);
+    const crumb = blocks.find((b) => b['@type'] === 'BreadcrumbList');
+    assert.ok(crumb, `${p.path} breadcrumb`);
+    assert.equal(crumb.itemListElement.length, 2, p.path);
+    assert.deepEqual(crumb.itemListElement[0], { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE}/` });
+    assert.equal(crumb.itemListElement[1].position, 2);
+    assert.ok(!blocks.some((b) => b['@type'] === 'Event' || b['@type'] === 'ItemList'), p.path);
+    if (p.area) {
+      for (const s of ['Around Truckee this week', 'This weekend around Truckee', 'in the next 7 days']) assert.ok(!text.includes(s), `${p.path}: ${s}`);
+      const eyebrow = text.match(/<p class="eyebrow">([\s\S]*?)<\/p>/)?.[1].replace(/<[^>]+>/g, '|') ?? '';
+      assert.match(eyebrow, /A list · /, p.path);
+    }
+  }
+  assert.equal(titles.size, 14);
+});
+
+test('AC-SEO-S5-03 route pages carry no other list lede or area intro (ghosts only on /)', () => {
+  const art = S5_LISTS.find(([s]) => s === 'art')[2];
+  assert.ok(!decodeHtmlEntities(page('/music/')).includes(art));
+  assert.ok(decodeHtmlEntities(page('/')).includes(art));
+  for (const p of S5_PAGES) {
+    const text = decodeHtmlEntities(page(p.path));
+    for (const o of S5_PAGES) if (o !== p && o.lede !== p.lede) assert.ok(!text.includes(o.lede), `${p.path} has ${o.path}'s lede`);
+  }
+});

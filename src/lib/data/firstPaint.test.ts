@@ -33,6 +33,20 @@ describe('firstPaint', () => {
     expect(fp.initialSnapshot.events).toHaveLength(300);
     expect(fp.counts.hero.total).toBe(321);
   });
+  it('AC-SEO-S5-07 an area embeds only its own rows (<= 300); counts stay from the full snapshot', () => {
+    const fp = firstPaint(snap, 'all', { area: 'truckee' });
+    expect(fp.initialSnapshot.events).toHaveLength(22);
+    expect(fp.initialSnapshot.events.every((e) => e.area === 'truckee')).toBe(true);
+    expect(fp.counts.lists.all).toBe(35);
+    expect(fp.counts.areas).toMatchObject({ truckee: 22, incline_crystal_bay: 13 });
+    const many = Array.from({ length: 320 }, (_, i): VibeEvent => ({
+      ...snap.events[0], id: `t-${i}`, area: 'truckee', startsAt: new Date(Date.parse('2026-10-16T02:00:00Z') + i * 60_000).toISOString(),
+    }));
+    const other = { ...snap.events[0], id: 'o-1', area: 'incline_crystal_bay' as const, startsAt: '2026-10-16T01:00:00.000Z' };
+    const big = firstPaint({ builtAt: snap.builtAt, events: [other, ...many], sources: [] }, 'all', { area: 'truckee' });
+    expect(big.initialSnapshot.events).toHaveLength(300);
+    expect(big.initialSnapshot.events.some((e) => e.id === 'o-1')).toBe(false);
+  });
   it('an empty snapshot gives zeroes and no lastStart', () => {
     const fp = firstPaint({ builtAt: null, events: [], sources: [] }, 'all');
     expect(fp.initialSnapshot.events).toEqual([]);

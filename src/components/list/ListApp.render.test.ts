@@ -46,11 +46,13 @@ describe('AC-M1-75 (b) ListApp server render', () => {
 describe('AC-R1b-04 tiles', () => {
   const snap = parseSnapshot(JSON.parse(readFileSync(join(process.cwd(), 'scripts/fixtures/snapshot-visual.json'), 'utf8')));
   const html = renderToString(createElement(ListApp, { list: 'all', ...firstPaint(snap, 'all'), picks: [] })).replace(/<!-- -->/g, '');
-  const nav = /<div[^>]*role="group"[^>]*aria-label="Lists"[^>]*>(.*?)<\/div><\/div>/.exec(html)![1];
+  // SEO S5 (LIST_ROUTES_LIVE): the tiles are a <nav aria-label="Lists"> of links to each list page.
+  const nav = /<nav[^>]*aria-label="Lists"[^>]*>(.*?)<\/nav>/.exec(html)![1];
   const tiles = [...nav.matchAll(/<(button|a)\b[^>]*class="tile[^"]*"[^>]*>.*?<\/\1>/g)].map((m) => m[0]);
-  it('8 tiles in LISTS order, all buttons while the routes are not live', () => {
+  it('8 tiles in LISTS order, all anchors with each list path', () => {
     expect(tiles).toHaveLength(8);
-    expect(tiles.every((t) => t.startsWith('<button'))).toBe(true);
+    expect(tiles.every((t) => t.startsWith('<a '))).toBe(true);
+    expect(tiles.map((t) => /href="([^"]*)"/.exec(t)![1])).toEqual(['/', '/art/', '/music/', '/21-plus/', '/kids/', '/family/', '/outdoors/', '/food-drink/']);
     const labels = tiles.map((t) => /<span class="lb">([^<]*)<\/span>/.exec(t)![1]);
     expect(labels).toEqual(['All', 'Art', 'Music', '21+', 'Kids', 'Family friendly', 'Outdoors', 'Food & drink'].map((l) => l.replace('&', '&amp;')));
   });
@@ -61,9 +63,10 @@ describe('AC-R1b-04 tiles', () => {
     for (const t of tiles) expect(t).not.toContain('Soon');
     expect(kids).not.toContain('aria-disabled');
   });
-  it('the All tile is pressed and the others are not', () => {
-    expect(tiles[0]).toContain('aria-pressed="true"');
-    for (const t of tiles.slice(1)) expect(t).toContain('aria-pressed="false"');
+  it('aria-current="page" on All only, and no aria-pressed', () => {
+    expect(tiles[0]).toContain('aria-current="page"');
+    for (const t of tiles.slice(1)) expect(t).not.toContain('aria-current');
+    for (const t of tiles) expect(t).not.toContain('aria-pressed');
   });
   it('counts', () => {
     expect(tiles.map((t) => /<span class="n">([^<]*)<\/span>/.exec(t)![1])).toEqual(['35', '11', '10', '2', '0', '1', '6', '23']);
@@ -85,9 +88,10 @@ describe('AC-R1b-14 empty snapshot render', () => {
     expect(html).not.toMatch(/<span class="n">0<\/span>/);
     expect(html).not.toContain('0 things');
   });
-  it('the tiles are a group of toggle buttons, not a nav', () => {
-    expect(html).toContain('role="group"');
-    expect(html).not.toMatch(/<nav[^>]*aria-label="Lists"/);
+  it('the tiles are a nav of links (r2.1, recheck SP6)', () => {
+    const nav = /<nav[^>]*aria-label="Lists"[^>]*>(.*?)<\/nav>/.exec(html);
+    expect(nav).not.toBeNull();
+    expect([...nav![1].matchAll(/<a\b[^>]*class="tile[^"]*"/g)]).toHaveLength(8);
   });
 });
 

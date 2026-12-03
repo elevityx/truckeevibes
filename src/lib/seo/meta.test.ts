@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { pageMeta } from './meta';
+import { areaBySlug } from '@/lib/areas';
+import { listBySlug } from '@/lib/lists';
+import { areaDescription, areaTitle, listDescription, listTitle, pageMeta } from './meta';
 
 describe('AC-SEO-S1-01 pageMeta', () => {
   const base = {
@@ -34,5 +36,24 @@ describe('AC-SEO-S1-01 pageMeta', () => {
     for (const path of ['//evil.example/', '/music\\evil/'] as const) {
       expect(() => pageMeta({ ...base, path })).toThrow(/pageMeta: bad path/);
     }
+  });
+});
+describe('AC-SEO-S5-04 list and area titles and descriptions', () => {
+  const music = listBySlug('music')!;
+  const truckee = areaBySlug('truckee')!;
+
+  it('listTitle and areaTitle', () => {
+    expect(listTitle(music)).toBe('Music around Truckee & North Lake Tahoe | TruckeeVibes');
+    expect(areaTitle(truckee)).toBe('Things to do in Truckee | TruckeeVibes');
+  });
+
+  it('listDescription: lede, count and the last start date; n = 0 is the lede alone', () => {
+    expect(listDescription(music, 12, '2026-12-31')).toBe(`${music.lede} 12 upcoming events through Dec 31.`);
+    expect(listDescription(music, 0, null)).toBe(music.lede);
+  });
+
+  it('areaDescription: intro, count and the last start date; n = 0 is the intro alone', () => {
+    expect(areaDescription(truckee, 19, '2027-01-05')).toBe(`${truckee.intro} 19 upcoming events through Jan 5.`);
+    expect(areaDescription(truckee, 0, null)).toBe(truckee.intro);
   });
 });

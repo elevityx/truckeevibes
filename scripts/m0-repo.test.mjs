@@ -114,12 +114,14 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
     expect(rc.collect.url).toEqual([
       'http://127.0.0.1:4173/',
       'http://127.0.0.1:4173/e/example-event-05/',
+      'http://127.0.0.1:4173/music/',
+      'http://127.0.0.1:4173/area/truckee/',
     ]);
     expect(rc.collect.settings?.preset ?? 'mobile').not.toBe('desktop');
     // SEO A2-6: assertMatrix. `.*` keeps the site-wide gates; `.*/e/.*` adds SEO = 1 (median) for event pages (AC-SEO-S3-20).
     expect(rc.assert.assertions).toBeUndefined();
     const m = rc.assert.assertMatrix;
-    expect(m.map((x) => x.matchingUrlPattern)).toEqual(['.*', '.*/e/.*']);
+    expect(m.map((x) => x.matchingUrlPattern)).toEqual(['.*', '.*/e/.*', '.*/(music|area/truckee)/$']);
     const all = m[0].assertions;
     expect(all['largest-contentful-paint']).toEqual(['warn', { maxNumericValue: 2500, aggregationMethod: 'median' }]) // warn: local median is 2.7-2.8 s (framework floor 2.4 s); see the PR description;
     expect(all['label-content-name-mismatch']).toEqual(['error', { minScore: 1 }]);
@@ -129,6 +131,10 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
     expect(m[1].assertions).toEqual({ 'categories:seo': ['error', { minScore: 1, aggregationMethod: 'median' }] });
     expect(new RegExp(m[1].matchingUrlPattern).test('http://127.0.0.1:4173/e/example-event-05/')).toBe(true);
     expect(new RegExp(m[1].matchingUrlPattern).test('http://127.0.0.1:4173/')).toBe(false);
+    // AC-SEO-S5-09: the list and area pages also need SEO = 1.
+    expect(m[2].assertions).toEqual({ 'categories:seo': ['error', { minScore: 1, aggregationMethod: 'median' }] });
+    for (const u of ['http://127.0.0.1:4173/music/', 'http://127.0.0.1:4173/area/truckee/']) expect(new RegExp(m[2].matchingUrlPattern).test(u)).toBe(true);
+    expect(new RegExp(m[2].matchingUrlPattern).test('http://127.0.0.1:4173/')).toBe(false);
   });
   it('check:repo includes the token check', () => expect(scripts['check:repo']).toContain('node scripts/build-tokens.mjs --check'));
   it('vitest include equals the r2 value plus the W0 functions/widget globs', () => {
