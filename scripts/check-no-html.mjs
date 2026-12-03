@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 
 const BAD = [['dangerously', 'SetInnerHTML'].join(''), ['.inner', 'HTML'].join('')];
 const JSONLD = 'src/lib/seo/JsonLd.tsx';
+const JSONLD_OK =
+  '<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />';
 
 const files = execFileSync('git', ['ls-files', '-z'], { maxBuffer: 1 << 28 })
   .toString('utf8')
@@ -23,7 +25,7 @@ for (const f of files) {
   let jsonLdDanger = 0;
   text.split('\n').forEach((line, i) => {
     if (line.includes(BAD[0])) {
-      if (isJsonLd && line.includes('serializeJsonLd(')) {
+      if (isJsonLd && line.trim() === JSONLD_OK) {
         jsonLdDanger++;
         if (jsonLdDanger > 1) {
           console.error(`${f}:${i + 1} raw-html`);

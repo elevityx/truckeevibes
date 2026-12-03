@@ -4,7 +4,7 @@ import ListApp from '@/components/list/ListApp';
 import { firstPaint } from '@/lib/data/firstPaint';
 import { readBuildSnapshot } from '@/lib/data/snapshotFile';
 import JsonLd from '@/lib/seo/JsonLd';
-import { organizationJsonLd, websiteJsonLd } from '@/lib/seo/jsonld';
+import { organizationJsonLd, websiteJsonLd } from '@/lib/seo/structuredData';
 import { pageMeta } from '@/lib/seo/meta';
 import { loadPicks } from '@/lib/picks';
 import { readPicks } from '@/lib/picksFile';

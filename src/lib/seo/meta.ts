@@ -17,7 +17,14 @@ export function absolute(path: string): string {
 
 export function pageMeta(p: { path: string; title: string; description: string; robots?: Robots }): Metadata {
   const { path, title, description, robots } = p;
-  if (!path.startsWith('/') || !path.endsWith('/') || path.includes('?') || path.includes('#')) {
+  if (
+    !path.startsWith('/') ||
+    path.startsWith('//') ||
+    !path.endsWith('/') ||
+    path.includes('?') ||
+    path.includes('#') ||
+    path.includes('\\')
+  ) {
     throw new Error('pageMeta: bad path');
   }
   const meta: Metadata = {

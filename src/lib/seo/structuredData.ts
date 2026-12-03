@@ -24,7 +24,7 @@ export function organizationJsonLd(): object {
     '@type': 'Organization',
     name: 'TruckeeVibes',
     url: `${SITE}/`,
-    logo: `${SITE}/brand/lockup@2x.png`,
+    logo: `${SITE}/apple-touch-icon.png`,
   };
 }
 
@@ -33,6 +33,7 @@ export function breadcrumbJsonLd(items: { name: string; path?: string }[]): obje
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: items.map((item, i) => {
+      if (i < items.length - 1 && !item.path) throw new Error('breadcrumb: missing path');
       const el: Record<string, unknown> = {
         '@type': 'ListItem',
         position: i + 1,
