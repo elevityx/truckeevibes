@@ -1,6 +1,8 @@
 import Lockup from '@/components/brand/Lockup';
 import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import { SISTER_SITES } from '@/config/features';
+import { AREA_DEFS } from '@/lib/areas';
+import { LISTS } from '@/lib/lists';
 
 function Site({ name, href }: { name: string; href: string | null }) {
   return href ? <a href={href} rel="noopener noreferrer">{name}</a> : <>{name}</>;
@@ -21,6 +23,15 @@ export default function Footer() {
             <a href="/bot/">Our bot</a>
           </nav>
         </div>
+        {/* SEO S5: every list and area page, on its own line under the site links (which stay as they are, AC-R1b-CO2). */}
+        <nav className="row foot-index" aria-label="Lists and areas">
+          {LISTS.filter((l) => l.slug !== 'all').map((l) => (
+            <a key={l.slug} href={l.path}>{l.label}</a>
+          ))}
+          {AREA_DEFS.map((d) => (
+            <a key={d.slug} href={`/area/${d.slug}/`}>{d.label}</a>
+          ))}
+        </nav>
         {/* Its own line, so the four nav links keep their edges (AC-R1b-CO2); nothing renders while enrollment is closed. */}
         <NewsletterEntry kind="footer" />
         <p className="small">
