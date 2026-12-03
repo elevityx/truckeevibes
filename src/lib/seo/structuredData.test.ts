@@ -6,7 +6,6 @@ import { parseManifest } from '../../../scripts/lib/manifest';
 import { isIndexableState } from './liveness';
 import {
   breadcrumbJsonLd,
-  eventEligible,
   eventJsonLd,
   jsonLdDates,
   organizationJsonLd,

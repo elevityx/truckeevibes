@@ -144,6 +144,14 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
   it('every npm run <x> in the visual job names a package.json script', () => {
     for (const s of steps.filter((x) => x.run && x.run.startsWith('npm run '))) expect(scripts).toHaveProperty(s.run.slice('npm run '.length));
   });
+  it('AC-SEO-S3-17 PHONE360_WEBKIT matches every seo VC route name in visual.spec', () => {
+    const visual = read('e2e', 'visual.spec.ts');
+    const grep =
+      /VC (home(-open)?|event(-price|-noevent|-cancelled|-ended|-allday)?|notfound|music|area-truckee|area-thin)$|phone header B/;
+    for (const m of visual.matchAll(/name: '(event(?:-price|-noevent|-cancelled|-ended|-allday)?|notfound)'/g)) {
+      expect(`VC ${m[1]}`).toMatch(grep);
+    }
+  });
   it('the last step uploads the artifact with if: always()', () => {
     const last = steps.at(-1);
     expect(last.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
