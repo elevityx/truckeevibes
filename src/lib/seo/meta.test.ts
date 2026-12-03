@@ -29,4 +29,10 @@ describe('AC-SEO-S1-01 pageMeta', () => {
       expect(() => pageMeta({ ...base, path })).toThrow(/pageMeta: bad path/);
     }
   });
+
+  it('rejects protocol-relative and backslash paths', () => {
+    for (const path of ['//evil.example/', '/music\\evil/'] as const) {
+      expect(() => pageMeta({ ...base, path })).toThrow(/pageMeta: bad path/);
+    }
+  });
 });

@@ -19,6 +19,8 @@ function walk(dir: string, out: string[] = []): string[] {
 const src = (dir: string) => walk(join(ROOT, dir)).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
 const BAD = [['dangerously', 'SetInnerHTML'].join(''), ['.inner', 'HTML'].join(''), ['outer', 'HTML'].join(''), ['insertAdjacent', 'HTML'].join('')];
 const JSONLD = 'src/lib/seo/JsonLd.tsx';
+const jsonLdAllowedLine = () =>
+  `<script type="application/ld+json" ${BAD[0]}={{ __html: serializeJsonLd(data) }} />`;
 
 /** Same policy as scripts/check-no-html.mjs (V6 + AC-SEO-S1-03). */
 function collectRawHtmlHits(files: string[], fileRoot = ROOT): string[] {
@@ -31,7 +33,7 @@ function collectRawHtmlHits(files: string[], fileRoot = ROOT): string[] {
     let jsonLdDanger = 0;
     lines.forEach((line, i) => {
       if (line.includes(danger)) {
-        if (isJsonLd && line.includes('serializeJsonLd(')) {
+        if (isJsonLd && line.trim() === jsonLdAllowedLine()) {
           jsonLdDanger++;
           if (jsonLdDanger > 1) hits.push(`${rel}:${i + 1}`);
           return;
@@ -59,16 +61,20 @@ describe('V6 / AC-M1-44: no raw HTML sinks', () => {
 
   it('AC-SEO-S1-03 ESLint turns react/no-danger off only for src/lib/seo/JsonLd.tsx', () => {
     const cfg = readFileSync(join(ROOT, 'eslint.config.mjs'), 'utf8');
-    const matches = [...cfg.matchAll(/files:\s*\[['"]src\/lib\/seo\/JsonLd\.tsx['"]\][\s\S]*?react\/no-danger['"]:\s*['"]off['"]/g)];
-    expect(matches).toHaveLength(1);
+    const offMatches = [...cfg.matchAll(/['"]react\/no-danger['"]\s*:\s*['"]off['"]/g)];
+    const zeroMatches = [...cfg.matchAll(/['"]react\/no-danger['"]\s*:\s*0\b/g)];
+    expect(offMatches.length + zeroMatches.length).toBe(1);
+    expect(cfg).toContain("{ files: ['src/lib/seo/JsonLd.tsx'], rules: { 'react/no-danger': 'off' } }");
   });
 });
 
 describe('AC-SEO-S1-03 ui-static JsonLd boundary (temp tree)', () => {
   const danger = BAD[0];
-  const jsonLdOk = `import { serializeJsonLd } from './jsonld';
+  const jsonLdOk = `import { serializeJsonLd } from './structuredData';
 export default function JsonLd({ data }: { data: object }) {
-  return <script type="application/ld+json" ${danger}={{ __html: serializeJsonLd(data) }} />;
+  return (
+    <script type="application/ld+json" ${danger}={{ __html: serializeJsonLd(data) }} />
+  );
 }
 `;
   function treeHits(files: Record<string, string>) {
@@ -94,6 +100,17 @@ export default function JsonLd({ data }: { data: object }) {
     expect(treeHits({ [JSONLD]: `${jsonLdOk}const y = { ${danger}: { __html: 'x' } };\n` }).length).toBeGreaterThan(0));
   it('fails when the line lacks serializeJsonLd(', () =>
     expect(treeHits({ [JSONLD]: `const p = { ${danger}: { __html: '{}' } };\n` }).length).toBeGreaterThan(0));
+  it('fails when a comment merely contains serializeJsonLd(', () =>
+    expect(
+      treeHits({
+        [JSONLD]: `import { serializeJsonLd } from './structuredData';
+// serializeJsonLd( not allowed
+export default function JsonLd({ data }: { data: object }) {
+  return <div ${danger}={{ __html: '{}' }} />;
+}
+`,
+      }).length,
+    ).toBeGreaterThan(0));
   it('fails when another file uses the prop', () =>
     expect(treeHits({ [JSONLD]: jsonLdOk, 'src/a.tsx': `const p = { ${danger}: { __html: 'x' } };\n` }).length).toBeGreaterThan(0));
 });

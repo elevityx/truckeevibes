@@ -14,9 +14,11 @@ describe('AC-SEO-S1-04 eslint react/no-danger override', () => {
     const eslint = new ESLint({ cwd });
     const bad = await eslint.lintText(snippet, { filePath: join(cwd, 'src/components/Bad.tsx') });
     const ok = await eslint.lintText(
-      `import { serializeJsonLd } from './jsonld';
+      `import { serializeJsonLd } from './structuredData';
 export default function JsonLd({ data }: { data: object }) {
-  return <script type="application/ld+json" ${danger}={{ __html: serializeJsonLd(data) }} />;
+  return (
+    <script type="application/ld+json" ${danger}={{ __html: serializeJsonLd(data) }} />
+  );
 }
 `,
       { filePath: join(cwd, 'src/lib/seo/JsonLd.tsx') },

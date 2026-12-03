@@ -61,8 +61,10 @@ describe('AC-SEO-S1-05 exported metadata [build-time]', () => {
 
   it('newsletter pages have no og:url of the site root', () => {
     const root = out('newsletter');
-    if (!existsSync(root)) return;
-    for (const f of walkNewsletter(root)) {
+    expect(existsSync(root), 'out/newsletter/ exists after build').toBe(true);
+    const pages = walkNewsletter(root);
+    expect(pages.length, 'at least one newsletter index.html checked').toBeGreaterThan(0);
+    for (const f of pages) {
       const h = readFileSync(f, 'utf8');
       const og = meta(h, 'og:url');
       if (og) expect(og).not.toBe(`${SITE}/`);
@@ -87,7 +89,7 @@ describe('AC-SEO-S1-06 home JSON-LD [build-time]', () => {
       }
       if (o['@type'] === 'Organization') {
         expect(o.url).toBe(`${SITE}/`);
-        expect(o.logo).toBe(`${SITE}/brand/lockup@2x.png`);
+        expect(o.logo).toBe(`${SITE}/apple-touch-icon.png`);
       }
     }
   });
