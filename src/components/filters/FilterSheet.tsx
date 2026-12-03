@@ -10,9 +10,11 @@ interface Props {
   resultCount: number;
   onChange(next: FilterState): void;
   onClose(): void;
+  /** false on area pages (SEO A3-8): no Area group. */
+  areas?: boolean;
 }
 
-export default function FilterSheet({ state, resultCount, onChange, onClose }: Props) {
+export default function FilterSheet({ state, resultCount, onChange, onClose, areas = true }: Props) {
   return (
     <Sheet label="Filters" onClose={onClose}>
       <div className="sheet-in">
@@ -22,7 +24,7 @@ export default function FilterSheet({ state, resultCount, onChange, onClose }: P
             <XIcon />
           </button>
         </div>
-        <FilterControls state={state} onChange={onChange} />
+        <FilterControls state={state} onChange={onChange} areas={areas} />
         <div className="eacts end">
           <button type="button" className="btn ghost" onClick={() => onChange(EMPTY_FILTERS)}>
             Clear all

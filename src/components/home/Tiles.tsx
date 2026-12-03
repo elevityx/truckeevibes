@@ -11,7 +11,8 @@ interface Props {
   counts: Record<ListSlug, number> | null;
   active: ListSlug;
   onSelect(slug: ListSlug): void;
-  /** SEO S5: `switch` (home and list pages) takes a plain click in place through onSelect; `navigate` (area pages) leaves the links alone. */
+  /** SEO S5: `switch` (home and list pages) takes a plain click in place through onSelect; `navigate` (area pages) leaves the links alone
+   *  and marks no tile as the current page (the address is the area, A3-7). */
   linkMode: 'switch' | 'navigate';
 }
 
@@ -104,7 +105,7 @@ export default function Tiles({ counts, active, onSelect, linkMode }: Props) {
               ref={setRef}
               className={cls}
               href={l.path}
-              aria-current={on ? 'page' : undefined}
+              aria-current={on && linkMode === 'switch' ? 'page' : undefined}
               onFocus={onFocusChip}
               onClick={
                 linkMode === 'switch'
