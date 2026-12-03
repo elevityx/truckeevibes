@@ -9,7 +9,7 @@ async function open(page: Page, url = '/') {
   await page.clock.install({ time: NOW });
   await page.goto(url);
   await page.waitForLoadState('networkidle');
-  await page.waitForTimeout(250); // the clock ticks and the URL filters apply after hydration
+  await page.waitForSelector('.lp[data-hydrated="1"]');
 }
 /** The floating button appears once the finder has scrolled away. */
 async function openFilters(page: Page) {
@@ -31,7 +31,7 @@ test('AC-R1c-04 the date input is bounded to today..today+120 and sets when=date
 });
 
 test.describe('AC-R1c-11 the event sheet', () => {
-  const row = (page: Page) => page.locator('button.drow').first();
+  const row = (page: Page) => page.locator('a.drow').first();
   const dialog = (page: Page) => page.getByRole('dialog', { name: 'Event details' });
 
   test('closes by Escape, X, scrim click and (phone) a 120 px handle drag; short drag springs back', async ({ page }, info) => {
@@ -81,7 +81,6 @@ test.describe('AC-R1c-11 the event sheet', () => {
   });
 
   test('focus returns to the event row after each close path', async ({ page }, info) => {
-    test.fixme(info.project.name.includes('webkit'), 'WebKit does not restore focus to event row after sheet dismiss (issue 120)');
     await open(page);
     const r = row(page);
     const reopen = async () => {
@@ -213,7 +212,7 @@ test.describe('the finder', () => {
     await open(page);
     await page.getByRole('searchbox', { name: 'Search events' }).fill('Sunday Market');
     await expect(page).toHaveURL(/[?&]q=Sunday\+Market/);
-    const titles = await page.locator('button.drow strong').allTextContents();
+    const titles = await page.locator('a.drow strong').allTextContents();
     expect(titles.length).toBeGreaterThan(0);
     expect(titles.every((t) => t === 'Example Sunday Market')).toBe(true);
     await page.getByRole('searchbox', { name: 'Search events' }).fill('');

@@ -6,6 +6,8 @@ import './sheet.css';
 interface Props {
   label: string;
   onClose(): void;
+  /** When set, focus returns here on close before the activeElement opener (WebKit row links, #120). */
+  returnFocusTo?: HTMLElement | null;
   children: ReactNode;
 }
 
@@ -22,13 +24,15 @@ export const dragCloses = (dy: number, ms: number): boolean => dy > DRAG_CLOSE_P
  * Escape, the scrim and the handle drag close it, Tab stays inside it, the first heading takes focus on open and focus returns on close.
  * It slides in with a transform over the motion tokens (none under reduced motion).
  */
-export default function Sheet({ label, onClose, children }: Props) {
+export default function Sheet({ label, onClose, returnFocusTo = null, children }: Props) {
   const ref = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
+  const returnFocusRef = useRef(returnFocusTo);
   const [shown, setShown] = useState(false);
   const drag = useRef<{ y0: number; t0: number } | null>(null);
   useEffect(() => {
     onCloseRef.current = onClose;
+    returnFocusRef.current = returnFocusTo;
   });
 
   // Two frames, so the off-screen position is painted before the transition to the open one starts.
@@ -44,7 +48,9 @@ export default function Sheet({ label, onClose, children }: Props) {
   }, []);
 
   useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener =
+      returnFocusRef.current ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const heading = ref.current?.querySelector<HTMLElement>('h1,h2,h3');
     if (heading) {
       heading.tabIndex = -1;

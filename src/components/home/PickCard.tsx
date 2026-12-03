@@ -1,14 +1,24 @@
 import { shortVenue } from '@/components/list/EventRow';
+import { eventPagePath, isPlainClick } from '@/components/list/links';
 import { timeText } from '@/components/list/when';
 import type { Pick } from '@/lib/picks';
 import { dayLabel } from '@/lib/time/pacific';
 
 /** One of Our picks (canvas .card.pick): aspen top edge, an optional 3:2 photo, the tag, when, title, our line, venue. A button that opens the sheet. */
-export default function PickCard({ pick, tz, onOpen }: { pick: Pick; tz: string; onOpen(id: string): void }) {
+export default function PickCard({ pick, tz, onOpen }: { pick: Pick; tz: string; onOpen(id: string, from?: HTMLElement): void }) {
   const e = pick.event;
   const venue = shortVenue(e.venue);
   return (
-    <button type="button" className="card pick" onClick={() => onOpen(e.id)}>
+    <a
+      className="card pick"
+      href={eventPagePath(e.slug)}
+      onClick={(ev) => {
+        if (isPlainClick(ev)) {
+          ev.preventDefault();
+          onOpen(e.id, ev.currentTarget);
+        }
+      }}
+    >
       {pick.photo && (
         // A plain img on purpose: the site is a static export with no image optimizer, and the file is ours (/photos/).
         // eslint-disable-next-line @next/next/no-img-element
@@ -26,6 +36,6 @@ export default function PickCard({ pick, tz, onOpen }: { pick: Pick; tz: string;
         <span className="pickline">{pick.line}</span>
         {venue && <span className="small">{venue}</span>}
       </span>
-    </button>
+    </a>
   );
 }
