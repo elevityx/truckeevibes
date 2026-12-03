@@ -11,5 +11,7 @@
   Cache-Control: no-store
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex
+/build-info.json
+  Cache-Control: no-store
 https://:project.pages.dev/*
   X-Robots-Tag: noindex

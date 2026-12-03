@@ -1,0 +1,726 @@
+{
+  "builtAt": "2026-12-04T18:00:00.000Z",
+  "events": [
+    {
+      "featured": false,
+      "ticketUrl": "https://example.org/tickets/1",
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": "2026-12-05T05:30:00.000Z",
+      "age": "unknown",
+      "priceKind": "free",
+      "url": "https://example.org/events/1",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-free-show-aa0001.",
+      "id": "10000000-0000-4000-8000-000000000001",
+      "slug": "example-free-show-aa0001",
+      "title": "Example Free Show",
+      "startsAt": "2026-12-05T03:00:00.000Z",
+      "venue": "Example Hall",
+      "address": "1 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "music"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": "https://example.org/tickets/2",
+      "priceMin": 15,
+      "priceMax": 20,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "21_plus",
+      "priceKind": "paid",
+      "url": null,
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-paid-night-aa0002.",
+      "id": "10000000-0000-4000-8000-000000000002",
+      "slug": "example-paid-night-aa0002",
+      "title": "Example Paid Night",
+      "startsAt": "2026-12-06T04:00:00.000Z",
+      "venue": "Example Lounge",
+      "address": "2 Example Way, Crystal Bay, NV 89402",
+      "town": "Crystal Bay",
+      "area": "incline_crystal_bay",
+      "categories": [
+        "nightlife"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": true,
+      "startDate": "2026-12-03",
+      "endDate": "2026-12-05",
+      "endsAt": "2026-12-05T08:00:00.000Z",
+      "age": "unknown",
+      "priceKind": "free",
+      "url": "https://example.org/events/example-winter-fest-aa0003",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-winter-fest-aa0003.",
+      "id": "10000000-0000-4000-8000-000000000003",
+      "slug": "example-winter-fest-aa0003",
+      "title": "Example Winter Fest",
+      "startsAt": "2026-12-03T08:00:00.000Z",
+      "venue": "Example Plaza",
+      "address": "3 Example Blvd, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "community"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": false,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-time-tbd-aa0004",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-time-tbd-aa0004.",
+      "id": "10000000-0000-4000-8000-000000000004",
+      "slug": "example-time-tbd-aa0004",
+      "title": "Example Time Tbd",
+      "startsAt": "2026-12-06T08:00:00.000Z",
+      "venue": "Example Center",
+      "address": "4 Example Ln, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "community"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-members-aa0005",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-members-aa0005.",
+      "id": "10000000-0000-4000-8000-000000000005",
+      "slug": "example-members-aa0005",
+      "title": "Example Members",
+      "startsAt": "2026-12-05T02:00:00.000Z",
+      "venue": "Example Club",
+      "address": "5 Example Rd, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "food-drink",
+        "members-only"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": true,
+      "startDate": "2026-12-07",
+      "endDate": "2026-12-08",
+      "endsAt": "2026-12-08T08:00:00.000Z",
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-no-school-aa0006",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-no-school-aa0006.",
+      "id": "10000000-0000-4000-8000-000000000006",
+      "slug": "example-no-school-aa0006",
+      "title": "Example No School",
+      "startsAt": "2026-12-07T08:00:00.000Z",
+      "venue": "Example School",
+      "address": "6 Example Ave, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "schools"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": null,
+      "lng": null,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-online-talk-aa0007",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-online-talk-aa0007.",
+      "id": "10000000-0000-4000-8000-000000000007",
+      "slug": "example-online-talk-aa0007",
+      "title": "Example Online Talk",
+      "startsAt": "2026-12-05T20:00:00.000Z",
+      "venue": null,
+      "address": null,
+      "town": null,
+      "area": null,
+      "categories": [
+        "community"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": null,
+      "lng": null,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-venue-only-aa0008",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-venue-only-aa0008.",
+      "id": "10000000-0000-4000-8000-000000000008",
+      "slug": "example-venue-only-aa0008",
+      "title": "Example Venue Only",
+      "startsAt": "2026-12-06T20:00:00.000Z",
+      "venue": "Example Room",
+      "address": null,
+      "town": null,
+      "area": null,
+      "categories": [
+        "community"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": "2026-12-19T01:00:00.000Z",
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-long-class-aa0009",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-long-class-aa0009.",
+      "id": "10000000-0000-4000-8000-000000000009",
+      "slug": "example-long-class-aa0009",
+      "title": "Example Long Class",
+      "startsAt": "2026-11-05T01:30:00.000Z",
+      "venue": "Example Studio",
+      "address": "9 Example Dr, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "learning"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-script-aa0010",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-script-aa0010.",
+      "id": "10000000-0000-4000-8000-000000000010",
+      "slug": "example-script-aa0010",
+      "title": "Example </script><script>alert(1)</script> & Night",
+      "startsAt": "2026-12-05T21:00:00.000Z",
+      "venue": "Example   Bar & Grill </script>",
+      "address": "10 Example Ct, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "nightlife"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-no-area-aa0011",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-no-area-aa0011.",
+      "id": "10000000-0000-4000-8000-000000000011",
+      "slug": "example-no-area-aa0011",
+      "title": "Example No Area",
+      "startsAt": "2026-12-05T22:00:00.000Z",
+      "venue": "Example House",
+      "address": "11 Example Pl, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": null,
+      "categories": [
+        "community"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": "2027-07-10T04:00:00.000Z",
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-july-show-aa0012",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-july-show-aa0012.",
+      "id": "10000000-0000-4000-8000-000000000012",
+      "slug": "example-july-show-aa0012",
+      "title": "Example July Show",
+      "startsAt": "2027-07-10T02:00:00.000Z",
+      "venue": "Example Park",
+      "address": "12 Example Way, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "music"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-filler-aa0013",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-filler-aa0013.",
+      "id": "10000000-0000-4000-8000-000000000013",
+      "slug": "example-filler-aa0013",
+      "title": "Example Filler 13",
+      "startsAt": "2026-12-05T19:00:00.000Z",
+      "venue": "Example Hall",
+      "address": "13 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "arts"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-filler-aa0014",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-filler-aa0014.",
+      "id": "10000000-0000-4000-8000-000000000014",
+      "slug": "example-filler-aa0014",
+      "title": "Example Filler 14",
+      "startsAt": "2026-12-06T19:00:00.000Z",
+      "venue": "Example Hall",
+      "address": "14 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "arts"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-filler-aa0015",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-filler-aa0015.",
+      "id": "10000000-0000-4000-8000-000000000015",
+      "slug": "example-filler-aa0015",
+      "title": "Example Filler 15",
+      "startsAt": "2026-12-07T19:00:00.000Z",
+      "venue": "Example Hall",
+      "address": "15 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "arts"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-filler-aa0016",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-filler-aa0016.",
+      "id": "10000000-0000-4000-8000-000000000016",
+      "slug": "example-filler-aa0016",
+      "title": "Example Filler 16",
+      "startsAt": "2026-12-08T19:00:00.000Z",
+      "venue": "Example Hall",
+      "address": "16 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "arts"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-filler-aa0017",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-filler-aa0017.",
+      "id": "10000000-0000-4000-8000-000000000017",
+      "slug": "example-filler-aa0017",
+      "title": "Example Filler 17",
+      "startsAt": "2026-12-09T19:00:00.000Z",
+      "venue": "Example Hall",
+      "address": "17 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "arts"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-filler-aa0018",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-filler-aa0018.",
+      "id": "10000000-0000-4000-8000-000000000018",
+      "slug": "example-filler-aa0018",
+      "title": "Example Filler 18",
+      "startsAt": "2026-12-10T19:00:00.000Z",
+      "venue": "Example Hall",
+      "address": "18 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "arts"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-filler-aa0019",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-filler-aa0019.",
+      "id": "10000000-0000-4000-8000-000000000019",
+      "slug": "example-filler-aa0019",
+      "title": "Example Filler 19",
+      "startsAt": "2026-12-11T19:00:00.000Z",
+      "venue": "Example Hall",
+      "address": "19 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "arts"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-filler-aa0020",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-filler-aa0020.",
+      "id": "10000000-0000-4000-8000-000000000020",
+      "slug": "example-filler-aa0020",
+      "title": "Example Filler 20",
+      "startsAt": "2026-12-12T19:00:00.000Z",
+      "venue": "Example Hall",
+      "address": "20 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "arts"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-filler-aa0021",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-filler-aa0021.",
+      "id": "10000000-0000-4000-8000-000000000021",
+      "slug": "example-filler-aa0021",
+      "title": "Example Filler 21",
+      "startsAt": "2026-12-13T19:00:00.000Z",
+      "venue": "Example Hall",
+      "address": "21 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "arts"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "unknown",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-filler-aa0022",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-filler-aa0022.",
+      "id": "10000000-0000-4000-8000-000000000022",
+      "slug": "example-filler-aa0022",
+      "title": "Example Filler 22",
+      "startsAt": "2026-12-14T19:00:00.000Z",
+      "venue": "Example Hall",
+      "address": "22 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "arts"
+      ]
+    },
+    {
+      "featured": false,
+      "ticketUrl": null,
+      "priceMin": null,
+      "priceMax": null,
+      "lat": 39.328,
+      "lng": -120.183,
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "age": "all_ages",
+      "priceKind": "unknown",
+      "url": "https://example.org/events/example-all-ages-aa0023",
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Synthetic summary for example-all-ages-aa0023.",
+      "id": "10000000-0000-4000-8000-000000000023",
+      "slug": "example-all-ages-aa0023",
+      "title": "Example All Ages",
+      "startsAt": "2026-12-05T19:00:00.000Z",
+      "venue": "Example Grounds",
+      "address": "23 Example Rd, Truckee, CA 96161",
+      "town": "Truckee",
+      "area": "truckee",
+      "categories": [
+        "community"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "name": "Example Source A",
+      "homepageUrl": "https://example.org/calendars/a/",
+      "status": "active"
+    }
+  ]
+}

@@ -25,7 +25,7 @@
     "test:visual": "npm run build:fixture && playwright test",
     "test:look": "npm run build:fixture && playwright test -c playwright.look.config.ts",
     "test:look:update": "sh scripts/look-docker.sh --update-snapshots",
-    "test:lhci": "node scripts/fixtures/redate-fixture.mjs && NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:4173/__sb NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=fixture-local-key SNAPSHOT_FIXTURE=.build/lhci/snapshot-visual.json MANIFEST_FIXTURE=scripts/fixtures/event-pages-visual.json PICKS_PATH=.build/lhci/picks-visual.json npm run build && lhci autorun",
+    "test:lhci": "node scripts/fixtures/redate-fixture.mjs && NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:4173/__sb NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=fixture-local-key SNAPSHOT_FIXTURE=.build/lhci/snapshot-visual.json MANIFEST_FIXTURE=.build/lhci/event-pages-visual.json PICKS_PATH=.build/lhci/picks-visual.json npm run build && lhci autorun",
     "test:budget": "node scripts/fixtures/make-big-fixture.mjs --events 700 --seed 1 && SNAPSHOT_FIXTURE=.build/fixture/snapshot-700.json MANIFEST_FIXTURE=.build/fixture/event-pages-700.json npm run build && node --test scripts/html-budget.budget.mjs",
     "check:repo": "node scripts/secret-scan.mjs && node scripts/check-workflows.mjs && node scripts/check-fixtures.mjs && node scripts/check-no-html.mjs && node scripts/check-newsletter-env.mjs && node scripts/check-public-copy.mjs && node scripts/build-tokens.mjs --check"
   },

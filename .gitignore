@@ -12,6 +12,7 @@ next-env.d.ts
 .DS_Store
 .vercel
 public/data/events.json
+public/build-info.json
 .build/
 e2e-artifacts/
 test-results/
