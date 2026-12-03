@@ -1,5 +1,5 @@
 // Build/server only: reads the snapshot that scripts/build-snapshot.ts wrote. Never import this from a client component.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseSnapshot, type Snapshot } from '@/components/list/snapshot';
 import type { VibeEvent } from './types';
@@ -18,12 +18,14 @@ function pickVibeEvent(e: VibeEvent): VibeEvent {
   return out as unknown as VibeEvent;
 }
 
-/** The build snapshot, parsed and field-whitelisted; missing, unreadable or invalid JSON gives the empty snapshot. Never throws. */
+/** The build snapshot, parsed and field-whitelisted. A missing file gives the empty snapshot; a file that exists but is not valid JSON
+ *  or has no `events` array throws (SEO A2-5: fail closed, so the build stops instead of shipping empty pages). */
 export function readBuildSnapshot(path: string = join(process.cwd(), SNAPSHOT_PATH)): Snapshot {
-  try {
-    const s = parseSnapshot(JSON.parse(readFileSync(path, 'utf8')));
-    return { builtAt: s.builtAt, events: s.events.map(pickVibeEvent), sources: s.sources };
-  } catch {
-    return { builtAt: null, events: [], sources: [] };
+  if (!existsSync(path)) return { builtAt: null, events: [], sources: [] };
+  const raw = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+  if (!raw || typeof raw !== 'object' || !Array.isArray((raw as { events?: unknown }).events)) {
+    throw new Error(`readBuildSnapshot: ${path} is not a snapshot`);
   }
+  const s = parseSnapshot(raw);
+  return { builtAt: s.builtAt, events: s.events.map(pickVibeEvent), sources: s.sources };
 }
