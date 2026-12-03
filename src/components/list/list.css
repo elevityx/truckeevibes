@@ -226,7 +226,7 @@ a.drow,a.card.pick{color:inherit; text-decoration:none}
 .sheet-h .etitle{font-size:var(--fs-h2); line-height:var(--lh-h2); font-weight:var(--fw-h2)}
 .iconbtn{flex:none; width:44px; height:44px; display:grid; place-items:center; border-radius:50%; border:1px solid var(--line); background:var(--ground); color:var(--ink); cursor:pointer}
 .iconbtn svg{width:20px; height:20px}
-.openpage{display:flex; align-items:center; gap:var(--space-2); min-height:44px; font-weight:700; color:var(--river); text-decoration:none}
+.openpage{display:flex; align-items:center; gap:var(--space-2); min-height:44px; padding:10px var(--space-3); border-radius:var(--radius-md); background:var(--wash); border:1.5px solid var(--river); font-weight:700; color:var(--river); text-decoration:none}
 .openpage svg{width:20px; height:20px; flex:none}
 .openpage .chev{margin-left:auto; width:18px; height:18px; color:var(--ink-muted)}
 .ehead{display:flex; gap:var(--space-4); align-items:flex-start}
