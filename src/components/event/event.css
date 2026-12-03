@@ -12,8 +12,17 @@
   }
 }
 .ep-crumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
   font-size: var(--text-small-size);
   color: var(--ink-muted);
+}
+.ep-crumb li + li::before {
+  content: ' › ';
 }
 .ep-crumb a {
   text-decoration: none;

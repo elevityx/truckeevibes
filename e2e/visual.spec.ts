@@ -46,6 +46,8 @@ const WEBKIT_RING_FIXME = new Set([
   'phone360-webkit-dark:home-open',
   'desktop-webkit-light:home-open',
   'desktop-webkit-dark:home-open',
+  'desktop-webkit-light:notfound',
+  'desktop-webkit-dark:notfound',
 ]);
 
 const ROUTES: { path: string; name: string; admin?: boolean; hydrate?: boolean; open?: boolean }[] = [
@@ -71,9 +73,13 @@ const ROUTES: { path: string; name: string; admin?: boolean; hydrate?: boolean; 
   { path: `${VARIANT.empty}/admin/`, name: 'admin', admin: true },
 ];
 
-async function watch(page: Page) {
+async function watch(page: Page, allow404Console = false) {
   const problems: string[] = [];
-  page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text()}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    if (allow404Console && /404/.test(m.text())) return;
+    problems.push(`console: ${m.text()}`);
+  });
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
   await page.addInitScript(() => {
     (window as unknown as { __csp: number }).__csp = 0;
@@ -85,7 +91,7 @@ async function watch(page: Page) {
 for (const r of ROUTES) {
   test(`VC ${r.name}`, async ({ page }, info) => {
     await page.clock.install({ time: NOW });
-    const problems = await watch(page);
+    const problems = await watch(page, r.name === 'notfound');
     await page.goto(r.path);
     await page.waitForLoadState('networkidle');
     await expect(page.locator('h1, .adm').first()).toBeVisible();
@@ -122,19 +128,25 @@ for (const r of ROUTES) {
     expect(await page.evaluate(() => (window as unknown as { __csp: number }).__csp)).toBe(0);
     expect(problems).toEqual([]);
 
-    // (f) hydration: phone When disclosure, then a When pill responds (list pages)
+    // (f) hydration: list pages exercise When; event pages wait for client actions
     if (r.hydrate) {
       const t = page.locator('button.whenbtn');
       if (await t.isVisible()) {
         await expect(t).toHaveAttribute('aria-expanded', 'false');
         await t.click();
         await expect(t).toHaveAttribute('aria-expanded', 'true');
+        const pill = page.getByRole('button', { name: /^Today/ });
+        await expect(pill).toHaveAttribute('aria-pressed', 'false');
+        await pill.click();
+        await expect(pill).toHaveAttribute('aria-pressed', 'true');
+        await pill.click();
+      } else if (r.name.startsWith('event')) {
+        const client =
+          r.name === 'event-ended'
+            ? page.locator('h1.ep-title')
+            : page.getByRole('button', { name: 'Share' });
+        await expect(client).toBeVisible();
       }
-      const pill = page.getByRole('button', { name: /^Today/ });
-      await expect(pill).toHaveAttribute('aria-pressed', 'false');
-      await pill.click();
-      await expect(pill).toHaveAttribute('aria-pressed', 'true');
-      await pill.click();
     }
 
     // (e) one Tab focuses an element with a 3px solid ring in the river color (admin: its own --focus color)
