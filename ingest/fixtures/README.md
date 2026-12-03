@@ -13,4 +13,4 @@ Synthetic Mindbody schedule widget JSON (`class_sessions` HTML, `calendar`, `fil
 
 ## Proximity ICS (`ingest/fixtures/proximity/`, Lift Workspace #166)
 
-Synthetic iCalendar feeds in the Proximity subscribe shape (`DTSTART;TZID=UTC:`, folded `URL` lines, `CLASS:PUBLIC`, `DTSTAMP`, `SEQUENCE`, `TRANSP`, no `LOCATION`, no `VTIMEZONE`) for `icsProximity.test.ts`. `lift-current.ics` mirrors today's real feed layout (two long-span series placeholders); `lift-mixed.ics` exercises title cleanup, members-only drops, and venue defaults.
+Synthetic iCalendar feeds in the Proximity subscribe shape (`DTSTART;TZID=UTC:`, folded `URL` lines, `CLASS:PUBLIC`, `DTSTAMP`, `SEQUENCE`, `TRANSP`, no `LOCATION`, no `VTIMEZONE`) for `icsProximity.test.ts`. `lift-current.ics` mirrors today's real feed layout (two long-span series placeholders); `lift-mixed.ics` exercises title cleanup, members-only drops, and venue defaults; `lift-edge.ics` covers duplicate UIDs, a members-only RECURRENCE-ID override, CONFIDENTIAL, all-day and DURATION spans, a date-range prefix and a folded URL.

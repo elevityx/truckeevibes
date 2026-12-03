@@ -99,6 +99,24 @@ describe('AC-LW-03 lift-mixed.ics', () => {
   });
 });
 
+describe('AC-LW-03 r2 review fixes (lift-edge.ics)', () => {
+  it('sticky UID drops, screened overrides, CONFIDENTIAL, all-day and DURATION spans, range prefix, folded URL', async () => {
+    const net = netWithIcs('lift-edge.ics');
+    const r = await adapter.fetch(ctx(net, new Date('2026-12-02T12:00:00Z')));
+    expect(r.status).toBe('ok');
+    expect(r.items.map((i) => [i.externalKey, i.startsAt, i.title]).sort()).toEqual([
+      ['lw-r-range#', '2026-12-14T18:00:00Z', 'Sample Retreat'],
+      ['lw-s-pipe-time#', '2026-12-15T18:00:00Z', 'Mar 3 | 5pm'],
+    ]);
+    // lw-m-dup: 2 entries, lw-n-weekly: 3 occurrences (members override) -> 5 members_only; lw-o -> private; lw-p, lw-q -> series_span
+    expect(r.filteredBy).toEqual({ members_only: 5, private: 1, series_span: 2 });
+    expect(r.filtered).toBe(8);
+    expect(r.items.some((i) => /Mixer|Weekly/.test(i.title))).toBe(false);
+    const retreat = r.items.find((i) => i.externalKey === 'lw-r-range#')!;
+    expect(retreat.url).toBe('https://members.liftworkspace.com/events/14-dec-2026-sample-retreat-with-a-long-folded-slug');
+  });
+});
+
 describe('AC-LW-04 fetch contract', () => {
   const now = new Date('2026-12-02T12:00:00Z');
   it('exactly one conditional feed GET to icsUrl', async () => {

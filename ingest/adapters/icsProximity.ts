@@ -7,7 +7,7 @@ import { isValidZone } from '../core/normalize';
 
 const MS_DAY = 86_400_000;
 const TITLE_PREFIX =
-  /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?\s*[-–—|]\s*/i;
+  /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:\s*[-–—]\s*\d{1,2}(?:st|nd|rd|th)?)?\s*[-–—|]\s*(?=\p{L})/iu;
 
 type DropReason = 'members_only' | 'private' | 'series_span';
 type Verdict = 'keep' | DropReason;
@@ -45,7 +45,8 @@ function validateConfig(ctx: AdapterCtx): { icsUrl: string; tz: string; venue: V
 
 const txt = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-function masterVerdict(vevent: ICAL.Component): Verdict {
+/** Text and class checks, run on every VEVENT (masters and RECURRENCE-ID instances; review r1 F4). */
+function textVerdict(vevent: ICAL.Component): Verdict {
   const cls = txt(vevent.getFirstPropertyValue('class')).toUpperCase();
   if (cls === 'PRIVATE' || cls === 'CONFIDENTIAL') return 'private';
   const summary = txt(vevent.getFirstPropertyValue('summary'));
@@ -53,7 +54,12 @@ function masterVerdict(vevent: ICAL.Component): Verdict {
   if (/\bmembers?[\s-]*only\b/i.test(summary) || /\bmembers?[\s-]*only\b/i.test(description)) return 'members_only';
   if (/\(\s*members?\s*\)/i.test(summary) || /\(\s*members?\s*\)/i.test(description)) return 'members_only';
   if (/\bmembership\b/i.test(summary)) return 'members_only';
-  if (vevent.hasProperty('dtend')) {
+  return 'keep';
+}
+
+/** Series placeholder: a master whose DTEND (or DURATION) is more than 7 days after DTSTART. */
+function spanVerdict(vevent: ICAL.Component): Verdict {
+  if (vevent.hasProperty('dtend') || vevent.hasProperty('duration')) {
     const ev = new ICAL.Event(vevent);
     const start = ev.startDate;
     const end = ev.endDate;
@@ -68,14 +74,17 @@ function masterVerdict(vevent: ICAL.Component): Verdict {
   return 'keep';
 }
 
+/** One verdict per UID. A drop is sticky: a later VEVENT with the same UID never turns it back to keep (review r1 F3). */
 function uidVerdicts(body: string): Map<string, Verdict> {
   const root = new ICAL.Component(ICAL.parse(body));
   const out = new Map<string, Verdict>();
   for (const vevent of root.getAllSubcomponents('vevent')) {
-    if (vevent.hasProperty('recurrence-id')) continue;
     const uid = txt(vevent.getFirstPropertyValue('uid'));
     if (!uid) continue;
-    out.set(uid, masterVerdict(vevent));
+    if ((out.get(uid) ?? 'keep') !== 'keep') continue;
+    let v = textVerdict(vevent);
+    if (v === 'keep' && !vevent.hasProperty('recurrence-id')) v = spanVerdict(vevent);
+    out.set(uid, v);
   }
   return out;
 }

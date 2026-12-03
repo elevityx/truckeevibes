@@ -20,7 +20,8 @@ DTSTART;TZID=UTC:20260930T003000
 SEQUENCE:0
 TRANSP:OPAQUE
 DTEND;TZID=UTC:20270225T023000
-URL:https://members.liftworkspace.com/events/sample-meetup-series
+URL:https://members.liftworkspace.com/events/30-sep-2026-sample-entreprene
+ urs-club-monthly-meetup-series
 SUMMARY:Sample Entrepreneurs Club Monthly Meetup
 CLASS:PUBLIC
 DESCRIPTION:Synthetic description for a multi-month sample meetup placeholder.

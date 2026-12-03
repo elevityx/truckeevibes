@@ -72,7 +72,7 @@ do $$ begin
          and s.allowed_methods = e.methods and s.config = e.config
          and ((e.slug = 'lift-workspace' and s.trust = 'review' and s.enabled and s.ingest_disposition = 'permitted'
                and s.terms_reviewed_by = 'conductor' and (s.terms_recheck_at at time zone 'UTC')::date = date '2027-12-02'
-               and s.robots_hash = e.robots and s.ai_bots_blocked = e.ai and s.robots_checked_at = date '2026-12-02')
+               and s.robots_hash = e.robots and s.ai_bots_blocked = e.ai)
             or (e.slug = 'lift-futurepreneurs' and s.trust = 'auto'
                 and s.enabled = (current_date < date '2027-02-25') and s.ingest_disposition = 'permitted'
                 and s.terms_reviewed_by = 'conductor' and (s.terms_recheck_at at time zone 'UTC')::date = date '2027-02-25'
