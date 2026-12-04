@@ -1,0 +1,37 @@
+/* Rules the list (rows, event sheet) and the event pages (/e/<slug>/) share: list inks, the row list, facts (.kv), actions (.eacts,
+   .elinks, .btn svg), the date chip and the tag row. Imported by ListApp and EventPage (SEO A2-1), so /e/ pages are never unstyled.
+   Moved verbatim from list.css; tokens only. This sheet loads before list.css, whose .day{display:grid} also matches the day chip
+   (class "dchip day"), so .dchip.day restates display:flex (it used to win by coming later in list.css). */
+.ink-all,.ink-music{color:var(--river)} .ink-art{color:var(--lupine)} .ink-21-plus{color:var(--alpenglow-ink)} .ink-kids{color:var(--aspen-ink)}
+.ink-family{color:var(--lake)} .ink-outdoors{color:var(--pine)} .ink-food-drink{color:var(--cocoa)}
+.rows{list-style:none; margin:0; padding:0; display:grid; gap:var(--space-row)}
+.etags{margin:var(--space-1) 0 0; display:flex; flex-wrap:wrap; gap:6px; align-items:center}
+.etags .tg{border-color:currentColor}
+.etags .tg:not(.pick):not(.free):not(.t21):not(.drive):not(.members):not(.cx){color:var(--ink-muted)}
+.tg.members{color:var(--river)}
+.kv{display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--space-1) var(--space-3); font-size:var(--fs-control); line-height:22px; margin:0}
+.kv dt{font-weight:700; color:var(--ink-muted)}
+.kv dd{margin:0; overflow-wrap:anywhere}
+.edesc{margin:0; white-space:pre-line; overflow-wrap:anywhere}
+.eacts{display:grid; grid-template-columns:1fr 1fr; gap:var(--space-2)}
+.eacts .btn{padding:0 10px; white-space:normal; text-align:center; line-height:1.15; justify-content:center}
+.elinks{margin:0; display:flex; flex-wrap:wrap; gap:var(--space-3) var(--space-4); align-items:center}
+.elinks > a:not(.btn){display:inline-flex; align-items:center; min-height:44px}
+.btn svg{width:20px; height:20px; flex:none}
+.dchip{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:52px; height:56px; border-radius:var(--radius-md); background:var(--surface-raised); line-height:1; font-variant-numeric:tabular-nums; flex:none}
+.dchip .mo{font-size:var(--fs-tag); font-weight:700; letter-spacing:.1em; color:var(--river)}
+.dchip .dd{font-family:var(--font-display); font-size:var(--fs-date-day); font-weight:var(--fw-date-day)}
+.dchip.day{display:flex; width:40px; height:40px; gap:1px; border-radius:var(--radius-chip-sm); color:var(--ink)}
+.dchip.day .dd{font-size:var(--fs-date-day-sm); line-height:var(--lh-date-day-sm); font-weight:var(--fw-date-day-sm)}
+.dchip.day.today{background:var(--alpenglow)}
+.dchip.day.today .mo,.dchip.day.today .dd{color:var(--on-alpenglow)}
+.dchip .wd{font-size:var(--fs-tag); color:var(--ink-muted); letter-spacing:.08em; text-transform:uppercase}
+.dchip.x2{width:104px; height:112px; border-radius:var(--radius-lg)}
+.dchip.x2 .mo{font-size:calc(var(--fs-tag) * 2)}
+.dchip.x2 .dd{font-size:calc(var(--fs-date-day) * 2)}
+.dchip.x2 .wd{font-size:calc(var(--fs-tag) * 1.65)}
+.tg.cx{color:var(--danger)}
+@media (min-width:760px){
+  .dchip.day{width:48px; height:48px; border-radius:var(--radius-md)}
+  .dchip.day .dd{font-size:var(--fs-date-day); line-height:var(--lh-date-day); font-weight:var(--fw-date-day)}
+}

@@ -4,7 +4,8 @@
       "startServerCommand": "node scripts/serve-out.mjs --port 4173",
       "startServerReadyPattern": "on http://",
       "url": [
-        "http://127.0.0.1:4173/"
+        "http://127.0.0.1:4173/",
+        "http://127.0.0.1:4173/e/example-event-05/"
       ],
       "numberOfRuns": 3,
       "settings": {
@@ -12,49 +13,66 @@
       }
     },
     "assert": {
-      "assertions": {
-        "categories:performance": [
-          "error",
-          {
-            "minScore": 0.9,
-            "aggregationMethod": "median"
+      "assertMatrix": [
+        {
+          "matchingUrlPattern": ".*",
+          "assertions": {
+            "categories:performance": [
+              "error",
+              {
+                "minScore": 0.9,
+                "aggregationMethod": "median"
+              }
+            ],
+            "categories:accessibility": [
+              "error",
+              {
+                "minScore": 0.9,
+                "aggregationMethod": "median"
+              }
+            ],
+            "categories:best-practices": [
+              "error",
+              {
+                "minScore": 0.9,
+                "aggregationMethod": "median"
+              }
+            ],
+            "categories:seo": [
+              "error",
+              {
+                "minScore": 0.9,
+                "aggregationMethod": "median"
+              }
+            ],
+            "largest-contentful-paint": [
+              "warn",
+              {
+                "maxNumericValue": 2500,
+                "aggregationMethod": "median"
+              }
+            ],
+            "label-content-name-mismatch": [
+              "error",
+              {
+                "minScore": 1
+              }
+            ]
           }
-        ],
-        "categories:accessibility": [
-          "error",
-          {
-            "minScore": 0.9,
-            "aggregationMethod": "median"
+        },
+        {
+          "matchingUrlPattern": ".*/e/.*",
+          "assertions": {
+            "categories:seo": [
+              "error",
+              {
+                "minScore": 1,
+                "aggregationMethod": "median"
+              }
+            ]
           }
-        ],
-        "categories:best-practices": [
-          "error",
-          {
-            "minScore": 0.9,
-            "aggregationMethod": "median"
-          }
-        ],
-        "categories:seo": [
-          "error",
-          {
-            "minScore": 0.9,
-            "aggregationMethod": "median"
-          }
-        ],
-        "largest-contentful-paint": [
-          "warn",
-          {
-            "maxNumericValue": 2500,
-            "aggregationMethod": "median"
-          }
-        ],
-        "label-content-name-mismatch": [
-          "error",
-          {
-            "minScore": 1
-          }
-        ]
-      }
+        }
+      ]
     }
   }
 }

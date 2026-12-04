@@ -1,5 +1,29 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { breadcrumbJsonLd, organizationJsonLd, serializeJsonLd } from './structuredData';
+import { parseSnapshot } from '@/components/list/snapshot';
+import { parseManifest } from '../../../scripts/lib/manifest';
+import { isIndexableState } from './liveness';
+import {
+  breadcrumbJsonLd,
+  eventJsonLd,
+  jsonLdDates,
+  organizationJsonLd,
+  placeJsonLd,
+  serializeJsonLd,
+} from './structuredData';
+import { eventRoutes, type EventRoute } from './routes';
+
+const ROOT = join(import.meta.dirname, '../../..');
+const snap = parseSnapshot(JSON.parse(readFileSync(join(ROOT, 'scripts/fixtures/snapshot-seo.json'), 'utf8')));
+const man = parseManifest(JSON.parse(readFileSync(join(ROOT, 'scripts/fixtures/event-pages-seo.json'), 'utf8')));
+const at = Date.parse('2026-12-04T18:00:00.000Z');
+const routes = () => eventRoutes(snap, man, at).routes;
+const route = (slug: string): EventRoute => {
+  const r = routes().get(slug);
+  if (!r) throw new Error(`missing route ${slug}`);
+  return r;
+};
 
 // U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR in the payload (AC-R2b-05 / AC-SEO-S1-02).
 const LS = '\u2028';
@@ -37,5 +61,161 @@ describe('breadcrumbJsonLd', () => {
 describe('organizationJsonLd', () => {
   it('uses the square apple-touch-icon as logo', () => {
     expect((organizationJsonLd() as { logo: string }).logo).toBe('https://truckeevibes.com/apple-touch-icon.png');
+  });
+});
+
+describe('AC-SEO-S3-02 jsonLdDates', () => {
+  it('F1 timed PST start and end', () => {
+    const d = jsonLdDates(route('example-free-show-aa0001').event);
+    expect(d.startDate).toBe('2026-12-04T19:00:00-08:00');
+    expect(d.endDate).toBe('2026-12-04T21:30:00-08:00');
+  });
+
+  it('F12 July PDT', () => {
+    const d = jsonLdDates(route('example-july-show-aa0012').event);
+    expect(d.startDate).toBe('2027-07-09T19:00:00-07:00');
+  });
+
+  it('F3 multi-day all-day', () => {
+    const d = jsonLdDates(route('example-winter-fest-aa0003').event);
+    expect(d.startDate).toBe('2026-12-03');
+    expect(d.endDate).toBe('2026-12-04');
+  });
+
+  it('one-day all-day uses same start and end date', () => {
+    const d = jsonLdDates(route('example-no-school-aa0006').event);
+    expect(d.startDate).toBe('2026-12-07');
+    expect(d.endDate).toBe('2026-12-07');
+  });
+
+  it('F4 time unknown has date-only start', () => {
+    const d = jsonLdDates(route('example-time-tbd-aa0004').event);
+    expect(d).toEqual({ startDate: '2026-12-06' });
+  });
+
+  it('F2 timed without endsAt omits endDate', () => {
+    const d = jsonLdDates(route('example-paid-night-aa0002').event);
+    expect(d.startDate).toBe('2026-12-05T20:00:00-08:00');
+    expect(d.endDate).toBeUndefined();
+  });
+});
+
+describe('AC-SEO-S3-03 eventEligible', () => {
+  const forbid = [
+    ['F5 members-only', 'example-members-aa0005'],
+    ['F6 schools', 'example-no-school-aa0006'],
+    ['F7 no venue', 'example-online-talk-aa0007'],
+    ['F8 venue only', 'example-venue-only-aa0008'],
+    ['F9 span > 3 days', 'example-long-class-aa0009'],
+    ['M1 ended', 'example-ended-show-aa0101'],
+    ['M3 cancelled-ended', 'example-cancelled-old-aa0103'],
+  ] as const;
+
+  it.each(forbid)('%s → null', (_label, slug) => {
+    const r = route(slug);
+    if (slug !== 'example-ended-show-aa0101' && slug !== 'example-cancelled-old-aa0103') {
+      expect(isIndexableState(r.state)).toBe(true);
+      // F7 is the no-venue rule; every other indexable case (F5, F6, F8, F9) has a venue, so null comes from its own rule.
+      if (slug !== 'example-online-talk-aa0007') {
+        expect(r.event.venue).toBeTruthy();
+      }
+      if (slug === 'example-venue-only-aa0008') {
+        expect(r.event.venue).toBe('Example Room');
+        expect(r.event.address).toBeNull();
+        expect(r.event.town).toBeNull();
+      }
+    }
+    expect(eventJsonLd(r)).toBeNull();
+  });
+
+  it('F3 and 5-day all-day are eligible', () => {
+    expect(eventJsonLd(route('example-winter-fest-aa0003'))).not.toBeNull();
+    expect(eventJsonLd(route('example-market-days-aa0104'))).not.toBeNull();
+  });
+
+  it('M2 cancelled uses EventCancelled', () => {
+    const o = eventJsonLd(route('example-cancelled-aa0102')) as { eventStatus: string };
+    expect(o.eventStatus).toBe('https://schema.org/EventCancelled');
+  });
+});
+
+describe('AC-SEO-S3-04 eventJsonLd properties', () => {
+  const banned = ['image', 'organizer', 'eventAttendanceMode', 'performer', 'previousStartDate', 'availability'];
+
+  it('F2 NV region and F1 CA', () => {
+    const f2 = eventJsonLd(route('example-paid-night-aa0002')) as {
+      location: { address: { addressRegion?: string }; name: string };
+    };
+    expect(f2.location.address.addressRegion).toBe('NV');
+    const f1 = eventJsonLd(route('example-free-show-aa0001')) as {
+      location: { address: { addressRegion?: string }; name: string };
+      offers: { price: number; priceCurrency: string; url?: string };
+    };
+    expect(f1.location.address.addressRegion).toBe('CA');
+    expect(f1.location.name).toBe('Example Hall');
+    expect(f1.offers).toEqual({ '@type': 'Offer', price: 0, priceCurrency: 'USD', url: 'https://example.org/tickets/1' });
+  });
+
+  it('F11 omits addressRegion', () => {
+    const o = eventJsonLd(route('example-no-area-aa0011')) as {
+      location: { address: { addressRegion?: string } };
+    };
+    expect(o.location.address.addressRegion).toBeUndefined();
+  });
+
+  it('M4 free manifest offers without url', () => {
+    const o = eventJsonLd(route('example-market-days-aa0104')) as {
+      offers?: { url?: string; price?: number };
+    };
+    expect(o.offers?.url).toBeUndefined();
+    expect(o.offers?.price).toBe(0);
+  });
+
+  it('paid has no offers', () => {
+    expect((eventJsonLd(route('example-paid-night-aa0002')) as { offers?: unknown }).offers).toBeUndefined();
+  });
+
+  it('donation and unknown price have no offers (A2-8)', () => {
+    const f1 = route('example-free-show-aa0001');
+    for (const priceKind of ['donation', 'unknown'] as const) {
+      const r: EventRoute = { ...f1, event: { ...f1.event, priceKind } };
+      const o = eventJsonLd(r) as { offers?: unknown } | null;
+      expect(o).not.toBeNull();
+      expect(o!.offers).toBeUndefined();
+    }
+  });
+
+  it('no Event object anywhere in the fixture carries a banned key, at any depth (A2-8)', () => {
+    const hits: string[] = [];
+    const sweep = (v: unknown, path: string) => {
+      if (Array.isArray(v)) v.forEach((x, i) => sweep(x, `${path}[${i}]`));
+      else if (v && typeof v === 'object') {
+        for (const [k, x] of Object.entries(v)) {
+          if (banned.includes(k)) hits.push(`${path}.${k}`);
+          sweep(x, `${path}.${k}`);
+        }
+      }
+    };
+    let n = 0;
+    for (const [slug, r] of routes()) {
+      const o = eventJsonLd(r);
+      if (!o) continue;
+      n++;
+      sweep(o, slug);
+    }
+    expect(n).toBeGreaterThanOrEqual(20);
+    expect(hits).toEqual([]);
+  });
+
+  it('never includes banned keys; geo only with both coordinates', () => {
+    for (const slug of ['example-free-show-aa0001', 'example-online-talk-aa0007']) {
+      const o = eventJsonLd(route(slug));
+      if (!o) continue;
+      for (const k of banned) expect(o).not.toHaveProperty(k);
+    }
+    const noCoords = placeJsonLd(route('example-online-talk-aa0007').event) as { geo?: unknown };
+    expect(noCoords.geo).toBeUndefined();
+    const withCoords = placeJsonLd(route('example-free-show-aa0001').event) as { geo?: { latitude: number } };
+    expect(withCoords.geo?.latitude).toBeDefined();
   });
 });
