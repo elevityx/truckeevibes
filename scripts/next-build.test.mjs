@@ -36,10 +36,10 @@ const finish = () => {
 };
 const data = step.stderrFile ? fs.readFileSync(step.stderrFile) : Buffer.alloc(0);
 if (step.trapTerm) {
-  fs.writeFileSync(path.join(tmp, 'ready.' + n), '');
   const onSig = () => process.stderr.write(data, () => process.exit(step.exit ?? 1));
   process.on('SIGTERM', onSig);
   process.on('SIGINT', onSig);
+  fs.writeFileSync(path.join(tmp, 'ready.' + n), '');
   setInterval(() => {}, 1000);
 } else if (step.chunk) {
   let off = 0;
@@ -339,21 +339,21 @@ describe('next-build wrapper cancellation (AC-30)', () => {
     const r = await signalled('SIGTERM', [{ trapTerm: true, stderr: STOP, exit: 1 }], 1);
     expect(calls(r.tmp)).toHaveLength(1);
     expect(r.code).toBe(143);
-    expect(r.stderr).not.toContain(RETRY_MSG);
+    expect(r.stderr).toBe(STOP);
   }, 30000);
 
   it('AC-30: SIGINT to the wrapper while the child traps it -> 1 call, exit 130, no retry', async () => {
     const r = await signalled('SIGINT', [{ trapTerm: true, stderr: STOP, exit: 1 }], 1);
     expect(calls(r.tmp)).toHaveLength(1);
     expect(r.code).toBe(130);
-    expect(r.stderr).not.toContain(RETRY_MSG);
+    expect(r.stderr).toBe(STOP);
   }, 30000);
 
   it('AC-30 (r1.1): SIGTERM during attempt 2 -> 2 calls, exit 143, RETRY_MSG once, no GIVEUP_MSG', async () => {
     const r = await signalled('SIGTERM', [{ stderr: STOP, exit: 1 }, { trapTerm: true, stderr: STOP, exit: 1 }], 2);
     expect(calls(r.tmp)).toHaveLength(2);
     expect(r.code).toBe(143);
-    expect(count(r.stderr, RETRY_MSG)).toBe(1);
+    expect(r.stderr).toBe(`${STOP}${RETRY_MSG}\n${STOP}`);
     expect(r.stderr).not.toContain(GIVEUP_MSG);
   }, 30000);
 });

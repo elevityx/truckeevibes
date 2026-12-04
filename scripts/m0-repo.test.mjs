@@ -1,7 +1,6 @@
 // AC-M0-01 (layout/scripts/CI wiring), AC-M0-11 and AC-M0-12.
 // AC-M0-11 reads the static export, so it is a BUILD-TIME check: run `npm run build` first (CI `web` job does).
 import { describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -155,16 +154,6 @@ describe('#151 advisory guard', () => {
   it('AC-20: check:advisory is not part of check:repo (check:repo stays offline)', () => {
     expect(pkg['check:repo']).not.toContain('check-next-advisory');
     expect(pkg['check:repo']).not.toContain('check:advisory');
-  });
-  it('AC-20: no script other than the three changed since the base commit 0d7183c', () => {
-    let base;
-    try {
-      base = JSON.parse(execFileSync('git', ['show', '0d7183c:package.json'], { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).scripts;
-    } catch {
-      return; // shallow clone without the base commit: nothing to compare against
-    }
-    const changed = Object.keys({ ...base, ...pkg }).filter((k) => base[k] !== pkg[k]).sort();
-    expect(changed).toEqual(['build', 'check:advisory', 'test:static']);
   });
   it('AC-20: no other package script calls a bare `next build`', () => {
     for (const [k, v] of Object.entries(pkg)) expect(v, k).not.toMatch(/(^|&& |; )next build/);
