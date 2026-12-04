@@ -10,7 +10,8 @@
 --   1.5 the exact cumulative EXECUTE allowlist + the two new admin RPCs
 -- Why: today two listings of one event stay two cards until a person merges them by hand, a hand merge cannot be undone, and "Not the same"
 --   is forgotten. This migration adds the journal, Undo and the memory; the hourly sweep that uses them is S2 (20261203000600).
--- Guards: lock order is drain lock 7311046001 -> events by id -> source rows -> review_cards on every path that writes events or dup cards.
+-- Guards: lock order is drain lock 7311046001 -> events by id -> source rows -> review_cards on every path that writes events or dup cards
+--   (admin_decide_card takes the drain lock for every card kind, A4-1; the migration itself takes it before its first ALTER, A4-2).
 --   The data blocks take the drain lock first and raise unless the live counts equal the S0 census (0 stacked cards, 0 closed `distinct`
 --   cards, 0 stale listed areas, spec 0, 2026-12-03); a push that raises rolls back. Every new function sets search_path = '' and uses
 --   fully qualified names. No grant on any private.* object; service_role gets nothing new.
@@ -21,6 +22,12 @@
 --   admin_merge_events 20261020000200_ingest_rpcs.sql:1013-1040 (semantics, now in private.merge_events)
 --   autopilot_decide   20261201000100_autopilot.sql:73-204         autopilot_undo          20261201000100_autopilot.sql:210-253
 --   grants             20261202000300_newsletter_send.sql:871-939 (+ admin_unmerge_event, admin_forget_not_duplicate)
+
+-- A4-2 preamble: the drain lock BEFORE the first ALTER TABLE (a table lock taken first can deadlock with an ingest drain that holds the
+-- drain lock and then needs review_cards). Held to commit, so every later acquisition in this migration is re-entrant. A busy drain makes
+-- the push fail fast (10 s) and roll back; retry after the drain.
+select set_config('lock_timeout', '10s', true);
+select pg_advisory_xact_lock(7311046001);
 
 -- 1.1 Card column + pair index (C3)
 alter table public.review_cards add column if not exists match text check (char_length(match) <= 80);
@@ -163,7 +170,7 @@ begin
   if s.id is null or s.merged_into is not null then return 'survivor_merged'; end if;
   if exists (select 1 from jsonb_array_elements_text(j.new_value -> 'source_ids') sid(x)
                left join public.source_events se on se.id = sid.x::uuid
-              where se.id is null or se.cluster_id <> s.id) then
+              where se.id is null or se.cluster_id is distinct from s.id) then
     return 'sources_moved';
   end if;
   -- a staff merge's own admin: rows share the merge's timestamp and never block (A1-P2-B); sev:/rule: rows are ignored
@@ -234,7 +241,7 @@ language sql stable set search_path = '' as $$
    where e.id = p_id
 $$;
 
--- admin_decide_card: VERBATIM 20261020000300_queue_admin.sql:65-116 except the lines marked G-lock and G-distinct.
+-- admin_decide_card: VERBATIM 20261020000300_queue_admin.sql:65-116 except the lines marked G-lock and G-distinct (and the not-found pre-read).
 create or replace function public.admin_decide_card(p_card uuid, p_decision text, p_reason text, p_review_seconds integer) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -243,16 +250,12 @@ declare
   v_kind text;   -- G-lock
 begin
   if not private.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  -- G-lock: a duplicate card takes the drain lock BEFORE its row lock (same order as the sweep, so a click and a sweep never deadlock)
-  select x.kind into v_kind from public.review_cards x where x.id = p_card;
-  if v_kind = 'possible_duplicate' then
-    begin
-      perform set_config('lock_timeout', '5s', true);
-      perform pg_advisory_xact_lock(7311046001);
-    exception when lock_not_available then
-      raise exception 'busy' using errcode = 'P0001';
-    end;
-  end if;
+  -- G-lock (A4-1/A4-5): EVERY card kind takes the drain lock BEFORE its row lock (event approvals and held-run acceptance write events or
+  -- reach the drain, so the order must be the sweep's); the whole body maps lock_not_available (drain, card, event, source rows) to busy.
+  select x.kind into v_kind from public.review_cards x where x.id = p_card;   -- unlocked pre-read: the not-found check
+  if v_kind is null then raise exception 'not_found' using errcode = 'P0002', detail = 'card'; end if;
+  perform set_config('lock_timeout', '5s', true);   -- G-lock
+  perform pg_advisory_xact_lock(7311046001);        -- G-lock
   select * into c from public.review_cards x where x.id = p_card for update;
   if not found then raise exception 'not_found' using errcode = 'P0002', detail = 'card'; end if;
   if c.status <> 'open' then raise exception 'not_pending' using errcode = 'P0001'; end if;
@@ -300,6 +303,8 @@ begin
   update public.review_cards set status = 'closed', decided_at = now(), review_seconds = v_secs, decision = p_decision,
       reason = v_reason, decided_by = v_uid
     where id = c.id;
+exception when lock_not_available then   -- G-lock (A4-5)
+  raise exception 'busy' using errcode = 'P0001';
 end $$;
 
 -- admin_queue: existing keys unchanged (replaces 20261020000300_queue_admin.sql:20-63), plus match, the full other_event
@@ -509,11 +514,8 @@ declare l private.autopilot_log; e public.events; v_set text; v_reverted int := 
 begin
   if p_day is null then raise exception 'invalid_input' using errcode = '22023', detail = 'day'; end if;
   perform pg_advisory_xact_lock(7311046101);
-  begin   -- G-lock: the drain lock precedes the event and card locks (timeout -> busy)
-    perform set_config('lock_timeout','5s',true); perform pg_advisory_xact_lock(7311046001);
-  exception when lock_not_available then
-    raise exception 'busy' using errcode = 'P0001';
-  end;
+  begin   -- G-lock / A4-5: the drain lock precedes the event and card locks; a lock timeout ANYWHERE below (drain, log, event, card) -> busy
+  perform set_config('lock_timeout','5s',true); perform pg_advisory_xact_lock(7311046001);
   for l in
     select * from private.autopilot_log x where x.day = p_day and x.result = 'ok' and x.undone_at is null order by x.at desc, x.id desc for update
   loop
@@ -541,14 +543,16 @@ begin
                         and c.decided_at = l.at order by c.created_at desc, c.id limit 1)
            and not exists (select 1 from public.review_cards o where o.event_id = e.id and o.kind = 'event' and o.status = 'open');
         if l.action = 'hide' then
-          update public.review_cards set status = 'open', decision = null, decided_at = null
-           where id = (select c.id from public.review_cards c
-                        where c.kind = 'possible_duplicate' and c.status = 'closed' and c.decision = 'autopilot_dup' and c.decided_at = l.at
-                          and (c.event_id = e.id or c.other_event_id = e.id)
-                          and not exists (select 1 from public.review_cards o where o.kind = 'possible_duplicate' and o.status = 'open'   -- G-conflict
-                                           and least(o.event_id, o.other_event_id) = least(c.event_id, c.other_event_id)
-                                           and greatest(o.event_id, o.other_event_id) = greatest(c.event_id, c.other_event_id))
-                        order by c.created_at, c.id limit 1);
+          -- A4-4: the ORIGINAL candidate (unchanged filters, ordering, limit 1) is selected first; the open-pair conflict check applies to
+          -- that one card only (a conflict reopens nothing and never falls through to a different historical card)
+          update public.review_cards r set status = 'open', decision = null, decided_at = null
+           where r.id = (select c.id from public.review_cards c
+                          where c.kind = 'possible_duplicate' and c.status = 'closed' and c.decision = 'autopilot_dup' and c.decided_at = l.at
+                            and (c.event_id = e.id or c.other_event_id = e.id)
+                          order by c.created_at, c.id limit 1)
+             and not exists (select 1 from public.review_cards o where o.kind = 'possible_duplicate' and o.status = 'open'   -- G-conflict
+                              and least(o.event_id, o.other_event_id) = least(r.event_id, r.other_event_id)
+                              and greatest(o.event_id, o.other_event_id) = greatest(r.event_id, r.other_event_id));
         end if;
         v_reverted := v_reverted + 1;
       else
@@ -558,6 +562,9 @@ begin
     update private.autopilot_log set undone_at = now() where id = l.id;
   end loop;
   return jsonb_build_object('reverted', v_reverted, 'conflicts', v_conflicts, 'kept', v_kept);
+  exception when lock_not_available then
+    raise exception 'busy' using errcode = 'P0001';
+  end;
 end $$;
 
 -- dedupe_stats: the report line's numbers. No grant (the mini reads it as postgres through the linked SQL).
@@ -596,10 +603,16 @@ begin
   if n_c <> c_expect_seed then
     raise exception 'duplicate_guard: % closed distinct pairs, expected %', n_c, c_expect_seed using errcode = '22023';
   end if;
+  -- A4-6: the INSERT's candidate set is exactly the census's (both ids non-null and both events exist) BEFORE least/greatest
+  -- (least/greatest ignore NULL, so a card with one null id would otherwise become lo = hi and abort the migration)
   insert into private.not_duplicates (event_lo, event_hi, title_lo, title_hi, venue_key, scope, decided_by, reason)
     select x.lo, x.hi, least(ea.normalized_title, eb.normalized_title), greatest(ea.normalized_title, eb.normalized_title), null, 'pair', 'rule:dedupe_seed', 'seeded from closed distinct cards'
       from (select distinct least(c.event_id, c.other_event_id) lo, greatest(c.event_id, c.other_event_id) hi
-              from public.review_cards c where c.kind = 'possible_duplicate' and c.status = 'closed' and c.decision = 'distinct') x
+              from public.review_cards c
+             where c.kind = 'possible_duplicate' and c.status = 'closed' and c.decision = 'distinct'
+               and c.event_id is not null and c.other_event_id is not null
+               and exists (select 1 from public.events e where e.id = c.event_id)
+               and exists (select 1 from public.events e where e.id = c.other_event_id)) x
       join public.events ea on ea.id = x.lo join public.events eb on eb.id = x.hi
     on conflict do nothing;
   if (select count(*) from private.not_duplicates where decided_by = 'rule:dedupe_seed') <> n_c then

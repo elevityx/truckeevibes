@@ -245,10 +245,16 @@ begin
   if n_c <> c_expect_seed then
     raise exception 'duplicate_guard: % closed distinct pairs, expected %', n_c, c_expect_seed using errcode = '22023';
   end if;
+  -- A4-6: the INSERT's candidate set is exactly the census's (both ids non-null and both events exist) BEFORE least/greatest
+  -- (least/greatest ignore NULL, so a card with one null id would otherwise become lo = hi and abort the migration)
   insert into private.not_duplicates (event_lo, event_hi, title_lo, title_hi, venue_key, scope, decided_by, reason)
     select x.lo, x.hi, least(ea.normalized_title, eb.normalized_title), greatest(ea.normalized_title, eb.normalized_title), null, 'pair', 'rule:dedupe_seed', 'seeded from closed distinct cards'
       from (select distinct least(c.event_id, c.other_event_id) lo, greatest(c.event_id, c.other_event_id) hi
-              from public.review_cards c where c.kind = 'possible_duplicate' and c.status = 'closed' and c.decision = 'distinct') x
+              from public.review_cards c
+             where c.kind = 'possible_duplicate' and c.status = 'closed' and c.decision = 'distinct'
+               and c.event_id is not null and c.other_event_id is not null
+               and exists (select 1 from public.events e where e.id = c.event_id)
+               and exists (select 1 from public.events e where e.id = c.other_event_id)) x
       join public.events ea on ea.id = x.lo join public.events eb on eb.id = x.hi
     on conflict do nothing;
   if (select count(*) from private.not_duplicates where decided_by = 'rule:dedupe_seed') <> n_c then
@@ -297,6 +303,20 @@ select pg_temp.eqs('pair|rule:dedupe_seed|1', 'AC-S1-08 G2 inserted one pair-sco
   $$(select string_agg(scope || '|' || decided_by || '|' || (event_lo = least(%s, %s) and event_hi = greatest(%s, %s))::int, ',') from private.not_duplicates)$$, 'sd1', 'sd2', 'sd1', 'sd2');
 select is(pg_temp.x('postgres', 'select pg_temp.g2(1)'), 'OK', 'AC-S1-08 G2 re-run passes');
 select pg_temp.eq($$(select count(*) from private.not_duplicates where decided_by = 'rule:dedupe_seed')$$, '1', 'AC-S1-08 G2 re-run adds no row (seeded rows = candidates)');
+-- A4-6: closed `distinct` cards with one or both event ids null are not candidates: seed 0 rows, never lo = hi, the block passes
+select pg_temp.go('T8 setup: closed distinct cards with only event_id, only other_event_id, and neither id', 'postgres',
+  $$insert into public.review_cards (kind, event_id, other_event_id, status, decision, decided_at)
+    values ('possible_duplicate', %s, null, 'closed', 'distinct', now()),
+           ('possible_duplicate', null, %s, 'closed', 'distinct', now()),
+           ('possible_duplicate', null, null, 'closed', 'distinct', now())$$, 'sd1', 'sd2');
+select is(pg_temp.x('postgres', 'select pg_temp.g2(1)'), 'OK', 'AC-S1-08 G2 with null-id distinct cards: census still 1, the INSERT does not hit lo = hi (A4-6)');
+select pg_temp.eq($$(select count(*) from private.not_duplicates where decided_by = 'rule:dedupe_seed')$$, '1', 'AC-S1-08 G2: the null-id cards seeded no row');
+select is(pg_temp.x('postgres', 'select pg_temp.g2(0)') like 'ERR:22023|%', true, 'AC-S1-08 G2 still raises on a wrong expectation with null-id cards present');
+select is(pg_temp.x('postgres', $$delete from public.review_cards where kind = 'possible_duplicate' and decision = 'distinct' and (event_id is null or other_event_id is null)$$), 'OK', 'T8 setup: remove the null-id distinct cards');
+-- both ids null, nothing else: a fresh expectation of 1 still holds and a both-null-only table seeds nothing
+select is(pg_temp.x('postgres', $$insert into public.review_cards (kind, event_id, other_event_id, status, decision, decided_at) values ('possible_duplicate', null, null, 'closed', 'distinct', now())$$), 'OK', 'T8 setup: a both-null distinct card alone');
+select is(pg_temp.x('postgres', 'select pg_temp.g2(1)'), 'OK', 'AC-S1-08 G2 with a both-null distinct card: passes');
+select is(pg_temp.x('postgres', $$delete from public.review_cards where kind = 'possible_duplicate' and decision = 'distinct' and event_id is null and other_event_id is null$$), 'OK', 'T8 setup: remove it');
 
 -- G1 stacked close: two open cards on one pair (index dropped in-test) -> 1 closed `stacked`, index back
 select pg_temp.mkev('st1', 'alibi-truckee', 'Stack Show T48 Alpha', 13, '19:00', 1);
@@ -445,6 +465,17 @@ select pg_temp.go('T3 setup: one journaled source is moved to a third event', 'p
 select pg_temp.eqs('sources_moved', 'AC-S1-03 sources_moved: unmerge_blocker', $$private.unmerge_blocker(%s)$$, 't3ml');
 select ok(pg_temp.err(pg_temp.vs('admin', $$public.admin_unmerge_event(%s)$$, 't3ml'), 'P0001', 'not_undoable', 'sources_moved'), 'AC-S1-03 sources_moved: not_undoable with detail');
 select pg_temp.eqs('hidden', 'AC-S1-03 a refused Undo leaves the loser merged and hidden', $$(select status::text from public.events where id = %s)$$, 't3ml');
+-- sources_moved, NULL cluster (A4-3): a journaled source whose cluster_id is now null no longer belongs to the survivor
+select pg_temp.mkpair('t3z', 36);
+select is(pg_temp.mrg('t3z'), 'OK', 'T3 setup: pair merged');
+select pg_temp.go('T3 setup: one journaled source has its cluster_id cleared to NULL', 'postgres',
+  $$update public.source_events set cluster_id = null where id = (select (new_value->'source_ids'->>0)::uuid from public.event_changes where event_id = %s and field = 'merged_sources')$$, 't3zl');
+select pg_temp.eqs('sources_moved', 'AC-S1-03 a NULL cluster_id is sources_moved: unmerge_blocker (A4-3)', $$private.unmerge_blocker(%s)$$, 't3zl');
+select ok(pg_temp.err(pg_temp.vs('admin', $$public.admin_unmerge_event(%s)$$, 't3zl'), 'P0001', 'not_undoable', 'sources_moved'), 'AC-S1-03 NULL cluster_id: not_undoable with detail sources_moved');
+select pg_temp.eqs('hidden|1|0', 'AC-S1-03 the refused Undo changed nothing: loser still hidden and merged, the source still unassigned',
+  $$(select e.status::text || '|' || (e.merged_into is not null)::int || '|' || (select count(*) from public.source_events se where se.cluster_id = e.id) from public.events e where e.id = %s)$$, 't3zl');
+select pg_temp.eqs('0', 'AC-S1-03 the refused Undo wrote no event_changes row (no merged_into reversal)',
+  $$(select count(*) from public.event_changes where event_id = %s and field = 'merged_into' and new_value is null)$$, 't3zl');
 -- admin_changed: a later admin: row (explicit at; now() is frozen in this file and `at` cannot be updated)
 select pg_temp.mkpair('t3a', 29);
 select is(pg_temp.mrg('t3a'), 'OK', 'T3 setup: pair merged');
@@ -639,6 +670,26 @@ select is(pg_temp.x('postgres', $$update private.autopilot_log set undone_at = n
 create temp table t9b as select pg_temp.jb(pg_temp.q($$private.autopilot_undo(pg_temp.d(0))::text$$)) as j;
 select is((select j -> 'conflicts' ->> 0 from t9b), 'b0b0b0b0-0000-4000-a000-000000000048', 'AC-S1-09 the card is reported in `conflicts`');
 select is((select j ->> 'reverted' from t9b), '0', 'AC-S1-09 reverted stays 0 for that card');
+-- A4-4: the event-hide branch. Two matching closed cards (same decided_at as the log row); the ORIGINAL candidate (oldest) has an open
+-- guard card on its pair. Undo reopens nothing and never falls through to the second card.
+select pg_temp.mkev('h1', 'alibi-truckee', 'Hide Show T48 Alpha', 35, '19:00', 1);
+select pg_temp.mkev('h2', 'alibi-truckee', 'Hide Lecture T48 Omega', 35, '21:30', 1);
+select pg_temp.mkev('h3', 'alibi-truckee', 'Hide Jam T48 Sigma', 35, '23:00', 1);
+select pg_temp.go('T9 setup: h1 was hidden by the autopilot (hide/dup), logged ok', 'postgres',
+  $$update public.events set status = 'hidden', status_by_admin = true where id = %s$$, 'h1');
+select pg_temp.go('T9 setup: its two closed autopilot_dup cards (h1-h2 older, h1-h3 newer), same decided_at as the log row', 'postgres',
+  $$insert into public.review_cards (id, kind, event_id, other_event_id, status, decision, decided_at, created_at) values
+      ('b0b0b0b0-0000-4000-a000-000000000049', 'possible_duplicate', %s, %s, 'closed', 'autopilot_dup', now(), now() - interval '2 hours'),
+      ('b0b0b0b0-0000-4000-a000-00000000004a', 'possible_duplicate', %s, %s, 'closed', 'autopilot_dup', now(), now() - interval '1 hour')$$, 'h1', 'h2', 'h1', 'h3');
+select is(pg_temp.x('postgres', $$insert into private.autopilot_log (day, at, target, target_id, action, rule, result, prev_status) values (pg_temp.d(0), now(), 'event', (select id from pg_temp.ids where k = 'h1'), 'hide', 'dup', 'ok', 'published')$$), 'OK', 'T9 setup: the hide log row');
+select pg_temp.mkcard('h12', 'h2', 'h1');
+select pg_temp.eqs('1', 'T9 setup: an open guard card holds the first candidate''s pair (h1-h2)', $$(select count(*) from public.review_cards where kind = 'possible_duplicate' and status = 'open' and event_id in (%s, %s))$$, 'h1', 'h2');
+create temp table t9h as select pg_temp.jb(pg_temp.q($$private.autopilot_undo(pg_temp.d(0))::text$$)) as j;
+select is((select j is not null from t9h), true, 'AC-S1-09 autopilot_undo of a hide with a conflicting original candidate does not fail');
+select pg_temp.eq($$(select status || '|' || decision from public.review_cards where id = 'b0b0b0b0-0000-4000-a000-000000000049')$$, 'closed|autopilot_dup', 'AC-S1-09 the original candidate (h1-h2) stays closed');
+select pg_temp.eq($$(select status || '|' || decision from public.review_cards where id = 'b0b0b0b0-0000-4000-a000-00000000004a')$$, 'closed|autopilot_dup', 'AC-S1-09 the second matching card (h1-h3) is NOT reopened (A4-4)');
+select pg_temp.eqs('1', 'AC-S1-09 h1 still has exactly one open duplicate card (the guard card)', $$(select count(*) from public.review_cards where kind = 'possible_duplicate' and status = 'open' and %s in (event_id, other_event_id))$$, 'h1');
+select pg_temp.eqs('published', 'AC-S1-09 the event itself is still reverted (status restored)', $$(select status::text from public.events where id = %s)$$, 'h1');
 -- the unique open-pair index itself
 select is(pg_temp.xs('postgres', $$insert into public.review_cards (kind, event_id, other_event_id) values ('possible_duplicate', %s, %s)$$, 'u2', 'u1') like 'ERR:23505|%', true,
   'AC-S1-08 a second open dup card on the same pair (reverse order) violates the unique index (23505)');
