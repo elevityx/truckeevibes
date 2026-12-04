@@ -72,7 +72,7 @@ describe('AC-R1c-CO5 live events read', () => {
     listEventsWithMeta.mockRejectedValue(new Error('network'));
     await mount(props(snap.events));
     expect(listEventsWithMeta).toHaveBeenCalled();
-    expect(box.querySelectorAll('button.drow').length).toBeGreaterThan(0);
+    expect(box.querySelectorAll('a.drow').length).toBeGreaterThan(0);
     expect(text()).toContain('Showing events as of');
     expect(text()).toContain('We could not reach the server, so this list may be out of date.');
     expect(text()).not.toContain("Couldn't load the list");
@@ -82,7 +82,7 @@ describe('AC-R1c-CO5 live events read', () => {
     await mount(props([]));
     expect(text()).toContain("Couldn't load the list");
     expect(text()).toContain('Try again');
-    expect(box.querySelectorAll('button.drow')).toHaveLength(0);
+    expect(box.querySelectorAll('a.drow')).toHaveLength(0);
   });
   it('resolves: the live rows replace the snapshot and no notice shows', async () => {
     const live = snap.events.slice(0, 3).map((e, i) => ({ ...e, title: `Live row ${i}` }));
@@ -142,6 +142,40 @@ describe('AC-R1c-09 sheet shows the pick line', () => {
   });
 });
 
+describe('AC-SEO-S4-04 slug ?e= redirect', () => {
+  it('/?e=<slug>&utm_* redirects to the event page with utm params only', async () => {
+    const replace = vi.spyOn(window.location, 'replace').mockImplementation(() => {});
+    window.history.replaceState(null, '', '/?e=example-event-05&utm_source=newsletter&x=1');
+    listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
+    await mount(props(snap.events));
+    expect(replace).toHaveBeenCalledWith('/e/example-event-05/?utm_source=newsletter');
+    replace.mockRestore();
+  });
+
+  it('/?e=Bad%20Slug stays on /', async () => {
+    const replace = vi.spyOn(window.location, 'replace').mockImplementation(() => {});
+    window.history.replaceState(null, '', '/?e=Bad%20Slug');
+    listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
+    await mount(props(snap.events));
+    expect(replace).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/');
+    replace.mockRestore();
+  });
+});
+
+describe('AC-SEO-S4-02 rows are anchors', () => {
+  it('renders event rows as links to /e/<slug>/', async () => {
+    listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
+    await mount(props(snap.events));
+    const rows = [...box.querySelectorAll('a.drow')];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const a of rows) {
+      const href = a.getAttribute('href') ?? '';
+      expect(href).toMatch(/^\/e\/[a-z0-9-]+\/$/);
+    }
+  });
+});
+
 describe('FinderBar in the page', () => {
   it('typing in search filters the list and writes ?q= after 250 ms', async () => {
     listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
@@ -156,7 +190,7 @@ describe('FinderBar in the page', () => {
     expect(window.location.search).toBe('');
     await act(async () => { vi.advanceTimersByTime(260); });
     expect(window.location.search).toBe('?q=Sunday+Market');
-    const titles = [...box.querySelectorAll('button.drow strong')].map((n) => n.textContent);
+    const titles = [...box.querySelectorAll('a.drow strong')].map((n) => n.textContent);
     expect(titles.length).toBeGreaterThan(0);
     expect(titles.every((t) => t === 'Example Sunday Market')).toBe(true);
   });

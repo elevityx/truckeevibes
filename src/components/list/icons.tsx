@@ -18,3 +18,4 @@ export const TicketIcon = () => <Svg><path d="M3 9a2 2 0 0 0 0 6v3h18v-3a2 2 0 0
 export const SearchIcon = () => <Svg><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></Svg>;
 export const CalendarIcon = () => <Svg><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Svg>;
 export const ChevDownIcon = () => <Svg><path d="m6 9 6 6 6-6" /></Svg>;
+export const PageIcon = () => <Svg><path d="M7 4h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" /><path d="M14 4v5h5" /></Svg>;

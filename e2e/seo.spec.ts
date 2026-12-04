@@ -68,3 +68,79 @@ test.describe('AC-SEO-S3-16 event page network and actions', () => {
     expect(readFileSync(path!, 'utf8')).toMatch(/UID:example-market-days-aa0104@truckeevibes\.com/);
   });
 });
+
+test.describe('AC-SEO-S4-03 home rows link to event pages', () => {
+  test.use({ baseURL: process.env.PW_BASE_URL ?? 'http://127.0.0.1:4173' });
+
+  async function ready(page: import('@playwright/test').Page) {
+    await page.clock.install({ time: new Date('2026-10-15T15:00:00Z') });
+    await page.goto('/');
+    await page.waitForSelector('.lp[data-hydrated="1"]');
+  }
+
+  test('plain click opens the sheet and sets ?event=; Back closes', async ({ page }) => {
+    await ready(page);
+    const row = page.locator('a.drow').first();
+    await row.click();
+    await expect(page).toHaveURL(/\?event=[0-9a-f-]+/);
+    await expect(page.getByRole('dialog', { name: 'Event details' })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('dialog', { name: 'Event details' })).toHaveCount(0);
+  });
+
+  test('modifier click opens the event page in a new tab', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await ready(page);
+    const row = page.locator('a.drow').first();
+    const href = await row.getAttribute('href');
+    expect(href).toMatch(/^\/e\//);
+    const [popup] = await Promise.all([
+      context.waitForEvent('page'),
+      row.click({ modifiers: ['ControlOrMeta'] }),
+    ]);
+    await expect(popup).toHaveURL(new RegExp(`${href!.replace(/\//g, '\\/')}$`));
+    await context.close();
+  });
+
+  test('Open the event page and Share use the /e/ URL', async ({ page, context }, info) => {
+    test.skip(info.project.name.includes('webkit'), 'clipboard API differs in WebKit');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await ready(page);
+    const row = page.locator('a.drow').first();
+    const slug = (await row.getAttribute('href'))!.replace(/^\/e\/|\/$/g, '');
+    await row.click();
+    await expect(page.getByRole('dialog', { name: 'Event details' })).toBeVisible();
+    const open = page.getByRole('link', { name: /Open the event page/i });
+    await expect(open).toHaveAttribute('href', `/e/${slug}/`);
+    await open.click();
+    await expect(page).toHaveURL(new RegExp(`/e/${slug}/$`));
+    await page.goBack();
+    await ready(page);
+    await row.click();
+    await page.getByRole('button', { name: 'Share' }).click();
+    await expect(page.getByText('Link copied')).toBeVisible();
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    expect(text).toBe(`https://truckeevibes.com/e/${slug}/`);
+  });
+});
+
+test.describe('AC-SEO-S4-04 ?e= slug bootstrap', () => {
+  test.use({ baseURL: process.env.PW_BASE_URL ?? 'http://127.0.0.1:4173' });
+
+  test('valid slug with utm replaces location', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-10-15T15:00:00Z') });
+    await page.goto('/?e=example-event-05&utm_source=newsletter&x=1');
+    await expect(page).toHaveURL('/e/example-event-05/?utm_source=newsletter');
+    await page.goBack();
+    await expect(page).not.toHaveURL(/\?e=/);
+  });
+
+  test('bad slug stays on home', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-10-15T15:00:00Z') });
+    await page.goto('/?e=Bad%20Slug');
+    await page.waitForSelector('.lp[data-hydrated="1"]');
+    expect(new URL(page.url()).pathname).toBe('/');
+    expect(page.url()).not.toMatch(/\/e\//);
+  });
+});

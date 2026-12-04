@@ -2,8 +2,9 @@
 // googleCalendarUrl(e, tz) builds details from summary + url; directionsUrl(e) uses lat/lng; safeWebsite(url) returns a
 // normalized https URL or null; townOf(address) is copied unchanged. Not covered here: the .ics builder (no export is named in the spec).
 import { describe, expect, it } from 'vitest';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { VibeEvent } from '@/lib/data/types';
-import { allDaySpan, directionsUrl, googleCalendarUrl, placeLine, safeWebsite, townOf } from './links';
+import { allDaySpan, directionsUrl, eventPagePath, eventPageUrl, googleCalendarUrl, isPlainClick, placeLine, safeWebsite, townOf } from './links';
 
 const e = {
   id: '11111111-2222-4333-8444-555555555555', slug: 'park', title: 'Music in the Park & more',
@@ -101,6 +102,39 @@ describe('googleCalendarUrl all-day (AC-M1-78)', () => {
   it('end equal to start is one day', () => expect(dates({ startDate: '2026-11-07', endDate: '2026-11-07' })).toBe('20261107/20261108'));
   it('never contains T or Z', () => expect(dates({ startDate: '2026-11-07', endDate: '2026-11-08' })).not.toMatch(/[TZ]/));
   it('allDay with no startDate keeps the timed form', () => expect(dates({ startDate: null, endDate: null })).toBe('20261030T230000Z/20261031T010000Z'));
+});
+
+describe('AC-SEO-S4-01 event page links', () => {
+  it('eventPageUrl builds a trailing-slash event URL on the site origin', () => {
+    expect(eventPageUrl('https://truckeevibes.com', 'a-b-123456')).toBe('https://truckeevibes.com/e/a-b-123456/');
+    expect(eventPagePath('a-b-123456')).toBe('/e/a-b-123456/');
+  });
+
+  const plain = (o: Partial<MouseEvent & { button: number; defaultPrevented: boolean }> = {}) =>
+    isPlainClick({
+      button: 0,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      defaultPrevented: false,
+      ...o,
+    } as unknown as ReactMouseEvent);
+
+  it('isPlainClick is true for a plain left click', () => {
+    expect(plain()).toBe(true);
+  });
+
+  it.each([
+    ['metaKey', { metaKey: true }],
+    ['ctrlKey', { ctrlKey: true }],
+    ['shiftKey', { shiftKey: true }],
+    ['altKey', { altKey: true }],
+    ['button 1', { button: 1 }],
+    ['defaultPrevented', { defaultPrevented: true }],
+  ] as const)('isPlainClick is false for %s', (_label, extra) => {
+    expect(plain(extra)).toBe(false);
+  });
 });
 
 describe('allDaySpan (AC-M1-78)', () => {

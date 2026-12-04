@@ -10,7 +10,7 @@ import PicksRow from './PicksRow';
 const TZ = 'America/Los_Angeles';
 const mk = (n: number): Pick => ({
   event: {
-    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title: `Example Event ${n}`, startsAt: '2026-10-19T01:00:00Z', endsAt: '2026-10-19T03:30:00Z',
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title: `Example Event ${n}`, slug: `example-event-${n}-00000${n}`, startsAt: '2026-10-19T01:00:00Z', endsAt: '2026-10-19T03:30:00Z',
     allDay: false, timeKnown: true, venue: 'Example Hall - Main Room', town: 'Truckee', categories: ['music'],
   } as VibeEvent,
   line: `Example line ${n}.`,
@@ -59,5 +59,5 @@ describe('AC-R1c-08 PickCard', () => {
     expect(h).toContain('Example line 1.');
     expect(h).toContain('>Example Hall<');
   });
-  it('is a button', () => expect(card(mk(1)).startsWith('<button type="button"')).toBe(true));
+  it('is a link to its event page (S4)', () => expect(card(mk(1)).startsWith('<a class="card pick" href="/e/example-event-1-000001/"')).toBe(true));
 });
