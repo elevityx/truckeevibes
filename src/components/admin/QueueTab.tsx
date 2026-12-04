@@ -64,17 +64,32 @@ const pairTitle = (card: QueueCard): string => {
   return `2 listings · ${shared ?? card.event?.title ?? card.otherEvent?.title ?? ''}`;
 };
 
-/** A toast carries an operation id; its action (Undo) reports success text or throws. Only the toast with the matching id is ever updated. */
+/** One toast in the stack. It owns its operation id and its action (Undo), which reports success text or throws; a completion only
+ *  ever updates the toast with its own id. */
 interface ToastState {
   op: number;
   text: string;
   run?: () => Promise<string>;
   pending: boolean;
-  /** A failed action that can be tried again: never auto-expires. */
+  /** The action failed with busy or a network error and is offered again as Retry: never auto-expires, never dropped. */
   retry: boolean;
 }
 
 const TOAST_MS = 7000;
+const TOAST_MAX = 3;
+/** Failures worth another try (A5-2): busy and network errors (fetch failure, or an error we cannot classify). */
+const RETRYABLE = new Set(['busy', 'network', 'unknown']);
+/** Room for a new toast: drop the oldest plain toast first, then the oldest idle one; pending and retryable toasts are never dropped. */
+function trimToasts(ts: ToastState[]): ToastState[] {
+  const out = [...ts];
+  while (out.length > TOAST_MAX) {
+    let i = out.findIndex((t) => !t.run && !t.pending);
+    if (i < 0) i = out.findIndex((t) => !t.pending && !t.retry);
+    if (i < 0) break;
+    out.splice(i, 1);
+  }
+  return out;
+}
 const visibleCards = (cards: QueueCard[], f: Filter): QueueCard[] => (f === 'all' ? cards : cards.filter((c) => c.kind === FILTER_KIND[f]));
 const byAttr = (root: ParentNode | null, attr: string, value: string): HTMLElement | null =>
   (Array.from(root?.querySelectorAll(`[${attr}]`) ?? []) as HTMLElement[]).find((el) => el.getAttribute(attr) === value) ?? null;
@@ -216,16 +231,16 @@ export default function QueueTab({ onForbidden, onCount }: { onForbidden(): void
   // Auto-merged rows undone in this view: kept locally (with their list position) so "Undone." survives a refresh that omits them.
   const [undone, setUndone] = useState<Record<string, { row: Extract<DupHistoryRow, { kind: 'auto_merged' }>; index: number }>>({});
   const [histBusy, setHistBusy] = useState<Record<string, true>>({});
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const toastRef = useRef<ToastState | null>(null);
+  const [toasts, setToasts] = useState<ToastState[]>([]);
+  const toastsRef = useRef<ToastState[]>([]);
   const toastSeq = useRef(0);
   const toastBox = useRef<HTMLDivElement | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const rootRef = useRef<HTMLDivElement | null>(null);
   const filterRef = useRef<Filter>('all');
   const historyRef = useRef<DupHistoryRow[] | null>(null);
-  // Where focus goes after the render that removes the focused card or row (consumed by the effect below).
-  const focusNext = useRef<{ attr: string; key: string | null } | null>(null);
+  // Where focus goes after the render that removes the focused control (consumed by the effect below); null falls back to the active filter.
+  const focusNext = useRef<(() => HTMLElement | null | undefined) | null>(null);
   const historyGate = useRef(createRequestGate());
   const queueGate = useRef(createRequestGate());
   const minutesGate = useRef(createRequestGate());
@@ -237,8 +252,7 @@ export default function QueueTab({ onForbidden, onCount }: { onForbidden(): void
     const f = focusNext.current;
     if (!f) return;
     focusNext.current = null;
-    const next = f.key !== null ? byAttr(rootRef.current, f.attr, f.key)?.querySelector('button') : null;
-    (next ?? rootRef.current?.querySelector<HTMLElement>('.filters .fb[aria-pressed="true"]'))?.focus();
+    (f() ?? rootRef.current?.querySelector<HTMLElement>('.filters .fb[aria-pressed="true"]'))?.focus();
   });
 
   const load = useCallback(async () => {
@@ -275,50 +289,75 @@ export default function QueueTab({ onForbidden, onCount }: { onForbidden(): void
 
   useEffect(() => onCount(openCount(state)), [state, onCount]);
 
-  useEffect(
-    () => () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    },
-    [],
-  );
+  useEffect(() => {
+    const timers = toastTimers.current;
+    return () => {
+      for (const t of timers.values()) clearTimeout(t);
+      timers.clear();
+    };
+  }, []);
 
-  const putToast = (t: ToastState | null) => {
-    toastRef.current = t;
-    setToast(t);
+  const toastEl = (op: number) => byAttr(toastBox.current, 'data-op', String(op));
+  const putToasts = (fn: (ts: ToastState[]) => ToastState[]) => {
+    const next = fn(toastsRef.current);
+    for (const op of toastTimers.current.keys()) if (!next.some((t) => t.op === op)) stopToastTimer(op);
+    toastsRef.current = next;
+    setToasts(next);
   };
-  const stopToastTimer = () => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = null;
+  const patchToast = (op: number, patch: Partial<ToastState>) => putToasts((ts) => ts.map((t) => (t.op === op ? { ...t, ...patch } : t)));
+  const stopToastTimer = (op: number) => {
+    const h = toastTimers.current.get(op);
+    if (h) clearTimeout(h);
+    toastTimers.current.delete(op);
   };
-  /** Starts the 7 s expiry. A pending or retryable toast never expires; a focused one waits for focus to leave (onBlur re-arms). */
+  /** Starts one toast's 7 s expiry. A pending or retryable toast never expires; a focused one waits for focus to leave (onBlur re-arms). */
   const armToast = (op: number) => {
-    stopToastTimer();
-    toastTimer.current = setTimeout(() => {
-      const t = toastRef.current;
-      if (!t || t.op !== op || t.pending || t.retry) return;
-      if (toastBox.current?.contains(document.activeElement)) return;
-      putToast(null);
-    }, TOAST_MS);
+    stopToastTimer(op);
+    toastTimers.current.set(
+      op,
+      setTimeout(() => {
+        toastTimers.current.delete(op);
+        const t = toastsRef.current.find((x) => x.op === op);
+        if (!t || t.pending || t.retry) return;
+        if (toastEl(op)?.contains(document.activeElement)) return;
+        putToasts((ts) => ts.filter((x) => x.op !== op));
+      }, TOAST_MS),
+    );
   };
+  /** Adds a toast at the bottom of the stack (never replaces one). */
   const say = (text: string, run?: () => Promise<string>) => {
     const op = ++toastSeq.current;
-    putToast({ op, text, run, pending: false, retry: false });
+    putToasts((ts) => trimToasts([...ts, { op, text, run, pending: false, retry: false }]));
     armToast(op);
   };
   const runToast = async (op: number) => {
-    const t = toastRef.current;
-    if (!t || t.op !== op || !t.run || t.pending) return;
-    stopToastTimer();
-    putToast({ ...t, pending: true, retry: false });
+    const t = toastsRef.current.find((x) => x.op === op);
+    if (!t || !t.run || t.pending) return;
+    const run = t.run;
+    const inToast = () => !!toastEl(op)?.contains(document.activeElement);
+    const startFocused = inToast();
+    const focusWasLost = () => inToast() || !document.activeElement || document.activeElement === document.body;
+    stopToastTimer(op);
+    patchToast(op, { pending: true, retry: false });
     try {
-      const text = await t.run();
-      if (toastRef.current?.op === op) {
-        putToast({ op, text, pending: false, retry: false });
+      const text = await run();
+      // The button goes away: if it had focus, focus moves to the Possible duplicates filter (A5-3).
+      if (startFocused && focusWasLost()) focusNext.current = () => byAttr(rootRef.current, 'data-filter', 'dup');
+      patchToast(op, { text, run: undefined, pending: false, retry: false });
+      armToast(op);
+    } catch (e) {
+      const d = toDataError(e);
+      if (d.code === 'forbidden') onForbidden();
+      if (RETRYABLE.has(d.code)) {
+        // Busy or network: keep the action as Retry (A5-2); a focus the disabled button lost comes back to it.
+        if (startFocused && focusWasLost()) focusNext.current = () => toastEl(op)?.querySelector('button');
+        patchToast(op, { text: userMessage(d), pending: false, retry: true });
+      } else {
+        // Terminal: drop the action; the toast becomes a plain 7 s toast.
+        if (startFocused && focusWasLost()) focusNext.current = () => byAttr(rootRef.current, 'data-filter', 'dup');
+        patchToast(op, { text: userMessage(d), run: undefined, pending: false, retry: false });
         armToast(op);
       }
-    } catch (e) {
-      const msg = fail(e);
-      if (toastRef.current?.op === op) putToast({ ...t, text: msg, pending: false, retry: true });
     }
   };
 
@@ -385,7 +424,8 @@ export default function QueueTab({ onForbidden, onCount }: { onForbidden(): void
       await adminDecideCard(id, decision, reason || null, secs);
       if (startFocused && focusWasLost() && stateRef.current.cards.some((c) => c.id === id)) {
         const list = visibleCards(stateRef.current.cards, filterRef.current);
-        focusNext.current = { attr: 'data-card-id', key: list[list.findIndex((c) => c.id === id) + 1]?.id ?? null };
+        const key = list[list.findIndex((c) => c.id === id) + 1]?.id;
+        focusNext.current = () => (key ? byAttr(rootRef.current, 'data-card-id', key)?.querySelector('button') : null);
       }
       dispatch({ type: 'decided', id });
       setSessionSeconds((t) => t + secs);
@@ -420,10 +460,16 @@ export default function QueueTab({ onForbidden, onCount }: { onForbidden(): void
   };
 
   const undoMerge = async (row: Extract<DupHistoryRow, { kind: 'auto_merged' }>) => {
+    const inRow = () => !!byAttr(rootRef.current, 'data-mkey', row.loserId)?.contains(document.activeElement);
+    const startFocused = inRow();
     setHistErr('');
     setHistBusy((b) => ({ ...b, [row.loserId]: true }));
     try {
       await adminUnmergeEvent(row.loserId);
+      // The Undo button gives way to the acknowledgement text: if it had focus, focus moves there (A5-3).
+      if (startFocused && (inRow() || !document.activeElement || document.activeElement === document.body)) {
+        focusNext.current = () => byAttr(rootRef.current, 'data-ack', row.loserId);
+      }
       const index = Math.max(0, (historyRef.current ?? []).findIndex((r) => r.kind === 'auto_merged' && r.loserId === row.loserId));
       setUndone((u) => ({ ...u, [row.loserId]: { row, index } }));
       void loadHistory();
@@ -447,7 +493,8 @@ export default function QueueTab({ onForbidden, onCount }: { onForbidden(): void
       const at = rem.findIndex((r) => r.eventLo === row.eventLo && r.eventHi === row.eventHi);
       if (at >= 0 && startFocused && (inRow() || !document.activeElement || document.activeElement === document.body)) {
         const nx = rem[at + 1];
-        focusNext.current = { attr: 'data-hkey', key: nx ? `${nx.eventLo}|${nx.eventHi}` : null };
+        const nk = nx ? `${nx.eventLo}|${nx.eventHi}` : null;
+        focusNext.current = () => (nk ? byAttr(rootRef.current, 'data-hkey', nk)?.querySelector('button') : null);
       }
       setHistory((h) => (h ? h.filter((r) => !(r.kind === 'remembered' && r.eventLo === row.eventLo && r.eventHi === row.eventHi)) : h));
       void loadHistory();
@@ -508,7 +555,7 @@ export default function QueueTab({ onForbidden, onCount }: { onForbidden(): void
       </div>
       <div className="filters" role="group" aria-label="Show">
         {FILTERS.map((f) => (
-          <button key={f.id} type="button" className="fb" aria-pressed={filter === f.id} onClick={() => pick(f.id)}>
+          <button key={f.id} type="button" className="fb" data-filter={f.id} aria-pressed={filter === f.id} onClick={() => pick(f.id)}>
             {f.id === 'dup' ? `${f.label} (${dupCount})` : f.label}
           </button>
         ))}
@@ -535,26 +582,25 @@ export default function QueueTab({ onForbidden, onCount }: { onForbidden(): void
       ) : (
         list
       )}
-      <div
-        className="toast"
-        role="status"
-        aria-live="polite"
-        ref={toastBox}
-        onBlur={(e) => {
-          const t = toastRef.current;
-          if (t && !t.pending && !t.retry && !e.currentTarget.contains(e.relatedTarget as Node | null)) armToast(t.op);
-        }}
-      >
-        {toast && (
-          <>
-            <span>{toast.text}</span>
-            {toast.run && (
-              <button type="button" className="btn" disabled={toast.pending} onClick={() => void runToast(toast.op)}>
-                {toast.pending ? 'Undoing…' : 'Undo'}
+      <div className="toasts" role="status" aria-live="polite" ref={toastBox}>
+        {toasts.map((t) => (
+          <div
+            key={t.op}
+            className="toast"
+            data-op={t.op}
+            onBlur={(e) => {
+              const cur = toastsRef.current.find((x) => x.op === t.op);
+              if (cur && !cur.pending && !cur.retry && !e.currentTarget.contains(e.relatedTarget as Node | null)) armToast(t.op);
+            }}
+          >
+            <span>{t.text}</span>
+            {t.run && (
+              <button type="button" className="btn" disabled={t.pending} onClick={() => void runToast(t.op)}>
+                {t.pending ? 'Undoing…' : t.retry ? 'Retry' : 'Undo'}
               </button>
             )}
-          </>
-        )}
+          </div>
+        ))}
       </div>
     </div>
   );

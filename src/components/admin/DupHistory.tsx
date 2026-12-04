@@ -37,15 +37,17 @@ export default function DupHistory({ rows, undone, busy, error, onUndo, onAskAga
             {merged.map((r) => {
               const done = !!undone[r.loserId];
               return (
-                <li key={r.loserId} className={`mrow${done ? ' undone' : ''}`}>
+                <li key={r.loserId} className={`mrow${done ? ' undone' : ''}`} data-mkey={r.loserId}>
                   <span className="mt">
                     <strong>{r.title}</strong>
                     <span className="src-meta">{[whenText(r), r.venue].filter(Boolean).join(' · ')}</span>
-                    <span className="src-meta">
-                      {done
-                        ? 'Undone. Both listings are back on the site; the guard will not merge this pair again.'
-                        : `${r.note ? `${r.note} ` : ''}Kept the older listing; the newer copy is hidden.`}
-                    </span>
+                    {done ? (
+                      <span className="src-meta" tabIndex={-1} data-ack={r.loserId}>
+                        Undone. Both listings are back on the site; the guard will not merge this pair again.
+                      </span>
+                    ) : (
+                      <span className="src-meta">{`${r.note ? `${r.note} ` : ''}Kept the older listing; the newer copy is hidden.`}</span>
+                    )}
                   </span>
                   {!done &&
                     (r.undoable ? (

@@ -503,7 +503,11 @@ function deferred<T = unknown>() {
 const BUSY_TEXT = 'The duplicate check is running. Try again in a minute.';
 const headOf = (title: string) =>
   (Array.from(box.querySelectorAll('.qcard')) as HTMLElement[]).find((li) => (li.textContent ?? '').includes(title))!.querySelector('.qhead strong')!.textContent;
-const toastBtn = () => btn(/^Undo/, toast()!) as HTMLButtonElement | undefined;
+// The toast stack (A5-1): one live region holding up to 3 toasts, newest last.
+const toastItems = () => Array.from(toast()?.querySelectorAll('.toast') ?? []) as HTMLElement[];
+const lastToast = () => toastItems().at(-1);
+const toastBtn = (item: HTMLElement | undefined = lastToast()) =>
+  (item ? btn(/^(Undo|Retry|Undoing…)$/, item) : undefined) as HTMLButtonElement | undefined;
 const advance = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
 const fakeTimers = () => vi.useFakeTimers({ shouldAdvanceTime: true });
 const active = () => document.activeElement as HTMLElement | null;
@@ -602,27 +606,29 @@ describe('A3-P1 toast Undo: operation ids, pending, retry', () => {
     expect(toast()!.textContent).toContain('Back in the list at the next check (within the hour)');
   });
 
-  it('overlapping operations: a late Undo never overwrites a newer merge toast', async () => {
+  it('overlapping operations: a late Undo updates only its own toast, never the newer merge toast', async () => {
     const d1 = deferred<string>();
     adminUnmergeEvent.mockReturnValueOnce(d1.promise);
     await mergeDiamond();
     await click(toastBtn()); // operation 1 pending
     await click(btn('Merge', cardEl('Avalanche Education Series #3')!)); // operation 2 (a newer toast)
-    expect(toast()!.textContent).toContain('Merged');
-    expect(toastBtn()).toBeTruthy();
+    expect(toastItems()).toHaveLength(2);
+    expect(lastToast()!.textContent).toContain('Merged');
     expect(toastBtn()!.disabled).toBe(false);
     await act(async () => { d1.resolve('ev-survivor'); });
     await settle();
-    expect(toast()!.textContent).toContain('Merged');
-    expect(toast()!.textContent).not.toContain('Merge undone');
-    expect(toastBtn()).toBeTruthy();
+    const [a, b] = toastItems();
+    expect(a.textContent).toContain('Merge undone');
+    expect(b.textContent).toContain('Merged');
+    expect(b.textContent).not.toContain('Merge undone');
+    expect(toastBtn(b)!.textContent).toBe('Undo');
     // Operation 2's Undo still works and targets its own card.
-    await click(toastBtn());
+    await click(toastBtn(b));
     expect(adminUnmergeEvent).toHaveBeenLastCalledWith('ev-rescue-b');
-    expect(toast()!.textContent).toContain('Merge undone');
+    expect(lastToast()!.textContent).toContain('Merge undone');
   });
 
-  it('overlapping operations: a late failure never overwrites a newer toast either', async () => {
+  it('overlapping operations: a late failure lands on its own toast and never overwrites the newer one', async () => {
     const d1 = deferred<string>();
     adminUnmergeEvent.mockReturnValueOnce(d1.promise);
     await mergeDiamond();
@@ -630,8 +636,10 @@ describe('A3-P1 toast Undo: operation ids, pending, retry', () => {
     await click(btn('Merge', cardEl('Avalanche Education Series #3')!));
     await act(async () => { d1.reject(new DataError('busy' as never)); });
     await settle();
-    expect(toast()!.textContent).not.toContain(BUSY_TEXT);
-    expect(toast()!.textContent).toContain('Merged');
+    const [a, b] = toastItems();
+    expect(a.textContent).toContain(BUSY_TEXT);
+    expect(b.textContent).not.toContain(BUSY_TEXT);
+    expect(b.textContent).toContain('Merged');
   });
 
   it('no auto-expire while pending or after a retryable failure; plain toasts expire after 7 s', async () => {
@@ -826,5 +834,275 @@ describe('A3-P2b focus moves when the focused control is removed', () => {
     await click(second);
     expect(text()).not.toContain('Trivia Night');
     expect(active()).toBe(filterBtn());
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Amendment A5 (S3 from Recheck_S3_Duplicate_Guard_Codex): toast stack, failure classes, focus after Undo
+// ---------------------------------------------------------------------------------------------------------------------------------
+const dupN = (n: number) => ({
+  ...DIAMOND, id: `card-d${n}`,
+  event: { ...DIAMOND.event, id: `ev-d${n}-b`, title: `Dup ${n} newer` },
+  otherEvent: { ...DIAMOND.otherEvent, id: `ev-d${n}-a`, title: `Dup ${n} older` },
+});
+const dupsFilter = () => btn(/^Possible duplicates/, box)!;
+const allFilter = () => btn('All', box)!;
+
+describe('A5-1 toast stack', () => {
+  it('Undo A pending → Merge B → A fails busy: A offers Retry and B its Undo, and each calls its own RPC', async () => {
+    const d1 = deferred<string>();
+    adminUnmergeEvent.mockReturnValueOnce(d1.promise).mockResolvedValue('ev-survivor');
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Merge', cardEl('Official Opening Day')!)); // A
+    await click(toastBtn()); // Undo A, pending
+    await click(btn('Merge', cardEl('Avalanche Education Series #3')!)); // B
+    await act(async () => { d1.reject(new DataError('busy' as never)); });
+    await settle();
+    const [a, b] = toastItems();
+    expect(toastItems()).toHaveLength(2);
+    expect(a.textContent).toContain(BUSY_TEXT);
+    expect(toastBtn(a)!.textContent).toBe('Retry');
+    expect(toastBtn(a)!.disabled).toBe(false);
+    expect(b.textContent).toContain('Merged');
+    expect(toastBtn(b)!.textContent).toBe('Undo');
+    await click(toastBtn(b));
+    expect(adminUnmergeEvent).toHaveBeenCalledTimes(2);
+    expect(adminUnmergeEvent).toHaveBeenLastCalledWith('ev-rescue-b');
+    await click(toastBtn(toastItems()[0]));
+    expect(adminUnmergeEvent).toHaveBeenCalledTimes(3);
+    expect(adminUnmergeEvent).toHaveBeenLastCalledWith('ev-diamond-b');
+    expect(toastItems().map((t) => t.textContent)).toEqual(['Merge undone', 'Merge undone']);
+  });
+
+  it('a new decision adds a toast, never replaces one; newest is last; each Undo calls its own RPC', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Merge', cardEl('Official Opening Day')!));
+    await click(btn('Not the same', cardEl('Avalanche Education Series #3')!));
+    const [a, b] = toastItems();
+    expect(toastItems()).toHaveLength(2);
+    expect(a.textContent).toContain('Merged');
+    expect(b.textContent).toContain('Marked not the same');
+    await click(toastBtn(b));
+    expect([...adminForgetNotDuplicate.mock.calls[0]].sort()).toEqual(['ev-rescue-a', 'ev-rescue-b']);
+    expect(adminUnmergeEvent).not.toHaveBeenCalled();
+    await click(toastBtn(toastItems()[0]));
+    expect(adminUnmergeEvent).toHaveBeenCalledWith('ev-diamond-b');
+  });
+
+  it('one live region holds the stack; the toasts themselves are not separate live regions', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Merge', cardEl('Official Opening Day')!));
+    await click(btn('Merge', cardEl('Avalanche Education Series #3')!));
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(toast()!.getAttribute('aria-live')).toBe('polite');
+    expect(toastItems()).toHaveLength(2);
+  });
+
+  it('at most 3 show: the oldest plain toast goes first, then the oldest idle one; pending and failed-retryable are never dropped', async () => {
+    load([1, 2, 3, 4, 5, 6].map(dupN));
+    const pending = deferred<string>();
+    adminUnmergeEvent
+      .mockResolvedValueOnce('s') // T1 Undo succeeds -> a plain toast
+      .mockRejectedValueOnce(new DataError('busy' as never)) // T2 Undo fails busy -> Retry
+      .mockReturnValueOnce(pending.promise) // T4 Undo stays pending
+      .mockResolvedValue('s');
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Merge', cardEl('Dup 1 newer')!)); // T1
+    await click(toastBtn());
+    expect(lastToast()!.textContent).toBe('Merge undone');
+    await click(btn('Merge', cardEl('Dup 2 newer')!)); // T2
+    await click(toastBtn());
+    expect(lastToast()!.textContent).toContain(BUSY_TEXT);
+    await click(btn('Not the same', cardEl('Dup 3 newer')!)); // T3 (idle, with Undo)
+    expect(toastItems()).toHaveLength(3);
+    await click(btn('Merge', cardEl('Dup 4 newer')!)); // T4: the plain T1 is dropped
+    expect(toastItems()).toHaveLength(3);
+    expect(toast()!.textContent).not.toContain('Merge undone');
+    expect(toastItems()[0].textContent).toContain(BUSY_TEXT);
+    expect(toastItems()[1].textContent).toContain('Marked not the same');
+    await click(btn('Merge', cardEl('Dup 5 newer')!)); // T5: no plain toast left, so the oldest idle one (T3) goes
+    expect(toastItems()).toHaveLength(3);
+    expect(toast()!.textContent).not.toContain('Marked not the same');
+    expect(toastItems()[0].textContent).toContain(BUSY_TEXT);
+    await click(toastBtn(toastItems()[1])); // T4 Undo, now pending
+    expect(adminUnmergeEvent).toHaveBeenLastCalledWith('ev-d4-b');
+    await click(btn('Merge', cardEl('Dup 6 newer')!)); // T6: T5 (idle) goes; the failed T2 and pending T4 stay
+    const [t2, t4, t6] = toastItems();
+    expect(toastItems()).toHaveLength(3);
+    expect(t2.textContent).toContain(BUSY_TEXT);
+    expect(toastBtn(t2)!.textContent).toBe('Retry');
+    expect(toastBtn(t4)!.textContent).toBe('Undoing…');
+    expect(toastBtn(t4)!.disabled).toBe(true);
+    expect(toastBtn(t6)!.textContent).toBe('Undo');
+    await click(toastBtn(t6));
+    expect(adminUnmergeEvent).toHaveBeenLastCalledWith('ev-d6-b');
+    await click(toastBtn(toastItems()[0]));
+    expect(adminUnmergeEvent).toHaveBeenLastCalledWith('ev-d2-b');
+    await act(async () => { pending.resolve('s'); });
+    await settle();
+    expect(toastItems().map((t) => t.textContent)).toEqual(['Merge undone', 'Merge undone', 'Merge undone']);
+  });
+
+  it('each toast expires on its own clock: a pending toast stays while its idle neighbour goes after 7 s', async () => {
+    fakeTimers();
+    const d1 = deferred<string>();
+    adminUnmergeEvent.mockReturnValueOnce(d1.promise);
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Merge', cardEl('Official Opening Day')!));
+    await click(toastBtn()); // pending
+    await click(btn('Merge', cardEl('Avalanche Education Series #3')!));
+    await advance(7100);
+    expect(toastItems()).toHaveLength(1);
+    expect(toastBtn()!.textContent).toBe('Undoing…');
+    await act(async () => { d1.resolve('s'); });
+    await settle();
+    expect(lastToast()!.textContent).toBe('Merge undone');
+    await advance(7100);
+    expect(toastItems()).toHaveLength(0);
+    expect(toast()!.textContent).toBe('');
+  });
+});
+
+describe('A5-2 failure classes', () => {
+  const mergeThenUndo = async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Merge', cardEl('Official Opening Day')!));
+    await click(toastBtn());
+  };
+
+  it.each([
+    ['busy', () => new DataError('busy' as never), BUSY_TEXT],
+    ['a network error (fetch failure)', () => new TypeError('Failed to fetch'), "Can't reach the server. Check your connection."],
+    ['unknown', () => new Error('boom'), 'Something went wrong. Try again.'],
+  ])('%s keeps the action as Retry, and the toast does not expire', async (_n, err, msg) => {
+    fakeTimers();
+    adminUnmergeEvent.mockRejectedValueOnce(err());
+    await mergeThenUndo();
+    expect(lastToast()!.textContent).toContain(msg);
+    expect(toastBtn()!.textContent).toBe('Retry');
+    expect(toastBtn()!.disabled).toBe(false);
+    await advance(30000);
+    expect(toastBtn()!.textContent).toBe('Retry');
+    await click(toastBtn());
+    expect(adminUnmergeEvent).toHaveBeenCalledTimes(2);
+    expect(lastToast()!.textContent).toBe('Merge undone');
+  });
+
+  it.each([
+    ['not_undoable', "That merge changed since, so it can't be undone here."],
+    ['not_found', 'Something went wrong. Try again.'],
+    ['invalid_input', 'Something went wrong. Try again.'],
+    ['forbidden', 'That needs a fresh sign-in with your authenticator code.'],
+  ])('%s drops the action, shows the message and becomes a plain 7 s toast', async (code, msg) => {
+    fakeTimers();
+    adminUnmergeEvent.mockRejectedValueOnce(new DataError(code as never));
+    await mergeThenUndo();
+    expect(lastToast()!.textContent).toBe(msg);
+    expect(toastBtn()).toBeUndefined();
+    if (code === 'forbidden') expect(onForbidden).toHaveBeenCalled();
+    await advance(7100);
+    expect(toastItems()).toHaveLength(0);
+  });
+
+  it('a terminal failure on "Not the same" Undo also drops the action', async () => {
+    adminForgetNotDuplicate.mockRejectedValueOnce(new DataError('not_found' as never));
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Not the same', cardEl('Official Opening Day')!));
+    await click(toastBtn());
+    expect(lastToast()!.textContent).toBe('Something went wrong. Try again.');
+    expect(toastBtn()).toBeUndefined();
+  });
+});
+
+describe('A5-3 focus after Undo', () => {
+  /** Merge the Diamond pair from the All filter, so "Possible duplicates" differs from the active filter. */
+  const mergeUnderAll = async () => {
+    await mount();
+    await click(box.querySelector('.qhead') as HTMLElement);
+    await click(btn('Merge', cardEl('Official Opening Day')!));
+  };
+
+  it('toast Undo succeeds (deferred) with focus on it: focus goes to the Possible duplicates filter button', async () => {
+    const d = deferred<string>();
+    adminUnmergeEvent.mockReturnValueOnce(d.promise);
+    await mergeUnderAll();
+    const undo = toastBtn()!;
+    act(() => { undo.focus(); });
+    expect(active()).toBe(undo);
+    await click(undo);
+    await act(async () => { d.resolve('s'); });
+    await settle();
+    expect(toastBtn()).toBeUndefined();
+    expect(active()).toBe(dupsFilter());
+    expect(active()).not.toBe(allFilter());
+  });
+
+  it('a terminal failure (not_undoable, deferred) with focus on the toast: focus goes to the Possible duplicates filter button', async () => {
+    const d = deferred<string>();
+    adminUnmergeEvent.mockReturnValueOnce(d.promise);
+    await mergeUnderAll();
+    act(() => { toastBtn()!.focus(); });
+    await click(toastBtn());
+    await act(async () => { d.reject(new DataError('not_undoable' as never)); });
+    await settle();
+    expect(toastBtn()).toBeUndefined();
+    expect(active()).toBe(dupsFilter());
+  });
+
+  it('a retryable failure keeps focus on that toast\'s Retry button', async () => {
+    const d = deferred<string>();
+    adminUnmergeEvent.mockReturnValueOnce(d.promise);
+    await mergeUnderAll();
+    act(() => { toastBtn()!.focus(); });
+    await click(toastBtn());
+    await act(async () => { d.reject(new DataError('busy' as never)); });
+    await settle();
+    expect(toastBtn()!.textContent).toBe('Retry');
+    expect(active()).toBe(toastBtn());
+  });
+
+  it('focus is left alone when it was not in that toast', async () => {
+    const d = deferred<string>();
+    adminUnmergeEvent.mockReturnValueOnce(d.promise);
+    await mergeUnderAll();
+    const all = allFilter();
+    act(() => { all.focus(); });
+    await click(toastBtn());
+    await act(async () => { d.resolve('s'); });
+    await settle();
+    expect(active()).toBe(all);
+  });
+
+  it('history-row Undo succeeds (deferred) with focus on it: focus goes to that row\'s acknowledgement text', async () => {
+    const d = deferred<string>();
+    adminUnmergeEvent.mockReturnValueOnce(d.promise);
+    await mount();
+    await filter(/^Possible duplicates/);
+    const undo = btn('Undo', rowOf('Model Railroad')!)!;
+    act(() => { undo.focus(); });
+    await click(undo);
+    await act(async () => { d.resolve('ev-rr-keep'); });
+    await settle();
+    const ack = active()!;
+    expect(ack.textContent).toBe('Undone. Both listings are back on the site; the guard will not merge this pair again.');
+    expect(ack.getAttribute('tabindex')).toBe('-1');
+    expect(rowOf('Model Railroad')!.contains(ack)).toBe(true);
+  });
+
+  it('history-row Undo with focus elsewhere leaves focus alone', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    const f = dupsFilter();
+    act(() => { f.focus(); });
+    await click(btn('Undo', rowOf('Model Railroad')!));
+    expect(rowOf('Model Railroad')!.textContent).toContain('Undone.');
+    expect(active()).toBe(f);
   });
 });
