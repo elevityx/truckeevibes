@@ -15,7 +15,6 @@ export const TAIL_BYTES = 65536;
 export const RETRY_MSG = 'next-build: Next.js stopped once for a security advisory (SecurityFatalError); retrying once (#151). Upgrade Next.js.';
 export const GIVEUP_MSG = 'next-build: Next.js stopped again after the retry; not retrying (#151). Upgrade Next.js (see the advisory above).';
 
-// eslint-disable-next-line no-control-regex
 const ANSI_SGR = /\x1b\[[0-9;]*m/g;
 
 /** True only for exit code 1 with both stop lines present as whole lines in the stderr tail. */
