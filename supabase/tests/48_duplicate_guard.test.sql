@@ -105,6 +105,11 @@ declare src public.sources;
 begin
   select * into src from public.sources where slug = p_slug;
   perform private.apply_items(src, gen_random_uuid(), 'test', p_items);
+  -- every fixture listing is a real listing that stays on its source: a real run re-lists it, so it is never "missing".
+  -- apply_items counts a missed run against every live row of the source the batch does not mention (3 misses = gone), and
+  -- this helper sends one single-item batch per fixture on a shared source. Reset that counter so only the fixtures the test
+  -- itself marks gone/cancelled leave the live set (the sweep and dedupe_pairs rightly ignore events with no live contributor).
+  update public.source_events set missing_runs = 0 where source_id = src.id and source_status = 'live';
   perform private.cluster_and_publish(500);
 end $$;
 create function pg_temp.ev(p_slug text, p_key text) returns uuid language sql as $$
@@ -645,7 +650,8 @@ select is(pg_temp.hist('dup_history', $$count(*)$$, $$r->>'kind' in ('possible_d
 select is(pg_temp.hist(null, $$count(*)$$, $$r->>'kind' in ('auto_merged', 'remembered')$$), '0', 'AC-S1-07 a null kind never returns history rows');
 select is(pg_temp.hist('all', $$count(*)$$, $$r->>'kind' in ('auto_merged', 'remembered')$$), '0', 'AC-S1-07 kind `all` never returns history rows');
 select is(pg_temp.hist('possible_duplicate', $$count(*)$$, $$r->>'kind' in ('auto_merged', 'remembered')$$), '0', 'AC-S1-07 kind possible_duplicate never returns history rows');
--- dedupe_stats
+-- dedupe_stats (hours_since_run is null only while the control row has never run: pin that here, pg_cron may have swept already)
+update private.dedupe_control set last_run_at = null, last_result = null;
 select pg_temp.t($$(private.dedupe_stats(now() - interval '1 day')->>'merged_auto')::int = (select count(*) from public.event_changes where field = 'merged_sources' and decided_by = 'rule:dedupe_guard')
     and private.dedupe_stats(now() - interval '1 day')->>'mode' = 'flag_only'
     and jsonb_typeof(private.dedupe_stats(now() - interval '1 day')->'merged') = 'array'
