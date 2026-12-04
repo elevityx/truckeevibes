@@ -1106,3 +1106,63 @@ describe('A5-3 focus after Undo', () => {
     expect(active()).toBe(f);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Amendment A6 (S3 from Recheck2_S3_Duplicate_Guard_Codex): trimming never evicts the newest toast or the focused one
+// ---------------------------------------------------------------------------------------------------------------------------------
+describe('A6 toast trim keeps the newest and the focused toast', () => {
+  it('A6-1: 3 pending/retry toasts, then a 4th decision: its toast and Undo show (the stack exceeds 3) and Undo calls its own RPC', async () => {
+    load([1, 2, 3, 4].map(dupN));
+    const p1 = deferred<string>();
+    const p3 = deferred<string>();
+    adminUnmergeEvent
+      .mockReturnValueOnce(p1.promise) // T1 pending
+      .mockRejectedValueOnce(new DataError('busy' as never)) // T2 Retry
+      .mockReturnValueOnce(p3.promise) // T3 pending
+      .mockResolvedValue('s');
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Merge', cardEl('Dup 1 newer')!));
+    await click(toastBtn());
+    await click(btn('Merge', cardEl('Dup 2 newer')!));
+    await click(toastBtn());
+    await click(btn('Merge', cardEl('Dup 3 newer')!));
+    await click(toastBtn());
+    expect(toastItems().map((t) => toastBtn(t)!.textContent)).toEqual(['Undoing…', 'Retry', 'Undoing…']);
+    await click(btn('Merge', cardEl('Dup 4 newer')!));
+    expect(toastItems()).toHaveLength(4);
+    const t4 = lastToast()!;
+    expect(t4.textContent).toContain('Merged');
+    expect(toastBtn(t4)!.textContent).toBe('Undo');
+    await click(toastBtn(t4));
+    expect(adminUnmergeEvent).toHaveBeenLastCalledWith('ev-d4-b');
+    expect(lastToast()!.textContent).toBe('Merge undone');
+    expect(toastItems().slice(0, 3).map((t) => toastBtn(t)!.textContent)).toEqual(['Undoing…', 'Retry', 'Undoing…']);
+  });
+
+  it('A6-2: 3 idle toasts, focus on the oldest Undo, a deferred decision completes: the focused toast stays and focus is unchanged', async () => {
+    load([1, 2, 3, 4].map(dupN));
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Merge', cardEl('Dup 1 newer')!));
+    await click(btn('Not the same', cardEl('Dup 2 newer')!));
+    await click(btn('Merge', cardEl('Dup 3 newer')!));
+    expect(toastItems()).toHaveLength(3);
+    const dd = deferred<undefined>();
+    adminDecideCard.mockReturnValueOnce(dd.promise);
+    await click(btn('Merge', cardEl('Dup 4 newer')!)); // decision in flight
+    const oldest = toastBtn(toastItems()[0])!;
+    act(() => { oldest.focus(); });
+    expect(active()).toBe(oldest);
+    await act(async () => { dd.resolve(undefined); });
+    await settle();
+    expect(active()).toBe(oldest);
+    expect(oldest.isConnected).toBe(true);
+    expect(toastItems()[0].contains(oldest)).toBe(true);
+    // The oldest unfocused idle toast ("Marked not the same") made room instead.
+    expect(toastItems()).toHaveLength(3);
+    expect(toast()!.textContent).not.toContain('Marked not the same');
+    await click(oldest);
+    expect(adminUnmergeEvent).toHaveBeenLastCalledWith('ev-d1-b');
+  });
+});

@@ -79,12 +79,15 @@ const TOAST_MS = 7000;
 const TOAST_MAX = 3;
 /** Failures worth another try (A5-2): busy and network errors (fetch failure, or an error we cannot classify). */
 const RETRYABLE = new Set(['busy', 'network', 'unknown']);
-/** Room for a new toast: drop the oldest plain toast first, then the oldest idle one; pending and retryable toasts are never dropped. */
-function trimToasts(ts: ToastState[]): ToastState[] {
+/** Room for a new toast: drop the oldest plain toast first, then the oldest idle one. Never dropped: pending and retryable toasts, the
+ *  newest (just added) and the one holding focus (`keep`). When nothing else can go, the stack stays above 3 for now (A6-1). */
+function trimToasts(ts: ToastState[], keep: (t: ToastState) => boolean): ToastState[] {
   const out = [...ts];
+  const newest = out.at(-1)?.op;
+  const free = (t: ToastState) => t.op !== newest && !t.pending && !t.retry && !keep(t);
   while (out.length > TOAST_MAX) {
-    let i = out.findIndex((t) => !t.run && !t.pending);
-    if (i < 0) i = out.findIndex((t) => !t.pending && !t.retry);
+    let i = out.findIndex((t) => free(t) && !t.run);
+    if (i < 0) i = out.findIndex(free);
     if (i < 0) break;
     out.splice(i, 1);
   }
@@ -327,7 +330,8 @@ export default function QueueTab({ onForbidden, onCount }: { onForbidden(): void
   /** Adds a toast at the bottom of the stack (never replaces one). */
   const say = (text: string, run?: () => Promise<string>) => {
     const op = ++toastSeq.current;
-    putToasts((ts) => trimToasts([...ts, { op, text, run, pending: false, retry: false }]));
+    const focused = (t: ToastState) => !!toastEl(t.op)?.contains(document.activeElement);
+    putToasts((ts) => trimToasts([...ts, { op, text, run, pending: false, retry: false }], focused));
     armToast(op);
   };
   const runToast = async (op: number) => {
