@@ -140,7 +140,7 @@ afterEach(async () => {
   await act(async () => { root?.unmount(); });
   root = null;
   box?.remove();
-  document.body.innerHTML = '';
+  document.body.replaceChildren();
 });
 
 describe('AC-S3-01 filter row', () => {
