@@ -37,6 +37,7 @@ jobs:
           deno-version: 2.9.6
       - run: npm run test:functions
       - run: npm audit --omit=dev --audit-level=high
+      - run: npm run check:advisory
       - run: npm run check:repo
       - run: npm run test:static
 

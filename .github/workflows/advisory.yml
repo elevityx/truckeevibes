@@ -1,0 +1,16 @@
+name: Next.js advisory
+on:
+  schedule: [{ cron: '15 */6 * * *' }]   # every 6 hours at :15 UTC (00:15, 06:15, 12:15, 18:15)
+  workflow_dispatch: {}
+permissions: { contents: read }
+concurrency: { group: advisory, cancel-in-progress: false }
+jobs:
+  advisory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with: { node-version-file: .nvmrc }
+      - run: npm run check:advisory

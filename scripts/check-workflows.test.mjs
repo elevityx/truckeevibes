@@ -1,7 +1,7 @@
 // AC-M0-03. Contract for scripts/check-workflows.mjs: `node scripts/check-workflows.mjs [rootDir]`
 // checks <rootDir or cwd>/.github/workflows/*.yml; exit 1 on any violation, 0 when clean.
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeRepo, runScript, REPO_ROOT } from './_testlib.mjs';
 
@@ -79,6 +79,24 @@ jobs:
       - name: Call the Pages deploy hook
         env: { HOOK: '\${{ secrets.PAGES_DEPLOY_HOOK_URL }}' }
         run: test -n "$HOOK" && curl -fsS -X POST --max-time 20 "$HOOK" -o /dev/null -w 'status=%{http_code}\\n'
+`;
+
+const ADVISORY = `name: Next.js advisory
+on:
+  schedule: [{ cron: '15 */6 * * *' }]
+  workflow_dispatch: {}
+permissions: { contents: read }
+concurrency: { group: advisory, cancel-in-progress: false }
+jobs:
+  advisory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@${SHA}
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@${SHA}
+        with: { node-version-file: .nvmrc }
+      - run: npm run check:advisory
 `;
 
 const check = (wf) => {
@@ -241,6 +259,27 @@ describe('check-workflows rebuild.yml exact shape (AC-R0-07)', () => {
   });
 });
 
+// #151 AC-21: the Next.js advisory workflow (read-only, scheduled every 6 hours, no install).
+describe('check-workflows advisory.yml (#151 AC-21)', () => {
+  it('passes a clean advisory.yml', () => {
+    const r = check({ 'advisory.yml': ADVISORY });
+    expect(r.out).not.toContain('unknown_workflow');
+    expect(r.out).not.toMatch(/\n\s+at /);
+    expect(r.status).toBe(0);
+  });
+  it('fails advisory.yml with a pull_request trigger -> trigger_set', () =>
+    failsWith({ 'advisory.yml': ADVISORY.replace('  workflow_dispatch: {}', '  workflow_dispatch: {}\n  pull_request: {}') }, 'trigger_set'));
+  it('fails advisory.yml with issues: write -> permissions_top', () =>
+    failsWith({ 'advisory.yml': ADVISORY.replace('permissions: { contents: read }', 'permissions: { contents: read, issues: write }') }, 'permissions_top'));
+  it('fails advisory.yml with an unpinned action', () =>
+    failsWith({ 'advisory.yml': ADVISORY.replace(`checkout@${SHA}`, 'checkout@v4') }, 'uses_unpinned'));
+  it("passes the repo's real advisory.yml on its own", () => {
+    const f = join(REPO_ROOT, '.github', 'workflows', 'advisory.yml');
+    expect(existsSync(f), '.github/workflows/advisory.yml is missing (implement phase)').toBe(true);
+    passes({ 'advisory.yml': readFileSync(f, 'utf8') });
+  });
+});
+
 describe('check-workflows adversarial cases (AC-M0-16)', () => {
   it('passes a ci.yml with an identity job', () => passes({ 'ci.yml': CI + IDENTITY_JOB }));
 
@@ -311,11 +350,16 @@ describe('check-workflows adversarial cases (AC-M0-16)', () => {
   it('top level without jobs -> structure', () =>
     failsWith({ 'ci.yml': CI.replace(/jobs:[\s\S]*$/, '') }, 'structure'));
 
+  it('ALLOWED_TRIGGERS has advisory.yml with schedule + workflow_dispatch (#151)', async () => {
+    const mod = await import(CHECK);
+    expect(mod.ALLOWED_TRIGGERS['advisory.yml']).toEqual(['schedule', 'workflow_dispatch']);
+  });
+
   it('exports checkWorkflow(name, text) and ALLOWED_TRIGGERS', async () => {
     const mod = await import(CHECK);
     expect(mod.checkWorkflow('ci.yml', CI + IDENTITY_JOB)).toEqual([]);
     expect(mod.checkWorkflow('ci.yml', CI.replace('pull_request:', 'pull_request_target:')).join('\n')).toContain('trigger_set');
-    expect(Object.keys(mod.ALLOWED_TRIGGERS).sort()).toEqual(['ci.yml', 'ingest.yml', 'rebuild.yml', 'sign-feed.yml', 'sign-gate-probe.yml']);
+    expect(Object.keys(mod.ALLOWED_TRIGGERS).sort()).toEqual(['advisory.yml', 'ci.yml', 'ingest.yml', 'rebuild.yml', 'sign-feed.yml', 'sign-gate-probe.yml']);
   });
 
   it('the real ci.yml has the identity job and passes', async () => {

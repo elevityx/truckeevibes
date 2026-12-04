@@ -137,3 +137,54 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
     expect(last.with['retention-days']).toBe(14);
   });
 });
+
+// #151 Next.js advisory guard: the build wrapper, the advisory check and their CI wiring are pinned.
+describe('#151 advisory guard', () => {
+  const pkg = JSON.parse(read('package.json')).scripts;
+  const ci = parseYaml(read('.github', 'workflows', 'ci.yml'));
+  const AUDIT = 'npm audit --omit=dev --audit-level=high';
+
+  it('AC-20: build, test:static and check:advisory equal the spec', () => {
+    expect(pkg.build).toBe('node --run snapshot && node scripts/next-build.mjs && node scripts/patch-newsletter-head.mjs');
+    expect(pkg['test:static']).toBe(
+      'cp scripts/fixtures/snapshot-static.json public/data/events.json && node scripts/next-build.mjs && node scripts/patch-newsletter-head.mjs && node scripts/check-static-snapshot.mjs',
+    );
+    expect(pkg['check:advisory']).toBe('node scripts/check-next-advisory.mjs');
+  });
+  it('AC-20: check:advisory is not part of check:repo (check:repo stays offline)', () => {
+    expect(pkg['check:repo']).not.toContain('check-next-advisory');
+    expect(pkg['check:repo']).not.toContain('check:advisory');
+  });
+  it('AC-20: no other package script calls a bare `next build`', () => {
+    for (const [k, v] of Object.entries(pkg)) expect(v, k).not.toMatch(/(^|&& |; )next build/);
+  });
+  it('AC-22: ci.yml web runs npm run check:advisory right after the high-level audit step', () => {
+    const runs = ci.jobs.web.steps.map((s) => s.run).filter(Boolean);
+    const i = runs.indexOf(AUDIT);
+    expect(i).toBeGreaterThan(-1);
+    expect(runs[i + 1]).toBe('npm run check:advisory');
+  });
+  it('AC-22: advisory.yml has the exact triggers, cron, last step, no install and read-only permissions', () => {
+    const f = p('.github', 'workflows', 'advisory.yml');
+    expect(existsSync(f), '.github/workflows/advisory.yml is missing (implement phase)').toBe(true);
+    const text = readFileSync(f, 'utf8');
+    const wf = parseYaml(text);
+    expect(Object.keys(wf.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    expect(wf.on.schedule).toEqual([{ cron: '15 */6 * * *' }]);
+    expect(wf.permissions).toEqual({ contents: 'read' });
+    const steps = wf.jobs.advisory.steps;
+    expect(steps.at(-1).run).toBe('npm run check:advisory');
+    expect(text).not.toMatch(/npm (ci|install)\b/);
+    expect(text).not.toContain('secrets.');
+    expect(Object.keys(wf.jobs)).toEqual(['advisory']);
+    expect(wf.jobs.advisory['timeout-minutes']).toBe(5);
+    for (const s of steps.filter((x) => x.uses)) expect(s.uses).toMatch(/@[0-9a-f]{40}$/);
+  });
+  it('AC-23: AGENTS.md documents the wrapper, check:advisory and advisory.yml', () => {
+    const doc = read('AGENTS.md');
+    expect(doc).toContain('scripts/next-build.mjs');
+    expect(doc).toContain('SecurityFatalError');
+    expect(doc).toContain('npm run check:advisory');
+    expect(doc).toContain('advisory.yml');
+  });
+});

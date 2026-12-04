@@ -8,6 +8,7 @@ import { parseAllDocuments } from 'yaml';
 
 /** Exact trigger set per workflow file. A file not listed here is `unknown_workflow`. */
 export const ALLOWED_TRIGGERS = {
+  'advisory.yml': ['schedule', 'workflow_dispatch'],
   'ci.yml': ['pull_request', 'push'],
   'ingest.yml': ['schedule', 'workflow_dispatch'],
   'rebuild.yml': ['workflow_dispatch'],
