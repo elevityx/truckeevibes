@@ -67,7 +67,7 @@ afterEach(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true
 
 function mockSql(opts: {
   fail?: boolean; newIds?: string[]; blockedIds?: string[]; dupCards?: typeof dupOpen[];
-  candRows?: (typeof pendingRow)[];
+  candRows?: (typeof pendingRow)[]; stats?: unknown;
 } = {}): Sql {
   const newIds = opts.newIds ?? [rows[0]!.id, pendingRow.id];
   const blockedIds = opts.blockedIds ?? [pendingRow.id];
@@ -99,6 +99,7 @@ function mockSql(opts: {
       }));
     }
     if (t.includes('held_runs')) return [];
+    if (t.includes('private.dedupe_stats')) return opts.stats === undefined ? [] : [{ s: opts.stats }];
     return [];
   }) as unknown as Sql;
 }
@@ -158,6 +159,58 @@ describe('AC-M2a-05 buildFacts', () => {
     const hit = allTop.find((t) => t.title.includes('withheld'));
     expect(hit).toBeDefined();
     expect(hit?.title).toBe('(title withheld: source blocks AI)');
+  });
+
+  const stats = (merged: unknown[]) => ({
+    merged_auto: 12, waiting: 3, not_same: 1, mode: 'on', last_run_at: '2026-11-30T07:00:00Z', hours_since_run: 1.5, merged,
+  });
+
+  it('AC-S4-01 facts.duplicates comes from private.dedupe_stats(since)', async () => {
+    const sql = mockSql({
+      stats: stats([
+        { loser_id: rows[0]!.id, survivor_id: rows[1]!.id, title: 'Jazz', day: '2026-12-12' },
+        { loser_id: dupOpen.a.id, survivor_id: dupOpen.b.id, title: 'Story time', day: '2026-12-09' },
+      ]),
+      blockedIds: [],
+    });
+    const { facts } = await buildFacts({ sql }, since, until);
+    const call = (sql as unknown as { mock: { calls: [string][] } }).mock.calls.map((c) => c[0])
+      .find((q) => q.toLowerCase().includes('private.dedupe_stats'));
+    expect(call).toBeDefined();
+    expect(call).toContain(`'${since.toISOString()}'::timestamptz`);
+    expect(call!.toLowerCase()).toMatch(/\bas s\b/);
+    expect(facts.duplicates).toEqual({
+      merged_auto: 12, waiting: 3, not_same: 1, mode: 'on', hours_since_run: 1.5,
+      merged: [{ title: 'Jazz', day: '2026-12-12' }, { title: 'Story time', day: '2026-12-09' }],
+    });
+  });
+
+  it('AC-S4-01 a merged row whose loser or survivor is AI-blocked gets the withheld title', async () => {
+    const blockedLoser = '77777777-7777-4777-8777-777777777701';
+    const blockedSurvivor = '77777777-7777-4777-8777-777777777702';
+    const { facts } = await buildFacts({
+      sql: mockSql({
+        blockedIds: [blockedLoser, blockedSurvivor],
+        stats: stats([
+          { loser_id: blockedLoser, survivor_id: rows[0]!.id, title: 'Loser secret', day: '2026-12-11' },
+          { loser_id: rows[1]!.id, survivor_id: blockedSurvivor, title: 'Survivor secret', day: '2026-12-12' },
+          { loser_id: rows[1]!.id, survivor_id: rows[0]!.id, title: 'Open show', day: '2026-12-13' },
+        ]),
+      }),
+    }, since, until);
+    expect(facts.duplicates.merged).toEqual([
+      { title: '(title withheld: source blocks AI)', day: '2026-12-11' },
+      { title: '(title withheld: source blocks AI)', day: '2026-12-12' },
+      { title: 'Open show', day: '2026-12-13' },
+    ]);
+    expect(JSON.stringify(facts.duplicates)).not.toMatch(/secret/i);
+  });
+
+  it('AC-S4-01 never-run guard keeps hours_since_run null; mode off passes through', async () => {
+    const { facts } = await buildFacts({
+      sql: mockSql({ stats: { merged_auto: 0, waiting: 2, not_same: 0, mode: 'off', last_run_at: null, hours_since_run: null, merged: [] } }),
+    }, since, until);
+    expect(facts.duplicates).toEqual({ merged_auto: 0, waiting: 2, not_same: 0, mode: 'off', hours_since_run: null, merged: [] });
   });
 
   it('SQL error exits 1 and writes no output files', async () => {
