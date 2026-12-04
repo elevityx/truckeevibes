@@ -997,6 +997,9 @@ select isnt(pg_temp.id('xr4b'), pg_temp.id('xr4a'), 'R4 setup: apart (a similar 
 -- R5 +14 Diamond Peak, all-day (item_ad), venue "Diamond Peak T48"
 select pg_temp.mkp('xr5a', 'xr5b', '60th Anniversary $60 Deal Day: Opening Day', 'Official Opening Day – Dec. 3', 14, null, 5, 5, 'diamond-peak', 'truckee-chamber', true);
 select isnt(pg_temp.id('xr5b'), pg_temp.id('xr5a'), 'R5 setup: two all-day events at one venue');
+-- A8-3 +47: kept {art, opening, t48} vs a superset at one venue (sim 0.29): "art" is too short to be the shared word; "opening" is
+select pg_temp.mkp('xa83a', 'xa83b', 'Art Opening T48', 'Gallery Art Opening Reception Wine Tasting Local Artists T48', 47, '19:00', 1, 1);
+select isnt(pg_temp.id('xa83b'), pg_temp.id('xa83a'), 'A8-3 setup: apart (the containment join is split off)');
 -- M1 +20: "Live Music T48" at two venues 80 m apart, same area: ingest joins them (today's behavior), then split
 select pg_temp.put('xm1a', 'alibi-truckee', 'Live Music T48', 20, '19:00', 1);
 select pg_temp.put('xm1b', 'truckee-chamber', 'Live Music T48', 20, '19:00', 4);
@@ -1080,6 +1083,8 @@ select is(pg_temp.pmatch('xr2a', 'xr2b'), 'same title and time · one has no pla
 select is(pg_temp.tier('xr3a', 'xr3b'), 'A', 'R3 tier A (venue-less older, venued newer)');
 select is(pg_temp.tier('xr4a', 'xr4b'), 'F1', 'R4 tier F1 (sim 0.61, one venue-less partner)');
 select is(pg_temp.tier('xr5a', 'xr5b'), 'F2', 'R5 tier F2 (kept {opening} within the other''s, both all day, same venue)');
+select is(pg_temp.tier('xa83a', 'xa83b'), 'F2', 'A8-3 tier F2 (kept {art, opening, t48} within the other''s)');
+select is(pg_temp.pmatch('xa83a', 'xa83b'), 'same place · title 0.29 · shared word "opening"', 'A8-3 the note names the first sorted 4+ letter kept word ("opening"), not the first kept word ("art")');
 select is(pg_temp.tier('xm1a', 'xm1b'), 'F3', 'M1 tier F3 (identical title and start, 80 m apart: never A)');
 select is(pg_temp.pmatch('xm1a', 'xm1b'), 'same title and time · different venues 80 m apart', 'M1 match note');
 select is(pg_temp.tier('xm2a', 'xm2b'), '-', 'M2 no pair (negated vs plain)');
@@ -1133,6 +1138,7 @@ select is(pg_temp.mi('xr4a') || pg_temp.mi('xr4b') || '|' || pg_temp.sr('main', 
 select is(pg_temp.nc('xr5a', 'xr5b'), '1', 'AC-S2-02 R5: one open F2 card');
 select is(pg_temp.cm('xr5a', 'xr5b'), 'same place · both all day · title 0.31 · shared word "opening"', 'AC-S2-02 R5 match text (§3: place, both all day, title, shared word)');
 select is(pg_temp.mi('xr5a') || pg_temp.mi('xr5b') || '|' || pg_temp.sr('main', 'mode'), '--|on', 'AC-S2-02 R5 nothing merged (the sweep ran)');
+select is(pg_temp.cm('xa83a', 'xa83b'), 'same place · title 0.29 · shared word "opening"', 'A8-3 the open card carries the same note');
 select is(pg_temp.nc('xm16a', 'xm16b') || pg_temp.nc('xm16a', 'xm16c') || pg_temp.nc('xm16b', 'xm16c') || '|' || pg_temp.sr('main', 'mode'), '000|on', 'AC-S2-02 M16 (+28) two partners: no card (the sweep ran)');
 select is(pg_temp.nc('xm16d', 'xm16e'), '1', 'AC-S2-02 M16 (+29) one partner: one F1 card');
 select pg_temp.t(format($$(select %L like 'one has no place%%')$$, pg_temp.cm('xm16d', 'xm16e')), 'AC-S2-02 M16 (+29) the card says one has no place');
@@ -1324,6 +1330,47 @@ values ('Edge Venue A T48', 'edge venue a t48', '1 Edge Rd', 'Truckee', 'truckee
 select pg_temp.apply('alibi-truckee', pg_temp.item('t47.ea#', 'Edge Night T47', '2027-12-13T02:00:00Z', null, 'Edge Venue A T48', '1 Edge Rd'));
 select pg_temp.apply('truckee-chamber', pg_temp.item('t47.eb#', 'Edge Night T47', '2027-12-13T02:00:00Z', null, 'Edge Venue B T48', '2 Edge Rd'));
 select isnt(pg_temp.ev('truckee-chamber', 't47.eb#'), pg_temp.ev('alibi-truckee', 't47.ea#'), 'M14 N7 venues within 150 m but in different live areas stay apart');
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- (S2.11) A8-2 clamps with work outstanding (mode on; every earlier pair is flushed). 27 A pairs, 53 F1 pairs, 502 stale areas.
+-- Negative caps -> 0 / 0 / 0 and nothing touched; oversized caps -> exactly 25 / 50 / 500 and capped true.
+-- ---------------------------------------------------------------------------------------------------------------------
+select is(pg_temp.set_mode('on'), 'OK', 'A8-2 setup: mode on');
+select pg_temp.sw('c_flush');
+create function pg_temp.clamp_fixtures() returns text language plpgsql as $$
+declare i int;
+begin
+  for i in 1..27 loop
+    perform pg_temp.mkp('xcm' || i || 'a', 'xcm' || i || 'b', 'Clamp Merge ' || md5('m' || i) || ' T48', 'Clamp Merge ' || md5('m' || i) || ' T48', 1 + (i % 58), '19:00', 1, 1, 'truckee-chamber', 'truckee-chamber');
+  end loop;
+  for i in 1..53 loop
+    perform pg_temp.mkp('xcc' || i || 'a', 'xcc' || i || 'b', 'Clamp Card ' || md5('c' || i) || ' T48', 'Clamp Card ' || md5('c' || i) || ' Show T48', 1 + ((i + 29) % 58), '21:00', 1, 1);
+  end loop;
+  return 'ok';
+end $$;
+select is(pg_temp.clamp_fixtures(), 'ok', 'A8-2 setup: 27 A pairs and 53 F1 pairs');
+-- 502 stale areas: listed events at the Alibi venue whose cached area is null (direct rows: the sweep only reads status, venue and area here)
+insert into public.events (region_id, slug, title, normalized_title, summary, starts_at, time_known, start_day, venue_id, status)
+select private.region_id(), 'clamp-area-' || g || '-' || substr(md5(g::text), 1, 6), 'Clamp Area ' || g || ' T48', lower('Clamp Area ' || g || ' T48'),
+       'Stale area fixture for the clamp test.', pg_temp.at(1 + (g % 58), '10:00') + make_interval(mins => g), true, pg_temp.d(1 + (g % 58)),
+       (select venue_id from public.events where id = pg_temp.id('xb4z1')), 'published'
+  from generate_series(1, 502) g;
+select is((select count(*)::int from public.events e join public.venues v on v.id = e.venue_id
+  where e.slug like 'clamp-area-%' and e.status = 'published' and e.area is null and v.area is not null), 502, 'A8-2 setup: 502 listed events with a stale area');
+create temp table clamp_before as select
+  (select count(*)::int from public.events where merged_into is not null) merged,
+  (select count(*)::int from public.review_cards where kind = 'possible_duplicate' and status = 'open') cards,
+  (select count(*)::int from public.events where area is null and slug like 'clamp-area-%') stale;
+select pg_temp.sw('c_neg', '-5, -5, -5');
+select is(pg_temp.sr('c_neg', 'merged') || '|' || pg_temp.sr('c_neg', 'cards') || '|' || pg_temp.sr('c_neg', 'area'), '0|0|0', 'A8-2 negative caps with work outstanding: 0 merges, 0 cards, 0 area updates');
+select is((select count(*)::int from public.events where merged_into is not null) || '|' || (select count(*)::int from public.review_cards where kind = 'possible_duplicate' and status = 'open')
+  || '|' || (select count(*)::int from public.events where area is null and slug like 'clamp-area-%'),
+  (select merged || '|' || cards || '|' || stale from clamp_before), 'A8-2 negative caps: nothing merged, carded or refreshed (table counts unchanged)');
+select pg_temp.sw('c_big', '100000, 100000, 100000');
+select is(pg_temp.sr('c_big', 'merged') || '|' || pg_temp.sr('c_big', 'cards') || '|' || pg_temp.sr('c_big', 'area') || '|' || pg_temp.sr('c_big', 'capped'), '25|50|500|true', 'A8-2 oversized caps are clamped: exactly 25 merges, 50 cards, 500 area updates, capped true');
+select is((select count(*)::int from public.events where merged_into is not null) - (select merged from clamp_before), 25, 'A8-2 25 more events are merged in the table');
+select is((select count(*)::int from public.review_cards where kind = 'possible_duplicate' and status = 'open') - (select cards from clamp_before), 50, 'A8-2 50 more open cards in the table');
+select is((select stale from clamp_before) - (select count(*)::int from public.events where area is null and slug like 'clamp-area-%'), 500, 'A8-2 500 stale areas fixed in the table (2 left)');
 
 select * from finish();
 rollback;

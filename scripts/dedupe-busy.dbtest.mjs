@@ -34,7 +34,8 @@ const B = mk();    // the admin
 const obs = mk();  // committed fixtures and checks
 const S = mk();    // S2: runs the sweep
 const C = mk();    // S2: the second session of the deadlock case
-const clients = [A, B, obs, S, C];
+const E = mk();    // S2 A8-1: an admin edit holding a loser row while the sweep waits on it
+const clients = [A, B, obs, S, C, E];
 const q = (c, text, params) => c.query(text, params);
 
 before(async () => {
@@ -49,7 +50,7 @@ before(async () => {
   }
 });
 after(async () => {
-  for (const c of [A, B, S, C]) await q(c, 'rollback').catch(() => {});
+  for (const c of [A, B, S, C, E]) await q(c, 'rollback').catch(() => {});
   for (const c of clients) await c.end().catch(() => {});
 });
 
@@ -363,11 +364,15 @@ test('AC-S2-09 sweep control: with the drain lock free the sweep runs and record
   }
 });
 
+let aPairSeq = 0;
 /** A committed A pair (same title, venue and exact start; the newer copy split into its own event) in mode `on`'s reach. */
 async function mkAPair(tag) {
-  const day = 10 + Math.floor(Math.random() * 30);
-  const title = `Busy Sweep ${tag} ${sfx} Gathering`;
-  const venue = `Busy Sweep Venue ${tag} ${sfx}`;
+  // Fixtures share one set of coordinates, so two pairs on the same day with similar titles would join at ingest (sim >= 0.6) and the pair under test
+  // would not exist. Each pair gets a day of its own (never reused in this run) and four random words (a rerun on a used DB cannot collide either).
+  const day = 10 + (aPairSeq++ * 7 + Math.floor(Math.random() * 7)) % 45;
+  const w = () => `x${randomBytes(4).toString('hex')}`;
+  const title = `${w()} ${w()} ${w()} ${w()}`;
+  const venue = `Busy Sweep Venue ${tag} ${sfx} ${w()}`;
   const start = (await q(obs, `select to_char((((now() at time zone 'America/Los_Angeles')::date + $1::int + time '19:00') at time zone 'America/Los_Angeles') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as t`, [day])).rows[0].t;
   const end = (await q(obs, `select to_char(($1::timestamptz + interval '2 hours') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as t`, [start])).rows[0].t;
   const item = (key) => ({ external_key: key, facts: {
@@ -443,6 +448,74 @@ test('AC-S2-09 A2 control: with no competing session the same A pair is merged b
     assert.equal(merged, p.older, 'the newer copy is merged into the older (rule:dedupe_guard)');
     assert.notEqual(await lastRun(), '2001-02-03 04:05:06', 'a completed run records last_run_at');
   } finally {
+    await setControl(before.mode, before.last_run_at, before.last_result);
+  }
+});
+
+// ----------------------------------------------------------------------------------------------------------------------
+// A8-1: a tier A pair is re-validated under row locks before the sweep auto-merges it. An admin edit that commits while the sweep waits
+// on the loser row (title locked, or the loser hidden) must win: the sweep acts on the refreshed pair, never on the pair it read earlier.
+// ----------------------------------------------------------------------------------------------------------------------
+/** Run a mode-on sweep in S that blocks on the loser's row (held by E, which applies `editSql` first), then E commits within 2 s. */
+async function sweepBehindAdminEdit(tag, editSql) {
+  await setControl('on', SENTINEL);
+  await q(S, 'select private.dedupe_sweep()');   // flush every pair a previous test left behind, so this run's counts are about p alone
+  const p = await mkAPair(tag);
+  await setControl('on', SENTINEL);
+  await q(E, 'begin');
+  await q(E, editSql, [p.newer]);   // E holds the loser row (uncommitted)
+  const sPid = (await q(S, 'select pg_backend_pid() as pid')).rows[0].pid;
+  let settled = false;
+  const sweep = q(S, 'select private.dedupe_sweep() as r').then((r) => ({ ok: true, r: r.rows[0].r }), (err) => ({ err })).finally(() => { settled = true; });
+  let waiting = false;
+  for (let i = 0; i < 60 && !waiting && !settled; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    const { rows } = await q(obs, `select wait_event_type from pg_stat_activity where pid = $1`, [sPid]);
+    waiting = rows[0]?.wait_event_type === 'Lock';
+  }
+  assert.ok(waiting, `fixture: the sweep must be blocked on the loser row held by E (it got there first and waits); it ${settled ? `already returned ${JSON.stringify(await sweep)}` : 'is still running'}`);
+  await q(E, 'commit');   // the admin's edit lands inside the sweep's 5 s lock wait
+  const out = await sweep;
+  assert.ok(!out.err, `the sweep must not raise: ${out.err?.code} ${out.err?.message}`);
+  return { p, out };
+}
+const pairCards = async (p) => (await q(obs, `select match, status from public.review_cards where kind = 'possible_duplicate'
+    and least(event_id, other_event_id) = least($1::uuid, $2::uuid) and greatest(event_id, other_event_id) = greatest($1::uuid, $2::uuid)`, [p.older, p.newer])).rows;
+const mergedInto = async (id) => (await q(obs, `select merged_into from public.events where id = $1`, [id])).rows[0].merged_into;
+
+test('A8-1 the loser gets its title locked while the sweep waits on its row: no merge, an F3 "title locked" card', async () => {
+  const before = await controlSnapshot();
+  try {
+    const { p, out } = await sweepBehindAdminEdit('a8lock',
+      `update public.events set title = title, locked_fields = array_append(locked_fields, 'title') where id = $1`);
+    assert.ok(!out.r.busy, `a 2 s row wait is not busy: ${JSON.stringify(out.r)}`);
+    assert.equal(out.r.merged, 0, `the sweep must not merge a pair whose loser got its title locked meanwhile: ${JSON.stringify(out.r)}`);
+    assert.equal(await mergedInto(p.newer), null, 'the loser is not merged');
+    assert.equal(await mergedInto(p.older), null, 'the survivor is not merged');
+    const cards = await pairCards(p);
+    assert.equal(cards.length, 1, `exactly one card on the pair, got ${JSON.stringify(cards)}`);
+    assert.equal(cards[0].status, 'open');
+    assert.equal(cards[0].match, 'same title and time \u00b7 title locked', `the card carries the refreshed tier F3 note, got ${cards[0].match}`);
+  } finally {
+    await q(E, 'rollback').catch(() => {});
+    await setControl(before.mode, before.last_run_at, before.last_result);
+  }
+});
+
+test('A8-1 the loser is hidden while the sweep waits on its row: no merge and no card', async () => {
+  const before = await controlSnapshot();
+  try {
+    const { p, out } = await sweepBehindAdminEdit('a8hide',
+      `update public.events set status = 'hidden', status_by_admin = true where id = $1`);
+    assert.ok(!out.r.busy, `a 2 s row wait is not busy: ${JSON.stringify(out.r)}`);
+    assert.equal(out.r.merged, 0, `the sweep must not merge a hidden loser: ${JSON.stringify(out.r)}`);
+    assert.equal(await mergedInto(p.newer), null, 'the hidden loser is not merged');
+    assert.equal(await mergedInto(p.older), null, 'the survivor is not merged');
+    assert.deepEqual(await pairCards(p), [], 'no card for a pair that is no longer a pair');
+    const st = (await q(obs, `select status from public.events where id = $1`, [p.newer])).rows[0].status;
+    assert.equal(st, 'hidden', 'the admin\'s hide stands');
+  } finally {
+    await q(E, 'rollback').catch(() => {});
     await setControl(before.mode, before.last_run_at, before.last_result);
   }
 });

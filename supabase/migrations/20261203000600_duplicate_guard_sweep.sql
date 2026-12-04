@@ -136,7 +136,7 @@ declare
   cap_merge int := least(greatest(coalesce(p_max_merges, 0), 0), 25);
   cap_cards int := least(greatest(coalesce(p_max_cards, 0), 0), 50);
   cap_area  int := least(greatest(coalesce(p_max_area, 0), 0), 500);
-  v_mode text; v_today date; p record; v_live boolean; v_found int; v_result jsonb;
+  v_mode text; v_today date; p record; v_live boolean; v_found int; v_result jsonb; v_tier text; v_match text; v_day date;
   n_merged int := 0; n_cards int := 0; n_area int := 0; n_expired int := 0; n_stale int := 0; n_pairs int := 0; v_capped boolean := false;
 begin
   select c.mode into v_mode from private.dedupe_control c where c.id;
@@ -165,20 +165,32 @@ begin
                    and (e.merged_into is not null or e.status not in ('pending', 'published')));
   get diagnostics n_stale = row_count;
 
-  -- 3/4 pairs: tier A merges (mode 'on') or becomes a "would merge" card (flag_only); tiers F1-F3 become cards
+  -- 3/4 pairs: tier A merges (mode 'on', after the A8-1 re-check under row locks) or becomes a "would merge" card (flag_only); tiers F1-F3 become cards
   for p in select * from private.dedupe_pairs(v_today, v_today + 60) loop
     n_pairs := n_pairs + 1;
     select count(*) = 2 into v_live from public.events e
      where e.id in (p.older, p.newer) and e.merged_into is null and e.status in ('pending', 'published');
     if not v_live then continue; end if;   -- an earlier merge this run took one side
-    if p.tier = 'A' and v_mode = 'on' then
-      if n_merged < cap_merge then
-        perform private.merge_events(p.older, p.newer, 'rule:dedupe_guard', left(p.match, 80));
+    v_tier := p.tier; v_match := p.match;
+    if v_tier = 'A' and v_mode = 'on' then
+      if n_merged >= cap_merge then v_capped := true; continue; end if;
+      -- A8-1: the pair was read without row locks; an admin edit (title lock, hide) may have committed since. Lock both events (merge_events'
+      -- own order), then re-run the finder for that day and act on the refreshed row (READ COMMITTED sees the admin's commit after the wait).
+      -- A held row beyond the 5 s lock_timeout -> lock_not_available -> busy (below), as for every other wait.
+      perform 1 from public.events x where x.id in (p.older, p.newer) order by x.id for update;
+      select e.start_day into v_day from public.events e where e.id = p.older;
+      v_tier := null; v_match := null;
+      select r.tier, r.match into v_tier, v_match from private.dedupe_pairs(v_day, v_day) r where r.older = p.older and r.newer = p.newer;
+      if v_tier = 'A' then
+        perform private.merge_events(p.older, p.newer, 'rule:dedupe_guard', left(v_match, 80));
         n_merged := n_merged + 1;
-      else v_capped := true; end if;
-    elsif n_cards < cap_cards then
+        continue;
+      end if;
+    end if;
+    if v_tier is null then continue; end if;   -- no longer a pair (hidden, merged, remembered...): nothing to say
+    if n_cards < cap_cards then
       insert into public.review_cards (kind, event_id, other_event_id, match)
-        values ('possible_duplicate', p.newer, p.older, left(case when p.tier = 'A' then 'would merge · ' || p.match else p.match end, 80))
+        values ('possible_duplicate', p.newer, p.older, left(case when v_tier = 'A' then 'would merge · ' || v_match else v_match end, 80))
         on conflict do nothing;
       get diagnostics v_found = row_count;
       if v_found > 0 then n_cards := n_cards + 1; end if;
