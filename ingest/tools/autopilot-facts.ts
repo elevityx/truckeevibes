@@ -23,6 +23,8 @@ export interface Facts {
   runs_24h: { ok: number; anomaly: number; error: number };
   cards_open: { event: number; held_run: number; source_budget: number; possible_duplicate: number };
   events: { published: number; pending: number; rejected_24h: number };
+  duplicates: { merged_auto: number; waiting: number; not_same: number; mode: string; hours_since_run: number | null;
+    merged: { title: string; day: string }[] };
 }
 
 export interface Candidates {
@@ -31,6 +33,11 @@ export interface Candidates {
 }
 
 type Sql = typeof sqlFn;
+
+type DedupeStats = {
+  merged_auto: number; waiting: number; not_same: number; mode: string; hours_since_run: number | null;
+  merged: { loser_id: string; survivor_id: string; title: string; day: string }[];
+};
 
 type RawCand = {
   id: string; title: string; starts_at: string; ends_at: string | null; venue: string | null; town: string | null;
@@ -153,9 +160,23 @@ export async function buildFacts(deps: { sql: Sql }, since: Date, until: Date): 
        from public.held_runs h join public.sources s on s.id = h.source_id where h.status = 'pending'`,
   );
 
+  const [dupRow] = await deps.sql<{ s: DedupeStats | null }>(
+    `select private.dedupe_stats('${sinceIso}'::timestamptz) as s`,
+  );
+  const ds = dupRow?.s;
+  const duplicates: Facts['duplicates'] = {
+    merged_auto: ds?.merged_auto ?? 0, waiting: ds?.waiting ?? 0, not_same: ds?.not_same ?? 0,
+    mode: ds?.mode ?? 'off', hours_since_run: ds?.hours_since_run ?? null,
+    merged: (ds?.merged ?? []).map((m) => ({
+      title: blocked.has(m.loser_id) || blocked.has(m.survivor_id) ? WITHHELD_TITLE : m.title,
+      day: m.day,
+    })),
+  };
+
   const facts: Facts = {
     since: sinceIso, until: untilIso, lists, sources, runs_24h, cards_open,
     events: ev ?? { published: 0, pending: 0, rejected_24h: 0 },
+    duplicates,
   };
   const candidates: Candidates = {
     pending, region_rejects_7d, regex_only, held_runs,
