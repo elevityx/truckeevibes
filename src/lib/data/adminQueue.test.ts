@@ -7,6 +7,7 @@ const rpc = vi.fn();
 vi.mock('@/lib/supabase/client', () => ({ getSupabase: () => ({ rpc }) }));
 
 import * as q from './adminQueue';
+import { toDataError, userMessage } from './errors';
 import { DataError } from './types';
 
 const CARD = '00000000-0000-4000-8000-0000000000c1';
@@ -241,5 +242,139 @@ describe('adminOwnerMinutes7d (AC-M1-76 f)', () => {
   it('a 42501 error maps to forbidden', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: '42501', message: 'forbidden' } });
     await expect(q.adminOwnerMinutes7d()).rejects.toMatchObject({ code: 'forbidden' });
+  });
+});
+
+// ---- Duplicate Guard S3 (Spec_Duplicate_Guard §4 S3; AC-S3-01..06 data layer) ----
+const EV2 = '00000000-0000-4000-8000-0000000000e2';
+const evRow = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
+  id, slug: `s-${id.slice(-2)}`, title, summary: '', status: 'published', starts_at: '2026-12-17T02:00:00Z', ends_at: null,
+  all_day: false, time_known: true, confidence: null, venue: 'Alibi Ale Works', address: null, town: 'Truckee', area: 'truckee',
+  categories: [], price_kind: 'free', age: 'all_ages', organizer_url: null, ticket_url: null, locked_fields: [], ...extra,
+});
+
+describe('S3 dup card mapping (match, otherEvent, otherSources)', () => {
+  const dupCard = (over: Record<string, unknown> = {}) => ({
+    id: CARD, kind: 'possible_duplicate', created_at: 'c', opened_at: null, source_id: null,
+    match: 'one has no place · same start · title 0.61',
+    event: evRow(EV, 'B newer', { venue: null, town: null, organizer_url: 'https://o.test/' }),
+    other_event: evRow(EV2, 'A older', { all_day: true, ticket_url: 'https://t.test/' }),
+    sources: [{ name: 'Truckee Chamber', class: 'aggregator', trust: 'review', source_url: 'https://c.test/e' }],
+    other_sources: [{ name: 'Alibi Ale Works', class: 'venue', trust: 'review', source_url: null }],
+    duplicates: [], held_run: null, ...over,
+  });
+  it('maps match', async () => {
+    rpc.mockResolvedValue({ data: [dupCard()], error: null });
+    const [c] = await q.adminQueue('possible_duplicate');
+    expect(c.match).toBe('one has no place · same start · title 0.61');
+  });
+  it('a null or missing match maps to null', async () => {
+    rpc.mockResolvedValue({ data: [dupCard({ match: null })], error: null });
+    expect((await q.adminQueue())[0].match).toBeNull();
+    const { match: _m, ...rest } = dupCard(); // eslint-disable-line @typescript-eslint/no-unused-vars
+    rpc.mockResolvedValue({ data: [rest], error: null });
+    expect((await q.adminQueue())[0].match).toBeNull();
+  });
+  it('maps other_event to the FULL event shape (same mapper as event)', async () => {
+    rpc.mockResolvedValue({ data: [dupCard()], error: null });
+    const [c] = await q.adminQueue();
+    expect(c.otherEvent?.id).toBe(EV2);
+    expect(c.otherEvent?.title).toBe('A older');
+    expect(c.otherEvent?.startsAt).toBe('2026-12-17T02:00:00Z');
+    expect(c.otherEvent?.allDay).toBe(true);
+    expect(c.otherEvent?.venue).toBe('Alibi Ale Works');
+    expect(c.otherEvent?.town).toBe('Truckee');
+    expect(c.otherEvent?.ticketUrl).toBe('https://t.test/');
+    expect(c.otherEvent?.priceKind).toBe('free');
+    expect(c.otherEvent?.lockedFields).toEqual([]);
+    expect(c.event?.venue).toBeNull();
+    expect(c.event?.organizerUrl).toBe('https://o.test/');
+  });
+  it('maps other_sources like sources; missing other_sources is []', async () => {
+    rpc.mockResolvedValue({ data: [dupCard()], error: null });
+    const [c] = await q.adminQueue();
+    expect(c.sources).toEqual([{ name: 'Truckee Chamber', class: 'aggregator', trust: 'review', sourceUrl: 'https://c.test/e' }]);
+    expect(c.otherSources).toEqual([{ name: 'Alibi Ale Works', class: 'venue', trust: 'review', sourceUrl: null }]);
+    rpc.mockResolvedValue({ data: [dupCard({ other_sources: undefined })], error: null });
+    expect((await q.adminQueue())[0].otherSources).toEqual([]);
+  });
+});
+
+describe('adminDupHistory (AC-S3-04, AC-S3-05)', () => {
+  it('calls admin_queue with p_kind dup_history and p_limit 100', async () => {
+    rpc.mockResolvedValue({ data: [], error: null });
+    await q.adminDupHistory();
+    expect(rpc).toHaveBeenCalledWith('admin_queue', { p_kind: 'dup_history', p_limit: 100 });
+  });
+  it('maps an auto_merged row', async () => {
+    rpc.mockResolvedValue({
+      data: [{
+        kind: 'auto_merged', at: '2026-12-03T20:00:00Z',
+        loser: { id: EV2, title: 'Model Railroad', starts_at: '2026-12-03T23:00:00Z', ends_at: '2026-12-04T01:00:00Z', all_day: false, venue: 'Truckee Community Recreation Center' },
+        survivor_id: EV, note: 'same title, place and time', undoable: true,
+      }],
+      error: null,
+    });
+    const [r] = await q.adminDupHistory();
+    expect(r).toEqual({
+      kind: 'auto_merged', at: '2026-12-03T20:00:00Z', loserId: EV2, survivorId: EV, title: 'Model Railroad',
+      startsAt: '2026-12-03T23:00:00Z', endsAt: '2026-12-04T01:00:00Z', allDay: false, venue: 'Truckee Community Recreation Center',
+      note: 'same title, place and time', undoable: true,
+    });
+  });
+  it('auto_merged: null venue/ends_at and undoable false map through', async () => {
+    rpc.mockResolvedValue({
+      data: [{ kind: 'auto_merged', at: 'a', loser: { id: EV2, title: 'T', starts_at: 's', ends_at: null, all_day: true, venue: null }, survivor_id: EV, note: null, undoable: false }],
+      error: null,
+    });
+    const [r] = await q.adminDupHistory();
+    expect(r).toMatchObject({ kind: 'auto_merged', endsAt: null, allDay: true, venue: null, undoable: false });
+  });
+  it('maps a remembered row (both scopes)', async () => {
+    rpc.mockResolvedValue({
+      data: [
+        { kind: 'remembered', event_lo: EV, event_hi: EV2, title_a: 'Ski Lesson Kids', title_b: 'Ski Lesson Adults', venue: 'Palisades Tahoe', scope: 'titles_at_venue', decided_at: 'd1' },
+        { kind: 'remembered', event_lo: EV2, event_hi: CARD, title_a: 'X', title_b: 'Y', venue: null, scope: 'pair', decided_at: 'd2' },
+      ],
+      error: null,
+    });
+    const rows = await q.adminDupHistory();
+    expect(rows[0]).toEqual({ kind: 'remembered', eventLo: EV, eventHi: EV2, titleA: 'Ski Lesson Kids', titleB: 'Ski Lesson Adults', venue: 'Palisades Tahoe', scope: 'titles_at_venue', decidedAt: 'd1' });
+    expect(rows[1]).toMatchObject({ kind: 'remembered', venue: null, scope: 'pair', decidedAt: 'd2' });
+  });
+  it('null data is []; a 42501 maps to forbidden', async () => {
+    rpc.mockResolvedValue({ data: null, error: null });
+    expect(await q.adminDupHistory()).toEqual([]);
+    rpc.mockResolvedValue({ data: null, error: { message: 'forbidden', code: '42501' } });
+    await expect(q.adminDupHistory()).rejects.toMatchObject({ code: 'forbidden' });
+  });
+});
+
+describe('adminUnmergeEvent / adminForgetNotDuplicate', () => {
+  it('admin_unmerge_event takes p_loser and returns the survivor id', async () => {
+    rpc.mockResolvedValue({ data: EV, error: null });
+    expect(await q.adminUnmergeEvent(EV2)).toBe(EV);
+    expect(rpc).toHaveBeenCalledWith('admin_unmerge_event', { p_loser: EV2 });
+  });
+  it('admin_forget_not_duplicate takes p_a, p_b and returns the boolean', async () => {
+    rpc.mockResolvedValue({ data: true, error: null });
+    expect(await q.adminForgetNotDuplicate(EV, EV2)).toBe(true);
+    expect(rpc).toHaveBeenCalledWith('admin_forget_not_duplicate', { p_a: EV, p_b: EV2 });
+    rpc.mockResolvedValue({ data: false, error: null });
+    expect(await q.adminForgetNotDuplicate(EV, EV2)).toBe(false);
+  });
+  it('busy and not_undoable keep their codes (not unknown); not_undoable keeps its detail', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'busy', code: '55P03' } });
+    await expect(q.adminUnmergeEvent(EV2)).rejects.toMatchObject({ code: 'busy' });
+    rpc.mockResolvedValue({ data: null, error: { message: 'not_undoable', details: 'admin_changed', code: 'P0001' } });
+    await expect(q.adminUnmergeEvent(EV2)).rejects.toMatchObject({ code: 'not_undoable', detail: 'admin_changed' });
+    rpc.mockResolvedValue({ data: null, error: { message: 'busy' } });
+    await expect(q.adminForgetNotDuplicate(EV, EV2)).rejects.toMatchObject({ code: 'busy' });
+  });
+  it('toDataError and userMessage (AC-S3-06)', () => {
+    expect(toDataError({ message: 'busy' }).code).toBe('busy');
+    expect(toDataError({ message: 'not_undoable' }).code).toBe('not_undoable');
+    expect(userMessage(new DataError('busy' as never))).toBe('The duplicate check is running. Try again in a minute.');
+    expect(userMessage(new DataError('not_undoable' as never))).toBe("That merge changed since, so it can't be undone here.");
   });
 });
