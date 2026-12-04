@@ -10,8 +10,13 @@
 --   1.5 the exact cumulative EXECUTE allowlist + the two new admin RPCs
 -- Why: today two listings of one event stay two cards until a person merges them by hand, a hand merge cannot be undone, and "Not the same"
 --   is forgotten. This migration adds the journal, Undo and the memory; the hourly sweep that uses them is S2 (20261203000600).
--- Guards: lock order is drain lock 7311046001 -> events by id -> source rows -> review_cards on every path that writes events or dup cards
---   (admin_decide_card takes the drain lock for every card kind, A4-1; the migration itself takes it before its first ALTER, A4-2).
+-- Guards: drain serialization (A7-1). Every path that writes events, source_events merge state or possible_duplicate/event cards (ingest drain,
+--   sweep, admin_decide_card for every kind, admin_merge_events, admin_unmerge_event, autopilot_decide, autopilot_undo) takes 7311046001 BEFORE its
+--   first row lock, so at most one of them holds row locks at a time and their internal row-lock order cannot deadlock against each other.
+--   "Events by id -> source rows -> cards" is the order the NEW code uses inside the drain (merge_events, admin_unmerge_event, sweep); it is not
+--   required of the copied card-first bodies (admin_decide_card, held-run acceptance, autopilot_undo). Paths outside the drain touch at most one
+--   event row and no card (admin_set_event_status, geocode re-queue), so they cannot form a cycle. The migration itself takes the drain lock
+--   before its first ALTER (A4-2).
 --   The data blocks take the drain lock first and raise unless the live counts equal the S0 census (0 stacked cards, 0 closed `distinct`
 --   cards, 0 stale listed areas, spec 0, 2026-12-03); a push that raises rolls back. Every new function sets search_path = '' and uses
 --   fully qualified names. No grant on any private.* object; service_role gets nothing new.
@@ -510,7 +515,7 @@ end $$;
 -- autopilot_undo: VERBATIM 20261201000100_autopilot.sql:210-253 except the lines marked G-lock and G-conflict.
 create or replace function private.autopilot_undo(p_day date) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare l private.autopilot_log; e public.events; v_set text; v_reverted int := 0; v_kept int := 0; v_conflicts jsonb := '[]'::jsonb;
+declare l private.autopilot_log; e public.events; v_set text; v_cand uuid; v_reverted int := 0; v_kept int := 0; v_conflicts jsonb := '[]'::jsonb;
 begin
   if p_day is null then raise exception 'invalid_input' using errcode = '22023', detail = 'day'; end if;
   perform pg_advisory_xact_lock(7311046101);
@@ -545,14 +550,19 @@ begin
         if l.action = 'hide' then
           -- A4-4: the ORIGINAL candidate (unchanged filters, ordering, limit 1) is selected first; the open-pair conflict check applies to
           -- that one card only (a conflict reopens nothing and never falls through to a different historical card)
-          update public.review_cards r set status = 'open', decision = null, decided_at = null
-           where r.id = (select c.id from public.review_cards c
-                          where c.kind = 'possible_duplicate' and c.status = 'closed' and c.decision = 'autopilot_dup' and c.decided_at = l.at
-                            and (c.event_id = e.id or c.other_event_id = e.id)
-                          order by c.created_at, c.id limit 1)
-             and not exists (select 1 from public.review_cards o where o.kind = 'possible_duplicate' and o.status = 'open'   -- G-conflict
-                              and least(o.event_id, o.other_event_id) = least(r.event_id, r.other_event_id)
-                              and greatest(o.event_id, o.other_event_id) = greatest(r.event_id, r.other_event_id));
+          select c.id into v_cand from public.review_cards c
+           where c.kind = 'possible_duplicate' and c.status = 'closed' and c.decision = 'autopilot_dup' and c.decided_at = l.at
+             and (c.event_id = e.id or c.other_event_id = e.id)
+           order by c.created_at, c.id limit 1;
+          if v_cand is not null then
+            update public.review_cards r set status = 'open', decision = null, decided_at = null
+             where r.id = v_cand
+               and not exists (select 1 from public.review_cards o where o.kind = 'possible_duplicate' and o.status = 'open'   -- G-conflict
+                                and least(o.event_id, o.other_event_id) = least(r.event_id, r.other_event_id)
+                                and greatest(o.event_id, o.other_event_id) = greatest(r.event_id, r.other_event_id));
+            -- A7-2: report the conflict (same shape as the card branch); the event restoration and the log mark below still proceed
+            if not found then v_conflicts := v_conflicts || to_jsonb(l.target_id); end if;
+          end if;
         end if;
         v_reverted := v_reverted + 1;
       else
