@@ -19,9 +19,8 @@ export interface QueueDuplicate { id: string; title: string; startsAt: string; s
 export interface HeldRun { runId: string; status: string; summary: unknown; itemCount: number; sample: string[] }
 export interface QueueCard {
   id: string; kind: CardKind; createdAt: string; openedAt: string | null; sourceId: string | null;
-  // Spec §4 S3 types these as required; optional here only so the older queueState/requestGate test fixtures still type-check (the mapper always sets them).
-  match?: string | null;
-  event: QueueEvent | null; sources: QueueSource[]; duplicates: QueueDuplicate[]; otherEvent: QueueEvent | null; otherSources?: QueueSource[];
+  match: string | null;
+  event: QueueEvent | null; sources: QueueSource[]; duplicates: QueueDuplicate[]; otherEvent: QueueEvent | null; otherSources: QueueSource[];
   heldRun: HeldRun | null;
 }
 

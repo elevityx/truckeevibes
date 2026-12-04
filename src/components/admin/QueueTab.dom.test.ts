@@ -136,6 +136,7 @@ beforeEach(() => {
   load([DIAMOND, RESCUE, NEW_EVENT, HELD, BUDGET], [AUTO_OK, AUTO_STUCK, REM_VENUE, REM_PAIR]);
 });
 afterEach(async () => {
+  vi.useRealTimers();
   await act(async () => { root?.unmount(); });
   root = null;
   box?.remove();
@@ -190,7 +191,7 @@ describe('AC-S3-01 filter row', () => {
     expect(text()).toContain('Open Mic Night');
     expect(text()).toContain('Held ingest run');
     expect(text()).toContain('Source reached its card limit');
-    expect(text()).toContain('Official Opening Day');
+    expect(text()).toContain('2 listings · Diamond Peak Ski Resort');
   });
 
   it('source-limit cards show under All only', async () => {
@@ -398,6 +399,7 @@ describe('AC-S3-05 Remembered as not the same', () => {
   it('Ask again calls admin_forget_not_duplicate with the pair and removes the row', async () => {
     await mount();
     await filter(/^Possible duplicates/);
+    adminDupHistory.mockResolvedValue([AUTO_OK, AUTO_STUCK, REM_PAIR]); // the server's answer once the pair is forgotten (the list is re-fetched, A3-P2a)
     await click(btn('Ask again', rowOf('Ski Lesson Kids')!));
     expect(adminForgetNotDuplicate).toHaveBeenCalledWith('ev-lo', 'ev-hi');
     expect(text()).not.toContain('Ski Lesson Kids');
@@ -486,5 +488,343 @@ describe('AC-S3-06 empty states and toasts', () => {
     await click(btn('Merge', cardEl('Official Opening Day')!));
     await click(btn('Undo', toast()!));
     expect(text() + (toast()?.textContent ?? '')).toContain("That merge changed since, so it can't be undone here.");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Amendment A3 (S3 fixes from Review_S3_Duplicate_Guard_Codex)
+// ---------------------------------------------------------------------------------------------------------------------------------
+function deferred<T = unknown>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+const BUSY_TEXT = 'The duplicate check is running. Try again in a minute.';
+const headOf = (title: string) =>
+  (Array.from(box.querySelectorAll('.qcard')) as HTMLElement[]).find((li) => (li.textContent ?? '').includes(title))!.querySelector('.qhead strong')!.textContent;
+const toastBtn = () => btn(/^Undo/, toast()!) as HTMLButtonElement | undefined;
+const advance = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+const fakeTimers = () => vi.useFakeTimers({ shouldAdvanceTime: true });
+const active = () => document.activeElement as HTMLElement | null;
+const filterBtn = () => btn(/^Possible duplicates/, box)!;
+const REM_DIAMOND = {
+  kind: 'remembered', eventLo: 'ev-diamond-a', eventHi: 'ev-diamond-b', titleA: '60th Anniversary $60 Deal Day: Opening Day',
+  titleB: 'Official Opening Day – Dec. 3', venue: 'Diamond Peak Ski Resort', scope: 'pair', decidedAt: '2026-12-04T00:00:00Z',
+};
+
+describe('A3-P2c duplicate card heading follows the mockup', () => {
+  it('a shared venue heads the card; each full title stays in its A/B column', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    expect(headOf('Official Opening Day')).toBe('2 listings · Diamond Peak Ski Resort');
+    const cols = (Array.from(cardEl('Official Opening Day')!.querySelectorAll('.ab .col')) as HTMLElement[]).map((c) => c.textContent ?? '');
+    expect(cols[0]).toContain('60th Anniversary $60 Deal Day: Opening Day');
+    expect(cols[1]).toContain('Official Opening Day – Dec. 3');
+  });
+
+  it('no shared venue (one side has none): the newer listing title heads the card', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    expect(headOf('Avalanche Education Series #3')).toBe('2 listings · The Rescue: Avalanche Education Series w/ Tahoe Mountain Sports');
+  });
+
+  it('two different venues also use the newer title', async () => {
+    load([{ ...DIAMOND, otherEvent: { ...DIAMOND.otherEvent, venue: 'Somewhere Else' } }]);
+    await mount();
+    await filter(/^Possible duplicates/);
+    expect(headOf('Official Opening Day')).toBe('2 listings · Official Opening Day – Dec. 3');
+  });
+
+  it('the same heads show under All', async () => {
+    await mount();
+    expect(headOf('Diamond Peak')).toBe('2 listings · Diamond Peak Ski Resort');
+    expect(Array.from(box.querySelectorAll('.qhead strong')).map((e) => e.textContent)).toContain('2 listings · The Rescue: Avalanche Education Series w/ Tahoe Mountain Sports');
+  });
+});
+
+describe('A3-P1 toast Undo: operation ids, pending, retry', () => {
+  async function mergeDiamond() {
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Merge', cardEl('Official Opening Day')!));
+  }
+
+  it('Undo stays mounted and disabled ("Undoing…") while the call is pending; a second click is ignored', async () => {
+    const d = deferred<string>();
+    adminUnmergeEvent.mockReturnValue(d.promise);
+    await mergeDiamond();
+    await click(toastBtn());
+    expect(adminUnmergeEvent).toHaveBeenCalledTimes(1);
+    const b = btn(/Undoing/, toast()!) as HTMLButtonElement;
+    expect(b).toBeTruthy();
+    expect(b.disabled).toBe(true);
+    expect(toast()!.textContent).toContain('Merged');
+    await click(b);
+    expect(adminUnmergeEvent).toHaveBeenCalledTimes(1);
+    await act(async () => { d.resolve('ev-survivor'); });
+    await settle();
+    expect(toast()!.textContent).toContain('Merge undone');
+    expect(toastBtn()).toBeUndefined();
+  });
+
+  it('busy then retry: the error shows, Undo is back and enabled, and the retry succeeds', async () => {
+    const d1 = deferred<string>();
+    const d2 = deferred<string>();
+    adminUnmergeEvent.mockReturnValueOnce(d1.promise).mockReturnValueOnce(d2.promise);
+    await mergeDiamond();
+    await click(toastBtn());
+    await act(async () => { d1.reject(new DataError('busy' as never)); });
+    await settle();
+    expect(toast()!.textContent).toContain(BUSY_TEXT);
+    expect(toastBtn()).toBeTruthy();
+    expect(toastBtn()!.disabled).toBe(false);
+    await click(toastBtn());
+    expect(adminUnmergeEvent).toHaveBeenCalledTimes(2);
+    expect(adminUnmergeEvent).toHaveBeenLastCalledWith('ev-diamond-b');
+    expect(btn(/Undoing/, toast()!)).toBeTruthy();
+    await act(async () => { d2.resolve('ev-survivor'); });
+    await settle();
+    expect(toast()!.textContent).toContain('Merge undone');
+    expect(toastBtn()).toBeUndefined();
+  });
+
+  it('a network error keeps Undo too, for "Not the same"', async () => {
+    adminForgetNotDuplicate.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValueOnce(true);
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Not the same', cardEl('Official Opening Day')!));
+    await click(toastBtn());
+    expect(toast()!.textContent).not.toContain('Marked not the same');
+    expect(toastBtn()).toBeTruthy();
+    await click(toastBtn());
+    expect(adminForgetNotDuplicate).toHaveBeenCalledTimes(2);
+    expect(toast()!.textContent).toContain('Back in the list at the next check (within the hour)');
+  });
+
+  it('overlapping operations: a late Undo never overwrites a newer merge toast', async () => {
+    const d1 = deferred<string>();
+    adminUnmergeEvent.mockReturnValueOnce(d1.promise);
+    await mergeDiamond();
+    await click(toastBtn()); // operation 1 pending
+    await click(btn('Merge', cardEl('Avalanche Education Series #3')!)); // operation 2 (a newer toast)
+    expect(toast()!.textContent).toContain('Merged');
+    expect(toastBtn()).toBeTruthy();
+    expect(toastBtn()!.disabled).toBe(false);
+    await act(async () => { d1.resolve('ev-survivor'); });
+    await settle();
+    expect(toast()!.textContent).toContain('Merged');
+    expect(toast()!.textContent).not.toContain('Merge undone');
+    expect(toastBtn()).toBeTruthy();
+    // Operation 2's Undo still works and targets its own card.
+    await click(toastBtn());
+    expect(adminUnmergeEvent).toHaveBeenLastCalledWith('ev-rescue-b');
+    expect(toast()!.textContent).toContain('Merge undone');
+  });
+
+  it('overlapping operations: a late failure never overwrites a newer toast either', async () => {
+    const d1 = deferred<string>();
+    adminUnmergeEvent.mockReturnValueOnce(d1.promise);
+    await mergeDiamond();
+    await click(toastBtn());
+    await click(btn('Merge', cardEl('Avalanche Education Series #3')!));
+    await act(async () => { d1.reject(new DataError('busy' as never)); });
+    await settle();
+    expect(toast()!.textContent).not.toContain(BUSY_TEXT);
+    expect(toast()!.textContent).toContain('Merged');
+  });
+
+  it('no auto-expire while pending or after a retryable failure; plain toasts expire after 7 s', async () => {
+    fakeTimers();
+    const d1 = deferred<string>();
+    adminUnmergeEvent.mockReturnValueOnce(d1.promise).mockResolvedValue('ev-survivor');
+    await mergeDiamond();
+    await click(toastBtn());
+    await advance(30000);
+    expect(btn(/Undoing/, toast()!)).toBeTruthy();
+    await act(async () => { d1.reject(new DataError('busy' as never)); });
+    await settle();
+    await advance(30000);
+    expect(toast()!.textContent).toContain(BUSY_TEXT);
+    expect(toastBtn()).toBeTruthy();
+    await click(toastBtn());
+    expect(toast()!.textContent).toContain('Merge undone');
+    await advance(7100);
+    expect(toast()!.textContent).toBe('');
+  });
+
+  it('a toast with Undo does not expire while focused; it does once focus leaves', async () => {
+    fakeTimers();
+    await mergeDiamond();
+    act(() => { toastBtn()!.focus(); });
+    await advance(9000);
+    expect(toastBtn()).toBeTruthy();
+    await act(async () => { toastBtn()!.blur(); });
+    await advance(7100);
+    expect(toast()!.textContent).toBe('');
+  });
+});
+
+describe('A3-P2a history reconciles after Undo and forget', () => {
+  it('Not the same under All, switch to Possible duplicates, toast Undo: the remembered row is gone', async () => {
+    let forgotten = false;
+    adminForgetNotDuplicate.mockImplementation(async () => { forgotten = true; return true; });
+    adminDupHistory.mockImplementation(async () => (forgotten ? [] : [REM_DIAMOND]));
+    await mount();
+    await click(box.querySelector('.qhead') as HTMLElement); // open the Diamond card under All
+    await click(btn('Not the same', cardEl('Official Opening Day')!));
+    expect(toast()!.textContent).toContain('Marked not the same');
+    await filter(/^Possible duplicates/);
+    expect(text()).toContain('Remembered as not the same');
+    expect(text()).toContain('60th Anniversary $60 Deal Day: Opening Day / Official Opening Day – Dec. 3');
+    await click(toastBtn());
+    expect(adminForgetNotDuplicate).toHaveBeenCalledTimes(1);
+    expect(text()).not.toContain('60th Anniversary $60 Deal Day: Opening Day / Official Opening Day');
+    expect(text()).toContain('Nothing remembered. Pairs you mark Not the same show up here.');
+  });
+
+  it('a toast Merge Undo refreshes the history even when the filter is not Possible duplicates', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Merge', cardEl('Official Opening Day')!));
+    await filter('All');
+    const calls = adminDupHistory.mock.calls.length;
+    await click(toastBtn());
+    expect(adminUnmergeEvent).toHaveBeenCalledWith('ev-diamond-b');
+    expect(adminDupHistory.mock.calls.length).toBe(calls + 1);
+  });
+
+  it('Ask again refetches the history after the forget', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    const calls = adminDupHistory.mock.calls.length;
+    await click(btn('Ask again', rowOf('Ski Lesson Kids')!));
+    expect(adminDupHistory.mock.calls.length).toBe(calls + 1);
+  });
+
+  it('history Undo: a refresh that omits the row keeps the local "Undone." text (until the filter changes)', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    adminDupHistory.mockResolvedValue([AUTO_STUCK, REM_VENUE, REM_PAIR]); // SQL no longer lists the undone merge
+    await click(btn('Undo', rowOf('Model Railroad')!));
+    expect(adminUnmergeEvent).toHaveBeenCalledWith('ev-rr-loser');
+    const t = (rowOf('Model Railroad')!.textContent ?? '').replace(/\s+/g, ' ');
+    expect(t).toContain('Undone. Both listings are back on the site; the guard will not merge this pair again.');
+    expect(btn('Undo', rowOf('Model Railroad')!)).toBeUndefined();
+    await filter('New events');
+    await filter(/^Possible duplicates/);
+    expect(text()).not.toContain('Model Railroad');
+  });
+
+  it('refresh order 1: a refresh begun before the Undo resolves late and is dropped', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    const stale = deferred<unknown[]>();
+    adminDupHistory.mockReturnValueOnce(stale.promise);
+    await click(btn('Refresh', box)); // refresh in flight, still showing the row as undoable
+    const u = deferred<string>();
+    adminUnmergeEvent.mockReturnValueOnce(u.promise);
+    adminDupHistory.mockResolvedValueOnce([AUTO_STUCK, REM_VENUE, REM_PAIR]); // the reconcile after the Undo
+    await click(btn('Undo', rowOf('Model Railroad')!));
+    await act(async () => { u.resolve('ev-rr-keep'); });
+    await settle();
+    await act(async () => { stale.resolve([AUTO_OK, AUTO_STUCK, REM_VENUE, REM_PAIR]); });
+    await settle();
+    const t = (rowOf('Model Railroad')!.textContent ?? '').replace(/\s+/g, ' ');
+    expect(t).toContain('Undone. Both listings are back');
+    expect(btn('Undo', rowOf('Model Railroad')!)).toBeUndefined();
+  });
+
+  it('refresh order 2: the reconcile refresh resolves after the Undo and omits the row', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    const rec = deferred<unknown[]>();
+    adminDupHistory.mockReturnValueOnce(rec.promise);
+    await click(btn('Undo', rowOf('Model Railroad')!));
+    expect((rowOf('Model Railroad')!.textContent ?? '')).toContain('Undone.');
+    await act(async () => { rec.resolve([AUTO_STUCK, REM_VENUE, REM_PAIR]); });
+    await settle();
+    expect((rowOf('Model Railroad')!.textContent ?? '')).toContain('Undone. Both listings are back');
+    expect(text()).toContain('Wild Work Reading + Book Signing');
+  });
+
+  it('histErr clears only when a refresh is applied, not when a stale one settles', async () => {
+    adminUnmergeEvent.mockRejectedValueOnce(new DataError('busy' as never));
+    await mount();
+    await filter(/^Possible duplicates/);
+    await click(btn('Undo', rowOf('Model Railroad')!));
+    expect(text()).toContain(BUSY_TEXT);
+    const d1 = deferred<unknown[]>();
+    const d2 = deferred<unknown[]>();
+    adminDupHistory.mockReturnValueOnce(d1.promise).mockReturnValueOnce(d2.promise);
+    await click(btn('Refresh', box));
+    await click(btn('Refresh', box));
+    await act(async () => { d1.resolve([AUTO_OK]); });
+    await settle();
+    expect(text()).toContain(BUSY_TEXT);
+    await act(async () => { d2.resolve([AUTO_OK, AUTO_STUCK, REM_VENUE, REM_PAIR]); });
+    await settle();
+    expect(text()).not.toContain(BUSY_TEXT);
+  });
+});
+
+describe('A3-P2b focus moves when the focused control is removed', () => {
+  it('Merge on the first card: focus goes to the next card\'s first button', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    const merge = btn('Merge', cardEl('Official Opening Day')!)!;
+    act(() => { merge.focus(); });
+    expect(active()).toBe(merge);
+    await click(merge);
+    const next = (cardEl('Avalanche Education Series #3')!.querySelector('button') as HTMLElement);
+    expect(cardEl('Official Opening Day')).toBeNull();
+    expect(active()).toBe(next);
+    expect(next.classList.contains('qhead')).toBe(true);
+  });
+
+  it('Not the same on the last card: focus goes to the active filter button', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    const no = btn('Not the same', cardEl('Avalanche Education Series #3')!)!;
+    act(() => { no.focus(); });
+    await click(no);
+    expect(cardEl('Avalanche Education Series #3')).toBeNull();
+    expect(active()).toBe(filterBtn());
+  });
+
+  it('focus is left alone when it was not inside the removed card', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    const other = filterBtn();
+    act(() => { other.focus(); });
+    await click(btn('Merge', cardEl('Official Opening Day')!));
+    expect(active()).toBe(other);
+  });
+
+  it('a failed decision keeps focus where it was and moves nothing', async () => {
+    adminDecideCard.mockRejectedValueOnce(new DataError('busy' as never));
+    await mount();
+    await filter(/^Possible duplicates/);
+    const merge = btn('Merge', cardEl('Official Opening Day')!)!;
+    act(() => { merge.focus(); });
+    await click(merge);
+    expect(cardEl('Official Opening Day')).not.toBeNull();
+    expect(active()).toBe(btn('Merge', cardEl('Official Opening Day')!));
+  });
+
+  it('Ask again: focus goes to the next row\'s Ask again, then to the filter button when none is left', async () => {
+    await mount();
+    await filter(/^Possible duplicates/);
+    const first = btn('Ask again', rowOf('Ski Lesson Kids')!)!;
+    act(() => { first.focus(); });
+    adminDupHistory.mockResolvedValue([AUTO_OK, AUTO_STUCK, REM_PAIR]);
+    await click(first);
+    expect(rowOf('Ski Lesson Kids')).toBeUndefined();
+    const second = btn('Ask again', rowOf('Trivia Night')!)!;
+    expect(active()).toBe(second);
+    adminDupHistory.mockResolvedValue([AUTO_OK, AUTO_STUCK]);
+    await click(second);
+    expect(text()).not.toContain('Trivia Night');
+    expect(active()).toBe(filterBtn());
   });
 });

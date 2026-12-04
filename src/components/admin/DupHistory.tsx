@@ -6,6 +6,16 @@ type Remembered = Extract<DupHistoryRow, { kind: 'remembered' }>;
 
 const pairKey = (r: Remembered) => `${r.eventLo}|${r.eventHi}`;
 
+/** The refreshed list plus any row undone in this view that the refresh no longer lists, put back at its old position. */
+export function withUndone(rows: DupHistoryRow[], undone: Record<string, { row: Auto; index: number }>): DupHistoryRow[] {
+  const out = [...rows];
+  const missing = Object.values(undone)
+    .filter((u) => !rows.some((r) => r.kind === 'auto_merged' && r.loserId === u.row.loserId))
+    .sort((a, b) => a.index - b.index);
+  for (const u of missing) out.splice(Math.min(u.index, out.length), 0, u.row);
+  return out;
+}
+
 /** "Merged automatically" (with Undo) and "Remembered as not the same" (with Ask again). */
 export default function DupHistory({ rows, undone, busy, error, onUndo, onAskAgain }: {
   rows: DupHistoryRow[];
@@ -56,7 +66,7 @@ export default function DupHistory({ rows, undone, busy, error, onUndo, onAskAga
         ) : (
           <ul className="mlist">
             {remembered.map((r) => (
-              <li key={pairKey(r)} className="mrow">
+              <li key={pairKey(r)} className="mrow" data-hkey={pairKey(r)}>
                 <span className="mt">
                   <strong>{r.titleA} / {r.titleB}</strong>
                   <span className="src-meta">

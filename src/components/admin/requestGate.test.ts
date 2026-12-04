@@ -62,7 +62,7 @@ describe('gated', () => {
   });
 });
 
-const card = (id: string) => ({ id, kind: 'source_budget', createdAt: '2026-11-05T00:00:00Z', openedAt: null, sourceId: null, event: null, sources: [], duplicates: [], otherEvent: null, heldRun: null }) as QueueCard;
+const card = (id: string) => ({ id, kind: 'source_budget', createdAt: '2026-11-05T00:00:00Z', openedAt: null, sourceId: null, event: null, match: null, sources: [], otherSources: [], duplicates: [], otherEvent: null, heldRun: null }) as QueueCard;
 
 describe('queue ordering with the gate', () => {
   it('a load begun before a decision cannot re-add the decided card', async () => {
