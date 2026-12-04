@@ -107,3 +107,43 @@
 .hctl{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
 .hctl .field{width:auto; min-height:40px; padding:6px 10px}
 .hctl .btn{min-height:40px; padding:0 14px; font-size:14px}
+
+/* Duplicate Guard (#170): filter row, pair view, history lists, toast. Values from the approved mockup; existing tokens only. */
+.adm .filters{display:flex; flex-wrap:wrap; gap:6px}
+.adm .fb{min-height:40px; padding:0 14px; border-radius:999px; border:1.5px solid var(--line-strong, var(--line)); background:var(--surface); color:var(--text); font:inherit; font-weight:700; font-size:14.5px; cursor:pointer; font-variant-numeric:tabular-nums}
+.adm .fb[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:var(--on-accent)}
+.adm .match{display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; padding:8px 12px; border-radius:10px; background:var(--surface-2); font-size:14.5px}
+.adm .match .k{font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); font-weight:700}
+.adm .ab{display:grid; grid-template-columns:1fr; gap:0; border:1px solid var(--line); border-radius:12px; overflow:hidden}
+.adm .col{display:flex; flex-direction:column; gap:10px; padding:12px 14px; min-width:0; overflow-wrap:anywhere}
+.adm .col + .col{border-top:1px solid var(--line)}
+@media (min-width:720px){
+  .adm .ab{grid-template-columns:1fr 1fr}
+  .adm .col + .col{border-top:0; border-left:1px solid var(--line)}
+}
+.adm .col .lab{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.adm .col .lab b{font-family:var(--font-display); font-weight:800; font-size:15px; width:26px; height:26px; border-radius:50%; display:inline-grid; place-items:center; background:var(--text); color:var(--surface)}
+.adm .col .ttl{margin:0; font-weight:700; font-size:17px; line-height:22px}
+.adm .col dl{margin:0; display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:15px}
+.adm .col dt{color:var(--muted); font-size:12px; letter-spacing:.08em; text-transform:uppercase; font-weight:700; padding-top:3px; white-space:nowrap}
+.adm .col dd{margin:0; min-width:0}
+.adm .st-pub{color:var(--ok); font-weight:700}
+.adm .qhead{flex-wrap:wrap}
+.adm .qhead .qt{flex:1 1 220px}
+.adm .acts{display:grid; grid-template-columns:1fr; gap:10px}
+@media (min-width:560px){.adm .acts{grid-template-columns:auto auto 1fr}}
+.adm .act{display:flex; flex-direction:column; gap:4px; align-items:flex-start}
+.adm .act .fine{font-size:13.5px; max-width:40ch}
+.adm .sec-h{margin:8px 0 0; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); font-weight:700}
+.adm .dupsec{display:flex; flex-direction:column; gap:8px}
+.adm .empty{margin:0; padding:16px; border-radius:var(--radius); background:var(--surface); border:1px solid var(--line)}
+.adm .mlist{list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); overflow:hidden}
+.adm .mrow{display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; justify-content:space-between; padding:12px 14px}
+.adm .mrow + .mrow{border-top:1px solid var(--line)}
+.adm .mrow .mt{display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 320px; overflow-wrap:anywhere}
+.adm .mrow.undone .mt strong{color:var(--muted)}
+.adm .btn.sm{min-height:38px; padding:0 14px; font-size:14px}
+.adm .toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(16px + env(safe-area-inset-bottom, 0px)); z-index:20; display:flex; gap:12px; align-items:center; padding:8px 8px 8px 16px; border-radius:999px; background:var(--text); color:var(--surface); box-shadow:0 8px 28px rgba(0,0,0,.35); font-weight:700; max-width:calc(100% - 32px)}
+.adm .toast:empty{display:none}
+.adm .toast .btn{min-height:38px; padding:0 14px; font-size:14px; background:var(--surface); color:var(--text); border-color:var(--surface)}
+@media (prefers-reduced-motion: reduce){ .adm .qcard{transition:none} }
