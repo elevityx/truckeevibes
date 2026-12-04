@@ -129,11 +129,26 @@ describe('AC-M2a-05 buildFacts', () => {
     expect(candidates.pending.some((c) => c.id === regionRejectRow.id)).toBe(false);
   });
 
-  it('AC-M2a-07 open duplicate card lands in dup_cards unless a side is AI-blocked', async () => {
-    const { candidates } = await buildFacts({ sql: mockSql() }, since, until);
-    expect(candidates.dup_cards.some((d) => d.card_id === dupOpen.card_id)).toBe(true);
+  it('AC-S2-12 facts no longer emit dup_cards: the duplicate guard owns duplicates (an open card is not a candidate, AI-blocked or not)', async () => {
+    const sqlMock = mockSql();
+    const { candidates } = await buildFacts({ sql: sqlMock }, since, until);
+    expect('dup_cards' in candidates).toBe(false);
+    expect(JSON.stringify(candidates)).not.toContain('dup_cards');
+    expect(JSON.stringify(candidates)).not.toContain(dupOpen.card_id);
     const blocked = await buildFacts({ sql: mockSql({ dupCards: [dupBlockedSide] }) }, since, until);
-    expect(blocked.candidates.dup_cards.some((d) => d.card_id === dupBlockedSide.card_id)).toBe(false);
+    expect('dup_cards' in blocked.candidates).toBe(false);
+  });
+
+  it('AC-S2-12 facts no longer query open duplicate cards (the dupRows query is gone)', async () => {
+    const sqlMock = mockSql();
+    await buildFacts({ sql: sqlMock }, since, until);
+    const texts = (sqlMock as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => String(c[0]).toLowerCase());
+    expect(texts.length).toBeGreaterThan(0);
+    expect(texts.some((t) => t.includes('possible_duplicate') && t.includes('other_event_id'))).toBe(false);
+    // the other candidate lists are unchanged
+    const { candidates } = await buildFacts({ sql: mockSql() }, since, until);
+    expect(candidates.pending.length + candidates.regex_only.length).toBeGreaterThan(0);
+    expect(candidates.region_rejects_7d.some((c) => c.id === regionRejectRow.id)).toBe(true);
   });
 
   it('AC-M2a-07 new_top title from AI-blocked source is withheld', async () => {

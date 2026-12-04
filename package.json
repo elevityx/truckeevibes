@@ -14,7 +14,7 @@
     "db:start": "sh supabase/start-local.sh",
     "db:reset": "supabase db reset",
     "db:test": "supabase test db supabase/tests/*.test.sql",
-    "db:test:concurrency": "node --test --test-concurrency=1 scripts/db-concurrency.dbtest.mjs scripts/source-stop.dbtest.mjs scripts/newsletter-concurrency.dbtest.mjs",
+    "db:test:concurrency": "node --test --test-concurrency=1 scripts/db-concurrency.dbtest.mjs scripts/source-stop.dbtest.mjs scripts/newsletter-concurrency.dbtest.mjs scripts/dedupe-busy.dbtest.mjs",
     "db:test:reapply": "node --test --test-concurrency=1 scripts/tahoe-donner-reapply.dbtest.mjs scripts/bars-aviation-reapply.dbtest.mjs scripts/newsletter-reapply.dbtest.mjs",
     "db:test:rest": "node --test scripts/manifest-rest.dbtest.mjs scripts/api-rest.dbtest.mjs",
     "ingest": "tsx ingest/run.ts",
