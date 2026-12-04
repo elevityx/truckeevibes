@@ -45,17 +45,17 @@ select is(
     where n.nspname in ('public', 'private') and c.relkind in ('r', 'p') order by 1),
   (select array_agg(x order by x) from unnest(array[
      'private.autopilot_control', 'private.autopilot_log', 'private.autopilot_reports',
-     'private.blocked_terms', 'private.ingest_grants', 'private.ingest_nonces', 'private.lights_mirror', 'private.lights_mirror_holds',
+     'private.blocked_terms', 'private.dedupe_control', 'private.ingest_grants', 'private.ingest_nonces', 'private.lights_mirror', 'private.lights_mirror_holds',
      'private.lights_mirror_runs', 'private.nl_abuse_counters', 'private.nl_alerts', 'private.nl_challenges', 'private.nl_consent_log',
      'private.nl_issues', 'private.nl_lock_snapshots', 'private.nl_mail_budget', 'private.nl_mail_reservations', 'private.nl_outbox',
      'private.nl_owner_buzz', 'private.nl_pick_exclusions', 'private.nl_pick_journal', 'private.nl_picks', 'private.nl_prefs',
      'private.nl_provider_events', 'private.nl_sends', 'private.nl_sent_snapshots', 'private.nl_settings', 'private.nl_subscribers', 'private.nl_suppressions',
-     'private.nl_worker', 'private.notify_log',
+     'private.nl_worker', 'private.not_duplicates', 'private.notify_log',
      'public.admins', 'public.areas', 'public.categories', 'public.event_categories', 'public.event_changes', 'public.events',
      'public.geocode_usage', 'public.held_runs', 'public.owner_activity', 'public.regions', 'public.review_cards', 'public.series',
      'public.source_event_versions', 'public.source_events', 'public.source_runs', 'public.sources', 'public.suppressions',
      'public.venues']) x),
-  'M0 + M1 + W1 + Autopilot M1 + Newsletter N1 + N2 issue tables + N3 nl_sends in public + private are exactly the expected set (49)');
+  'M0 + M1 + W1 + Autopilot M1 + Newsletter N1 + N2 issue tables + N3 nl_sends + Duplicate Guard (#170: dedupe_control, not_duplicates) in public + private are exactly the expected set (51)');
 select has_extension('pg_trgm', 'pg_trgm extension is installed');
 select has_extension('pg_cron', 'pg_cron extension is installed');
 select has_extension('pg_net', 'pg_net extension is installed');
@@ -128,14 +128,14 @@ select is(pg_temp.fn_list('anon', 'public'),
   'anon EXECUTE is exactly the four W1 reads + public_nl_enroll_open() + public_nl_next_sends() (Newsletter N1: 6)');
 select is(pg_temp.fn_list('authenticated', 'public'),
   (select array_agg(x order by x) from unnest(array[
-     'admin_add_suppression(text, text, text)', 'admin_card_open(uuid)', 'admin_decide_card(uuid, text, text, integer)', 'admin_jobs(integer)', 'admin_list_sources()',
+     'admin_add_suppression(text, text, text)', 'admin_card_open(uuid)', 'admin_forget_not_duplicate(uuid, uuid)', 'admin_decide_card(uuid, text, text, integer)', 'admin_jobs(integer)', 'admin_list_sources()',
      'admin_log_activity(text, integer)', 'admin_merge_events(uuid, uuid)', 'admin_owner_minutes_7d()', 'admin_queue(text, integer)', 'admin_set_event_status(uuid, text, text)',
-     'admin_set_force_due(text, boolean)', 'admin_set_read_request(text, boolean)', 'admin_set_source_enabled(text, boolean)', 'admin_set_source_trust(text, text)', 'admin_source_health()', 'admin_unlock_field(uuid, text)',
+     'admin_set_force_due(text, boolean)', 'admin_set_read_request(text, boolean)', 'admin_set_source_enabled(text, boolean)', 'admin_set_source_trust(text, text)', 'admin_source_health()', 'admin_unlock_field(uuid, text)', 'admin_unmerge_event(uuid)',
      'admin_nl_stats()', 'admin_update_event(uuid, jsonb)', 'admin_whoami()', 'api_events_v1(text, text, integer, date, date, text[], text[], integer, text)',
      'list_event_pages()', 'list_events(integer)', 'list_sources_public()',
      'public_nl_enroll_open()', 'public_nl_next_sends()']) x),
-  'authenticated EXECUTE is the six public reads + the M0 and M1 admin RPCs (exact, Newsletter N1: 25)');
-select is(cardinality(pg_temp.fn_list('authenticated', 'public')), 25, 'AC-W1-17 / Sources V2 / Newsletter N1 authenticated EXECUTE count is 25');
+  'authenticated EXECUTE is the six public reads + the M0 and M1 admin RPCs (exact, Newsletter N1 + Duplicate Guard: 27)');
+select is(cardinality(pg_temp.fn_list('authenticated', 'public')), 27, 'AC-W1-17 / Sources V2 / Newsletter N1 / Duplicate Guard: authenticated EXECUTE count is 27');
 select is(pg_temp.fn_list('service_role', 'public'),
   -- collate "C": the have side sorts format(proname, ...) text, which inherits proname's C collation
   (select array_agg(x order by x collate "C") from unnest(array[
