@@ -1,6 +1,6 @@
 export type DataErrorCode =
   | 'not_signed_in' | 'forbidden' | 'not_found' | 'invalid_input' | 'exists' | 'rate_limited'
-  | 'source_not_permitted' | 'captcha_failed' | 'auth_failed' | 'network' | 'not_pending' | 'stale' | 'unknown';
+  | 'source_not_permitted' | 'captcha_failed' | 'auth_failed' | 'network' | 'not_pending' | 'stale' | 'busy' | 'not_undoable' | 'unknown';
 
 export class DataError extends Error {
   constructor(

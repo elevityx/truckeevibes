@@ -3,7 +3,7 @@ import { DataError, type DataErrorCode } from './types';
 // `grant_*` codes never reach the client (they belong to the ingest path).
 const CODES: readonly string[] = [
   'not_signed_in', 'forbidden', 'not_found', 'invalid_input', 'exists', 'rate_limited',
-  'source_not_permitted', 'captcha_failed', 'auth_failed', 'network', 'not_pending', 'stale', 'unknown',
+  'source_not_permitted', 'captcha_failed', 'auth_failed', 'network', 'not_pending', 'stale', 'busy', 'not_undoable', 'unknown',
 ] satisfies DataErrorCode[];
 
 function isAuthError(e: object): boolean {
@@ -44,6 +44,10 @@ export function userMessage(e: DataError): string {
       return 'Someone else already decided that one. It has been removed from your list.';
     case 'stale':
       return 'A newer run replaced this one, so it can no longer be accepted. You can discard it.';
+    case 'busy':
+      return 'The duplicate check is running. Try again in a minute.';
+    case 'not_undoable':
+      return "That merge changed since, so it can't be undone here.";
     case 'auth_failed':
       return "Those details didn't work. Check them and try again.";
     default:

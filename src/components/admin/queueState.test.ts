@@ -11,7 +11,7 @@ function card(id: string, startsAt: string | null, createdAt = '2026-11-05T00:00
   return {
     id, kind, createdAt, openedAt: null, sourceId: 's',
     event: startsAt ? ({ id: 'e-' + id, title: id, startsAt } as QueueCard['event']) : null,
-    sources: [], duplicates: [], otherEvent: null, heldRun: null,
+    match: null, sources: [], otherSources: [], duplicates: [], otherEvent: null, heldRun: null,
   };
 }
 const ids = (s: QueueState) => s.cards.map((c) => c.id);

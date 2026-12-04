@@ -19,8 +19,20 @@ export interface QueueDuplicate { id: string; title: string; startsAt: string; s
 export interface HeldRun { runId: string; status: string; summary: unknown; itemCount: number; sample: string[] }
 export interface QueueCard {
   id: string; kind: CardKind; createdAt: string; openedAt: string | null; sourceId: string | null;
-  event: QueueEvent | null; sources: QueueSource[]; duplicates: QueueDuplicate[]; otherEvent: QueueDuplicate | null; heldRun: HeldRun | null;
+  match: string | null;
+  event: QueueEvent | null; sources: QueueSource[]; duplicates: QueueDuplicate[]; otherEvent: QueueEvent | null; otherSources: QueueSource[];
+  heldRun: HeldRun | null;
 }
+
+export type DupHistoryRow =
+  | {
+      kind: 'auto_merged'; at: string; loserId: string; survivorId: string; title: string; startsAt: string; endsAt: string | null;
+      allDay: boolean; venue: string | null; note: string | null; undoable: boolean;
+    }
+  | {
+      kind: 'remembered'; eventLo: string; eventHi: string; titleA: string; titleB: string; venue: string | null;
+      scope: 'pair' | 'titles_at_venue'; decidedAt: string;
+    };
 
 export interface SourceRun { status: string; finishedAt: string; found: number; new: number; changed: number; errorCode: string | null }
 export interface SourceHealthRow {
@@ -45,23 +57,31 @@ function mapDup(d: Raw): QueueDuplicate {
   return { id: d.id, title: d.title, startsAt: d.starts_at, status: d.status };
 }
 
+function mapEvent(ev: Raw | null | undefined): QueueEvent | null {
+  return ev
+    ? {
+        id: ev.id, slug: ev.slug, title: ev.title, summary: ev.summary, status: ev.status, startsAt: ev.starts_at,
+        endsAt: ev.ends_at ?? null, allDay: !!ev.all_day, timeKnown: !!ev.time_known, confidence: numOrNull(ev.confidence),
+        venue: ev.venue ?? null, address: ev.address ?? null, town: ev.town ?? null, area: ev.area ?? null,
+        categories: arr<string>(ev.categories), priceKind: ev.price_kind, age: ev.age,
+        organizerUrl: ev.organizer_url ?? null, ticketUrl: ev.ticket_url ?? null, lockedFields: arr<string>(ev.locked_fields),
+      }
+    : null;
+}
+
+const mapSources = (v: unknown): QueueSource[] =>
+  arr<Raw>(v).map((s) => ({ name: s.name, class: s.class, trust: s.trust, sourceUrl: s.source_url ?? null }));
+
 function mapCard(r: Raw): QueueCard {
-  const ev = r.event as Raw | null | undefined;
   const h = r.held_run as Raw | null | undefined;
   return {
     id: r.id, kind: r.kind, createdAt: r.created_at, openedAt: r.opened_at ?? null, sourceId: r.source_id ?? null,
-    event: ev
-      ? {
-          id: ev.id, slug: ev.slug, title: ev.title, summary: ev.summary, status: ev.status, startsAt: ev.starts_at,
-          endsAt: ev.ends_at ?? null, allDay: !!ev.all_day, timeKnown: !!ev.time_known, confidence: numOrNull(ev.confidence),
-          venue: ev.venue ?? null, address: ev.address ?? null, town: ev.town ?? null, area: ev.area ?? null,
-          categories: arr<string>(ev.categories), priceKind: ev.price_kind, age: ev.age,
-          organizerUrl: ev.organizer_url ?? null, ticketUrl: ev.ticket_url ?? null, lockedFields: arr<string>(ev.locked_fields),
-        }
-      : null,
-    sources: arr<Raw>(r.sources).map((s) => ({ name: s.name, class: s.class, trust: s.trust, sourceUrl: s.source_url ?? null })),
+    match: r.match ?? null,
+    event: mapEvent(r.event as Raw | null | undefined),
+    sources: mapSources(r.sources),
     duplicates: arr<Raw>(r.duplicates).map(mapDup),
-    otherEvent: r.other_event ? mapDup(r.other_event as Raw) : null,
+    otherEvent: mapEvent(r.other_event as Raw | null | undefined),
+    otherSources: mapSources(r.other_sources),
     heldRun: h ? { runId: h.run_id, status: h.status, summary: h.summary, itemCount: num(h.item_count), sample: arr<string>(h.sample) } : null,
   };
 }
@@ -76,9 +96,38 @@ async function call(fn: string, args?: Record<string, unknown>): Promise<unknown
   }
 }
 
+function mapHistory(r: Raw): DupHistoryRow {
+  if (r.kind === 'auto_merged') {
+    const l = (r.loser ?? {}) as Raw;
+    return {
+      kind: 'auto_merged', at: r.at, loserId: l.id, survivorId: r.survivor_id, title: l.title, startsAt: l.starts_at,
+      endsAt: l.ends_at ?? null, allDay: !!l.all_day, venue: l.venue ?? null, note: r.note ?? null, undoable: !!r.undoable,
+    };
+  }
+  return {
+    kind: 'remembered', eventLo: r.event_lo, eventHi: r.event_hi, titleA: r.title_a, titleB: r.title_b, venue: r.venue ?? null,
+    scope: r.scope === 'titles_at_venue' ? 'titles_at_venue' : 'pair', decidedAt: r.decided_at,
+  };
+}
+
 export async function adminQueue(kind: CardKind | null = null, limit = 50): Promise<QueueCard[]> {
   const p_limit = Math.min(100, Math.max(1, Math.trunc(limit)));
   return arr<Raw>(await call('admin_queue', { p_kind: kind, p_limit })).map(mapCard);
+}
+
+/** Duplicate Guard history: automatic merges of the last 14 days and remembered "not the same" decisions. */
+export async function adminDupHistory(): Promise<DupHistoryRow[]> {
+  return arr<Raw>(await call('admin_queue', { p_kind: 'dup_history', p_limit: 100 })).map(mapHistory);
+}
+
+/** Undo an automatic merge; returns the survivor's id. */
+export async function adminUnmergeEvent(loser: string): Promise<string> {
+  return (await call('admin_unmerge_event', { p_loser: loser })) as string;
+}
+
+/** Forget a "not the same" decision so the pair is asked about again; true when something was forgotten. */
+export async function adminForgetNotDuplicate(a: string, b: string): Promise<boolean> {
+  return (await call('admin_forget_not_duplicate', { p_a: a, p_b: b })) === true;
 }
 
 /** Owner minutes over the rolling last 7 days (the weekly report's figure). A non-numeric reply throws; it never shows a fake 0. */
