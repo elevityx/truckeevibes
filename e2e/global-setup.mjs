@@ -28,7 +28,14 @@ export default async function globalSetup() {
     renameSync('out-main', 'out');
     rmSync('.next', { recursive: true, force: true });
     // The variant builds left their snapshot in public/data/; put the fixture snapshot back.
-    execSync('node --run snapshot', { stdio: 'inherit', env: { ...process.env, SNAPSHOT_FIXTURE: 'scripts/fixtures/snapshot-visual.json' } });
+    execSync('node --run snapshot', {
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        SNAPSHOT_FIXTURE: 'scripts/fixtures/snapshot-visual.json',
+        MANIFEST_FIXTURE: 'scripts/fixtures/event-pages-visual.json',
+      },
+    });
   }
   const servers = VARIANTS.map((v) => createOutServer(resolve(`out-${v.name}`)).listen(v.port, '127.0.0.1'));
   return async () => {

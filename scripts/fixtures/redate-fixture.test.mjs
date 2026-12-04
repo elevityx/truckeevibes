@@ -7,6 +7,28 @@ describe('redate-fixture (Lighthouse input)', () => {
     expect(dayShift('2026-10-15T13:04:00Z', Date.parse('2026-12-02T07:30:00Z'))).toBe(47); // 23:30 Dec 1 Pacific
     expect(dayShift('2026-10-15T13:04:00Z', Date.parse('2026-12-02T08:30:00Z'))).toBe(48); // 00:30 Dec 2 Pacific
   });
+  it('manifest fact dates shift like the snapshot; upcoming slug-only pages stay unchanged', () => {
+    const manifest = {
+      v: 1,
+      pages: [
+        { slug: 'a', pageState: 'upcoming' },
+        {
+          slug: 'b',
+          pageState: 'ended',
+          startsAt: '2026-10-17T07:00:00.000Z',
+          endsAt: null,
+          startDate: '2026-10-17',
+          endDate: '2026-10-18',
+        },
+      ],
+    };
+    const r = redate({ builtAt: '2026-10-15T13:04:00Z', events: [] }, { weekOf: '2026-10-15', picks: [] }, 47, manifest);
+    expect(r.manifest.pages[0]).toEqual({ slug: 'a', pageState: 'upcoming' });
+    expect(r.manifest.pages[1].startsAt).toBe('2026-12-03T07:00:00.000Z');
+    expect(r.manifest.pages[1].startDate).toBe('2026-12-03');
+    expect(r.manifest.pages[1].endDate).toBe('2026-12-04');
+  });
+
   it('moves builtAt, event times, all-day dates and the picks week by the same days, and nothing else', () => {
     const snap = {
       builtAt: '2026-10-15T13:04:00Z',

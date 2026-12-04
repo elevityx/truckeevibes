@@ -1,0 +1,255 @@
+{
+  "v": 1,
+  "pageTotal": 29,
+  "redirectTotal": 2,
+  "pageCapHit": false,
+  "redirectCapHit": false,
+  "pages": [
+    {
+      "slug": "example-free-show-aa0001",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-paid-night-aa0002",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-winter-fest-aa0003",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-time-tbd-aa0004",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-members-aa0005",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-no-school-aa0006",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-online-talk-aa0007",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-venue-only-aa0008",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-long-class-aa0009",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-script-aa0010",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-no-area-aa0011",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-july-show-aa0012",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-filler-aa0013",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-filler-aa0014",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-filler-aa0015",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-filler-aa0016",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-filler-aa0017",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-filler-aa0018",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-filler-aa0019",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-filler-aa0020",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-filler-aa0021",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-filler-aa0022",
+      "pageState": "upcoming"
+    },
+    {
+      "slug": "example-all-ages-aa0023",
+      "pageState": "upcoming"
+    },
+    {
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Manifest fact for example-ended-show-aa0101.",
+      "lat": 39.328,
+      "lng": -120.183,
+      "priceKind": "unknown",
+      "priceMin": null,
+      "priceMax": null,
+      "age": "unknown",
+      "url": "https://example.org/events/example-ended-show-aa0101",
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": "2026-12-03T05:00:00.000Z",
+      "venue": "Example Hall",
+      "address": "101 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "categories": [
+        "music"
+      ],
+      "slug": "example-ended-show-aa0101",
+      "pageState": "ended",
+      "title": "Example Ended Show",
+      "startsAt": "2026-12-03T03:00:00.000Z"
+    },
+    {
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Manifest fact for example-cancelled-aa0102.",
+      "lat": 39.328,
+      "lng": -120.183,
+      "priceKind": "unknown",
+      "priceMin": null,
+      "priceMax": null,
+      "age": "unknown",
+      "url": "https://example.org/events/example-cancelled-aa0102",
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "venue": "Example Venue",
+      "address": "102 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "categories": [
+        "community"
+      ],
+      "slug": "example-cancelled-aa0102",
+      "pageState": "cancelled",
+      "title": "Example Cancelled",
+      "startsAt": "2026-12-07T02:00:00.000Z"
+    },
+    {
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Manifest fact for example-cancelled-old-aa0103.",
+      "lat": 39.328,
+      "lng": -120.183,
+      "priceKind": "unknown",
+      "priceMin": null,
+      "priceMax": null,
+      "age": "unknown",
+      "url": "https://example.org/events/example-cancelled-old-aa0103",
+      "timeKnown": true,
+      "allDay": false,
+      "startDate": null,
+      "endDate": null,
+      "endsAt": null,
+      "venue": "Example Spot",
+      "address": "103 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "categories": [
+        "community"
+      ],
+      "slug": "example-cancelled-old-aa0103",
+      "pageState": "cancelled",
+      "title": "Example Cancelled Old",
+      "startsAt": "2026-12-01T02:00:00.000Z"
+    },
+    {
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Manifest fact for example-market-days-aa0104.",
+      "lat": 39.328,
+      "lng": -120.183,
+      "priceKind": "free",
+      "priceMin": null,
+      "priceMax": null,
+      "age": "unknown",
+      "url": null,
+      "timeKnown": true,
+      "allDay": true,
+      "startDate": "2026-12-04",
+      "endDate": "2026-12-07",
+      "endsAt": "2026-12-07T08:00:00.000Z",
+      "venue": "Example Market",
+      "address": "104 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "categories": [
+        "markets"
+      ],
+      "slug": "example-market-days-aa0104",
+      "pageState": "ended",
+      "title": "Example Market Days",
+      "startsAt": "2026-12-04T08:00:00.000Z"
+    },
+    {
+      "sources": [
+        "Example Source A"
+      ],
+      "summary": "Manifest fact for example-craft-fair-aa0105.",
+      "lat": 39.328,
+      "lng": -120.183,
+      "priceKind": "unknown",
+      "priceMin": null,
+      "priceMax": null,
+      "age": "unknown",
+      "url": "https://example.org/events/example-craft-fair-aa0105",
+      "timeKnown": true,
+      "allDay": true,
+      "startDate": "2026-12-02",
+      "endDate": "2026-12-04",
+      "endsAt": "2026-12-04T08:00:00.000Z",
+      "venue": "Example Fairgrounds",
+      "address": "105 Example St, Truckee, CA 96161",
+      "town": "Truckee",
+      "categories": [
+        "arts"
+      ],
+      "slug": "example-craft-fair-aa0105",
+      "pageState": "ended",
+      "title": "Example Craft Fair",
+      "startsAt": "2026-12-02T08:00:00.000Z"
+    },
+    {
+      "slug": "example-missing-aa0300",
+      "pageState": "upcoming"
+    }
+  ],
+  "redirects": [
+    {
+      "slug": "example-old-name-aa0201",
+      "redirectSlug": "example-free-show-aa0001"
+    },
+    {
+      "slug": "example-old-gone-aa0202",
+      "redirectSlug": "example-not-built-aa0299"
+    }
+  ]
+}

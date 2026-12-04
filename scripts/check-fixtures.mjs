@@ -1,5 +1,5 @@
 // V10: fixtures stay small and synthetic. ingest/fixtures/**: each file <= 64 KB, total <= 2 MB, no image files.
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 
 const ROOT = join(process.cwd(), 'ingest', 'fixtures');
@@ -27,6 +27,15 @@ if (existsSync(ROOT)) {
   }
 }
 if (total > MAX_TOTAL) errors.push(`fixtures total ${total} bytes exceeds 2 MB`);
+// SEO fixtures (S2) are checked only where scripts/fixtures/ exists (the real repo; the script's own tests run it in bare temp repos).
+const SEO_FIXTURES = existsSync(join(process.cwd(), 'scripts', 'fixtures'))
+  ? ['scripts/fixtures/snapshot-seo.json', 'scripts/fixtures/event-pages-seo.json']
+  : [];
+for (const rel of SEO_FIXTURES) {
+  const p = join(process.cwd(), rel);
+  if (!existsSync(p)) errors.push(`${rel}: missing`);
+  else if (!readFileSync(p, 'utf8').includes('example.org')) errors.push(`${rel}: must use example.org URLs`);
+}
 for (const e of errors) console.error(e);
 if (errors.length > 0) process.exit(1);
 console.log(`check-fixtures: ok (${total} bytes)`);
