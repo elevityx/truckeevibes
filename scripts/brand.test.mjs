@@ -133,6 +133,25 @@ describe('AC-R1b-CO3 wordmark notice', () => {
   });
 });
 
+const LINE1 = 'Everything happening around Truckee and North Lake Tahoe, on one list';
+const LINE2 = 'Music, art, kids, outdoors and nights out. Free, no account.';
+
+describe('AC-SEO-S1-07 share card', () => {
+  it('public/og/site.png exists at 1200x630 and <= 300 KiB', () => {
+    expect(existsSync(pub('og', 'site.png'))).toBe(true);
+    const b = readFileSync(pub('og', 'site.png'));
+    expect(b.subarray(1, 4).toString('latin1')).toBe('PNG');
+    expect([b.readUInt32BE(16), b.readUInt32BE(20)]).toEqual([1200, 630]);
+    expect(b.length).toBeLessThanOrEqual(300 * 1024);
+  });
+  it('render.tsx embeds the card lines and line 2 has no digit', () => {
+    const src = readFileSync(join(REPO_ROOT, 'scripts', 'brand', 'render.tsx'), 'utf8');
+    expect(src).toContain(LINE1);
+    expect(src).toContain(LINE2);
+    expect(/\d/.test(LINE2)).toBe(false);
+  });
+});
+
 describe('AC-S3-24 count face', () => {
   const names = nameRecords(woff2Table(join(REPO_ROOT, 'src/app/fonts/BricolageCount.woff2'), 'name'));
   it('AC-S3-24 the count face carries the OFL notice', () => {

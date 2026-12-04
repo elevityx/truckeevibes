@@ -1,14 +1,14 @@
-import type { Metadata } from 'next';
 import Footer from '@/components/layout/Footer';
 import Header from '@/components/layout/Header';
 import SourceGroups from '@/components/sources/SourceGroups';
 import { readBuildSnapshot } from '@/lib/data/snapshotFile';
+import { pageMeta } from '@/lib/seo/meta';
 
-export const metadata: Metadata = {
+export const metadata = pageMeta({
+  path: '/sources/',
   title: 'Sources | TruckeeVibes',
   description: 'The calendars TruckeeVibes reads, and which of them are included yet.',
-  alternates: { canonical: '/sources/' },
-};
+});
 
 // Server component: the snapshot rows are in the exported HTML (first paint); SourceGroups then reconciles with the live read.
 export default function SourcesPage() {

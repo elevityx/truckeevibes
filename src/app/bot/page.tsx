@@ -1,13 +1,13 @@
-import type { Metadata } from 'next';
 import Footer from '@/components/layout/Footer';
 import Header from '@/components/layout/Header';
 import { listNames, OWNER_DECISION_SOURCES, SCHEDULED_OWNER_DECISION_SOURCES } from '@/lib/ownerDecisionSources';
+import { pageMeta } from '@/lib/seo/meta';
 
-export const metadata: Metadata = {
+export const metadata = pageMeta({
+  path: '/bot/',
   title: 'About the TruckeeVibes crawler',
   description: 'What the TruckeeVibes bot fetches, how often, and how to ask us to stop.',
-  alternates: { canonical: '/bot/' },
-};
+});
 
 const mwf = (ua: 'bot' | 'curl') => OWNER_DECISION_SOURCES.filter((s) => s.ua === ua && s.frequency === 'mwf').map((s) => s.name);
 const weekly = (ua: 'bot' | 'curl') => OWNER_DECISION_SOURCES.filter((s) => s.ua === ua && s.frequency === 'weekly').map((s) => s.name);
