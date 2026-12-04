@@ -1,5 +1,5 @@
-// Duplicate Guard (#170) busy behavior against a running local Supabase stack (spec 4 S1 / 2.7, AC-S1-10; S2 adds the sweep and
-// deadlock cases). Run with `node --test scripts/dedupe-busy.dbtest.mjs` (NOT in package.json yet; S2 appends it to db:test:concurrency).
+// Duplicate Guard (#170) busy behavior against a running local Supabase stack (spec 4 S1 / 2.7, AC-S1-10; S2 adds the sweep busy
+// case and the two-session deadlock case, AC-S2-09). Run with `node --test scripts/dedupe-busy.dbtest.mjs` (also in `npm run db:test:concurrency`).
 // pgTAP cannot do this: separate sessions cannot see another session's uncommitted transaction, so fixtures here are COMMITTED
 // (random suffix per run; reruns on one local DB never collide, and no test asserts a global count).
 //
@@ -7,7 +7,7 @@
 // is held (busy), a held card row with the drain lock free (busy, not 55P03), the same for autopilot_undo, and the migration preamble
 // (a held drain lock makes the migration fail fast with 55P03 instead of waiting behind a table lock).
 //
-// Admin variant only: while another session holds the cluster drain lock 7311046001, an admin Merge and an admin Not the same
+// Admin variant (S1): while another session holds the cluster drain lock 7311046001, an admin Merge and an admin Not the same
 // (admin_decide_card on a possible_duplicate card) must answer `busy` (P0001) within ~5 s (their 5 s lock_timeout), never hang
 // or deadlock. Contexts: an aal2 password+totp admin (fixture auth.users + public.admins row), as in db-concurrency.dbtest.mjs.
 import { after, before, test } from 'node:test';
@@ -32,7 +32,10 @@ const mk = () => {
 const A = mk();    // holds the drain lock (stands in for the sweep / an ingest drain)
 const B = mk();    // the admin
 const obs = mk();  // committed fixtures and checks
-const clients = [A, B, obs];
+const S = mk();    // S2: runs the sweep
+const C = mk();    // S2: the second session of the deadlock case
+const E = mk();    // S2 A8-1: an admin edit holding a loser row while the sweep waits on it
+const clients = [A, B, obs, S, C, E];
 const q = (c, text, params) => c.query(text, params);
 
 before(async () => {
@@ -47,7 +50,7 @@ before(async () => {
   }
 });
 after(async () => {
-  for (const c of [A, B]) await q(c, 'rollback').catch(() => {});
+  for (const c of [A, B, S, C, E]) await q(c, 'rollback').catch(() => {});
   for (const c of clients) await c.end().catch(() => {});
 });
 
@@ -313,4 +316,206 @@ test('A4-2 the migration fails fast (55P03 after ~10 s) while the drain lock is 
   assert.ok(err, 'the migration must fail while the drain lock is held');
   assert.equal(err.code, '55P03', `expected lock_not_available, got ${err.code} ${err.message}`);
   assert.ok(ms >= 9000 && ms < 14000, `fail fast around the 10 s lock_timeout, took ${ms} ms`);
+});
+
+// ----------------------------------------------------------------------------------------------------------------------
+// S2 (AC-S2-09): the sweep answers {busy:true} and leaves last_run_at alone, for a held drain lock and for the two-session deadlock
+// ----------------------------------------------------------------------------------------------------------------------
+const SENTINEL = '2001-02-03 04:05:06+00';
+async function controlSnapshot() {
+  const { rows } = await q(obs, `select mode, last_run_at, last_result from private.dedupe_control where id`);
+  return rows[0];
+}
+async function setControl(mode, lastRunAt, lastResult = null) {
+  await q(obs, `update private.dedupe_control set mode = $1, last_run_at = $2, last_result = $3::jsonb`, [mode, lastRunAt, lastResult === null ? null : JSON.stringify(lastResult)]);
+}
+const lastRun = async () => (await q(obs, `select to_char(last_run_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') as t from private.dedupe_control where id`)).rows[0].t;
+
+test('AC-S2-09 sweep: while another session holds the drain lock the sweep answers {busy:true} at once and last_run_at is unchanged', async () => {
+  const before = await controlSnapshot();
+  await setControl('flag_only', SENTINEL);
+  try {
+    await holdDrainLock();
+    let res;
+    const t0 = Date.now();
+    try {
+      res = await q(S, 'select private.dedupe_sweep() as r');
+    } finally {
+      await q(A, 'rollback').catch(() => {});
+    }
+    assert.deepEqual(res.rows[0].r, { busy: true }, `the sweep must return {"busy": true}, got ${JSON.stringify(res.rows[0].r)}`);
+    assert.ok(Date.now() - t0 < BUSY_BUDGET_MS, 'a busy sweep never waits for the lock (pg_try_advisory_xact_lock)');
+    assert.equal(await lastRun(), '2001-02-03 04:05:06', 'a busy run leaves last_run_at untouched (the next hour retries)');
+  } finally {
+    await setControl(before.mode, before.last_run_at, before.last_result);
+  }
+});
+
+test('AC-S2-09 sweep control: with the drain lock free the sweep runs and records last_run_at', async () => {
+  const before = await controlSnapshot();
+  await setControl('flag_only', SENTINEL);
+  try {
+    const res = await q(S, 'select private.dedupe_sweep() as r');
+    assert.ok(!res.rows[0].r.busy, `a free lock must not report busy: ${JSON.stringify(res.rows[0].r)}`);
+    assert.equal(res.rows[0].r.mode, 'flag_only');
+    assert.notEqual(await lastRun(), '2001-02-03 04:05:06', 'a completed run records last_run_at');
+  } finally {
+    await setControl(before.mode, before.last_run_at, before.last_result);
+  }
+});
+
+let aPairSeq = 0;
+/** A committed A pair (same title, venue and exact start; the newer copy split into its own event) in mode `on`'s reach. */
+async function mkAPair(tag) {
+  // Fixtures share one set of coordinates, so two pairs on the same day with similar titles would join at ingest (sim >= 0.6) and the pair under test
+  // would not exist. Each pair gets a day of its own (never reused in this run) and four random words (a rerun on a used DB cannot collide either).
+  const day = 10 + (aPairSeq++ * 7 + Math.floor(Math.random() * 7)) % 45;
+  const w = () => `x${randomBytes(4).toString('hex')}`;
+  const title = `${w()} ${w()} ${w()} ${w()}`;
+  const venue = `Busy Sweep Venue ${tag} ${sfx} ${w()}`;
+  const start = (await q(obs, `select to_char((((now() at time zone 'America/Los_Angeles')::date + $1::int + time '19:00') at time zone 'America/Los_Angeles') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as t`, [day])).rows[0].t;
+  const end = (await q(obs, `select to_char(($1::timestamptz + interval '2 hours') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as t`, [start])).rows[0].t;
+  const item = (key) => ({ external_key: key, facts: {
+    address: '10069 Bridge St, Truckee, CA 96161', age: 'unknown', all_day: false, cancelled: false, categories: [], end_date: null, ends_at: end,
+    lat: 39.3291704, lng: -120.1843897, price_kind: 'unknown', price_max: null, price_min: null, start_date: null, starts_at: start,
+    ticket_url: null, time_known: true, title, town: null, url: `https://example.org/${randomBytes(6).toString('hex')}`, venue_name: venue } });
+  const keys = [`busy-${tag}-${sfx}-a`, `busy-${tag}-${sfx}-b`];
+  await q(obs, `select private.apply_items(s, gen_random_uuid(), 'test', $1::jsonb) from public.sources s where s.slug = 'truckee-chamber'`, [JSON.stringify(keys.map(item))]);
+  await q(obs, `select private.cluster_and_publish(500)`);
+  const ev = async (key) => (await q(obs, `select se.cluster_id as id from public.source_events se join public.sources s on s.id = se.source_id where s.slug = 'truckee-chamber' and se.external_key = $1`, [key])).rows[0].id;
+  const older = await ev(keys[0]);
+  assert.equal(await ev(keys[1]), older, 'fixture: ingest joins the two copies into one event (they are split next)');
+  // split the second copy into its own pending event, the first stays the older (what an older rule left behind)
+  await q(obs, `update public.events set created_at = now() - interval '2 days' where id = $1`, [older]);
+  const { rows } = await q(obs, `with se as (select x.* from public.source_events x join public.sources s on s.id = x.source_id where s.slug = 'truckee-chamber' and x.external_key = $1),
+      ne as (insert into public.events (region_id, title, summary, starts_at, ends_at, all_day, start_date, end_date, time_known, venue_id, area, price_kind, price_min, price_max, age, organizer_url, ticket_url, series_id, status, origin)
+        select private.region_id(), se.title, 'Details on the organizer''s site.', se.starts_at, se.ends_at, se.all_day, se.start_date, se.end_date, se.time_known, se.venue_id,
+               (select v.area from public.venues v where v.id = se.venue_id), se.price_kind, se.price_min, se.price_max, se.age, se.url, se.ticket_url, se.series_id, 'pending', 'ingest' from se
+        returning id),
+      up as (update public.source_events x set cluster_id = (select id from ne) from se where x.id = se.id returning x.id)
+      select (select id from ne) as id from up`, [keys[1]]);
+  const newer = rows[0].id;
+  await q(obs, `select private.recompute_event($1)`, [older]);
+  await q(obs, `select private.recompute_event($1)`, [newer]);
+  return { older, newer };
+}
+
+test('AC-S2-09 A2 deadlock: session C holds the loser row then asks for the drain lock while the sweep (holding it) waits for that row -> {busy:true}, last_run_at unchanged', async () => {
+  const before = await controlSnapshot();
+  const p = await mkAPair('deadlock');
+  await setControl('on', SENTINEL);
+  try {
+    // control: the pair really is an A pair the sweep would merge (mode on, nothing held)
+    await q(C, 'begin');
+    await q(C, 'select id from public.events where id = $1 for update', [p.newer]);   // C holds the loser row
+    const sPid = (await q(S, 'select pg_backend_pid() as pid')).rows[0].pid;
+    let settled = false;
+    const sweep = q(S, 'select private.dedupe_sweep() as r').then((r) => ({ ok: true, r: r.rows[0].r }), (err) => ({ err })).finally(() => { settled = true; });   // S: drain lock, then blocks on the loser row
+    let waiting = false;
+    for (let i = 0; i < 60 && !waiting && !settled; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      const { rows } = await q(obs, `select wait_event_type from pg_stat_activity where pid = $1`, [sPid]);
+      waiting = rows[0]?.wait_event_type === 'Lock';
+    }
+    // C now asks for the drain lock: a lock cycle (C: row -> drain lock; S: drain lock -> row)
+    const cLock = q(C, 'select pg_advisory_xact_lock($1)', [DRAIN_LOCK]).then(() => ({ ok: true }), (err) => ({ err }));
+    const t0 = Date.now();
+    const sOut = await sweep;
+    const ms = Date.now() - t0;
+    assert.ok(!sOut.err, `the sweep must not raise (deadlock_detected / lock_not_available are caught): ${sOut.err?.code} ${sOut.err?.message}`);
+    assert.deepEqual(sOut.r, { busy: true }, `the sweep must answer {"busy": true}, got ${JSON.stringify(sOut.r)} (waiting on the loser row: ${waiting})`);
+    assert.ok(waiting, 'the sweep must have been blocked on the loser row held by C (drain lock first, then the row)');
+    assert.ok(ms < 8000, `the sweep gives up within the lock timeout / deadlock detection, took ${ms} ms`);
+    assert.equal(await lastRun(), '2001-02-03 04:05:06', 'a busy run leaves last_run_at untouched');
+    const merged = (await q(obs, `select merged_into from public.events where id = $1`, [p.newer])).rows[0].merged_into;
+    assert.equal(merged, null, 'the sweep rolled back: the loser is not merged');
+    await cLock;   // C gets the lock once the sweep's transaction is gone (or was the victim); either way no hang
+  } finally {
+    await q(C, 'rollback').catch(() => {});
+    await q(S, 'rollback').catch(() => {});
+    await setControl(before.mode, before.last_run_at, before.last_result);
+  }
+});
+
+test('AC-S2-09 A2 control: with no competing session the same A pair is merged by a mode-on sweep', async () => {
+  const before = await controlSnapshot();
+  const p = await mkAPair('control');
+  await setControl('on', SENTINEL);
+  try {
+    const res = await q(S, 'select private.dedupe_sweep() as r');
+    assert.ok(!res.rows[0].r.busy, `a free lock must not report busy: ${JSON.stringify(res.rows[0].r)}`);
+    const merged = (await q(obs, `select merged_into from public.events where id = $1`, [p.newer])).rows[0].merged_into;
+    assert.equal(merged, p.older, 'the newer copy is merged into the older (rule:dedupe_guard)');
+    assert.notEqual(await lastRun(), '2001-02-03 04:05:06', 'a completed run records last_run_at');
+  } finally {
+    await setControl(before.mode, before.last_run_at, before.last_result);
+  }
+});
+
+// ----------------------------------------------------------------------------------------------------------------------
+// A8-1: a tier A pair is re-validated under row locks before the sweep auto-merges it. An admin edit that commits while the sweep waits
+// on the loser row (title locked, or the loser hidden) must win: the sweep acts on the refreshed pair, never on the pair it read earlier.
+// ----------------------------------------------------------------------------------------------------------------------
+/** Run a mode-on sweep in S that blocks on the loser's row (held by E, which applies `editSql` first), then E commits within 2 s. */
+async function sweepBehindAdminEdit(tag, editSql) {
+  await setControl('on', SENTINEL);
+  await q(S, 'select private.dedupe_sweep()');   // flush every pair a previous test left behind, so this run's counts are about p alone
+  const p = await mkAPair(tag);
+  await setControl('on', SENTINEL);
+  await q(E, 'begin');
+  await q(E, editSql, [p.newer]);   // E holds the loser row (uncommitted)
+  const sPid = (await q(S, 'select pg_backend_pid() as pid')).rows[0].pid;
+  let settled = false;
+  const sweep = q(S, 'select private.dedupe_sweep() as r').then((r) => ({ ok: true, r: r.rows[0].r }), (err) => ({ err })).finally(() => { settled = true; });
+  let waiting = false;
+  for (let i = 0; i < 60 && !waiting && !settled; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    const { rows } = await q(obs, `select wait_event_type from pg_stat_activity where pid = $1`, [sPid]);
+    waiting = rows[0]?.wait_event_type === 'Lock';
+  }
+  assert.ok(waiting, `fixture: the sweep must be blocked on the loser row held by E (it got there first and waits); it ${settled ? `already returned ${JSON.stringify(await sweep)}` : 'is still running'}`);
+  await q(E, 'commit');   // the admin's edit lands inside the sweep's 5 s lock wait
+  const out = await sweep;
+  assert.ok(!out.err, `the sweep must not raise: ${out.err?.code} ${out.err?.message}`);
+  return { p, out };
+}
+const pairCards = async (p) => (await q(obs, `select match, status from public.review_cards where kind = 'possible_duplicate'
+    and least(event_id, other_event_id) = least($1::uuid, $2::uuid) and greatest(event_id, other_event_id) = greatest($1::uuid, $2::uuid)`, [p.older, p.newer])).rows;
+const mergedInto = async (id) => (await q(obs, `select merged_into from public.events where id = $1`, [id])).rows[0].merged_into;
+
+test('A8-1 the loser gets its title locked while the sweep waits on its row: no merge, an F3 "title locked" card', async () => {
+  const before = await controlSnapshot();
+  try {
+    const { p, out } = await sweepBehindAdminEdit('a8lock',
+      `update public.events set title = title, locked_fields = array_append(locked_fields, 'title') where id = $1`);
+    assert.ok(!out.r.busy, `a 2 s row wait is not busy: ${JSON.stringify(out.r)}`);
+    assert.equal(out.r.merged, 0, `the sweep must not merge a pair whose loser got its title locked meanwhile: ${JSON.stringify(out.r)}`);
+    assert.equal(await mergedInto(p.newer), null, 'the loser is not merged');
+    assert.equal(await mergedInto(p.older), null, 'the survivor is not merged');
+    const cards = await pairCards(p);
+    assert.equal(cards.length, 1, `exactly one card on the pair, got ${JSON.stringify(cards)}`);
+    assert.equal(cards[0].status, 'open');
+    assert.equal(cards[0].match, 'same title and time \u00b7 title locked', `the card carries the refreshed tier F3 note, got ${cards[0].match}`);
+  } finally {
+    await q(E, 'rollback').catch(() => {});
+    await setControl(before.mode, before.last_run_at, before.last_result);
+  }
+});
+
+test('A8-1 the loser is hidden while the sweep waits on its row: no merge and no card', async () => {
+  const before = await controlSnapshot();
+  try {
+    const { p, out } = await sweepBehindAdminEdit('a8hide',
+      `update public.events set status = 'hidden', status_by_admin = true where id = $1`);
+    assert.ok(!out.r.busy, `a 2 s row wait is not busy: ${JSON.stringify(out.r)}`);
+    assert.equal(out.r.merged, 0, `the sweep must not merge a hidden loser: ${JSON.stringify(out.r)}`);
+    assert.equal(await mergedInto(p.newer), null, 'the hidden loser is not merged');
+    assert.equal(await mergedInto(p.older), null, 'the survivor is not merged');
+    assert.deepEqual(await pairCards(p), [], 'no card for a pair that is no longer a pair');
+    const st = (await q(obs, `select status from public.events where id = $1`, [p.newer])).rows[0].status;
+    assert.equal(st, 'hidden', 'the admin\'s hide stands');
+  } finally {
+    await q(E, 'rollback').catch(() => {});
+    await setControl(before.mode, before.last_run_at, before.last_result);
+  }
 });

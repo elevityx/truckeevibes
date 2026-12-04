@@ -28,7 +28,6 @@ export interface Facts {
 export interface Candidates {
   pending: Cand[]; region_rejects_7d: Cand[]; regex_only: Cand[];
   held_runs: { run_id: string; source: string; reasons: string[]; new: number; changed: number; gone_candidates: number }[];
-  dup_cards: { card_id: string; a: Cand; b: Cand }[];
 }
 
 type Sql = typeof sqlFn;
@@ -146,60 +145,6 @@ export async function buildFacts(deps: { sql: Sql }, since: Date, until: Date): 
     else if (r.status === 'rejected' && r.reject_reason === 'out_of_region') region_rejects_7d.push(c);
   }
 
-  const dupRows = await deps.sql<{
-    card_id: string;
-    a_id: string; a_title: string; a_starts_at: string; a_ends_at: string | null; a_venue: string | null; a_town: string | null;
-    a_organizer_url: string | null; a_ticket_url: string | null; a_confidence: number; a_created_at: string;
-    a_sources: string[] | null; a_source_ok: boolean;
-    b_id: string; b_title: string; b_starts_at: string; b_ends_at: string | null; b_venue: string | null; b_town: string | null;
-    b_organizer_url: string | null; b_ticket_url: string | null; b_confidence: number; b_created_at: string;
-    b_sources: string[] | null; b_source_ok: boolean;
-  }>(
-    `select c.id::text as card_id,
-            ea.id as a_id, ea.title as a_title, ea.starts_at as a_starts_at, ea.ends_at as a_ends_at,
-            va.name as a_venue, va.town as a_town, ea.organizer_url as a_organizer_url, ea.ticket_url as a_ticket_url,
-            ea.confidence as a_confidence, ea.created_at as a_created_at,
-            coalesce((select array_agg(distinct s.slug order by s.slug) from public.source_events se
-                        join public.sources s on s.id = se.source_id where se.cluster_id = ea.id), '{}') as a_sources,
-            exists (select 1 from public.source_events se join public.sources s on s.id = se.source_id
-                      join public.source_runs r on r.source_id = s.id
-                     where se.cluster_id = ea.id and r.status in ('ok','not_modified')
-                       and r.finished_at > now() - interval '48 hours') as a_source_ok,
-            eb.id as b_id, eb.title as b_title, eb.starts_at as b_starts_at, eb.ends_at as b_ends_at,
-            vb.name as b_venue, vb.town as b_town, eb.organizer_url as b_organizer_url, eb.ticket_url as b_ticket_url,
-            eb.confidence as b_confidence, eb.created_at as b_created_at,
-            coalesce((select array_agg(distinct s.slug order by s.slug) from public.source_events se
-                        join public.sources s on s.id = se.source_id where se.cluster_id = eb.id), '{}') as b_sources,
-            exists (select 1 from public.source_events se join public.sources s on s.id = se.source_id
-                      join public.source_runs r on r.source_id = s.id
-                     where se.cluster_id = eb.id and r.status in ('ok','not_modified')
-                       and r.finished_at > now() - interval '48 hours') as b_source_ok
-       from public.review_cards c
-       join public.events ea on ea.id = c.event_id
-       join public.events eb on eb.id = c.other_event_id
-       left join public.venues va on va.id = ea.venue_id
-       left join public.venues vb on vb.id = eb.venue_id
-      where c.kind = 'possible_duplicate' and c.status = 'open' and c.other_event_id is not null`,
-  );
-
-  const dup_cards: Candidates['dup_cards'] = [];
-  for (const row of dupRows) {
-    if (blocked.has(row.a_id) || blocked.has(row.b_id)) continue;
-    dup_cards.push({
-      card_id: row.card_id,
-      a: toCand({
-        id: row.a_id, title: row.a_title, starts_at: row.a_starts_at, ends_at: row.a_ends_at,
-        venue: row.a_venue, town: row.a_town, organizer_url: row.a_organizer_url, ticket_url: row.a_ticket_url,
-        confidence: row.a_confidence, sources: row.a_sources, source_ok_48h: row.a_source_ok, created_at: row.a_created_at,
-      }),
-      b: toCand({
-        id: row.b_id, title: row.b_title, starts_at: row.b_starts_at, ends_at: row.b_ends_at,
-        venue: row.b_venue, town: row.b_town, organizer_url: row.b_organizer_url, ticket_url: row.b_ticket_url,
-        confidence: row.b_confidence, sources: row.b_sources, source_ok_48h: row.b_source_ok, created_at: row.b_created_at,
-      }),
-    });
-  }
-
   const held_runs = await deps.sql<Candidates['held_runs'][number]>(
     `select h.run_id::text, s.slug as source, coalesce(h.summary->'reasons', '[]'::jsonb) as reasons,
             coalesce((h.summary->>'new')::int, 0) as new,
@@ -213,7 +158,7 @@ export async function buildFacts(deps: { sql: Sql }, since: Date, until: Date): 
     events: ev ?? { published: 0, pending: 0, rejected_24h: 0 },
   };
   const candidates: Candidates = {
-    pending, region_rejects_7d, regex_only, held_runs, dup_cards,
+    pending, region_rejects_7d, regex_only, held_runs,
   };
   return { facts, candidates };
 }
