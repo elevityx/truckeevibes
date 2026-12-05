@@ -53,7 +53,8 @@ export interface EventFacts {
  *  mention does not count. */
 export function isCancelledTitle(title: string): boolean {
   const t = title.trim();
-  return /^cancell?ed\s*[:|\-\u2013\u2014!(]/i.test(t)
+  return /^cancell?ed\s*[:!(]/i.test(t)
+    || /^cancell?ed\s+[|\-\u2013\u2014]/i.test(t)
     || /^CANCELL?ED\s+\S/.test(t)
     || /^[([]\s*cancell?ed\s*[)\]]/i.test(t)
     || /\s[:|\-\u2013\u2014]\s*cancell?ed\s*!?$/i.test(t)

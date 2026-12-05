@@ -3,7 +3,8 @@
 -- Dates read on the host's own page https://www.nevadacitychamber.com/nevada-city-events/victorian-christmas/ on 2026-12-04:
 -- "Sundays – Dec 6, 13, & 20, 2026 from 1:30 – 6pm; Wednesdays – Dec 9 & 16, 2026 from 5 – 9pm".
 -- curated_dates: one row per day. Data only; no function or grant changes. Idempotent.
--- Nevada City is outside the area boxes, so ingest rejects these rows as out_of_region; the owner-report publish is a separate data step.
+-- Nevada City is outside the area boxes, so ingest would reject these rows as out_of_region. The five rows were published on prod by the owner report
+-- (2026-12-05, status_by_admin = true, event_changes rule:owner_report; RCA_Victorian_Christmas_Cancelled), which recompute does not touch.
 
 do $$ begin
   if exists (select 1 from public.sources where slug = 'nevada-city-victorian-christmas') then return; end if;
@@ -21,7 +22,10 @@ do $$ begin
   if not exists (select 1 from public.sources where slug = 'nevada-city-victorian-christmas' and family = 'curated_dates' and class::text = 'community'
                   and allowed_hosts = array['www.nevadacitychamber.com'] and page_cap = 1 and cadence = '24h' and trust::text = 'auto' and not manual_only and not strict_auto
                   and enabled = (current_date < date '2026-12-21') and ingest_disposition::text = 'permitted'
-                  and terms_hash = encode(sha256(convert_to(config::text, 'UTF8')), 'hex')) then
+                  and terms_hash = encode(sha256(convert_to(config::text, 'UTF8')), 'hex')
+                  and config ->> 'title' = 'Nevada City Victorian Christmas'
+                  and config ->> 'url' = 'https://www.nevadacitychamber.com/nevada-city-events/victorian-christmas/'
+                  and config -> 'dates' = '[{"date":"2026-12-06","start":"13:30","end":"18:00"},{"date":"2026-12-09","start":"17:00","end":"21:00"},{"date":"2026-12-13","start":"13:30","end":"18:00"},{"date":"2026-12-16","start":"17:00","end":"21:00"},{"date":"2026-12-20","start":"13:30","end":"18:00"}]'::jsonb) then
     raise exception 'nevada_city_victorian_christmas_state';
   end if;
 end $$;
