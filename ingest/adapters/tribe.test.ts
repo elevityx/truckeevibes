@@ -2,7 +2,7 @@
 // Contract assumed: each adapter module exports `adapter: Adapter`; AdapterResult adds `filtered?: number`.
 import { describe, expect, it } from 'vitest';
 import { adapter } from './tribe';
-import { classifyObserver } from './common';
+import { classifyObserver, isCancelledTitle } from './common';
 import { DESC_SENTINEL, fakeNet, fakePolite, fixture, makeClock, SOURCE_EVENT_KEYS, source, text } from '../testing/fakes';
 import { createPoliteFetch } from '../core/politeFetch';
 import { classify } from '../core/classify';
@@ -347,5 +347,33 @@ describe('AC-B4-24 localTimes (NVDM fixed offset)', () => {
     const r = await adapter.fetch(offCtx());
     const race = r.items.find((i) => i.title === '15th Annual Leprechaun Race')!;
     expect(race.startsAt).toBe('2027-03-14T16:30:00Z');
+  });
+});
+
+// Victorian Christmas RCA (2026-12-04): IVGID retitled its cancelled trip "CANCELLED: Victorian Christmas In Nevada City"; Tribe REST has no
+// status field, so the title is the only signal. The item must reach ingest as cancelled (title unchanged).
+describe('tribe: a CANCELLED title marks the item cancelled', () => {
+  const ev = (id: number, title: string) => ({
+    id, url: `https://events.example.test/event/sample-${id}/`, title, all_day: false,
+    start_date: '2026-12-06 11:00:00', end_date: '2026-12-06 17:30:00', utc_start_date: '2026-12-06 19:00:00', utc_end_date: '2026-12-07 01:30:00',
+    cost: '', venue: { venue: 'Example Venue', address: '1 Sample Way', city: 'Truckee', geo_lat: 39.3, geo_lng: -120.1 },
+  });
+  it('IVGID shape: "CANCELLED: …" is cancelled; the same title without the prefix is not', async () => {
+    const net = fakePolite(() => ({ body: JSON.stringify({ events: [ev(9671, 'CANCELLED: Victorian Christmas In Nevada City'), ev(2, 'Victorian Christmas In Nevada City')] }) }));
+    const r = await adapter.fetch(ctx(net, cfg()));
+    const byKey = Object.fromEntries(r.items.map((i) => [i.externalKey, i]));
+    expect(byKey['9671'].cancelled).toBe(true);
+    expect(byKey['9671'].title).toBe('CANCELLED: Victorian Christmas In Nevada City');
+    expect(byKey['2'].cancelled).toBeUndefined();
+  });
+  it('isCancelledTitle: live prefix/suffix/bracket forms count; a title-case word with no separator or a mid-title mention does not', () => {
+    for (const t of ['CANCELLED: Trip', 'Canceled - Trip', 'Cancelled – Trip', 'CANCELED | Trip', '[Cancelled] Trip', '(CANCELED) Trip', 'Trip (Cancelled)', ' cancelled:Trip ',
+      'CANCELLED Never Felt Better', 'Cancelled (12/8 only) Truckee Trivia Tuesdays', 'Ikon Pass First Tracks presented by AG1 - Cancelled']) {
+      expect(isCancelledTitle(t), t).toBe(true);
+    }
+    for (const t of ['Cancelled Plans Comedy Night', 'Trip cancelled', 'Not Cancelled: A Play', 'Cancellation Policy Workshop', 'Victorian Christmas',
+      'Cancelled Plans', 'Not-Cancelled', 'Show-Cancelled Club', 'Canceled-out Night']) {
+      expect(isCancelledTitle(t), t).toBe(false);
+    }
   });
 });
