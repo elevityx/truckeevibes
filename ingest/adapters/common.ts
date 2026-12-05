@@ -47,6 +47,13 @@ export interface EventFacts {
   seriesUid?: string;
 }
 
+/** A host marks a called-off listing in its title ("CANCELLED: X", "Canceled - X", "[Cancelled] X", "X (CANCELLED)"); feeds without a
+ *  status field (Tribe REST, WordPress pages) have no other signal. A bare leading word with no separator ("Cancelled Plans") is not one. */
+export function isCancelledTitle(title: string): boolean {
+  const t = title.trim();
+  return /^cancell?ed\s*[:|\-\u2013\u2014!]/i.test(t) || /^[([]\s*cancell?ed\s*[)\]]/i.test(t) || /[([]\s*cancell?ed\s*[)\]]$/i.test(t);
+}
+
 /** Builds a `SourceEvent` from facts plus a description that is used for classification and then discarded. */
 export function makeEvent(f: EventFacts, description?: string): SourceEvent {
   const title = cleanTitle(plainText(f.title));
@@ -75,7 +82,7 @@ export function makeEvent(f: EventFacts, description?: string): SourceEvent {
   if (ageText) e.ageText = ageText;
   if (c.priceMin !== undefined) e.priceMin = c.priceMin;
   if (c.priceMax !== undefined) e.priceMax = c.priceMax;
-  if (f.cancelled) e.cancelled = true;
+  if (f.cancelled || isCancelledTitle(title)) e.cancelled = true;
   if (f.seriesUid) e.seriesUid = f.seriesUid;
   return e;
 }
