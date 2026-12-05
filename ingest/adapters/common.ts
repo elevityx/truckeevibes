@@ -47,11 +47,17 @@ export interface EventFacts {
   seriesUid?: string;
 }
 
-/** A host marks a called-off listing in its title ("CANCELLED: X", "Canceled - X", "[Cancelled] X", "X (CANCELLED)"); feeds without a
- *  status field (Tribe REST, WordPress pages) have no other signal. A bare leading word with no separator ("Cancelled Plans") is not one. */
+/** A host marks a called-off listing in its title. Live forms (2026-12-04): "CANCELLED: X" (IVGID), "CANCELLED X" (LibCal),
+ *  "Cancelled (12/8 only) X" (Alibi), "X - Cancelled" (Palisades), plus "[Cancelled] X" / "X (CANCELLED)". Feeds without a status field
+ *  (Tribe REST, RSS, WordPress pages) have no other signal. A title-case word with no separator ("Cancelled Plans …") or a mid-title
+ *  mention does not count. */
 export function isCancelledTitle(title: string): boolean {
   const t = title.trim();
-  return /^cancell?ed\s*[:|\-\u2013\u2014!]/i.test(t) || /^[([]\s*cancell?ed\s*[)\]]/i.test(t) || /[([]\s*cancell?ed\s*[)\]]$/i.test(t);
+  return /^cancell?ed\s*[:|\-\u2013\u2014!(]/i.test(t)
+    || /^CANCELL?ED\s+\S/.test(t)
+    || /^[([]\s*cancell?ed\s*[)\]]/i.test(t)
+    || /\s[:|\-\u2013\u2014]\s*cancell?ed\s*!?$/i.test(t)
+    || /[([]\s*cancell?ed\s*[)\]]$/i.test(t);
 }
 
 /** Builds a `SourceEvent` from facts plus a description that is used for classification and then discarded. */

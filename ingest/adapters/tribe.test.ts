@@ -366,11 +366,13 @@ describe('tribe: a CANCELLED title marks the item cancelled', () => {
     expect(byKey['9671'].title).toBe('CANCELLED: Victorian Christmas In Nevada City');
     expect(byKey['2'].cancelled).toBeUndefined();
   });
-  it('isCancelledTitle: separator, bracket and suffix forms count; a bare leading word or a mid-title mention does not', () => {
-    for (const t of ['CANCELLED: Trip', 'Canceled - Trip', 'Cancelled – Trip', 'CANCELED| Trip', '[Cancelled] Trip', '(CANCELED) Trip', 'Trip (Cancelled)', ' cancelled:Trip ']) {
+  it('isCancelledTitle: live prefix/suffix/bracket forms count; a title-case word with no separator or a mid-title mention does not', () => {
+    for (const t of ['CANCELLED: Trip', 'Canceled - Trip', 'Cancelled – Trip', 'CANCELED| Trip', '[Cancelled] Trip', '(CANCELED) Trip', 'Trip (Cancelled)', ' cancelled:Trip ',
+      'CANCELLED Never Felt Better', 'Cancelled (12/8 only) Truckee Trivia Tuesdays', 'Ikon Pass First Tracks presented by AG1 - Cancelled']) {
       expect(isCancelledTitle(t), t).toBe(true);
     }
-    for (const t of ['Cancelled Plans Comedy Night', 'Trip cancelled', 'Not Cancelled: A Play', 'Cancellation Policy Workshop', 'Victorian Christmas']) {
+    for (const t of ['Cancelled Plans Comedy Night', 'Trip cancelled', 'Not Cancelled: A Play', 'Cancellation Policy Workshop', 'Victorian Christmas',
+      'Cancelled Plans', 'Not-Cancelled', 'Show-Cancelled Club']) {
       expect(isCancelledTitle(t), t).toBe(false);
     }
   });
