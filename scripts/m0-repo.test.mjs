@@ -47,7 +47,7 @@ describe('AC-M0-11 /bot/ page content [build-time: needs `npm run build`]', () =
   const needles = [
     'TruckeeVibesBot/1.0 (+https://truckeevibes.com/bot/)',
     'takedown@truckeevibes.com',
-    '48 hours',
+    'within 2 days',
     'robots.txt',
     '1 request per second',
   ];

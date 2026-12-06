@@ -133,6 +133,9 @@ function tcpudDeps(over: { tabs?: string } = {}) {
 }
 
 describe('AC-B3A-14 tcpud-rec1 happy path', () => {
+  // The tcpud fixtures hold real Dec 2026 sessions; pin the clock so they never age out (the wall clock failed this on 2026-12-06).
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.parse('2026-11-30T20:00:00Z')); });
+  afterAll(() => { vi.useRealTimers(); });
   it('exit 0: robots once, catalog, getTabs, getItems, both groups; one ok submit with the youth sessions; within page_cap 12', async () => {
     const { deps, submit, httpLog, logs } = tcpudDeps();
     const code = await rec1Main(['tcpud-rec1'], deps);
