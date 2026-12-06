@@ -16,6 +16,8 @@ describe('bot page public copy', () => {
     'within 2 days',
     'Sites that block AI agents are never processed by an LLM',
     '6 seconds',
+    // Spec_Food_Drink_S3 AC22 (#192)
+    'About once a month we also open the venue page behind each weekly special we list (for example a Taco Tuesday), to check it is still offered. If the page no longer shows it, we stop listing it.',
   ]) {
     it(`contains "${phrase}"`, () => expect(text).toContain(phrase));
   }
