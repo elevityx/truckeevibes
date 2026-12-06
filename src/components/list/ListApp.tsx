@@ -140,7 +140,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   }, [mode, whenPage, now]);
 
   const heroHead =
-    head && (mode === 'when' && whenPage ? { title: head.title, lede: whenLede(whenPage, now) } : head);
+    head && (mode === 'when' && whenPage && now > 0 ? { title: head.title, lede: whenLede(whenPage, now) } : head);
 
   // The snapshot is already state; the live read only reconciles it. A retry (attempt > 0) always tries.
   useEffect(() => {
@@ -231,7 +231,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   // Build-time counts cover the full snapshot (first paint embeds at most 300 rows); live rows replace them. Unknown counts show nothing.
   const model = homeModel({ load, counts, liveSources, now });
   // Build counts cover the whole region; an area page counts its own rows.
-  const fromBuild = load.source === 'snapshot' && active === list && !area;
+  // SEO S8 recheck P2: a when page's build counts cover the whole region, not its window, so its rail counts its own rows.
+  const fromBuild = load.source === 'snapshot' && active === list && !area && mode !== 'when';
   const railCounts = useMemo(
     () => ({
       areas: fromBuild ? counts.areas : areaCounts(listEvents),
