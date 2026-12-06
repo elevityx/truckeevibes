@@ -12,6 +12,7 @@ export default defineConfig({
       'scripts/**/*.test.{mjs,ts}',
       'functions/**/*.test.ts',
       'widget/**/*.test.ts',
+      'workers/**/*.test.ts',
     ],
   },
 });

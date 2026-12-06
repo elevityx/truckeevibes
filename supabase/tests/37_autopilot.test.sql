@@ -457,6 +457,8 @@ select pg_temp.t($$private.run_notify('daily', 7) is not null$$, 'AC-M1-12 run_n
 select is(pg_temp.last_body(), '{"kind": "daily", "report": 7}', 'AC-M1-12 ... body {kind: daily, report: 7}');
 select pg_temp.t($$private.run_notify('autopilot_down', null, 'stuck') is not null$$, 'AC-M1-12 run_notify(''autopilot_down'', null, ''stuck'') queues');
 select is(pg_temp.last_body(), '{"kind": "autopilot_down", "reason": "stuck"}', 'AC-M1-12 ... body {kind: autopilot_down, reason: stuck}');
+select pg_temp.t($$private.run_notify('autopilot_down', null, 'takedown_stale') is not null$$, 'AC-T1-07 run_notify(''autopilot_down'', null, ''takedown_stale'') queues (the guards pass)');
+select is(pg_temp.last_body(), '{"kind": "autopilot_down", "reason": "takedown_stale"}', 'AC-T1-07 ... body {kind: autopilot_down, reason: takedown_stale}');
 select pg_temp.eq($$(select url || '|' || (headers ->> 'Authorization') from net.http_request_queue order by id desc limit 1)$$,
   'https://abcdefghijklmnop.supabase.test/functions/v1/weekly-email|Bearer local-test-bearer', 'AC-M1-12 ... to the pinned URL with the Vault bearer');
 create temp table q12b as select count(*) as n from net.http_request_queue;
@@ -465,9 +467,11 @@ select pg_temp.eq($$private.run_notify('daily', 0)$$, '<null>', 'AC-M1-12 daily 
 select pg_temp.eq($$private.run_notify('monthly')$$, '<null>', 'AC-M1-12 a bad kind -> null');
 select pg_temp.eq($$private.run_notify(null)$$, '<null>', 'AC-M1-12 a null kind -> null');
 select pg_temp.eq($$private.run_notify('autopilot_down', null, 'bored')$$, '<null>', 'AC-M1-12 a bad reason -> null');
+select pg_temp.eq($$private.run_notify('autopilot_down', null, 'bogus')$$, '<null>', 'AC-T1-07 reason bogus -> null (takedown_stale did not widen the list to everything)');
+select pg_temp.eq($$private.run_notify('autopilot_down', null, 'takedown_stale ')$$, '<null>', 'AC-T1-07 ''takedown_stale '' with a trailing space -> null');
 select pg_temp.eq($$private.run_notify('autopilot_down')$$, '<null>', 'AC-M1-12 autopilot_down without a reason -> null');
 select is((select count(*) from net.http_request_queue), (select n from q12b), 'AC-M1-12 ... and refused calls queue nothing');
-select is((select count(*) from net.http_request_queue) - (select n from q12), 4::bigint, 'AC-M1-12 exactly the 4 accepted calls queued a request');
+select is((select count(*) from net.http_request_queue) - (select n from q12), 5::bigint, 'AC-M1-12 exactly the 5 accepted calls queued a request (weekly, heartbeat, daily, stuck, takedown_stale)');
 
 -- AC-M1-11: submit, claim, mark -----------------------------------------------------------------------------------------------
 select pg_temp.x('postgres', $$select private.set_autopilot(false, null, 'pgTAP submit', 'conductor')$$);

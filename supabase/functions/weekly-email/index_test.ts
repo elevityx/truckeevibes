@@ -401,3 +401,92 @@ Deno.test('Coverage Gaps #71 the weekly email names budget alerts, not link-only
   assertStringIncludes(text, 'Source budget alerts, 7 days: 0');
   for (const part of [text, html]) assertFalse(part.includes('link-only by budget'));
 });
+
+// ---- Takedown T1 (#193, Spec_Takedown_Autopilot §T1 1.8, AC-T1-09) ----
+const TD_SUBJECT = 'TruckeeVibes: takedown@ mail not checked for 3 hours';
+const TD_BODY = 'The takedown@ mailbox has not been checked successfully for over 3 hours. Every message is in your Gmail, and waits in Cloudflare (kept 14 days) until the autopilot runs again.';
+const TD_STATUS_CHECK = 'Check: reply `vibes autopilot status` in any chat.';
+const SUN_1320_PST = '2026-12-06T21:20:00Z'; // 13:20 PST, 2026-12-06
+
+Deno.test('AC-T1-09 takedown_stale at 2026-12-06 13:20 PT: exact subject and text, key autopilot_down:takedown_stale:2026-12-06T13, 200 {sent:true}', async () => {
+  const handle = await load();
+  const f = dailyFake({ now: SUN_1320_PST });
+  const res = await handle(post({ kind: 'autopilot_down', reason: 'takedown_stale' }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { sent: true, kind: 'autopilot_down' });
+  assertEquals(f.sent.length, 1);
+  const s = f.sent[0];
+  assertEquals(s.body.subject, TD_SUBJECT);
+  assertEquals(s.body.text, `${TD_BODY}\n\n${TD_STATUS_CHECK}`);
+  assertStringIncludes(s.body.html, 'takedown@ mailbox has not been checked successfully for over 3 hours.');
+  assertEquals(s.headers.get('Idempotency-Key'), 'autopilot_down:takedown_stale:2026-12-06T13');
+  assertEquals(s.body.to, OWNER);
+});
+
+Deno.test('AC-T1-09 takedown_stale key pads a single-digit Pacific hour (09:05 PST -> T09) and a new hour is a new key', async () => {
+  const handle = await load();
+  const keys: string[] = [];
+  for (const now of ['2026-12-06T17:05:00Z', '2026-12-06T18:05:00Z']) { // 09:05 and 10:05 PST
+    const f = dailyFake({ now });
+    const res = await handle(post({ kind: 'autopilot_down', reason: 'takedown_stale' }), ENV, { ...f.deps, db: f.db });
+    assertEquals(res.status, 200);
+    keys.push(f.sent[0].headers.get('Idempotency-Key') ?? '');
+  }
+  assertEquals(keys, ['autopilot_down:takedown_stale:2026-12-06T09', 'autopilot_down:takedown_stale:2026-12-06T10']);
+});
+
+Deno.test('AC-T1-09 the three old reasons keep the date-only key autopilot_down:<Pacific date> at any hour (no_report sends the same day)', async () => {
+  const handle = await load();
+  for (const reason of ['no_report', 'failed', 'stuck']) {
+    const f = dailyFake({ now: SUN_1320_PST });
+    const res = await handle(post({ kind: 'autopilot_down', reason }), ENV, { ...f.deps, db: f.db });
+    assertEquals(res.status, 200, reason);
+    assertEquals(f.sent.length, 1, reason);
+    assertEquals(f.sent[0].headers.get('Idempotency-Key'), 'autopilot_down:2026-12-06', reason);
+  }
+  // Same day, takedown_stale first: the takedown key never collides with the date-only key.
+  const a = dailyFake({ now: SUN_1320_PST });
+  await handle(post({ kind: 'autopilot_down', reason: 'takedown_stale' }), ENV, { ...a.deps, db: a.db });
+  const b = dailyFake({ now: SUN_1320_PST });
+  await handle(post({ kind: 'autopilot_down', reason: 'no_report' }), ENV, { ...b.deps, db: b.db });
+  assertEquals(a.sent[0].headers.get('Idempotency-Key') === b.sent[0].headers.get('Idempotency-Key'), false);
+});
+
+Deno.test('AC-T1-09 takedown_stale with the budget refused -> 200 {skipped:budget}, no send, no sent flag', async () => {
+  const handle = await load();
+  const f = dailyFake({ now: SUN_1320_PST });
+  const reserves: string[] = [];
+  f.db.budgetReserve = (_cls: string, key: string) => { reserves.push(key); return Promise.resolve(false); };
+  const res = await handle(post({ kind: 'autopilot_down', reason: 'takedown_stale' }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body, { skipped: 'budget', kind: 'autopilot_down' });
+  assertFalse('sent' in body);
+  assertEquals(f.sent.length, 0);
+  assertEquals(reserves.length, 1);
+  assertStringIncludes(f.logs.join('\n'), 'budget');
+});
+
+Deno.test('AC-T1-09 reason bogus -> 400, nothing sent; takedown_stale without the bearer -> 401', async () => {
+  const handle = await load();
+  const f = dailyFake({ now: SUN_1320_PST });
+  const res = await handle(post({ kind: 'autopilot_down', reason: 'bogus' }), ENV, { ...f.deps, db: f.db });
+  assertEquals(res.status, 400);
+  assertEquals((await res.json()).error, 'bad_reason');
+  assertEquals(f.sent.length, 0);
+  const g = dailyFake({ now: SUN_1320_PST });
+  assertEquals((await handle(post({ kind: 'autopilot_down', reason: 'takedown_stale' }, 'nope'), ENV, { ...g.deps, db: g.db })).status, 401);
+  assertEquals(g.sent.length, 0);
+});
+
+Deno.test('AC-T1-09 takedown_stale keeps the owner address, API key and bearer out of logs and the response', async () => {
+  const handle = await load();
+  const f = dailyFake({ now: SUN_1320_PST });
+  const res = await handle(post({ kind: 'autopilot_down', reason: 'takedown_stale' }), ENV, { ...f.deps, db: f.db });
+  const text = await res.text();
+  const logged = f.logs.join('\n');
+  for (const secret of [OWNER, RESEND, CRON]) {
+    assertFalse(text.includes(secret));
+    assertFalse(logged.includes(secret));
+  }
+});
