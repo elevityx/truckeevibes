@@ -80,7 +80,7 @@ export default function FinderBar({
         value={text}
         maxLength={80}
         autoComplete="off"
-        placeholder={counts ? `Search ${counts.total} events` : 'Search events'}
+        placeholder={counts ? `Search ${counts.total} ${counts.total === 1 ? 'event' : 'events'}` : 'Search events'}
         aria-label="Search events"
         onChange={(e) => onText(e.target.value)}
       />
