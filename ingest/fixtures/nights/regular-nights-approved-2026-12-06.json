@@ -1,0 +1,62 @@
+[
+ {
+  "number": 3,
+  "venue": "Cottonwood Restaurant",
+  "town": "Truckee",
+  "name": "Thursday all-night happy hour",
+  "weekday": "thu",
+  "start_time": null,
+  "end_time": null,
+  "host_url": "https://www.cottonwoodrestaurant.com/happyhour",
+  "quote": "Thursdays, we don't bother stopping. It runs all night.",
+  "checked": "2026-12-06"
+ },
+ {
+  "number": 5,
+  "venue": "Uncorked Wine Bar & Shop (The Village at Palisades Tahoe)",
+  "town": "Olympic Valley",
+  "name": "Monday Night Glass Special",
+  "weekday": "mon",
+  "start_time": "15:00",
+  "end_time": "17:00",
+  "host_url": "https://www.palisadestahoe.com/events-and-activities/dining-and-apres/uncorked-wine-bar-and-shop",
+  "quote": "Buy one glass and receive 20% off your second. Purchase two glasses and save 10% on a bottle to-go.",
+  "checked": "2026-12-06"
+ },
+ {
+  "number": 6,
+  "venue": "Uncorked Wine Bar & Shop (The Village at Palisades Tahoe)",
+  "town": "Olympic Valley",
+  "name": "Wine Wednesday",
+  "weekday": "wed",
+  "start_time": "15:00",
+  "end_time": "17:00",
+  "host_url": "https://www.palisadestahoe.com/events-and-activities/dining-and-apres/uncorked-wine-bar-and-shop",
+  "quote": "Buy one flight at regular price and receive the second half-off. Purchase two flights and save 10% on a bottle to-go.",
+  "checked": "2026-12-06"
+ },
+ {
+  "number": 11,
+  "venue": "Tacos Jalisco (Truckee)",
+  "town": "Truckee",
+  "name": "Taco Tuesday",
+  "weekday": "tue",
+  "start_time": null,
+  "end_time": null,
+  "host_url": "https://authentictacosjalisco.com/traditional-mexican-food-near-me-2/",
+  "quote": "serves up the real deal every Tuesday ... Affordable Taco Tuesday specials",
+  "checked": "2026-12-06"
+ },
+ {
+  "number": 14,
+  "venue": "RMU Truckee (Rocky Mountain Underground)",
+  "town": "Truckee",
+  "name": "Bloody Sundays",
+  "weekday": "sun",
+  "start_time": null,
+  "end_time": null,
+  "host_url": "https://rmumtnculture.com/pages/rmu-truckee",
+  "quote": "Bloody Sundays: Served on Sundays only. Please allow extra wait time on items with food.",
+  "checked": "2026-12-06"
+ }
+]

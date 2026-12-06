@@ -1,0 +1,30 @@
+[
+ {
+  "number": 3,
+  "set": { "phrases": ["all night on Thursdays"] },
+  "why": "The approved name 'Thursday all-night happy hour' is not on the host page; its own words 'Nightly 4 to 6pm, all night on Thursdays.' are (read 2026-12-06)."
+ },
+ {
+  "number": 13,
+  "add": {
+   "number": 13,
+   "venue": "RMU Truckee",
+   "town": "Truckee",
+   "name": "$12 Burger Day",
+   "weekday": "sun",
+   "start_time": "12:00",
+   "end_time": "21:00",
+   "host_url": "https://rmumtnculture.com/pages/rmu-truckee",
+   "verify_url": "https://core.service.elfsight.com/p/boot/?page=https%3A%2F%2Frmumtnculture.com%2Fpages%2Frmu-truckee&w=87eb8b84-385b-4977-8059-82bf7110cb94",
+   "phrases": ["$12 Burger Day"],
+   "quote": "$12 Burger Day: MUST purchase a beverage. Dine in only. DOES NOT COME WITH FRIES!",
+   "checked": "2026-12-06"
+  },
+  "why": "Owner kept #13 (2026-12-06). The verify research dropped it after reading the page's other, disabled widget 7a1187f3; the live event calendar 87eb8b84 (status 1) still lists it as a weekly Sunday series, JS only, so it is checked on the Elfsight boot answer (robots Allow /p/*)."
+ },
+ {
+  "number": 14,
+  "set": { "venue": "RMU Truckee" },
+  "why": "Same venue name as Slice 2's RMU sources and #13; the label is unchanged."
+ }
+]
