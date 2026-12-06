@@ -45,7 +45,6 @@ export function WhenEmptyState({ range }: { range: string }) {
   return (
     <div className="state">
       <MessageCard title={`Nothing listed for ${range} yet`}>
-        <p>Nothing is coming up in the calendars we read for these dates.</p>
         <a className="btn" href="/">
           See everything coming up
         </a>
