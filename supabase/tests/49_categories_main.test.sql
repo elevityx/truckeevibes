@@ -60,7 +60,7 @@ select pg_temp.eq($$private.list_matches(null, null)$$, '{}', 'AC21 list_matches
 select pg_temp.eq($$private.main_list('{}'::text[], null)$$, 'other', 'AC21 main_list({}, null) is other');
 
 -- shape: immutable, search_path = '' and no EXECUTE for any role
-select pg_temp.eq($$(select string_agg(p.proname || ':' || p.provolatile || ':' || coalesce(p.proconfig::text, '-'), ',' order by p.proname)
+select pg_temp.eq($$(select string_agg(p.proname || ':' || p.provolatile::text || ':' || coalesce(p.proconfig::text, '-'), ',' order by p.proname)
                       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                      where n.nspname = 'private' and p.proname in ('main_list', 'list_matches'))$$,
   'list_matches:i:{"search_path=\"\""},main_list:i:{"search_path=\"\""}', 'AC21 both functions are immutable with search_path=""');

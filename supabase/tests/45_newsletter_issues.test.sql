@@ -780,7 +780,7 @@ select pg_temp.insert_issue('W-2027-02-01', 'weekly', '2027-02-01', '2027-02-08'
 -- three featured 21+ rows (distinct tags, so only a main cap can stop the third), one age-only Family row, and four mains of filler
 insert into public.events (id, region_id, slug, title, normalized_title, summary, starts_at, time_known, start_day, venue_id, area,
   status, published_at, featured, price_kind, age)
-select 'c1500000-0000-4000-8000-' || lpad(v.n::text, 12, '0')::text, r.id, 'nl-ev-c' || v.n, v.title, private.normalize_title(v.title), 'Nl fixture ' || v.n || '.',
+select ('c1500000-0000-4000-8000-' || lpad(v.n::text, 12, '0'))::uuid, r.id, 'nl-ev-c' || v.n, v.title, private.normalize_title(v.title), 'Nl fixture ' || v.n || '.',
        v.starts::timestamptz, v.tk, (v.starts::timestamptz at time zone 'America/Los_Angeles')::date, null, 'truckee', 'published', '2027-01-20 12:00:00+00', v.feat, v.price, v.age
   from public.regions r, (values
     (921, 'Late Show Alpha',   '2027-02-02 04:00:00+00', true,  true,  'paid', '21_plus'),
