@@ -270,8 +270,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
 
   // A3-6: the view comes from this page's own rows (the list, and the area on an area page), not the whole region.
   const view = chooseView({ load, empty, upcoming: listEvents.length, shown: shown.length });
-  // A3-5/A3-9: the home extras (empty-day filler, picks row, subscribe banner) belong to the unfiltered All list, never to an area page.
-  const homeAll = mode === 'home' && active === 'all' && nActive === 0;
+  // A3-5/A3-9: the home extras (empty-day filler, picks row, subscribe banner) belong to the unfiltered All list on home and list pages, never to an area or when page (S8).
+  const homeAll = (mode === 'home' || mode === 'list') && active === 'all' && nActive === 0;
   const whenRange =
     mode === 'when' && whenPage ? rangeLabel(...whenDays(whenPage, now, TZ)) : null;
   let body;

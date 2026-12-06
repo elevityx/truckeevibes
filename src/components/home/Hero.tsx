@@ -60,7 +60,7 @@ function Proof({ h, k, mode, ghost }: { h: HeroCounts; k: number; mode: 'desktop
   return (
     <p className={`proof ${mode === 'desktop' ? 'dsk' : 'phn'}`}>
       {n7El}, {nwEl}. {events(h.total)}
-      {last}
+      {mode === 'desktop' && last}
       {k > 0 && (
         <>
           {' from '}

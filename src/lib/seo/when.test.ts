@@ -25,16 +25,18 @@ function words(s: string): number {
 
 describe('AC-SEO-S8-01 whenDays and rangeLabel', () => {
   const origTz = process.env.TZ;
-  let localeSpy: ReturnType<typeof vi.spyOn> | undefined;
+  let localeSpy: { mockRestore(): void } | undefined;
+  const RealDTF = Intl.DateTimeFormat;
 
   beforeEach(() => {
     process.env.TZ = 'UTC';
-    localeSpy = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
-      locale: 'de-DE',
-      calendar: 'gregory',
-      numberingSystem: 'latn',
-      timeZone: process.env.TZ!,
-    } as Intl.ResolvedDateTimeFormatOptions);
+    // A non-ISO default locale: any Intl.DateTimeFormat built without an explicit locale formats as de-DE ("6.12.2026").
+    localeSpy = vi
+      .spyOn(Intl, 'DateTimeFormat')
+      .mockImplementation(function (loc?: string | string[], o?: Intl.DateTimeFormatOptions) {
+        return new RealDTF(loc ?? 'de-DE', o);
+      } as never);
+    expect(new Intl.DateTimeFormat(undefined, { timeZone: 'UTC' }).format(Date.UTC(2026, 11, 6))).toBe('6.12.2026');
   });
 
   afterEach(() => {

@@ -117,12 +117,14 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
       'http://127.0.0.1:4173/e/example-event-05/',
       'http://127.0.0.1:4173/music/',
       'http://127.0.0.1:4173/area/truckee/',
+      'http://127.0.0.1:4173/this-week/',
+      'http://127.0.0.1:4173/this-weekend/',
     ]);
     expect(rc.collect.settings?.preset ?? 'mobile').not.toBe('desktop');
     // SEO A2-6: assertMatrix. `.*` keeps the site-wide gates; `.*/e/.*` adds SEO = 1 (median) for event pages (AC-SEO-S3-20).
     expect(rc.assert.assertions).toBeUndefined();
     const m = rc.assert.assertMatrix;
-    expect(m.map((x) => x.matchingUrlPattern)).toEqual(['.*', '.*/e/.*', '.*/(music|area/truckee)/$']);
+    expect(m.map((x) => x.matchingUrlPattern)).toEqual(['.*', '.*/e/.*', '.*/(music|area/truckee|this-week|this-weekend)/$']);
     const all = m[0].assertions;
     expect(all['largest-contentful-paint']).toEqual(['warn', { maxNumericValue: 2500, aggregationMethod: 'median' }]) // warn: local median is 2.7-2.8 s (framework floor 2.4 s); see the PR description;
     expect(all['label-content-name-mismatch']).toEqual(['error', { minScore: 1 }]);
@@ -134,7 +136,7 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
     expect(new RegExp(m[1].matchingUrlPattern).test('http://127.0.0.1:4173/')).toBe(false);
     // AC-SEO-S5-09: the list and area pages also need SEO = 1.
     expect(m[2].assertions).toEqual({ 'categories:seo': ['error', { minScore: 1, aggregationMethod: 'median' }] });
-    for (const u of ['http://127.0.0.1:4173/music/', 'http://127.0.0.1:4173/area/truckee/']) expect(new RegExp(m[2].matchingUrlPattern).test(u)).toBe(true);
+    for (const u of ['http://127.0.0.1:4173/music/', 'http://127.0.0.1:4173/area/truckee/', 'http://127.0.0.1:4173/this-week/', 'http://127.0.0.1:4173/this-weekend/']) expect(new RegExp(m[2].matchingUrlPattern).test(u)).toBe(true);
     expect(new RegExp(m[2].matchingUrlPattern).test('http://127.0.0.1:4173/')).toBe(false);
   });
   it('check:repo includes the token check', () => expect(scripts['check:repo']).toContain('node scripts/build-tokens.mjs --check'));
@@ -168,8 +170,9 @@ describe('AC-R1a-15 pinned scripts, vitest include and the CI visual job', () =>
   it('AC-SEO-S3-17 PHONE360_WEBKIT matches every seo VC route name in visual.spec', () => {
     const visual = read('e2e', 'visual.spec.ts');
     const grep =
-      /VC (home(-open)?|event(-price|-noevent|-cancelled|-ended|-allday)?|notfound|music|area-truckee|area-thin)$|phone header B/;
-    for (const m of visual.matchAll(/name: '(event(?:-price|-noevent|-cancelled|-ended|-allday)?|notfound)'/g)) {
+      /VC (home(-open)?|event(-price|-noevent|-cancelled|-ended|-allday)?|notfound|music|area-truckee|area-thin|this-week|this-weekend)$|phone header B/;
+    expect(read('playwright.config.ts')).toContain(grep.source);
+    for (const m of visual.matchAll(/name: '(event(?:-price|-noevent|-cancelled|-ended|-allday)?|notfound|music|area-truckee|area-thin|this-week|this-weekend)'/g)) {
       expect(`VC ${m[1]}`).toMatch(grep);
     }
   });

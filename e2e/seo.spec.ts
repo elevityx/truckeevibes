@@ -368,6 +368,42 @@ test.describe('AC-SEO-S8-05 when pages refresh title, lede and rows from the clo
   }
 });
 
+test.describe('AC-SEO-S8-05 live rows are cut to the window (main fixture: the live read returns every fixture event)', () => {
+  test.use({ baseURL: process.env.PW_BASE_URL ?? 'http://127.0.0.1:4173' });
+  const drowSlugs = (h: string) => [...h.matchAll(/<a class="drow[^"]*" href="(\/e\/[^"]+\/)"/g)].map((m) => m[1]).sort();
+
+  for (const path of ['/this-week/', '/this-weekend/']) {
+    test(`${path} after the live read shows only the window's rows (same as the build's first paint)`, async ({ page, request }) => {
+      // Thu 2026-10-15 08:00 PT: the same windows as the build (06:04 PT), so the first paint is the expected set.
+      await page.clock.install({ time: new Date('2026-10-15T15:00:00Z') });
+      const built = drowSlugs(await (await request.get(path)).text());
+      expect(built.length).toBeGreaterThan(0);
+      const live = page.waitForResponse((r) => r.url().includes('/__sb/') && r.url().includes('list_events'));
+      await page.goto(path);
+      await page.waitForSelector('.lp[data-hydrated="1"]');
+      await live;
+      await page.clock.runFor(500);
+      await expect
+        .poll(async () => (await page.locator('.days a.drow').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).sort())
+        .toEqual(built);
+      // The whole fixture holds 35 events; the window holds fewer.
+      expect(built.length).toBeLessThan(35);
+    });
+  }
+
+  test('/this-weekend/ on a later clock: title and lede move to the next weekend, old rows are hidden, the when empty state shows', async ({ page }) => {
+    // Mon 2026-10-19 09:00 PT: the next weekend is Oct 23–25; the fixture's next weekend rows decide the list, never last weekend's.
+    await page.clock.install({ time: new Date('2026-10-19T16:00:00Z') });
+    await page.goto('/this-weekend/');
+    await page.waitForSelector('.lp[data-hydrated="1"]');
+    await page.clock.runFor(500);
+    await expect(page.locator('.hero-cur .lede')).toContainText('Oct 23–25');
+    await expect.poll(() => page.title()).toBe('Events in Truckee this weekend (Oct 23–25) | TruckeeVibes');
+    const days = await page.locator('.days .dayh h2 .dsk').allTextContents();
+    for (const d of days) expect(d).toMatch(/^(Today · Monday, Oct 19|Friday, Oct 23|Saturday, Oct 24|Sunday, Oct 25)$/) // Today = a multi-day event already under way;
+  });
+});
+
 test.describe('AC-SEO-S8-06 proof, footer, and when-page chrome', () => {
   test.use({ baseURL: process.env.PW_BASE_URL ?? 'http://127.0.0.1:4173' });
 
