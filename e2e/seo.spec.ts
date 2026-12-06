@@ -414,7 +414,8 @@ test.describe('AC-SEO-S8-06 proof, footer, and when-page chrome', () => {
     await page.waitForTimeout(250);
   }
 
-  test('S8 home proof links to when pages (desktop)', async ({ page }) => {
+  test('S8 home proof links to when pages (desktop)', async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('desktop'), 'desktop proof line only');
     await ready(page, '/');
     const proof = page.locator('.proof.dsk');
     await expect(proof.locator('a[href="/this-week/"]')).toBeVisible();
@@ -436,7 +437,7 @@ test.describe('AC-SEO-S8-06 proof, footer, and when-page chrome', () => {
     await expect(foot.locator('a[href="/this-weekend/"]')).toHaveText('This weekend');
   });
 
-  test('S8 when page: no When pills, crumb, tiles navigate, title survives Back', async ({ page }) => {
+  test('S8 when page: no When pills, crumb, tiles navigate, title survives Back', async ({ page }, info) => {
     await page.clock.install({ time: new Date('2026-12-07T17:00:00.000Z') });
     await page.goto(`${SEO}/this-week/`);
     await page.waitForSelector('.lp[data-hydrated="1"]');
@@ -446,7 +447,8 @@ test.describe('AC-SEO-S8-06 proof, footer, and when-page chrome', () => {
     await expect(page.locator('.nl-banner')).toHaveCount(0);
     await expect(page.locator('.card.pick')).toHaveCount(0);
     const titleBefore = await page.title();
-    await page.locator('aside.rail label').first().click();
+    // The rail is desktop only; on phone the filter comes from the URL alone (the when page hides the When button, so the panel is closed).
+    if (info.project.name.startsWith('desktop')) await page.locator('aside.rail label').first().click();
     await page.evaluate(() => {
       history.pushState(null, '', '/this-week/?area=truckee');
       window.dispatchEvent(new PopStateEvent('popstate'));
