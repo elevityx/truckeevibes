@@ -103,3 +103,13 @@ describe('adult_signal and categories.sort twins (#192)', () => {
     expect(body).toMatch(/search_path\s*=\s*''/);
   });
 });
+
+describe('main-list-cases.json is the SSOT for pgTAP 49 (#192)', () => {
+  const cases = JSON.parse(readFileSync(join(REPO_ROOT, 'scripts', 'fixtures', 'main-list-cases.json'), 'utf8'));
+  const T49 = readFileSync(join(REPO_ROOT, 'supabase', 'tests', '49_categories_main.test.sql'), 'utf8');
+  it('has at least 20 rows', () => expect(cases.length).toBeGreaterThanOrEqual(20));
+  it('every row appears in 49_categories_main.test.sql as (\'<name>\', \'{cats}\', \'<age>\', \'<main>\', \'{matches}\')', () => {
+    for (const c of cases) expect(T49, c.name).toContain(`('${sq(c.name)}', '{${c.categories.join(',')}}', '${c.age}', '${c.main}', '{${c.matches.join(',')}}')`);
+  });
+  it('the SQL case count assertion equals the row count', () => expect(T49).toContain(`'AC21 the case table has all ${cases.length} rows of main-list-cases.json'`));
+});

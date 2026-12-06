@@ -568,17 +568,25 @@ select is((select status || '|' || skip_reason from private.nl_issues where code
 -- AC-N2-09 monthly: golden spread, properties, sent-weekly exclusion (ordinary before lock only)
 -- ---------------------------------------------------------------------------------------------------------------------
 select is(pg_temp.select_ids('M-2027-01'), pg_temp.exp('spread'), 'AC-N2-09 spread equals expected.spread (rank order)');
+-- #192 (AC22): mains come from private.main_list over the event's own age; wrapped so a missing function fails one assertion, not the file
+create function pg_temp.main_of(c text[], a text) returns text language plpgsql as $$
+begin return private.main_list(c, a); exception when others then return '<ERR:' || sqlstate || '>'; end $$;
+create function pg_temp.has_family(c text[], a text) returns boolean language plpgsql as $$
+begin return 'family' = any(private.list_matches(c, a)); exception when others then return false; end $$;
 create temp table t_sp as
-  select s.event_id, s.rank, c.cats, c.town, c.venue_id, c.start_day, c.price_kind
-    from private.nl_select(pg_temp.iid('M-2027-01')) s join private.nl_candidates(pg_temp.iid('M-2027-01')) c on c.event_id = s.event_id;
+  select s.event_id, s.rank, c.cats, c.town, c.venue_id, c.start_day, c.price_kind, e.age, pg_temp.main_of(c.cats, e.age) as main
+    from private.nl_select(pg_temp.iid('M-2027-01')) s join private.nl_candidates(pg_temp.iid('M-2027-01')) c on c.event_id = s.event_id
+    join public.events e on e.id = c.event_id;
 select is((select count(*)::int from t_sp), 12, 'AC-N2-09 monthly target 12');
 select is((select count(distinct event_id)::int from t_sp), 12, 'AC-N2-09 no event twice');
-select ok((select coalesce(max(n), 0) <= 2 from (select count(*) n from t_sp, unnest(cats) cat group by cat) x), 'AC-N2-09 ≤ 2 per category');
+select ok((select coalesce(max(n), 0) <= 2 from (select count(*) n from t_sp where main <> 'other' group by main) x), 'AC22 ≤ 2 per non-other main');
+select is((select count(*)::int from t_sp where main like '<ERR%'), 0, 'AC22 every picked row has a main (private.main_list answers)');
+select ok((select coalesce(max(n), 0) <= 2 from (select count(*) n from t_sp, unnest(cats) cat where main = 'other' group by cat) x), 'AC22 ≤ 2 per tag among the other-main picks');
 select ok((select coalesce(max(n), 0) <= 2 from (select count(*) n from t_sp where venue_id is not null group by venue_id) x), 'AC-N2-09 ≤ 2 per venue');
 select ok((select coalesce(max(n), 0) <= 4 from (select count(*) n from t_sp group by to_char(start_day, 'IYYY-IW')) x), 'AC-N2-09 ≤ 4 per ISO week');
-select ok((select count(distinct cat) >= 3 from t_sp, unnest(cats) cat), 'AC-N2-09 ≥ 3 categories');
+select ok((select count(distinct main) >= 3 from t_sp where main <> 'other'), 'AC22 ≥ 3 distinct non-other mains');
 select ok((select count(distinct town) >= 2 from t_sp), 'AC-N2-09 ≥ 2 towns');
-select ok(exists (select 1 from t_sp where cats && '{kids,family}'), 'AC-N2-09 ≥ 1 Kids/Family');
+select ok(exists (select 1 from t_sp where pg_temp.has_family(cats, age)), 'AC22 ≥ 1 row whose list_matches contains family');
 select ok(exists (select 1 from t_sp where price_kind = 'free'), 'AC-N2-09 ≥ 1 Free');
 select pg_temp.insert_issue('W-2026-11-30', 'weekly', '2026-11-30', '2026-12-07', 'sent');
 insert into private.nl_sent_snapshots (issue_id, view, materialized_at, finalized_at)
@@ -732,6 +740,77 @@ select is((select jsonb_agg(d -> 'demand' order by d ->> 'date') from t_bp2, jso
   'N2a-2 sent W-2026-12-07 omitted from the daily demand');
 select is((select jsonb_object_agg(m ->> 'month', m -> 'demand') from t_bp2, jsonb_array_elements(j -> 'months') m), '{"2026-12":152,"2027-01":139}'::jsonb,
   'N2a-2 sent W-2026-12-07 omitted from the month demand (156 − 4)');
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- #192 AC22: nl_sel_fits caps a list-main event by its main only; an 'other' event keeps a per-tag cap among picked 'other' rows
+-- (a hand-built pg_temp.nl_sel: the function only reads this working table)
+-- ---------------------------------------------------------------------------------------------------------------------
+drop table if exists pg_temp.nl_sel;
+create temp table nl_sel (event_id uuid, cats text[], venue_id uuid, start_day date, picked boolean, hidden boolean, main text, age text);
+create function pg_temp.fid(n int) returns uuid language sql as $$ select ('c1500000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
+insert into nl_sel (event_id, cats, venue_id, start_day, picked, hidden, main, age) values
+  (pg_temp.fid(901), '{food-drink,music,nightlife}', null, '2027-02-02', true,  false, 'music',      'unknown'),
+  (pg_temp.fid(902), '{food-drink,music,nightlife}', null, '2027-02-02', true,  false, 'music',      'unknown'),
+  (pg_temp.fid(903), '{food-drink,music,nightlife}', null, '2027-02-03', false, false, 'music',      'unknown'),
+  (pg_temp.fid(904), '{food-drink,kids,family,outdoors}', null, '2027-02-03', false, false, 'kids',  'unknown'),
+  (pg_temp.fid(905), '{food-drink}',                 null, '2027-02-03', false, false, 'food-drink', 'unknown'),
+  (pg_temp.fid(906), '{food-drink,nightlife}',       null, '2027-02-03', false, false, 'food-drink', 'unknown'),
+  (pg_temp.fid(907), '{food-drink}',                 null, '2027-02-04', false, false, 'food-drink', 'unknown'),
+  (pg_temp.fid(908), '{community}',                  null, '2027-02-04', true,  false, 'other',      'unknown'),
+  (pg_temp.fid(909), '{community}',                  null, '2027-02-04', true,  false, 'other',      'unknown'),
+  (pg_temp.fid(910), '{community}',                  null, '2027-02-04', false, false, 'other',      'unknown'),
+  (pg_temp.fid(911), '{learning}',                   null, '2027-02-04', false, false, 'other',      'unknown');
+select pg_temp.eq(format($$private.nl_sel_fits(false, %L)$$, pg_temp.fid(903)), 'false', 'AC22 a third band (main music, two music picked) does not fit');
+select pg_temp.eq(format($$private.nl_sel_fits(false, %L)$$, pg_temp.fid(904)), 'true',  'AC22 a pancake breakfast (main kids) still fits after two {food-drink,music,nightlife} bands');
+select pg_temp.eq(format($$private.nl_sel_fits(false, %L)$$, pg_temp.fid(905)), 'true',  'AC22 a paint & sip (main food-drink) still fits after two bars bands');
+select pg_temp.eq(format($$private.nl_sel_fits(false, %L)$$, pg_temp.fid(906)), 'true',  'AC22 a trivia night {food-drink,nightlife} (main food-drink) still fits: a nightlife tag on two bands does not block it');
+update nl_sel set picked = true where event_id in (pg_temp.fid(905), pg_temp.fid(906));
+select pg_temp.eq(format($$private.nl_sel_fits(false, %L)$$, pg_temp.fid(907)), 'false', 'AC22 a third food-drink main does not fit once two are picked');
+select pg_temp.eq(format($$private.nl_sel_fits(false, %L)$$, pg_temp.fid(910)), 'false', 'AC22 three community-only events cap at 2 (per-tag cap among picked other rows)');
+select pg_temp.eq(format($$private.nl_sel_fits(false, %L)$$, pg_temp.fid(911)), 'true',  'AC22 a class {learning} (other) still fits');
+drop table pg_temp.nl_sel;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- #192 AC23: nl_candidates keeps its merged 12-column signature; nl_select reads age from public.events
+-- ---------------------------------------------------------------------------------------------------------------------
+select is(pg_get_function_result('private.nl_candidates(uuid)'::regprocedure),
+  'TABLE(event_id uuid, base integer, buzz integer, score integer, cats text[], town text, venue_id uuid, starts_at timestamp with time zone, start_day date, price_kind text, excluded text, reason text)',
+  'AC23 private.nl_candidates keeps its 12-column result (no age)');
+select pg_temp.insert_issue('W-2027-02-01', 'weekly', '2027-02-01', '2027-02-08', 'planned');
+-- three featured 21+ rows (distinct tags, so only a main cap can stop the third), one age-only Family row, and four mains of filler
+insert into public.events (id, region_id, slug, title, normalized_title, summary, starts_at, time_known, start_day, venue_id, area,
+  status, published_at, featured, price_kind, age)
+select 'c1500000-0000-4000-8000-' || lpad(v.n::text, 12, '0')::text, r.id, 'nl-ev-c' || v.n, v.title, private.normalize_title(v.title), 'Nl fixture ' || v.n || '.',
+       v.starts::timestamptz, v.tk, (v.starts::timestamptz at time zone 'America/Los_Angeles')::date, null, 'truckee', 'published', '2027-01-20 12:00:00+00', v.feat, v.price, v.age
+  from public.regions r, (values
+    (921, 'Late Show Alpha',   '2027-02-02 04:00:00+00', true,  true,  'paid', '21_plus'),
+    (922, 'Late Show Bravo',   '2027-02-02 05:00:00+00', true,  true,  'paid', '21_plus'),
+    (923, 'Late Show Charlie', '2027-02-02 06:00:00+00', true,  true,  'paid', '21_plus'),
+    (924, 'Open Play Hour',    '2027-02-03 20:00:00+00', false, false, 'paid', 'all_ages'),
+    (925, 'Filler Music One',    '2027-02-04 20:00:00+00', true, false, 'paid', 'unknown'), (926, 'Filler Music Two',    '2027-02-04 21:00:00+00', true, false, 'paid', 'unknown'),
+    (927, 'Filler Music Three',  '2027-02-04 22:00:00+00', true, false, 'paid', 'unknown'), (928, 'Filler Art One',      '2027-02-05 20:00:00+00', true, false, 'paid', 'unknown'),
+    (929, 'Filler Art Two',      '2027-02-05 21:00:00+00', true, false, 'paid', 'unknown'), (930, 'Filler Art Three',    '2027-02-05 22:00:00+00', true, false, 'paid', 'unknown'),
+    (931, 'Filler Trail One',    '2027-02-06 20:00:00+00', true, false, 'paid', 'unknown'), (932, 'Filler Trail Two',    '2027-02-06 21:00:00+00', true, false, 'paid', 'unknown'),
+    (933, 'Filler Trail Three',  '2027-02-06 22:00:00+00', true, false, 'paid', 'unknown'), (934, 'Filler Supper One',   '2027-02-07 20:00:00+00', true, false, 'free', 'unknown'),
+    (935, 'Filler Supper Two',   '2027-02-07 21:00:00+00', true, false, 'paid', 'unknown'), (936, 'Filler Supper Three', '2027-02-07 22:00:00+00', true, false, 'paid', 'unknown')
+  ) v(n, title, starts, tk, feat, price, age)
+ where r.slug = 'truckee';
+insert into public.event_categories (event_id, category) values
+  ('c1500000-0000-4000-8000-000000000921', 'nightlife'), ('c1500000-0000-4000-8000-000000000922', 'community'), ('c1500000-0000-4000-8000-000000000923', 'learning'),
+  ('c1500000-0000-4000-8000-000000000925', 'music'), ('c1500000-0000-4000-8000-000000000926', 'music'), ('c1500000-0000-4000-8000-000000000927', 'music'),
+  ('c1500000-0000-4000-8000-000000000928', 'arts'),  ('c1500000-0000-4000-8000-000000000929', 'arts'),  ('c1500000-0000-4000-8000-000000000930', 'arts'),
+  ('c1500000-0000-4000-8000-000000000931', 'outdoors'), ('c1500000-0000-4000-8000-000000000932', 'outdoors'), ('c1500000-0000-4000-8000-000000000933', 'outdoors'),
+  ('c1500000-0000-4000-8000-000000000934', 'food-drink'), ('c1500000-0000-4000-8000-000000000935', 'food-drink'), ('c1500000-0000-4000-8000-000000000936', 'food-drink');
+select pg_temp.clock('2027-01-30 13:00:00+00');
+create temp table t_a23 as
+  select s.event_id, pg_temp.main_of(c.cats, e.age) as main, e.age, c.cats
+    from private.nl_select(pg_temp.iid('W-2027-02-01')) s join private.nl_candidates(pg_temp.iid('W-2027-02-01')) c on c.event_id = s.event_id
+    join public.events e on e.id = c.event_id;
+select is((select count(*)::int from t_a23 where age = '21_plus'), 2, 'AC23 a pure 21+ row has main 21-plus and is capped as a list main (2 of 3 picked, though their tags differ)');
+select is((select min(main) from t_a23 where age = '21_plus' and cats = '{nightlife}'), '21-plus', 'AC23 {nightlife}, 21_plus has main 21-plus');
+select ok(exists (select 1 from t_a23 where event_id = 'c1500000-0000-4000-8000-000000000924'),
+  'AC23 an age-only Family row ({}, all_ages) satisfies the Kids/Family need');
+select ok((select count(*) <= 7 from t_a23), 'AC23 the weekly target of 7 still holds');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-N2-16 cron row; AC-X-02 anon denied

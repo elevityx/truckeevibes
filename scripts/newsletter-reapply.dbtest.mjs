@@ -17,7 +17,7 @@ const mk = () => new pg.Client({
 });
 const dir = join(REPO_ROOT, 'supabase', 'migrations');
 const nlFiles = readdirSync(dir)
-  .filter((f) => /^20261202000[123]00_newsletter/.test(f))
+  .filter((f) => /^20261202000[123]00_newsletter/.test(f) || f === '20261206000100_categories_main.sql')   // #192: replay it last, so nl_select/nl_sel_fits keep their main-aware bodies
   .sort();
 const SQL = nlFiles.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n\n');
 
@@ -267,5 +267,20 @@ test('(c) AC-X-01 upgrade from b3c1328: no newsletter objects, apply twice; cata
     assert.deepEqual(await catalogSnap(c), clean, 'upgrade catalog stable on re-apply');
     assert.deepEqual(await cronSnapExceptNewsletter(c), cronBefore, 'pre-existing cron jobs unchanged');
     await assertGrantsAndCron(c, { requireSeed: false, n2: N2 });
+  });
+});
+
+test('(d) #192 AC24: replaying the newsletter migrations through 20261206000100 keeps nl_select/nl_sel_fits main-aware and nl_candidates at 12 columns', async () => {
+  assert.ok(nlFiles.includes('20261206000100_categories_main.sql'), '20261206000100_categories_main.sql is in the replay list');
+  await inTx(async (c) => {
+    await c.query(SQL);
+    const r = await c.query(`select p.proname, p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'private' and p.proname in ('nl_select', 'nl_sel_fits')`);
+    const src = Object.fromEntries(r.rows.map((x) => [x.proname, x.prosrc]));
+    assert.match(src.nl_select, /private\.main_list\(/, 'nl_select computes main through private.main_list');
+    assert.match(src.nl_sel_fits, /\.main\b/, 'nl_sel_fits caps by main');
+    const sig = await c.query(`select pg_get_function_result('private.nl_candidates(uuid)'::regprocedure) v`);
+    assert.doesNotMatch(sig.rows[0].v, /\bage\b/, 'nl_candidates keeps its 12 columns (no age)');
+    assert.equal(sig.rows[0].v.split(',').length, 12);
   });
 });

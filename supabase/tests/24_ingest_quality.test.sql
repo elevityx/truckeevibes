@@ -229,6 +229,12 @@ select pg_temp.mk_source('a15-venue', 'venue', 'review');
 -- AC-M1-167 (DB side) ------------------------------------------------------------------------------------------------
 select pg_temp.eq($$private.valid_reason_code('price:source_free')$$, 'true', 'AC-M1-167 valid_reason_code(price:source_free) is true');
 select pg_temp.eq($$private.valid_reason_code('price:made_up')$$, 'false', 'AC-M1-167 ... and an unknown price code is still false');
+-- AC20 (#192): the reason code the venue rule writes
+select pg_temp.eq($$private.valid_reason_code('cat:venue_kind')$$, 'true', 'AC20 valid_reason_code(cat:venue_kind) is true');
+select pg_temp.eq($$private.valid_reason_code('cat:venue_made_up')$$, 'false', 'AC20 ... and an unknown cat: code is still false');
+select pg_temp.eq($$(select private.clean_source_item((select s from public.sources s where s.slug = 'a15-dmo'),
+    pg_temp.item('c2', 'A15 Venue Kind Item', 60, 18, '{"tagReasons":["cat:source_map","cat:venue_kind"]}')) -> 'tag_reasons')$$,
+  '["cat:source_map", "cat:venue_kind"]', 'AC20 clean_source_item keeps cat:venue_kind, in order');
 select pg_temp.eq($$(select private.clean_source_item((select s from public.sources s where s.slug = 'a15-dmo'),
     pg_temp.item('c1', 'A15 Clean Item', 60, 18, '{"tagReasons":["price:source_free","cat:source_map"]}')) -> 'tag_reasons')$$,
   '["price:source_free", "cat:source_map"]', 'AC-M1-167 clean_source_item keeps price:source_free and cat:source_map, in order');
