@@ -1,0 +1,11 @@
+{
+  "_note": "Placeholders only. The real Worker config (account id, KV namespace id, forward address) lives with the maintainer, outside this repo.",
+  "name": "takedown-intake",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "account_id": "<account id>",
+  "kv_namespaces": [{ "binding": "INBOX", "id": "<kv namespace id>" }],
+  "vars": { "FORWARD_TO": "owner@example.test", "MAX_BYTES": "262144", "TTL_DAYS": "14" },
+  "observability": { "enabled": true }
+}

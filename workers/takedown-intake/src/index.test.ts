@@ -18,7 +18,7 @@ function streamOf(total: number, log: Log, chunk = 65536): ReadableStream<Uint8A
       ctrl.enqueue(new Uint8Array(n).fill(0x61 + (sent % 7)));
       sent += n;
     },
-  });
+  }, { highWaterMark: 0 });
 }
 
 function setup(opts: { size?: number; forwardThrows?: Error; putThrows?: Error; from?: string } = {}) {

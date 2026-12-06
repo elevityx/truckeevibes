@@ -50,16 +50,18 @@ export function text(v: unknown): string {
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? String(v) : '0');
 
-const DOWN_REASONS = new Set(['no_report', 'failed', 'stuck']);
+const DOWN_REASONS = new Set(['no_report', 'failed', 'stuck', 'takedown_stale']);
 const DOWN_SUBJECT: Record<string, string> = {
   no_report: 'TruckeeVibes autopilot: no daily report',
   failed: 'TruckeeVibes autopilot: daily report failed',
   stuck: 'TruckeeVibes autopilot: daily report stuck',
+  takedown_stale: 'TruckeeVibes: takedown@ mail not checked for 3 hours',
 };
 const DOWN_BODY: Record<string, string> = {
   no_report: 'The autopilot is enabled but no daily report was queued for today.',
   failed: "Today's daily report failed to send.",
   stuck: "Today's daily report is still queued or sending.",
+  takedown_stale: 'The takedown@ mailbox has not been checked successfully for over 3 hours. Every message is in your Gmail, and waits in Cloudflare (kept 14 days) until the autopilot runs again.',
 };
 const STATUS_CHECK = 'Check: reply `vibes autopilot status` in any chat.';
 
@@ -206,7 +208,10 @@ export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDe
     if (!DOWN_REASONS.has(reason)) { deps.log('weekly-email kind=autopilot_down status=400 bad_reason'); return json(400, { error: 'bad_reason' }); }
     const p = pacificParts(now);
     const mail = renderAutopilotDown(reason);
-    const sent = await sendWithBudget(deps, env, `autopilot_down:${p.date}`, {
+    const downKey = reason === 'takedown_stale'
+      ? `autopilot_down:takedown_stale:${p.date}T${String(p.hour).padStart(2, '0')}`
+      : `autopilot_down:${p.date}`;
+    const sent = await sendWithBudget(deps, env, downKey, {
       from: env.from, to: env.ownerEmail, ...mail,
     });
     if (!sent.ok && sent.code === 'budget') {
