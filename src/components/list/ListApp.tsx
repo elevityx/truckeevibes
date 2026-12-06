@@ -11,10 +11,11 @@ import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import Tiles from '@/components/home/Tiles';
 import { supabaseConfigured } from '@/config/public-env';
 import { areaCounts, kindCounts, type BuildCounts } from '@/lib/data/firstPaint';
-import { applyFilters, REGION_TZ, withSpan } from '@/lib/filters/predicates';
+import { applyFilters, matchesWhen, REGION_TZ, withSpan } from '@/lib/filters/predicates';
 import { AREA_LABELS, EMPTY_FILTERS, activeFilterCount, filtersToSearch, pageUrl, parseFilters, type FilterState } from '@/lib/filters/state';
 import type { Area } from '@/lib/data/types';
 import { HOME_TITLE, listTitle } from '@/lib/seo/meta';
+import { rangeLabel, whenDays, whenLede, whenTitle, type WhenPage } from '@/lib/seo/when';
 import { LISTS, listBySlug, type ListSlug } from '@/lib/lists';
 import type { Pick as PickItem } from '@/lib/picks';
 import { addDays, formatDay, formatTimes, localDate } from '@/lib/time/pacific';
@@ -23,7 +24,7 @@ import DayGroup from './DayGroup';
 import { chooseView, homeModel, refreshNotice } from './homeModel';
 import { initialLoad, liveFailedLoad, liveLoaded, retryLoad } from './listLoad';
 import Crumb from './Crumb';
-import { EmptyState, ErrorState, LoadingState, NoResultsState, ScopeEmptyState } from './ListStates';
+import { EmptyState, ErrorState, LoadingState, NoResultsState, ScopeEmptyState, WhenEmptyState } from './ListStates';
 import Rail from './Rail';
 import type { Snapshot, SnapshotSource } from './snapshot';
 import { eventPagePath, utmSearch } from './links';
@@ -44,19 +45,22 @@ interface Props {
   counts: BuildCounts;
   /** Our picks, already joined to events at build (src/lib/picks.ts). */
   picks: readonly PickItem[];
-  /** SEO S5: `home` (/), `list` (/music/ …) or `area` (/area/<slug>/). Home and list pages switch lists in place; area tiles are links. */
-  mode?: 'home' | 'list' | 'area';
+  /** SEO S5: `home` (/), `list` (/music/ …), `area` (/area/<slug>/) or `when` (/this-week/, /this-weekend/). */
+  mode?: 'home' | 'list' | 'area' | 'when';
   /** Area pages: only this area's events. */
   area?: Area;
   /** Area pages: the hero head (h1 and intro). */
   head?: { title: string; lede: string };
+  /** When pages: the time window and page slug (both required in `when` mode). */
+  when?: '7d' | 'weekend';
+  whenPage?: WhenPage;
 }
 
 /** The document title for a list switched in place (All = the home title). */
 const titleFor = (slug: ListSlug) => (slug === 'all' ? HOME_TITLE : listTitle(listBySlug(slug) ?? LISTS[0]));
 
 /** The public list: first paint from the build snapshot, then the live read. Filters and the open event live in the URL. */
-export default function ListApp({ list, initialSnapshot, counts, picks, mode = 'home', area, head }: Props) {
+export default function ListApp({ list, initialSnapshot, counts, picks, mode = 'home', area, head, when, whenPage }: Props) {
   // The first render uses the build time as "now" so server and hydration agree; the real clock takes over right after mount.
   const builtMs = initialSnapshot.builtAt ? Date.parse(initialSnapshot.builtAt) : 0;
   const now = useClock(CLOCK_TICK_MS, builtMs);
@@ -92,15 +96,22 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         location.replace(eventPagePath(s) + utmSearch(window.location.search));
         return;
       }
-      setFilters(parseFilters(window.location.search));
-      setEventId(new URLSearchParams(window.location.search).get('event'));
+      const parsed = parseFilters(window.location.search);
+      const id = new URLSearchParams(window.location.search).get('event');
+      if (mode === 'when') {
+        const cleared = { ...parsed, when: null };
+        setFilters(cleared);
+        if (parsed.when) window.history.replaceState(null, '', pageUrl(window.location.href, cleared, id));
+      } else setFilters(parsed);
+      setEventId(id);
       ready.current = true;
     }, 0);
     const onPop = () => {
-      setFilters(parseFilters(window.location.search));
+      const parsed = parseFilters(window.location.search);
+      setFilters(mode === 'when' ? { ...parsed, when: null } : parsed);
       setEventId(new URLSearchParams(window.location.search).get('event'));
       // SEO S5: Back/Forward across in-place list switches (pushState) restores the list from the path.
-      if (mode !== 'area') {
+      if (mode !== 'area' && mode !== 'when') {
         const slug = LISTS.find((l) => l.path === window.location.pathname)?.slug ?? list;
         setActive(slug);
         document.title = titleFor(slug);
@@ -112,6 +123,24 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       window.removeEventListener('popstate', onPop);
     };
   }, [list, mode]);
+
+  // SEO S8: keep document.title on the same clock as the lede; static-export metadata can rewrite <title> after hydration.
+  useEffect(() => {
+    if (mode !== 'when' || !whenPage) return;
+    const el = document.querySelector('title');
+    const sync = () => {
+      const t = whenTitle(whenPage, now);
+      if (document.title !== t) document.title = t;
+      if (el && el.textContent !== t) el.textContent = t;
+    };
+    sync();
+    const mo = el ? new MutationObserver(sync) : null;
+    if (el && mo) mo.observe(el, { childList: true, characterData: true, subtree: true });
+    return () => mo?.disconnect();
+  }, [mode, whenPage, now]);
+
+  const heroHead =
+    head && (mode === 'when' && whenPage && now > 0 ? { title: head.title, lede: whenLede(whenPage, now) } : head);
 
   // The snapshot is already state; the live read only reconciles it. A retry (attempt > 0) always tries.
   useEffect(() => {
@@ -140,9 +169,13 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
     };
   }, []);
 
-  const writeUrl = useCallback((f: FilterState, id: string | null) => {
-    window.history.replaceState(null, '', pageUrl(window.location.href, f, id));
-  }, []);
+  const writeUrl = useCallback(
+    (f: FilterState, id: string | null) => {
+      const s = mode === 'when' ? { ...f, when: null } : f;
+      window.history.replaceState(null, '', pageUrl(window.location.href, s, id));
+    },
+    [mode],
+  );
 
   const setF = useCallback(
     (f: FilterState) => {
@@ -172,8 +205,17 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const def = listBySlug(active) ?? LISTS[0];
   const events = useMemo(() => load.events.map((e) => withSpan(e, TZ)), [load.events]);
   const upcoming = useMemo(() => applyFilters(events, EMPTY_FILTERS, now, TZ), [events, now]);
-  const listEvents = useMemo(() => upcoming.filter((e) => def.match(e) && (!area || e.area === area)), [upcoming, def, area]);
-  const shown = useMemo(() => applyFilters(listEvents, filters, now, TZ), [listEvents, filters, now]);
+  const listEvents = useMemo(
+    () =>
+      upcoming.filter(
+        (e) => def.match(e) && (!area || e.area === area) && (mode !== 'when' || !when || matchesWhen(e, when, now, TZ)),
+      ),
+    [upcoming, def, area, mode, when, now],
+  );
+  const shown = useMemo(
+    () => applyFilters(listEvents, mode === 'when' ? { ...filters, when: null } : filters, now, TZ),
+    [listEvents, filters, now, mode],
+  );
   const selected = useMemo(() => (eventId ? events.find((e) => e.id === eventId) ?? null : null), [events, eventId]);
   const today = localDate(now, TZ);
   const nActive = activeFilterCount(filters);
@@ -189,7 +231,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   // Build-time counts cover the full snapshot (first paint embeds at most 300 rows); live rows replace them. Unknown counts show nothing.
   const model = homeModel({ load, counts, liveSources, now });
   // Build counts cover the whole region; an area page counts its own rows.
-  const fromBuild = load.source === 'snapshot' && active === list && !area;
+  // SEO S8 recheck P2: a when page's build counts cover the whole region, not its window, so its rail counts its own rows.
+  const fromBuild = load.source === 'snapshot' && active === list && !area && mode !== 'when';
   const railCounts = useMemo(
     () => ({
       areas: fromBuild ? counts.areas : areaCounts(listEvents),
@@ -228,8 +271,10 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
 
   // A3-6: the view comes from this page's own rows (the list, and the area on an area page), not the whole region.
   const view = chooseView({ load, empty, upcoming: listEvents.length, shown: shown.length });
-  // A3-5/A3-9: the home extras (empty-day filler, picks row, subscribe banner) belong to the unfiltered All list, never to an area page.
-  const homeAll = mode !== 'area' && active === 'all' && nActive === 0;
+  // A3-5/A3-9: the home extras (empty-day filler, picks row, subscribe banner) belong to the unfiltered All list on home and list pages, never to an area or when page (S8).
+  const homeAll = (mode === 'home' || mode === 'list') && active === 'all' && nActive === 0;
+  const whenRange =
+    mode === 'when' && whenPage ? rangeLabel(...whenDays(whenPage, now, TZ)) : null;
   let body;
   if (view === 'loading') body = <LoadingState calendars={model.activeSources} />;
   else if (view === 'error') {
@@ -245,15 +290,17 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       />
     );
   } else if (view === 'empty') {
-    body = area ? (
-      <ScopeEmptyState title={`Nothing listed in ${AREA_LABELS[area]} yet`} />
-    ) : active !== 'all' ? (
-      <ScopeEmptyState title={`Nothing on the ${def.label} list yet`} />
-    ) : (
-      <EmptyState builtAt={load.builtAt} now={now} tz={TZ} />
-    );
-  }
-  else if (view === 'noresults') {
+    body =
+      mode === 'when' && whenRange ? (
+        <WhenEmptyState range={whenRange} />
+      ) : area ? (
+        <ScopeEmptyState title={`Nothing listed in ${AREA_LABELS[area]} yet`} />
+      ) : active !== 'all' ? (
+        <ScopeEmptyState title={`Nothing on the ${def.label} list yet`} />
+      ) : (
+        <EmptyState builtAt={load.builtAt} now={now} tz={TZ} />
+      );
+  } else if (view === 'noresults') {
     body = (
       <NoResultsState
         filters={filters}
@@ -264,7 +311,18 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         onClear={() => setF(EMPTY_FILTERS)}
       />
     );
-  } else body = <DayGroup events={shown} tz={TZ} now={now} fillEmpty={homeAll} pickedIds={pickedIds} active={active} onOpen={open} />;
+  } else
+    body = (
+      <DayGroup
+        events={shown}
+        tz={TZ}
+        now={now}
+        fillEmpty={homeAll}
+        pickedIds={pickedIds}
+        active={active}
+        onOpen={open}
+      />
+    );
 
   return (
     <div ref={rootRef} className={`lp${active === 'all' ? '' : ' is-list'}`}>
@@ -272,6 +330,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         {/* A3-1: list and area pages only (never home, even after an in-place switch). On All (URL /) the crumb keeps its box, hidden. */}
         {mode === 'area' && area ? (
           <Crumb items={[{ name: 'Home', path: '/' }, { name: AREA_LABELS[area] }]} />
+        ) : mode === 'when' && head ? (
+          <Crumb items={[{ name: 'Home', path: '/' }, { name: head.title }]} />
         ) : mode === 'list' ? (
           active === 'all' ? <Crumb items={[{ name: 'Home' }]} hidden /> : <Crumb items={[{ name: 'Home', path: '/' }, { name: def.label }]} />
         ) : null}
@@ -284,7 +344,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
           activeSources={model.activeSources}
           picksOn={picks.length > 0}
           ghosts={mode === 'home'}
-          head={head}
+          head={heroHead}
         />
         <div ref={finderRef}>
           <FinderBar
@@ -297,7 +357,15 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
             onMore={() => setSheet(true)}
             whenOpen={whenOpen}
             onToggleWhen={() => setWhenOpen((o) => !o)}
-            lists={<Tiles counts={model.tileCounts} active={active} onSelect={selectList} linkMode={mode === 'area' ? 'navigate' : 'switch'} />}
+            showWhen={mode !== 'when'}
+            lists={
+              <Tiles
+                counts={model.tileCounts}
+                active={active}
+                onSelect={selectList}
+                linkMode={mode === 'area' || mode === 'when' ? 'navigate' : 'switch'}
+              />
+            }
           />
         </div>
         {homeAll && view === 'list' && <PicksRow picks={livePicks} tz={TZ} onOpen={open} />}

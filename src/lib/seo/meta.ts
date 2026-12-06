@@ -56,9 +56,9 @@ export function pageMeta(p: { path: string; title: string; description: string; 
 /** The home page title (also restored by the in-place list switch when it returns to All). */
 export const HOME_TITLE = 'Events in Truckee & North Lake Tahoe | TruckeeVibes';
 
-/** "Music around Truckee & North Lake Tahoe | TruckeeVibes" */
-export function listTitle(l: Pick<ListDef, 'title'>): string {
-  return l.title + ' & North Lake Tahoe | TruckeeVibes';
+/** "Live music in Truckee & North Lake Tahoe | TruckeeVibes" (SEO S8 D8). */
+export function listTitle(l: Pick<ListDef, 'seoTitle'>): string {
+  return l.seoTitle + ' | TruckeeVibes';
 }
 
 /** "Things to do in Truckee | TruckeeVibes" */

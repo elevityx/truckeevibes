@@ -2,7 +2,7 @@ import type { Snapshot } from '@/components/list/snapshot';
 import { SITE } from '@/lib/seo/meta';
 import type { Manifest } from '../../../scripts/lib/manifest';
 import { isIndexableState } from './liveness';
-import { STATIC_PAGES, areaRoutes, eventRoutes, listRoutes } from './routes';
+import { STATIC_PAGES, areaRoutes, eventRoutes, listRoutes, whenRoutes } from './routes';
 
 function escapeXml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&apos;').replace(/"/g, '&quot;');
@@ -28,6 +28,9 @@ export function pageFamilies(
     if (r.indexable) pages.push(SITE + r.path);
   }
   for (const r of areaRoutes(snapshot, builtAt)) {
+    if (r.indexable) pages.push(SITE + r.path);
+  }
+  for (const r of whenRoutes(snapshot, builtAt)) {
     if (r.indexable) pages.push(SITE + r.path);
   }
   pages.sort();

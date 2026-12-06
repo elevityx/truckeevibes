@@ -7,7 +7,9 @@
         "http://127.0.0.1:4173/",
         "http://127.0.0.1:4173/e/example-event-05/",
         "http://127.0.0.1:4173/music/",
-        "http://127.0.0.1:4173/area/truckee/"
+        "http://127.0.0.1:4173/area/truckee/",
+        "http://127.0.0.1:4173/this-week/",
+        "http://127.0.0.1:4173/this-weekend/"
       ],
       "numberOfRuns": 3,
       "settings": {
@@ -75,7 +77,7 @@
           }
         },
         {
-          "matchingUrlPattern": ".*/(music|area/truckee)/$",
+          "matchingUrlPattern": ".*/(music|area/truckee|this-week|this-weekend)/$",
           "assertions": {
             "categories:seo": [
               "error",

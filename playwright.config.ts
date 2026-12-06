@@ -5,7 +5,7 @@ const phone360 = { ...phone, viewport: { width: 360, height: 780 } };
 const desktop = { viewport: { width: 1440, height: 900 } };
 const BASE = process.env.PW_BASE_URL ?? 'http://127.0.0.1:4173'; // R live check sets PW_BASE_URL
 const PHONE360_WEBKIT =
-  /VC (home(-open)?|event(-price|-noevent|-cancelled|-ended|-allday)?|notfound|music|area-truckee|area-thin)$|phone header B/;
+  /VC (home(-open)?|event(-price|-noevent|-cancelled|-ended|-allday)?|notfound|music|area-truckee|area-thin|this-week|this-weekend)$|phone header B/;
 
 export default defineConfig({
   testDir: 'e2e',

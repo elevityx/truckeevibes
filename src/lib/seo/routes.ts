@@ -1,7 +1,8 @@
 import type { Snapshot } from '@/components/list/snapshot';
 import type { VibeEvent } from '@/lib/data/types';
 import { AREA_DEFS, AREA_MIN, type AreaDef } from '@/lib/areas';
-import { REGION_TZ } from '@/lib/filters/predicates';
+import { matchesWhen, REGION_TZ } from '@/lib/filters/predicates';
+import { WHEN_PAGES, type WhenPage } from './when';
 import { LISTS, type ListSlug } from '@/lib/lists';
 import { localDate } from '@/lib/time/pacific';
 import type { Manifest, ManifestFacts } from '../../../scripts/lib/manifest';
@@ -146,5 +147,21 @@ export function areaRoutes(snapshot: Snapshot, builtAtMs: number): AreaRoute[] {
   return AREA_DEFS.map((def) => {
     const t = tally(live.filter((e) => e.area === def.area));
     return { def, path: `/area/${def.slug}/`, ...t, indexable: t.count >= AREA_MIN };
+  });
+}
+
+/** SEO S8: `/this-week/` and `/this-weekend/`. */
+export interface WhenRoute {
+  page: WhenPage;
+  path: string;
+  count: number;
+  indexable: boolean;
+}
+
+export function whenRoutes(snapshot: Snapshot, builtAtMs: number): WhenRoute[] {
+  const live = liveAt(snapshot, builtAtMs);
+  return WHEN_PAGES.map((def) => {
+    const count = live.filter((e) => matchesWhen(e, def.when, builtAtMs)).length;
+    return { page: def.slug, path: def.path, count, indexable: count >= 1 };
   });
 }

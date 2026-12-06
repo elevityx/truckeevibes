@@ -53,7 +53,7 @@ const WEBKIT_RING_FIXME = new Set([
   ),
   // SEO S5 route pages share home's first-Tab target (the header lock-up), so they share home's WebKit gap (issue 119).
   ...['phone-webkit-light', 'phone-webkit-dark', 'phone360-webkit-light', 'phone360-webkit-dark', 'desktop-webkit-light', 'desktop-webkit-dark'].flatMap((p) =>
-    ['music', 'area-truckee', 'area-thin'].map((n) => `${p}:${n}`),
+    ['music', 'area-truckee', 'area-thin', 'this-week', 'this-weekend'].map((n) => `${p}:${n}`),
   ),
 ]);
 
@@ -80,6 +80,9 @@ const ROUTES: { path: string; name: string; admin?: boolean; hydrate?: boolean; 
   { path: '/music/', name: 'music', hydrate: true },
   { path: '/area/truckee/', name: 'area-truckee', hydrate: true },
   { path: `${VARIANT.seo}/area/donner-lake/`, name: 'area-thin', hydrate: true },
+  // SEO S8 (AC-SEO-S8-08): the when pages on the main fixture.
+  { path: '/this-week/', name: 'this-week', hydrate: true },
+  { path: '/this-weekend/', name: 'this-weekend', hydrate: true },
   // The main fixture build has a (stub) database since Amendment N1d-2; the no-database admin screen lives on a variant build.
   { path: `${VARIANT.empty}/admin/`, name: 'admin', admin: true },
 ];

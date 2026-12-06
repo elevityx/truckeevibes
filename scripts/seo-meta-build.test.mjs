@@ -123,3 +123,32 @@ describe('SEO copy: "events in Truckee" phrase family (#145, 2026-12-06) [build-
     expect(canon(h())).toBe(`${SITE}/`);
   });
 });
+
+function walkHtml(dir, acc = []) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) walkHtml(p, acc);
+    else if (e.name.endsWith('.html')) acc.push(p);
+  }
+  return acc;
+}
+
+describe('SEO S8 A4-2 copy and when pages on the plain build (no events) [build-time]', () => {
+  it('no built HTML page says "gathered from local calendars"', () => {
+    const files = walkHtml(out());
+    expect(files.length).toBeGreaterThan(10);
+    for (const f of files) expect(readFileSync(f, 'utf8'), f).not.toContain('gathered from local calendars');
+  });
+  // AC-SEO-S8-03/04, the empty-window case (the SEO fixture holds only the indexable case): 0 events at build → noindex, follow,
+  // left out of sitemap-pages.xml, and still a self-canonical page with its BreadcrumbList.
+  for (const path of ['/this-week/', '/this-weekend/']) {
+    it(`${path} with an empty window is noindex, follow and not in sitemap-pages.xml`, () => {
+      const h = html(`${path.slice(1)}index.html`);
+      expect(h.match(/<meta name="robots" content="([^"]*)"/)?.[1]).toBe('noindex, follow');
+      expect(canon(h)).toBe(`${SITE}${path}`);
+      expect(h).toContain('"@type":"BreadcrumbList"');
+      expect(h).toMatch(/<footer[\s\S]*<p class="small foot-when"><a href="\/this-week\/">This week<\/a> · <a href="\/this-weekend\/">This weekend<\/a><\/p>/);
+      expect(readFileSync(out('sitemap-pages.xml'), 'utf8')).not.toContain(`${SITE}${path}`);
+    });
+  }
+});

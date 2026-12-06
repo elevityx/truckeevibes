@@ -146,7 +146,7 @@ test.describe('AC-SEO-S4-04 ?e= slug bootstrap', () => {
 });
 test.describe('AC-SEO-S5-05 tiles switch in place on / and navigate from area pages', () => {
   test.use({ baseURL: process.env.PW_BASE_URL ?? 'http://127.0.0.1:4173' });
-  const MUSIC_TITLE = 'Music around Truckee & North Lake Tahoe | TruckeeVibes';
+  const MUSIC_TITLE = 'Live music in Truckee & North Lake Tahoe | TruckeeVibes';
   const HOME_TITLE = 'Events in Truckee & North Lake Tahoe | TruckeeVibes';
 
   async function ready(page: import('@playwright/test').Page, url: string) {
@@ -336,5 +336,125 @@ test.describe('SEO S5 Amendment 3 (Review_SEO_S5_Grok)', () => {
     await expect(sheet).toBeVisible();
     await expect(sheet.locator('legend', { hasText: /^Kind$/ })).toBeVisible();
     await expect(sheet.locator('legend', { hasText: /^Area$/ })).toHaveCount(0);
+  });
+});
+
+test.describe('AC-SEO-S8-05 when pages refresh title, lede and rows from the clock', () => {
+  const clocks = [
+    { label: 'Mon 2026-12-07 09:00 PT', iso: '2026-12-07T17:00:00.000Z', weekLede: 'Dec 7–13', weekTitle: 'Events in Truckee this week (Dec 7–13)' },
+    { label: 'Fri 2026-12-11 16:00 PT', iso: '2026-12-12T00:00:00.000Z', weekLede: 'Dec 11–17', weekTitle: 'Events in Truckee this week (Dec 11–17)' },
+    { label: 'Mon 2026-12-14 00:30 PT', iso: '2026-12-14T08:30:00.000Z', weekLede: 'Dec 14–20', weekTitle: 'Events in Truckee this week (Dec 14–20)' },
+  ] as const;
+
+  async function readyWhen(page: import('@playwright/test').Page, iso: string) {
+    await page.clock.install({ time: new Date(iso) });
+    await page.goto(`${SEO}/this-week/`);
+    await page.waitForSelector('.lp[data-hydrated="1"]');
+    await page.waitForFunction(() => document.querySelector('.lp')?.getAttribute('data-hydrated') === '1');
+    await page.clock.runFor(100);
+  }
+
+  for (const c of clocks) {
+    test(`S8 this-week at ${c.label}`, async ({ page }) => {
+      await readyWhen(page, c.iso);
+      await expect(page.locator('h1')).toHaveText('Truckee events this week');
+      await expect(page.locator('.hero-cur .lede')).toContainText(c.weekLede);
+      const titleRe = new RegExp(`${c.weekTitle.replace(/[()]/g, '\\$&')} \\| TruckeeVibes`);
+      await expect.poll(async () => page.evaluate(() => document.title)).toMatch(titleRe);
+      const rows = page.locator('a.drow');
+      const n = await rows.count();
+      if (n > 0) await expect(rows.first()).toBeVisible();
+    });
+  }
+});
+
+test.describe('AC-SEO-S8-05 live rows are cut to the window (main fixture: the live read returns every fixture event)', () => {
+  test.use({ baseURL: process.env.PW_BASE_URL ?? 'http://127.0.0.1:4173' });
+  const drowSlugs = (h: string) => [...h.matchAll(/<a class="drow[^"]*" href="(\/e\/[^"]+\/)"/g)].map((m) => m[1]).sort();
+
+  for (const path of ['/this-week/', '/this-weekend/']) {
+    test(`${path} after the live read shows only the window's rows (same as the build's first paint)`, async ({ page, request }) => {
+      // Thu 2026-10-15 08:00 PT: the same windows as the build (06:04 PT), so the first paint is the expected set.
+      await page.clock.install({ time: new Date('2026-10-15T15:00:00Z') });
+      const built = drowSlugs(await (await request.get(path)).text());
+      expect(built.length).toBeGreaterThan(0);
+      const live = page.waitForResponse((r) => r.url().includes('/__sb/') && r.url().includes('list_events'));
+      await page.goto(path);
+      await page.waitForSelector('.lp[data-hydrated="1"]');
+      await live;
+      await page.clock.runFor(500);
+      await expect
+        .poll(async () => (await page.locator('.days a.drow').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).sort())
+        .toEqual(built);
+      // The whole fixture holds 35 events; the window holds fewer.
+      expect(built.length).toBeLessThan(35);
+    });
+  }
+
+  test('/this-weekend/ on a later clock: title and lede move to the next weekend, old rows are hidden, the when empty state shows', async ({ page }) => {
+    // Mon 2026-10-19 09:00 PT: the next weekend is Oct 23–25; the fixture's next weekend rows decide the list, never last weekend's.
+    await page.clock.install({ time: new Date('2026-10-19T16:00:00Z') });
+    await page.goto('/this-weekend/');
+    await page.waitForSelector('.lp[data-hydrated="1"]');
+    await page.clock.runFor(500);
+    await expect(page.locator('.hero-cur .lede')).toContainText('Oct 23–25');
+    await expect.poll(() => page.title()).toBe('Events in Truckee this weekend (Oct 23–25) | TruckeeVibes');
+    const days = await page.locator('.days .dayh h2 .dsk').allTextContents();
+    for (const d of days) expect(d).toMatch(/^(Today · Monday, Oct 19|Friday, Oct 23|Saturday, Oct 24|Sunday, Oct 25)$/) // Today = a multi-day event already under way;
+  });
+});
+
+test.describe('AC-SEO-S8-06 proof, footer, and when-page chrome', () => {
+  test.use({ baseURL: process.env.PW_BASE_URL ?? 'http://127.0.0.1:4173' });
+
+  async function ready(page: import('@playwright/test').Page, url: string) {
+    await page.clock.install({ time: new Date('2026-10-15T15:00:00Z') });
+    await page.goto(url);
+    await page.waitForSelector('.lp[data-hydrated="1"]');
+    await page.waitForTimeout(250);
+  }
+
+  test('S8 home proof links to when pages (desktop)', async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('desktop'), 'desktop proof line only');
+    await ready(page, '/');
+    const proof = page.locator('.proof.dsk');
+    await expect(proof.locator('a[href="/this-week/"]')).toBeVisible();
+    await expect(proof.locator('a[href="/this-weekend/"]')).toBeVisible();
+  });
+
+  test('S8 home proof links to when pages (phone)', async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('phone'), 'phone proof line only');
+    await ready(page, '/');
+    const proof = page.locator('.proof.phn');
+    await expect(proof.locator('a[href="/this-week/"]')).toBeVisible();
+    await expect(proof.locator('a[href="/this-weekend/"]')).toBeVisible();
+  });
+
+  test('S8 footer foot-when links on home', async ({ page }) => {
+    await ready(page, '/');
+    const foot = page.locator('p.foot-when');
+    await expect(foot.locator('a[href="/this-week/"]')).toHaveText('This week');
+    await expect(foot.locator('a[href="/this-weekend/"]')).toHaveText('This weekend');
+  });
+
+  test('S8 when page: no When pills, crumb, tiles navigate, title survives Back', async ({ page }, info) => {
+    await page.clock.install({ time: new Date('2026-12-07T17:00:00.000Z') });
+    await page.goto(`${SEO}/this-week/`);
+    await page.waitForSelector('.lp[data-hydrated="1"]');
+    await expect(page.locator('.when-in')).toHaveCount(0);
+    await expect(page.locator('button.whenbtn')).toHaveCount(0);
+    await expect(page.locator('nav[aria-label="Breadcrumb"]')).toContainText('Truckee events this week');
+    await expect(page.locator('.nl-banner')).toHaveCount(0);
+    await expect(page.locator('.card.pick')).toHaveCount(0);
+    const titleBefore = await page.title();
+    // The rail is desktop only; on phone the filter comes from the URL alone (the when page hides the When button, so the panel is closed).
+    if (info.project.name.startsWith('desktop')) await page.locator('aside.rail label').first().click();
+    await page.evaluate(() => {
+      history.pushState(null, '', '/this-week/?area=truckee');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(page).toHaveTitle(titleBefore);
+    await page.locator('nav[aria-label="Lists"] a.tile', { hasText: /^Music/ }).click();
+    await expect(page).toHaveURL(/\/music\/$/);
   });
 });

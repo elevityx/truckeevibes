@@ -40,6 +40,19 @@ export function EmptyState({ builtAt, now, tz }: { builtAt: string | null; now: 
   );
 }
 
+/** SEO S8: the when-page window has nothing listed and no user filter is active. */
+export function WhenEmptyState({ range }: { range: string }) {
+  return (
+    <div className="state">
+      <MessageCard title={`Nothing listed for ${range} yet`}>
+        <a className="btn" href="/">
+          See everything coming up
+        </a>
+      </MessageCard>
+    </div>
+  );
+}
+
 /** Empty for one list or area (SEO A3-6): the page's own rows are none while the region has some, so no filter is to blame. */
 export function ScopeEmptyState({ title }: { title: string }) {
   return (
