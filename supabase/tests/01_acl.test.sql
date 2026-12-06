@@ -50,12 +50,12 @@ select is(
      'private.nl_issues', 'private.nl_lock_snapshots', 'private.nl_mail_budget', 'private.nl_mail_reservations', 'private.nl_outbox',
      'private.nl_owner_buzz', 'private.nl_pick_exclusions', 'private.nl_pick_journal', 'private.nl_picks', 'private.nl_prefs',
      'private.nl_provider_events', 'private.nl_sends', 'private.nl_sent_snapshots', 'private.nl_settings', 'private.nl_subscribers', 'private.nl_suppressions',
-     'private.nl_worker', 'private.not_duplicates', 'private.notify_log', 'private.takedown_requests', 'private.takedown_state',
+     'private.nl_worker', 'private.not_duplicates', 'private.notify_log', 'private.takedown_actions', 'private.takedown_requests', 'private.takedown_state',
      'public.admins', 'public.areas', 'public.categories', 'public.event_categories', 'public.event_changes', 'public.events',
      'public.geocode_usage', 'public.held_runs', 'public.owner_activity', 'public.regions', 'public.review_cards', 'public.series',
      'public.source_event_versions', 'public.source_events', 'public.source_runs', 'public.sources', 'public.suppressions',
      'public.venues']) x),
-  'M0 + M1 + W1 + Autopilot M1 + Newsletter N1 + N2 issue tables + N3 nl_sends + Duplicate Guard (#170: dedupe_control, not_duplicates) + Takedown T1 (#193: takedown_requests, takedown_state) in public + private are exactly the expected set (53)');
+  'M0 + M1 + W1 + Autopilot M1 + Newsletter N1 + N2 issue tables + N3 nl_sends + Duplicate Guard (#170: dedupe_control, not_duplicates) + Takedown T1 (#193: takedown_requests, takedown_state) + Takedown T2 (#193: takedown_actions) in public + private are exactly the expected set (54)');
 select has_extension('pg_trgm', 'pg_trgm extension is installed');
 select has_extension('pg_cron', 'pg_cron extension is installed');
 select has_extension('pg_net', 'pg_net extension is installed');
