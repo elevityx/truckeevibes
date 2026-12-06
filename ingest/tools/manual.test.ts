@@ -347,7 +347,9 @@ describe('manualAdapter and postProcess', () => {
     const p = postProcess([e(1, 'Live Band', ['music', 'members-only']), e(2, 'Kitchen Closed for Maintenance')], s);
     if ('error' in p) throw new Error(p.error);
     expect(p.items.map((i) => i.title)).toEqual(['Live Band']);
-    expect(p.items[0].categoriesHint).toEqual(['music']);
+    // #192: Bar of America is a bar, so a band there also gets Food & drink through the venue rule (main stays Music)
+    expect(p.items[0].categoriesHint).toEqual(['food-drink', 'music']);
+    expect(p.items[0].tagReasons).toContain('cat:venue_kind');
   });
 });
 

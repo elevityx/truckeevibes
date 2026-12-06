@@ -52,7 +52,7 @@ describe('AC3 the venue rule and its exclusions', () => {
     expect(applyVenueKind(item(t, { venue: ALIBI })).categoriesHint).not.toContain('food-drink');
   });
   it('a kids, learning, schools or sports item at a venue gains nothing', () => {
-    for (const c of ['kids', 'learning', 'schools', 'sports']) expect(applyVenueRule(item('Open Night', { venue: ALIBI, hints: [c] })).categoriesHint, c).not.toContain('food-drink');
+    for (const c of ['kids', 'learning', 'schools', 'sports']) expect(applyVenueRule({ ...item('Open Evening', { venue: ALIBI }), categoriesHint: [c] }).categoriesHint, c).not.toContain('food-drink');
   });
   it('Gar Woods swim, Pete N Peters dog pull: out; Kilowatt Hours at Bar of America: in', () => {
     expect(applyVenueKind(item('Gar Woods Annual Polar Bear Swim', { venue: 'Gar Woods Grill & Pier' })).categoriesHint).not.toContain('food-drink');
