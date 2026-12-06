@@ -75,7 +75,7 @@ export const MAIN_ORDER: readonly Exclude<ListSlug, 'all'>[] = ['kids', 'music',
 export const ROW_TONE_ORDER = MAIN_ORDER;
 /** Category slug behind each tag-backed list (21-plus is age-only; family also matches by age). */
 export const LIST_CATEGORY: Readonly<Partial<Record<ListSlug, string>>> = { kids: 'kids', music: 'music', art: 'arts', outdoors: 'outdoors', 'food-drink': 'food-drink', family: 'family' };
-/** Twin of public.categories.sort after 20261206000100 (pinned by tests on both sides). */
+/** Twin of public.categories.sort after 20261207000150 (pinned by tests on both sides). */
 export const CATEGORY_SORT: readonly string[] = ['kids', 'music', 'arts', 'outdoors', 'food-drink', 'family', 'community', 'markets', 'sports', 'nightlife', 'learning', 'holiday', 'halloween-fall', 'schools', 'members-only'];
 export function mainList(e: VibeEvent): Exclude<ListSlug, 'all'> | null {
   for (const s of MAIN_ORDER) if (listBySlug(s)!.match(e)) return s;

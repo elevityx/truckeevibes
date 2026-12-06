@@ -213,9 +213,7 @@ update public.events e set summary = private.template_summary(e)
 -- 7 fetch-cache reset: every enabled source is due now, so the next runs re-classify every live item with c6
 update public.sources set etag = null, last_modified = null, content_hash = null, next_due_at = now() where enabled;
 
--- 8 Grants (cumulative): block copied unchanged from 20261203000600_duplicate_guard_sweep.sql:325-end. The new private functions
--- are covered by the private revoke.
--- 9 Grants (cumulative): deny everything, then the exact cumulative allowlist (N2 block + the six N3 svc_nl_* RPCs).
+-- 8 Grants (cumulative): block copied unchanged from 20261207000100_takedown_intake.sql:293-end (the newest block; adds the takedown grants).
 revoke all on all tables    in schema public, private from service_role;
 revoke all on all sequences in schema public, private from service_role;
 revoke execute on all functions in schema public  from public, anon, authenticated, service_role;

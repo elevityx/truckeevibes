@@ -68,7 +68,7 @@ const DESC_POSITIVES: { re: RegExp; cat: 'kids' | 'family'; ok?: (m: RegExpMatch
   { re: /\bages?\s+(\d{1,2})\s*(?:and|&)\s*under\b/g, cat: 'kids', ok: (m) => +m[1] <= 12 },
 ];
 
-/** TS mirror of `private.adult_signal` (20261206000100_categories_main.sql, after 20261020000200_ingest_rpcs.sql:37-40), same word list. Expects lowercase text. */
+/** TS mirror of `private.adult_signal` (20261207000150_categories_main.sql, after 20261020000200_ingest_rpcs.sql:37-40), same word list. Expects lowercase text. */
 const ADULT_WORDS = /\b(?:21|18|bar|bars|pub|pubs|crawl|cocktail|cocktails|happy hour|brewery|breweries|brewing|brewpub|taproom|tap room|alehouse|ale works|ale house|winery|wine|wines|beer|beers|saloon|tavern|lounge|cantina|casino|nightclub|club|burlesque|drag|speakeasy|distillery|spirits|tequila|whiskey|whisky|margarita|mimosa|bottomless|tap haus|tap house|tasting room|tasting rooms|public house|brewfest|beerfest|tap takeover|tap takeovers|happy hours)\b/;
 export function adultSignal(t: string | null | undefined): boolean {
   return t ? ADULT_WORDS.test(t) : false;
