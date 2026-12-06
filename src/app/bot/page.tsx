@@ -36,7 +36,9 @@ export default function BotPage() {
         <h2 className="h2">What we fetch</h2>
         <ul>
           <li>Public event calendars, feeds and event pages only. We never log in to anything.</li>
-          <li>Each source our crawler reads is fetched only after we have reviewed its terms and recorded that automated reading is allowed.</li>
+          <li>
+            We read a source after reviewing its terms and robots.txt; most sources allow it. For a few, the owner of TruckeeVibes decided to list their public events even though their terms or robots.txt ask automated readers to stay away, and those are named below.
+          </li>
         </ul>
 
         <h2 className="h2">How often</h2>
@@ -45,11 +47,14 @@ export default function BotPage() {
           <li>At most 1 request per second per host.</li>
           <li>We honor Crawl-delay on every source our crawler reads and never fetch faster than one request per second per host.</li>
           <li>On sources our crawler reads, conditional requests avoid downloading an unchanged page again.</li>
+          <li>The sources listed under &ldquo;Sources we read by the owner&apos;s decision&rdquo; wait at least 6 seconds between requests.</li>
         </ul>
 
         <h2 className="h2">Rules we follow</h2>
         <ul>
-          <li>We honor robots.txt for our user agent and for the wildcard agent on every source our crawler reads.</li>
+          <li>
+            We follow robots.txt for every source except the few the owner has decided to list anyway (named below). We never log in, never solve or get past a bot check, waiting room or CAPTCHA, and never disguise our user agent as a browser.
+          </li>
           <li>Sites that block AI agents are never processed by an LLM. An AI assistant reviews the facts we store (title, time, place, link) to decide what gets listed. It never sees events from sites that block AI agents.</li>
           <li>We store facts only (title, time, place, link). We write our own short descriptions, link back to the organizer, and never copy images.</li>
         </ul>
@@ -61,8 +66,8 @@ export default function BotPage() {
         </p>
         <h2 className="h2">Sources we read by the owner&apos;s decision</h2>
         <p>
-          Read by the owner&apos;s decision with our crawler&apos;s user agent, honoring robots.txt: {botMwf} (up to three times a week)
-          {botWeekly ? ` and ${botWeekly} (weekly)` : ''}. We keep facts only (title, date, time, place and a link back), never descriptions, images or contact details. If a site refuses a request, sends us to a waiting room or its robots.txt disallows us, we stop, record it and do not retry.
+          Read by the owner&apos;s decision with our crawler&apos;s user agent: {botMwf} (up to three times a week)
+          {botWeekly ? ` and ${botWeekly} (weekly)` : ''}. We keep facts only (title, date, time, place and a link back), never descriptions, images or contact details. If a site refuses a request (an error such as 403) or sends us to a waiting room or bot check, we stop, record it and do not retry.
         </p>
         <p>
           These sources restrict automated reading on their sites: {curlMwf}
@@ -72,7 +77,7 @@ export default function BotPage() {
         <h2 className="h2">Ask us to stop</h2>
         <p>
           Organizers can opt out at any time by emailing <a href="mailto:takedown@truckeevibes.com">takedown@truckeevibes.com</a>.
-          We remove the source and its events within 48 hours.
+          We stop reading the source and remove its events from the site within 2 days of your email.
         </p>
         </div>
       </main>
