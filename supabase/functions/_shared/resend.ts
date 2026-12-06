@@ -9,6 +9,9 @@ export interface OutgoingEmail {
   html: string;
   text: string;
   headers?: Record<string, string>;
+  /** Takedown T3: serialized only when present, so every existing payload stays byte-identical. */
+  reply_to?: string;
+  tags?: { name: string; value: string }[];
 }
 export type SendResult = { ok: true; id: string | null } | { ok: false; code: string; ambiguous?: boolean };
 export type Sleep = (ms: number) => Promise<void>;

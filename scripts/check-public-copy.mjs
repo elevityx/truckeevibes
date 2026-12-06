@@ -27,6 +27,7 @@ const EMAIL_ALLOW = [
   /^dmarc@truckeevibes\.com$/i,
   /^notify@mail\.truckeevibes\.com$/i,
   /^takedown@truckeevibes\.com$/i,
+  /^takedown@mail\.truckeevibes\.com$/i,
 ];
 
 function allowedEmail(addr) {

@@ -135,7 +135,18 @@ function reportId(v: unknown): number | null {
   return v;
 }
 
-const KINDS = new Set(['weekly', 'heartbeat', 'daily', 'autopilot_down']);
+const KINDS = new Set(['weekly', 'heartbeat', 'daily', 'autopilot_down', 'takedown_ack']);
+
+// Takedown T3 (Spec §P-8): the one fixed, neutral note to the person who wrote to takedown@. No event names, no decision, no promise
+// beyond the 24 h the site already states. The recipient comes from the claim (never from the request body).
+export const ACK_FROM = 'TruckeeVibes <takedown@mail.truckeevibes.com>';
+export const ACK_REPLY_TO = 'takedown@truckeevibes.com';
+export const ACK_SUBJECT = 'TruckeeVibes: we got your message';
+const ACK_LINE_1 = 'We got your message to takedown@truckeevibes.com. We act on requests within 24 hours.';
+const ACK_LINE_2 = 'How we list events and handle requests: ';
+const ACK_URL = 'https://truckeevibes.com/bot/';
+export const ACK_TEXT = `${ACK_LINE_1}\n\n${ACK_LINE_2}${ACK_URL}`;
+export const ACK_HTML = `<p>${text(ACK_LINE_1)}</p><p>${text(ACK_LINE_2)}<a href="${text(ACK_URL)}">${text(ACK_URL)}</a></p>`;
 
 export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDeps): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
@@ -200,6 +211,50 @@ export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDe
       return json(200, { sent: true, marked: false, kind });
     }
     deps.log('weekly-email kind=daily status=200 sent');
+    return json(200, { sent: true, kind });
+  }
+
+  if (kind === 'takedown_ack') {
+    const n = reportId(payload.report);
+    if (n === null) { deps.log('weekly_bad_report'); return json(400, { error: 'bad_report' }); }
+    let c;
+    try { c = await deps.db.takedownAckClaim(n); } catch {
+      deps.log('weekly-email kind=takedown_ack status=500 code=claim_rpc');
+      return json(500, { error: 'unavailable' });
+    }
+    if (!c) { deps.log('weekly-email kind=takedown_ack status=409 code=not_eligible'); return json(409, { error: 'not_eligible' }); }
+    const key = `takedown_ack:${n}`;
+    // After the claim the row is `sending`: every outcome below is marked, and a mark that fails is logged by code only.
+    const mark = async (status: 'sent' | 'failed' | 'unconfirmed' | 'skip_budget', code: string): Promise<boolean | null> => {
+      try { return await deps.db.takedownAckMark(n, status, code); } catch { return null; }
+    };
+    let reserved: boolean;
+    try { reserved = await deps.db.budgetReserve('report', budgetKey(key)); } catch {
+      deps.log('weekly-email kind=takedown_ack status=500 code=budget_rpc');
+      return json(500, { error: 'unavailable' });
+    }
+    if (!reserved) {
+      await mark('skip_budget', 'budget');
+      deps.log('weekly-email kind=takedown_ack status=200 skipped code=budget');
+      return json(200, { skipped: 'budget', kind });
+    }
+    const sent = await sendEmail(env.resendKey, key, {
+      from: ACK_FROM, to: c.to, reply_to: ACK_REPLY_TO, subject: ACK_SUBJECT, html: ACK_HTML, text: ACK_TEXT,
+      headers: { 'Auto-Submitted': 'auto-replied', ...(c.message_id ? { 'In-Reply-To': c.message_id, 'References': c.message_id } : {}) },
+      tags: [{ name: 'td_ref', value: c.ack_ref }],
+    }, { fetch: deps.fetch });
+    if (!sent.ok) {
+      const code = sent.code;
+      const marked = await mark(sent.ambiguous ? 'unconfirmed' : 'failed', code);
+      deps.log(`weekly-email kind=takedown_ack status=${marked === null ? 500 : 502} code=${code}`);
+      return marked === null ? json(500, { error: 'unavailable' }) : json(502, { error: 'unavailable' });
+    }
+    const marked = await mark('sent', 'ok');
+    if (marked !== true) {
+      deps.log(`weekly-email kind=takedown_ack status=200 sent mark_failed code=${marked === null ? 'mark_rpc' : 'mark_refused'}`);
+      return json(200, { sent: true, marked: false, kind });
+    }
+    deps.log('weekly-email kind=takedown_ack status=200 sent');
     return json(200, { sent: true, kind });
   }
 

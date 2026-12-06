@@ -157,7 +157,7 @@ select ok(to_regprocedure('private.takedown_ingest(jsonb)') is not null and pg_t
 select ok(to_regprocedure('private.check_takedown(timestamptz)') is not null and pg_temp.v('user', $$private.check_takedown()$$) like 'ERR:42501%', 'AC-T1-03 authenticated calling check_takedown -> 42501 (the function exists)');
 select pg_temp.eq($$(select (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and (p.proname like 'takedown%' or p.proname like 'svc\_takedown%'))::text || '|' || (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'private' and p.proname like 'takedown\_%')::text)$$, '3|22', 'AC-T1-03 T1 adds no function to the public schema (3 in public: the svc_takedown_ack_* of T3 | 22 takedown_* in private: 7 from T1, 14 from T2 (11 spec functions + takedown_hide_one, takedown_survivor, takedown_host), 1 from T3 (takedown_ack_queue))');
+    where n.nspname = 'private' and p.proname like 'takedown\_%')::text)$$, '3|23', 'AC-T1-03 T1 adds no function to the public schema (3 in public: the svc_takedown_ack_* of T3 | 23 takedown_* in private: 7 from T1, 14 from T2 (11 spec functions + takedown_hide_one, takedown_survivor, takedown_host), 2 from T3 (takedown_ack_queue + its predicate takedown_ack_check))');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-T1-04: takedown_ingest
@@ -254,8 +254,8 @@ select pg_temp.eq($$(select string_agg(k, ',' order by k collate "C") from (sele
   'armed_at,last_error_at,last_error_code,last_ok_at', 'I3 takedown_report state has exactly armed_at, last_ok_at, last_error_code, last_error_at');
 select pg_temp.eq($$(select jsonb_array_length(j -> 'rows') from rep)$$, '4', 'I3 takedown_report rows: ids 1, 2, 4 and 18 (row 3 was received 40 days ago and is still new, so it is outside the window)');
 select pg_temp.eq($$(select string_agg(k, ',' order by k collate "C") from (select jsonb_object_keys(j -> 'rows' -> 0) k from rep) s)$$,
-  'ask,auto_kind,dup_of,fix_field,from_domain,id,kind,legal,origin,owner_answer,owner_answered_at,received_at,site_cleared_at,site_state,slugs,source_slug,state',
-  'I3 each takedown_report row has exactly the 17 typed fields');
+  'ack_state,ask,auto_kind,dup_of,fix_field,from_domain,id,kind,legal,origin,owner_answer,owner_answered_at,received_at,site_cleared_at,site_state,slugs,source_slug,state',
+  'I3 each takedown_report row has exactly the 18 typed fields (17 from T1 + ack_state from T3)');
 select pg_temp.eq($$(select (j::text like '%Please remove our event%' or j::text like '%Hello, please remove it.%' or j::text like '%sender@example.org%' or j::text like '%m1@example.org%')::text from rep)$$,
   'false', 'I3 takedown_report never carries a subject, body, address or message id');
 

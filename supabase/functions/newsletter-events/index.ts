@@ -1,9 +1,9 @@
 // newsletter-events: Resend webhooks (Spec §4.4).
-import { newsletterDb, serviceClient } from '../_shared/db.ts';
+import { newsletterDb, serviceClient, takedownEventsDb } from '../_shared/db.ts';
 import { json } from '../_shared/http.ts';
 import { log as nlLog } from '../_shared/nlLog.ts';
 import { readCappedBytes } from '../_shared/readCapped.ts';
-import { validNlRef, verifySvix } from '../_shared/svixVerify.ts';
+import { tdRefOf, validNlRef, validTdRef, verifySvix } from '../_shared/svixVerify.ts';
 
 const TYPES = new Set(['email.sent', 'email.delivered', 'email.bounced', 'email.complained', 'email.delivery_delayed']);
 const MAX = 64 * 1024;
@@ -15,6 +15,8 @@ export interface EventsDb {
     p_svix_id: string; p_type: string; p_bounce_kind: string | null; p_email_hashes: string[];
     p_provider_id: string | null; p_send_ref: string | null;
   }): Promise<'new' | 'dup'>;
+  /** Takedown T3: a webhook about a takedown note (tag td_ref). Never reaches the newsletter tables. */
+  takedownAckEvent(args: { p_svix_id: string; p_type: string; p_ref: string; p_bounce_kind: string | null }): Promise<string>;
 }
 
 export interface EventsDeps {
@@ -59,6 +61,20 @@ export async function handle(req: Request, env: EventsEnv | null, deps: EventsDe
   if (bt === 'Permanent') bounce = 'permanent';
   else if (bt === 'Transient') bounce = 'transient';
   else if (bt || type === 'email.bounced') bounce = 'undetermined';
+  // Takedown note events (§P-9): ANY td_ref key keeps the event away from svc_nl_provider_event, valid or not.
+  const td = tdRefOf(data.tags);
+  if (td.present) {
+    const ref = validTdRef(td.ref);
+    if (!ref) { deps.log('events_td_ignored'); return json(200, { ok: true }); }
+    try {
+      await deps.db.takedownAckEvent({ p_svix_id: hdrs['svix-id'], p_type: type, p_ref: ref, p_bounce_kind: bounce });
+      deps.log('events_td_applied');
+      return json(200, { ok: true });
+    } catch {
+      deps.log('events_rpc_fail');
+      return json(500, { error: 'unavailable' });
+    }
+  }
   const providerId = typeof data.email_id === 'string' ? data.email_id : null;
   const tags = data.tags as { nl_ref?: string } | undefined;
   const sendRef = validNlRef(tags?.nl_ref);
@@ -89,7 +105,7 @@ export function buildEventsProd(sb: ReturnType<typeof serviceClient>) {
     deps: {
       now: () => new Date(),
       log: (c: string, n?: Record<string, number>) => nlLog(c, n),
-      db: newsletterDb(sb),
+      db: { ...newsletterDb(sb), ...takedownEventsDb(sb) },
     } satisfies EventsDeps,
   };
 }
