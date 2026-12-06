@@ -11,7 +11,7 @@ export interface HomeModel {
   known: boolean;
   hero: HeroCounts | null;
   tileCounts: Record<ListSlug, number> | null;
-  /** 0 = unknown: the "from N local calendars" clause is omitted. */
+  /** 0 = unknown. The hero line no longer prints the count (owner decision 2026-12-06). */
   activeSources: number;
   activeNames: string[];
 }

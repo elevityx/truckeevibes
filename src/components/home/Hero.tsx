@@ -14,18 +14,16 @@ export function heroLine(now: number): string {
 
 const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`;
 const events = (n: number) => `${n} ${n === 1 ? 'event' : 'events'}`;
-const calendars = (k: number) => `${k} local ${k === 1 ? 'calendar' : 'calendars'}`;
 
-/** The proof line as three parts, so the middle can be the /sources/ link. */
+/** The proof line as three parts. The source count `k` is kept for callers but no longer printed (owner decision 2026-12-06); `link` stays empty. */
 export function proofParts(h: HeroCounts, k: number, mode: 'desktop' | 'phone'): { before: string; link: string; after: string } {
   const last = h.lastStart ? ` through ${monthDay(h.lastStart)}` : '';
   const head =
     mode === 'desktop'
       ? `${things(h.n7)} in the next 7 days, ${h.nw} this weekend. ${events(h.total)}${last}`
       : `${things(h.n7)} in 7 days, ${h.nw} this weekend. ${events(h.total)}`;
-  // An unknown source count (0) drops the clause; "0 local calendars" is never printed.
-  if (k <= 0) return { before: head, link: '', after: ', checked daily.' };
-  return { before: `${head} from `, link: calendars(k), after: ', checked daily.' };
+  void k;
+  return { before: `${head}.`, link: '', after: '' };
 }
 
 export function heroProof(h: HeroCounts, k: number, mode: 'desktop' | 'phone'): string {
@@ -51,7 +49,7 @@ interface Props {
 }
 
 /** `ghost`: the hidden height copy prints the link text without the anchor, so it holds nothing focusable. */
-function Proof({ h, k, mode, ghost }: { h: HeroCounts; k: number; mode: 'desktop' | 'phone'; ghost?: boolean }) {
+function Proof({ h, mode, ghost }: { h: HeroCounts; mode: 'desktop' | 'phone'; ghost?: boolean }) {
   const last = h.lastStart ? ` through ${monthDay(h.lastStart)}` : '';
   const n7 = mode === 'desktop' ? `${things(h.n7)} in the next 7 days` : `${things(h.n7)} in 7 days`;
   const nw = `${h.nw} this weekend`;
@@ -61,19 +59,13 @@ function Proof({ h, k, mode, ghost }: { h: HeroCounts; k: number; mode: 'desktop
     <p className={`proof ${mode === 'desktop' ? 'dsk' : 'phn'}`}>
       {n7El}, {nwEl}. {events(h.total)}
       {mode === 'desktop' && last}
-      {k > 0 && (
-        <>
-          {' from '}
-          {ghost ? calendars(k) : <a href="/sources/">{calendars(k)}</a>}
-        </>
-      )}
-      , checked daily.
+      .
     </p>
   );
 }
 
 /** The headline and proof (home) or list title and lede. `ghost` = a hidden copy that only reserves height. */
-function Head({ now, list, hero, activeSources, picksOn, ghost, head }: { now: number; list: ListDef; hero: HeroCounts | null; activeSources: number; picksOn: boolean; ghost?: boolean; head?: { title: string; lede: string } }) {
+function Head({ now, list, hero, picksOn, ghost, head }: { now: number; list: ListDef; hero: HeroCounts | null; activeSources: number; picksOn: boolean; ghost?: boolean; head?: { title: string; lede: string } }) {
   const H = ghost ? 'div' : 'h1';
   const body = head ? (
     <>
@@ -83,8 +75,8 @@ function Head({ now, list, hero, activeSources, picksOn, ghost, head }: { now: n
   ) : list.slug === 'all' ? (
       <>
         <H className="hero">{heroLine(now)}</H>
-        {hero && <Proof h={hero} k={activeSources} mode="desktop" ghost={ghost} />}
-        {hero && <Proof h={hero} k={activeSources} mode="phone" ghost={ghost} />}
+        {hero && <Proof h={hero} mode="desktop" ghost={ghost} />}
+        {hero && <Proof h={hero} mode="phone" ghost={ghost} />}
       </>
     ) : (
       <>

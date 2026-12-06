@@ -134,7 +134,7 @@ Display **Bricolage Grotesque** (OFL; opsz 12–96, wdth 75–100, wght 200–80
 List icons: 24 px box, 2.2 px stroke, round caps and joins, `currentColor` in the list ink (All, Art, Music, 21+, Kids, Family friendly, Outdoors, Food & drink). Interface icons (search, calendar, chevron, menu): 2 px, `ink` or `ink-muted`.
 
 ## Voice on screen
-Neighborly, plain-spoken, lively. Sentence case, facts first, under 20 words, no superlatives, no emoji. Labels: "Pick a list", "Where", "What kind", "Today · Mon Nov 30", "3 things". Proof with live numbers: "210 events from 23 local calendars, checked daily."
+Neighborly, plain-spoken, lively. Sentence case, facts first, under 20 words, no superlatives, no emoji. Labels: "Pick a list", "Where", "What kind", "Today · Mon Nov 30", "3 things". Proof with live numbers: "210 events through Mar 8."
 
 ## Do and don't
 - Do keep taps ≥ 44 × 44 and no sideways page scroll at 390 and 360 px.
