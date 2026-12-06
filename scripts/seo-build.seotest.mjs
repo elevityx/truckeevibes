@@ -292,8 +292,8 @@ test('A2-4 price and ages rows only when known', () => {
 
 test('A2-3 head, facts card, actions, breadcrumb and related follow the mockup', () => {
   const f1 = html('example-free-show-aa0001');
-  // Breadcrumb: Home › Music › title, separators drawn between items.
-  const crumb = f1.match(/<ol class="ep-crumb">([\s\S]*?)<\/ol>/)?.[1] ?? '';
+  // Breadcrumb: Home › Music › title, separators drawn between items (A3-1: one shared .crumb class with the list and area pages).
+  const crumb = f1.match(/<ol class="crumb">([\s\S]*?)<\/ol>/)?.[1] ?? '';
   assert.deepEqual([...crumb.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1].replace(/<[^>]+>/g, '')), ['Home', 'Music', 'Example Free Show']);
   // One date chip for a one-day event; two (start and end) for multi-day runs.
   assert.equal(chips(f1), 1, 'F1 one chip');
@@ -325,4 +325,134 @@ test('A2-3 banners: cancelled in danger, ended neutral, both above the head', ()
   assert.match(html('example-cancelled-aa0102'), /<p class="ep-banner cancel">Cancelled\. This date is not happening\./);
   assert.match(html('example-ended-show-aa0101'), /<p class="ep-banner ended">This event has ended\./);
   assert.match(html('example-cancelled-aa0102'), /<span class="tg cx">Cancelled<\/span>/);
+});
+
+// ---- S5 · list + area pages (SEO fixture: outdoors and kids have 0 events; only Truckee has >= 10) ----
+const S5_LISTS = [
+  ['art', 'Art around Truckee', 'Gallery nights, theater, film and classes where you make something. The facts, and a link to the organizer.'],
+  ['music', 'Music around Truckee', 'Live sets, open mics and bluegrass nights, with the facts and a link to the organizer.'],
+  ['21-plus', '21+ around Truckee', 'Shows and nights out that card at the door. Only events the organizer lists as 21 and over.'],
+  ['kids', "Kids' events around Truckee", 'Storytimes, camps and things made for kids. Tagged only when the organizer says so.'],
+  ['family', 'Family friendly around Truckee', 'Things the whole family can do together. Nothing here is listed as adults only.'],
+  ['outdoors', 'Outdoors around Truckee', 'Trail days, races, paddles and ski events around the lake and the summit.'],
+  ['food-drink', 'Food & drink around Truckee', 'Tastings, brunches, trivia nights and pints with a cause, at local spots.'],
+];
+const S5_AREAS = [
+  ['truckee', 'Truckee', 'Downtown Truckee, the river corridor and the neighborhoods around them.'],
+  ['donner-lake', 'Donner Lake', 'Donner Lake and Donner Summit.'],
+  ['tahoe-city-west-shore', 'Tahoe City & West Shore', 'Tahoe City and the West Shore down to Homewood.'],
+  ['olympic-valley-northstar', 'Olympic Valley & Northstar', 'Palisades Tahoe, Olympic Valley and Northstar.'],
+  ['kings-beach-north-shore', 'Kings Beach & North Shore', 'Kings Beach, Tahoe Vista and Carnelian Bay.'],
+  ['incline-crystal-bay', 'Incline & Crystal Bay', 'Incline Village and Crystal Bay on the Nevada side of the North Shore.'],
+  ['reno-carson', 'Reno & Carson', 'Reno and Carson City, worth the drive.'],
+];
+const S5_PAGES = [
+  ...S5_LISTS.map(([slug, h1, lede]) => ({ path: `/${slug}/`, h1, lede, area: false })),
+  ...S5_AREAS.map(([slug, label, intro]) => ({ path: `/area/${slug}/`, h1: `Events in ${label}`, lede: intro, area: true })),
+];
+const page = (path) => readFileSync(join(ROOT, path.slice(1), 'index.html'), 'utf8');
+const NOINDEX_S5 = new Set(['/outdoors/', '/kids/', ...S5_AREAS.filter(([s]) => s !== 'truckee').map(([s]) => `/area/${s}/`)]);
+
+test('AC-SEO-S5-02 list and area pages: files, robots, h1, lede, meta, breadcrumb, no Event/ItemList', () => {
+  const titles = new Set();
+  const descs = new Set();
+  for (const p of S5_PAGES) {
+    assert.ok(existsSync(join(ROOT, p.path.slice(1), 'index.html')), p.path);
+    const h = page(p.path);
+    const text = decodeHtmlEntities(h);
+    // robots: noindex, follow exactly on the thin pages; the rest carry no robots noindex
+    if (NOINDEX_S5.has(p.path)) assert.equal(robots(h), 'noindex, follow', p.path);
+    else assert.ok(!(robots(h) ?? '').startsWith('noindex'), p.path);
+    // one h1 with the list title / Events in {label}, and the lede or intro
+    assert.equal([...h.matchAll(/<h1[^>]*>/g)].length, 1, p.path);
+    assert.equal(h1Text(h), p.h1, p.path);
+    assert.ok(text.includes(p.lede), `${p.path} lede`);
+    // unique title and description
+    const title = decodeHtmlEntities(h.match(/<title>([^<]*)<\/title>/)?.[1] ?? '');
+    const desc = decodeHtmlEntities(h.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '');
+    assert.ok(title && !titles.has(title), `${p.path} unique title "${title}"`);
+    assert.ok(desc && !descs.has(desc), `${p.path} unique description`);
+    titles.add(title);
+    descs.add(desc);
+    // self canonical, og:url, og:image, summary_large_image
+    assert.equal(canon(h), `${SITE}${p.path}`, p.path);
+    assert.equal(h.match(/property="og:url" content="([^"]+)"/)?.[1], `${SITE}${p.path}`, p.path);
+    assert.match(h, /property="og:image" content="https:\/\/truckeevibes\.com\/og\/site\.png"/);
+    assert.match(h, /<meta name="twitter:card" content="summary_large_image"/);
+    // JSON-LD: a BreadcrumbList (Home > label), no Event, no ItemList
+    const blocks = ldBlocks(h);
+    const crumb = blocks.find((b) => b['@type'] === 'BreadcrumbList');
+    assert.ok(crumb, `${p.path} breadcrumb`);
+    assert.equal(crumb.itemListElement.length, 2, p.path);
+    assert.deepEqual(crumb.itemListElement[0], { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE}/` });
+    assert.equal(crumb.itemListElement[1].position, 2);
+    assert.ok(!blocks.some((b) => b['@type'] === 'Event' || b['@type'] === 'ItemList'), p.path);
+    if (p.area) {
+      for (const s of ['Around Truckee this week', 'This weekend around Truckee', 'in the next 7 days']) assert.ok(!text.includes(s), `${p.path}: ${s}`);
+      const eyebrow = text.match(/<p class="eyebrow">([\s\S]*?)<\/p>/)?.[1].replace(/<[^>]+>/g, '|') ?? '';
+      assert.match(eyebrow, /A list · /, p.path);
+    }
+  }
+  assert.equal(titles.size, 14);
+});
+
+test('AC-SEO-S5-03 route pages carry no other list lede or area intro (ghosts only on /)', () => {
+  const art = S5_LISTS.find(([s]) => s === 'art')[2];
+  assert.ok(!decodeHtmlEntities(page('/music/')).includes(art));
+  assert.ok(decodeHtmlEntities(page('/')).includes(art));
+  for (const p of S5_PAGES) {
+    const text = decodeHtmlEntities(page(p.path));
+    for (const o of S5_PAGES) if (o !== p && o.lede !== p.lede) assert.ok(!text.includes(o.lede), `${p.path} has ${o.path}'s lede`);
+  }
+});
+
+// Amendment 3 (Review_SEO_S5_Grok): the visible crumb, the footer columns, singular counts, no day filler on area pages.
+const visibleCrumb = (h) => {
+  const m = h.match(/<nav([^>]*aria-label="Breadcrumb"[^>]*)><ol class="crumb">([\s\S]*?)<\/ol><\/nav>/);
+  if (!m) return null;
+  return {
+    attrs: m[1],
+    items: [...m[2].matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((x) => ({
+      text: decodeHtmlEntities(x[1].replace(/<[^>]+>/g, '')),
+      href: x[1].match(/href="([^"]*)"/)?.[1] ?? null,
+    })),
+  };
+};
+
+test('A3-1 list and area pages: a visible Home › {label} crumb above the hero, matching the BreadcrumbList', () => {
+  for (const [path, label] of [['/music/', 'Music'], ['/area/truckee/', 'Truckee'], ['/food-drink/', 'Food & drink'], ['/area/reno-carson/', 'Reno & Carson']]) {
+    const h = page(path);
+    const c = visibleCrumb(h);
+    assert.ok(c, `${path} crumb`);
+    assert.doesNotMatch(c.attrs, /aria-hidden/, path);
+    assert.deepEqual(c.items, [{ text: 'Home', href: '/' }, { text: label, href: null }], path);
+    assert.ok(h.indexOf('aria-label="Breadcrumb"') < h.indexOf('class="hero-sec"'), `${path}: crumb above the hero`);
+    const ld = ldBlocks(h).find((b) => b['@type'] === 'BreadcrumbList');
+    assert.deepEqual(ld.itemListElement.map((i) => i.name), c.items.map((i) => i.text), path);
+  }
+  assert.equal(visibleCrumb(page('/')), null, 'home has no crumb');
+});
+
+test('A3-2 footer: headed Lists and Areas columns on every page', () => {
+  for (const path of ['/', '/music/', '/area/truckee/']) {
+    const nav = page(path).match(/<nav[^>]*aria-label="Lists and areas"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
+    const col = (name) => [...(nav.match(new RegExp(`<h2 class="foot-h">${name}</h2><ul>([\\s\\S]*?)</ul>`))?.[1] ?? '').matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+    assert.deepEqual(col('Lists'), S5_LISTS.map(([s]) => `/${s}/`), `${path} Lists`);
+    assert.deepEqual(col('Areas'), S5_AREAS.map(([s]) => `/area/${s}/`), `${path} Areas`);
+  }
+});
+
+test('A3-4 one upcoming event is singular in the description', () => {
+  const desc = decodeHtmlEntities(page('/area/incline-crystal-bay/').match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '');
+  assert.match(desc, / 1 upcoming event through /);
+  assert.doesNotMatch(desc, /1 upcoming events/);
+});
+
+test('A3-5/A3-7 area pages: no empty-day filler and no tile marked as the current page', () => {
+  for (const [slug] of S5_AREAS) {
+    const h = page(`/area/${slug}/`);
+    assert.ok(!h.includes('Nothing listed yet. Organizers:'), `${slug}: day filler`);
+    const nav = h.match(/<nav[^>]*aria-label="Lists"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
+    assert.ok(nav && !nav.includes('aria-current'), `${slug}: aria-current`);
+  }
 });

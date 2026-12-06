@@ -20,6 +20,18 @@
 .hero-stack{display:grid}
 .hero-stack>*{grid-area:1/1; min-width:0}
 .hero-ghost{visibility:hidden; pointer-events:none; user-select:none}
+/* Route pages (SEO S5, SD7): no hidden copies; the stack reserves the tallest head (every list head, every area head, the home head)
+   measured at the narrowest width of each range in Chromium and WebKit (scripts/measure-hero.mjs), rounded up to 4 px. */
+.hero-stack.is-fixed{min-height:var(--hero-h)}
+/* List and area pages (SEO A3-1): the visible crumb sits above the hero as on the event pages (20 px under the header, 16 px above the
+   eyebrow, mockup v4 .main + .crumb). On All (switched in place, URL /) it keeps its box hidden, so the hero and rows never move. */
+.lp .crumb{margin-top:20px}
+.lp .crumb.is-hidden{visibility:hidden}
+.lp .crumb-nav + .hero-sec{padding-top:0}
+.lp{--hero-h:164px}
+@media (min-width:375px){ .lp{--hero-h:144px} }
+@media (min-width:760px){ .lp{--hero-h:128px} }
+@media (min-width:1024px){ .lp{--hero-h:108px} }
 @media (min-width:760px){
   .hero-sec{padding:28px 0 20px}
   .hero-sec .rule{margin:var(--space-3) 0 var(--space-4)}

@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import type { AreaDef } from '@/lib/areas';
+import type { ListDef } from '@/lib/lists';
+import { monthDay } from '@/lib/time/pacific';
 
 export const SITE = 'https://truckeevibes.com';
 
@@ -49,4 +52,30 @@ export function pageMeta(p: { path: string; title: string; description: string; 
   if (robots === 'noindex,follow') meta.robots = { index: false, follow: true };
   else if (robots === 'noindex,nofollow') meta.robots = { index: false, follow: false };
   return meta;
+}
+/** The home page title (also restored by the in-place list switch when it returns to All). */
+export const HOME_TITLE = 'TruckeeVibes: events in Truckee and North Lake Tahoe';
+
+/** "Music around Truckee & North Lake Tahoe | TruckeeVibes" */
+export function listTitle(l: Pick<ListDef, 'title'>): string {
+  return l.title + ' & North Lake Tahoe | TruckeeVibes';
+}
+
+/** "Things to do in Truckee | TruckeeVibes" */
+export function areaTitle(a: Pick<AreaDef, 'label'>): string {
+  return 'Things to do in ' + a.label + ' | TruckeeVibes';
+}
+
+function withCount(lead: string, n: number, last: string | null): string {
+  return n > 0 && last ? `${lead} ${n} upcoming ${n === 1 ? 'event' : 'events'} through ${monthDay(last)}.` : lead;
+}
+
+/** The list lede, then "{n} upcoming events through {Mon D}." ("1 upcoming event", A3-4); n = 0: the lede alone. */
+export function listDescription(l: Pick<ListDef, 'lede'>, n: number, last: string | null): string {
+  return withCount(l.lede, n, last);
+}
+
+/** The area intro, then "{n} upcoming events through {Mon D}." ("1 upcoming event", A3-4); n = 0: the intro alone. */
+export function areaDescription(a: Pick<AreaDef, 'intro'>, n: number, last: string | null): string {
+  return withCount(a.intro, n, last);
 }

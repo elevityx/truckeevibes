@@ -69,7 +69,7 @@ test('desktop-music', async ({ page }, testInfo) => {
   test.skip(!DESKTOP_SHOT.has(testInfo.project.name), 'desktop snapshot projects only');
   await settle(page, '/');
   await listReady(page);
-  await page.getByRole('button', { name: /^Music/ }).click();
+  await page.locator('.tiles').getByRole('link', { name: /^Music/ }).click();
   await page.waitForTimeout(250);
   await expect(page).toHaveScreenshot('desktop-music.png');
 });

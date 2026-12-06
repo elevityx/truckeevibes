@@ -1,6 +1,8 @@
 import Lockup from '@/components/brand/Lockup';
 import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import { SISTER_SITES } from '@/config/features';
+import { AREA_DEFS } from '@/lib/areas';
+import { LISTS } from '@/lib/lists';
 
 function Site({ name, href }: { name: string; href: string | null }) {
   return href ? <a href={href} rel="noopener noreferrer">{name}</a> : <>{name}</>;
@@ -21,6 +23,29 @@ export default function Footer() {
             <a href="/bot/">Our bot</a>
           </nav>
         </div>
+        {/* SEO S5 + A3-2: every list and area page, as the mockup's two headed columns under the site links (which stay as they are, AC-R1b-CO2). */}
+        <nav className="foot-index" aria-label="Lists and areas">
+          <div>
+            <h2 className="foot-h">Lists</h2>
+            <ul>
+              {LISTS.filter((l) => l.slug !== 'all').map((l) => (
+                <li key={l.slug}>
+                  <a href={l.path}>{l.label}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h2 className="foot-h">Areas</h2>
+            <ul>
+              {AREA_DEFS.map((d) => (
+                <li key={d.slug}>
+                  <a href={`/area/${d.slug}/`}>{d.label}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </nav>
         {/* Its own line, so the four nav links keep their edges (AC-R1b-CO2); nothing renders while enrollment is closed. */}
         <NewsletterEntry kind="footer" />
         <p className="small">

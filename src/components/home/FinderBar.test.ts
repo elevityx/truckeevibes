@@ -66,6 +66,11 @@ describe('FinderBar markup', () => {
     expect(h).toContain('name="q"');
     expect(h).toContain('placeholder="Search 35 events"');
   });
+  it('A3-4 search placeholder is singular for one upcoming event', () => {
+    const one = finderCounts(upcoming.slice(0, 1), EMPTY_FILTERS, NOW, TZ);
+    expect(one.total).toBe(1);
+    expect(render(EMPTY_FILTERS, one)).toContain('placeholder="Search 1 event"');
+  });
   it('When pills in order, with counts, no Tomorrow pill', () => {
     const t = text(h);
     expect(t).toContain('Today 1');
