@@ -514,3 +514,50 @@ test('AC-SEO-S6-02 sitemap URLs match built indexable HTML (both directions)', (
     assert.ok(!pageLocs.includes(`${SITE}${path}`), path);
   }
 });
+
+// ---- S8 · when pages (SEO fixture) ----
+test('AC-SEO-S8-03 when pages: files, meta, breadcrumb, robots, embedded rows', () => {
+  const { when: whenMeta } = fixtureRoutes();
+  const titles = new Set();
+  const descs = new Set();
+  for (const w of whenMeta) {
+    assert.ok(existsSync(join(ROOT, w.path.slice(1), 'index.html')), w.path);
+    const h = page(w.path);
+    const text = decodeHtmlEntities(h);
+    assert.equal([...h.matchAll(/<h1[^>]*>/g)].length, 1, w.path);
+    const h1 = w.page === 'this-week' ? 'Truckee events this week' : 'Truckee events this weekend';
+    assert.equal(h1Text(h), h1, w.path);
+    assert.ok(text.includes(w.lede), `${w.path} lede`);
+    const title = decodeHtmlEntities(h.match(/<title>([^<]*)<\/title>/)?.[1] ?? '');
+    const desc = decodeHtmlEntities(h.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '');
+    assert.equal(title, w.title, w.path);
+    assert.equal(desc, w.description, w.path);
+    assert.ok(title && !titles.has(title), w.path);
+    assert.ok(desc && !descs.has(desc), w.path);
+    titles.add(title);
+    descs.add(desc);
+    assert.equal(canon(h), `${SITE}${w.path}`, w.path);
+    assert.equal(h.match(/property="og:url" content="([^"]+)"/)?.[1], `${SITE}${w.path}`, w.path);
+    assert.match(h, /property="og:image" content="https:\/\/truckeevibes\.com\/og\/site\.png"/);
+    assert.match(h, /<meta name="twitter:card" content="summary_large_image"/);
+    const blocks = ldBlocks(h);
+    const crumb = blocks.find((b) => b['@type'] === 'BreadcrumbList');
+    assert.ok(crumb, w.path);
+    assert.equal(crumb.itemListElement.length, 2, w.path);
+    assert.ok(!blocks.some((b) => b['@type'] === 'Event' || b['@type'] === 'ItemList'), w.path);
+    if (w.indexable) assert.ok(!(robots(h) ?? '').startsWith('noindex'), w.path);
+    else assert.equal(robots(h), 'noindex, follow', w.path);
+    const drows = (h.match(/class="drow/g) ?? []).length;
+    assert.equal(drows, w.rows, `${w.path} embedded rows`);
+  }
+});
+
+test('AC-SEO-S8-04 when pages in sitemap-pages.xml match indexability', () => {
+  const { when: whenMeta } = fixtureRoutes();
+  const pageLocs = sitemapLocs(readFileSync(join(ROOT, 'sitemap-pages.xml'), 'utf8'));
+  for (const w of whenMeta) {
+    const url = `${SITE}${w.path}`;
+  if (w.indexable) assert.ok(pageLocs.includes(url), w.path);
+    else assert.ok(!pageLocs.includes(url), w.path);
+  }
+});

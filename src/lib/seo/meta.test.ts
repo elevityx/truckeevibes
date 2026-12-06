@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { areaBySlug } from '@/lib/areas';
-import { listBySlug } from '@/lib/lists';
+import { LISTS, listBySlug } from '@/lib/lists';
 import { areaDescription, areaTitle, listDescription, listTitle, pageMeta } from './meta';
 
 describe('AC-SEO-S1-01 pageMeta', () => {
@@ -43,8 +43,14 @@ describe('AC-SEO-S5-04 list and area titles and descriptions', () => {
   const truckee = areaBySlug('truckee')!;
 
   it('listTitle and areaTitle', () => {
-    expect(listTitle(music)).toBe('Music around Truckee & North Lake Tahoe | TruckeeVibes');
+    expect(listTitle(music)).toBe('Live music in Truckee & North Lake Tahoe | TruckeeVibes');
     expect(areaTitle(truckee)).toBe('Things to do in Truckee | TruckeeVibes');
+  });
+
+  it('AC-SEO-S8-07 every list seoTitle is at most 60 characters with the suffix', () => {
+    for (const l of LISTS.filter((x) => x.slug !== 'all')) {
+      expect(listTitle(l).length).toBeLessThanOrEqual(60);
+    }
   });
 
   it('listDescription: lede, count and the last start date; n = 0 is the lede alone', () => {

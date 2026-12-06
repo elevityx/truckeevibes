@@ -18,7 +18,7 @@ describe('AC-SEO-S3-01 eventTitle and eventDescription', () => {
     const e = ev('example-free-show-aa0001');
     expect(eventTitle(e)).toBe('Example Free Show · Fri Dec 4 · Truckee | TruckeeVibes');
     expect(eventDescription(e)).toBe(
-      '7–9:30 pm at Example Hall, Truckee. Free. More events in Truckee and North Lake Tahoe this week.',
+      '7–9:30 pm at Example Hall, Truckee. Free. More things to do in Truckee and North Lake Tahoe.',
     );
   });
 
