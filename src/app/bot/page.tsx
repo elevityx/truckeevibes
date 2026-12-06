@@ -47,7 +47,7 @@ export default function BotPage() {
           <li>At most 1 request per second per host.</li>
           <li>We honor Crawl-delay on every source our crawler reads and never fetch faster than one request per second per host.</li>
           <li>On sources our crawler reads, conditional requests avoid downloading an unchanged page again.</li>
-          <li>Sources read by the owner&apos;s decision wait at least 6 seconds between requests.</li>
+          <li>The sources listed under &ldquo;Sources we read by the owner&apos;s decision&rdquo; wait at least 6 seconds between requests.</li>
         </ul>
 
         <h2 className="h2">Rules we follow</h2>
