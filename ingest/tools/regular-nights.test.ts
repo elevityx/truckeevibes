@@ -1,7 +1,6 @@
 // Spec_Food_Drink_S3 AC12-AC13 (#192): the regular-nights CLI (`insert`, `verify`). Failing-first: ./regular-nights does not exist yet.
 // Assumed deps contract (spec R3 lists names only): sql(text) -> rows; fetcher.check(url, phrases) -> { outcome, http, hops };
 // today() -> 'YYYY-MM-DD' (optional: defaults to the Pacific date of new Date()); out/err(line); writeFile(path, data, mode). main() resolves to the exit code.
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from './regular-nights';
