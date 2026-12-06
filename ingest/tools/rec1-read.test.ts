@@ -2,7 +2,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HONEST_UA } from './honest';
 import type { Rec1ReadDeps } from './rec1-read';
 import { fixture } from '../testing/fakes';
@@ -133,6 +133,10 @@ function tcpudDeps(over: { tabs?: string } = {}) {
 }
 
 describe('AC-B3A-14 tcpud-rec1 happy path', () => {
+  // The tcpud fixtures hold sessions on 2026-12-05, 12-06 and 12-19, and the mapper reads the real clock
+  // (rec1-read.ts mapSessions(..., new Date())); pin Date before the first session. Time still advances.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true }); vi.setSystemTime(new Date('2026-12-01T12:00:00-08:00')); });
+  afterEach(() => { vi.useRealTimers(); });
   it('exit 0: robots once, catalog, getTabs, getItems, both groups; one ok submit with the youth sessions; within page_cap 12', async () => {
     const { deps, submit, httpLog, logs } = tcpudDeps();
     const code = await rec1Main(['tcpud-rec1'], deps);
