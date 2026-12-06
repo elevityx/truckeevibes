@@ -76,7 +76,7 @@ const worker = {
       const { bytes, truncated } = await readCapped(message.raw, Number(env.MAX_BYTES) || 262144);
       await env.INBOX.put(key, bytes, {
         expirationTtl: (Number(env.TTL_DAYS) || 14) * 86400,
-        metadata: { v: 1, from: String(message.from ?? '').slice(0, 320), size: message.rawSize, trunc: truncated },
+        metadata: { v: 1, from: String(message.from ?? '').replace(/[^\x20-\x7e]/g, '').slice(0, 320), size: message.rawSize, trunc: truncated },
       });
     } catch (e) {
       console.log(JSON.stringify({ evt: 'kv_put_failed', key, code: String((e as Error)?.name ?? 'Error').slice(0, 40) }));

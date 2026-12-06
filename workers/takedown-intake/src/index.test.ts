@@ -138,6 +138,17 @@ describe('AC-T1-01 worker email()', () => {
     expect(new TextEncoder().encode(JSON.stringify(s.puts[0].opts.metadata)).byteLength).toBeLessThanOrEqual(1024);
   });
 
+  it('Amendment 2: a multi-byte and control-character envelope sender keeps the metadata JSON <= 1024 bytes (printable ASCII only)', async () => {
+    const m = await load();
+    const nasty = ('\u00e9\u4e2d\ud83d\ude00\u0000\u001f\u007fa@').repeat(120) + 'example.org';
+    const s = setup({ from: nasty });
+    await m.default.email(s.message, s.env);
+    const meta = s.puts[0].opts.metadata as { from: string };
+    expect(meta.from).toMatch(/^[\x20-\x7e]*$/);
+    expect(meta.from.length).toBeLessThanOrEqual(320);
+    expect(new TextEncoder().encode(JSON.stringify(s.puts[0].opts.metadata)).byteLength).toBeLessThanOrEqual(1024);
+  });
+
   it('the stored key matches the makeKey shape', async () => {
     const m = await load();
     const s = setup();

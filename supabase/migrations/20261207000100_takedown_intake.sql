@@ -21,7 +21,8 @@ create table if not exists private.takedown_requests (
   auto_kind text check (auto_kind in ('auto_reply', 'bounce', 'list', 'own_domain')),
   legal boolean not null default false,
   links text[] not null default '{}' check (cardinality(links) <= 10
-         and array_to_string(links, ',') ~ '^([a-z0-9-]{3,60}-[a-z0-9]{6}(,|$))*$'),
+         and array_position(links, null) is null
+         and array_to_string(links, ',') ~ '^([a-z0-9-]{3,60}-[a-z0-9]{6}(,[a-z0-9-]{3,60}-[a-z0-9]{6})*)?$'),
   dup_of bigint references private.takedown_requests(id),
   kind text not null default 'unclassified'
        check (kind in ('remove_events', 'stop_source', 'correction', 'add_calendar', 'spam', 'other', 'unclassified')),
@@ -58,7 +59,7 @@ declare
   v_id bigint; v_dup bigint; v_mid text; v_recv timestamptz; v_state text; v_key text;
   v_allowed constant text[] := array['msg_key', 'received_at', 'envelope_from', 'header_from', 'from_domain', 'message_id',
                                      'subject', 'body_text', 'has_attachments', 'truncated', 'auto_kind', 'legal', 'links'];
-  v_links text[];
+  v_links text[]; v_el jsonb;
 begin
   if p is null or jsonb_typeof(p) <> 'object' then raise exception 'payload must be an object' using errcode = '22023'; end if;
   for v_key in select jsonb_object_keys(p) loop
@@ -67,10 +68,15 @@ begin
   perform pg_advisory_xact_lock(7311046301);
   v_recv := (p ->> 'received_at')::timestamptz;
   v_mid := p ->> 'message_id';
-  if jsonb_typeof(p -> 'links') = 'array' then
-    select coalesce(array_agg(x), '{}') into v_links from jsonb_array_elements_text(p -> 'links') x;
-  else
-    v_links := '{}';
+  v_links := '{}';
+  if p ? 'links' and jsonb_typeof(p -> 'links') <> 'null' then
+    if jsonb_typeof(p -> 'links') <> 'array' then raise exception 'links must be an array' using errcode = '22023'; end if;
+    for v_el in select e from jsonb_array_elements(p -> 'links') e loop
+      if jsonb_typeof(v_el) <> 'string' or (v_el #>> '{}') !~ '^[a-z0-9-]{3,60}-[a-z0-9]{6}$' then
+        raise exception 'bad link' using errcode = '22023';
+      end if;
+      v_links := v_links || (v_el #>> '{}');
+    end loop;
   end if;
   if v_mid is not null and v_recv is not null then
     select r.id into v_dup from private.takedown_requests r

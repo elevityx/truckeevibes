@@ -126,10 +126,11 @@ select pg_temp.eq($$(select count(*) from (values ('private.takedown_requests'),
      cross join (values ('anon'), ('authenticated'), ('service_role')) r(role)
      cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('REFERENCES')) p(priv)
     where has_column_privilege(r.role, t.tbl::regclass, a.attnum, p.priv))$$, '0', 'AC-T1-03 ... nor any column privilege');
-select pg_temp.eq($$(select count(*) from (values ('anon'), ('authenticated'), ('service_role')) r(role)
+select pg_temp.eq($$(select (select count(*) from (values ('anon'), ('authenticated'), ('service_role')) r(role)
     where has_sequence_privilege(r.role, pg_get_serial_sequence('private.takedown_requests', 'id'), 'USAGE')
        or has_sequence_privilege(r.role, pg_get_serial_sequence('private.takedown_requests', 'id'), 'SELECT')
-       or has_sequence_privilege(r.role, pg_get_serial_sequence('private.takedown_requests', 'id'), 'UPDATE'))$$, '0',
+       or has_sequence_privilege(r.role, pg_get_serial_sequence('private.takedown_requests', 'id'), 'UPDATE'))::text
+   || '|' || (pg_get_serial_sequence('private.takedown_requests', 'id') is not null)::text)$$, '0|true',
   'AC-T1-03 ... nor any privilege on the id sequence (and the sequence exists)');
 select pg_temp.eq($$(select count(*)::text || '|' || bool_and(id)::text || '|' || bool_and(armed_at is null and last_ok_at is null and alarm_at is null)::text
    from private.takedown_state)$$, '1|true|true', 'AC-T1-03 the single state row exists with armed_at, last_ok_at and alarm_at null');
@@ -194,6 +195,19 @@ select ok(pg_temp.refused(pg_temp.ing(pg_temp.pl(11, jsonb_build_object('from_do
 select ok(pg_temp.refused(pg_temp.ing(pg_temp.pl(12, '{"from_domain": "localhost"}'))), 'AC-T1-04 from_domain localhost is refused');
 select ok(pg_temp.refused(pg_temp.ing(pg_temp.pl(13, '{"message_id": "<a b>"}'))), 'AC-T1-04 message_id <a b> is refused');
 select ok(pg_temp.refused(pg_temp.ing(pg_temp.pl(14, '{"links": ["x"]}'))), 'AC-T1-04 links [x] is refused');
+-- Amendment 2 (1/2): links must be an array of strictly valid slugs, with no null, empty or comma-joined element
+select ok(pg_temp.v('postgres', format('private.takedown_ingest(%L::jsonb)', pg_temp.pl(19, '{"links": "x-abc123"}')::text)) like 'ERR:22023%', 'A2 links as a string is refused with 22023');
+select ok(pg_temp.v('postgres', format('private.takedown_ingest(%L::jsonb)', pg_temp.pl(20, '{"links": [null]}')::text)) like 'ERR:22023%', 'A2 links [null] is refused with 22023');
+select ok(pg_temp.v('postgres', format('private.takedown_ingest(%L::jsonb)', pg_temp.pl(21, '{"links": [""]}')::text)) like 'ERR:22023%', 'A2 links [""] is refused with 22023');
+select ok(pg_temp.v('postgres', format('private.takedown_ingest(%L::jsonb)', pg_temp.pl(22, '{"links": ["lake-fest-a1b2c3,other-ev-123456"]}')::text)) like 'ERR:22023%', 'A2 a comma-joined link is refused with 22023');
+select ok(pg_temp.v('postgres', format('private.takedown_ingest(%L::jsonb)', pg_temp.pl(23, '{"links": [1]}')::text)) like 'ERR:22023%', 'A2 links [1] is refused with 22023');
+select pg_temp.eq($$(pg_temp.jb(pg_temp.ing(pg_temp.pl(24, '{"links": null}'))) ->> 'new')$$, 'true', 'A2 links null is accepted (no links)');
+select pg_temp.eq($$(pg_temp.jb(pg_temp.ing(pg_temp.pl(25, '{"links": ["lake-fest-a1b2c3", "other-ev-123456"]}'))) ->> 'new')$$, 'true', 'A2 two valid links are accepted');
+select pg_temp.eq($$(select cardinality(links)::text from private.takedown_requests where id = pg_temp.rid(25))$$, '2', 'A2 ... and both are stored');
+select pg_temp.x('postgres', $$delete from private.takedown_requests where msg_key in (pg_temp.mk(24), pg_temp.mk(25))$$);  -- keep the later counts unchanged
+-- the table CHECK itself (a direct insert that bypasses the function)
+select ok(pg_temp.x('postgres', $$insert into private.takedown_requests (msg_key, received_at, links) values (pg_temp.mk(26), now(), array['lake-fest-a1b2c3', null])$$) like 'ERR:23514%', 'A2 CHECK: a null element in links is refused');
+select ok(pg_temp.x('postgres', $$insert into private.takedown_requests (msg_key, received_at, links) values (pg_temp.mk(28), now(), array['lake-fest-a1b2c3', ''])$$) like 'ERR:23514%', 'A2 CHECK: an empty element is refused');
 select ok(pg_temp.refused(pg_temp.ing(pg_temp.pl(15, jsonb_build_object('subject', repeat('s', 201))))), 'AC-T1-04 a 201-character subject is refused');
 select ok(pg_temp.refused(pg_temp.ing(pg_temp.pl(16, '{"msg_key": "m-bad"}'))), 'AC-T1-04 a malformed msg_key is refused');
 select ok(pg_temp.refused(pg_temp.ing(pg_temp.pl(17, '{"auto_kind": "spam"}'))), 'AC-T1-04 an auto_kind outside the list is refused');
@@ -331,7 +345,8 @@ create table if not exists private.takedown_requests (
   auto_kind text check (auto_kind in ('auto_reply', 'bounce', 'list', 'own_domain')),
   legal boolean not null default false,
   links text[] not null default '{}' check (cardinality(links) <= 10
-         and array_to_string(links, ',') ~ '^([a-z0-9-]{3,60}-[a-z0-9]{6}(,|$))*$'),
+         and array_position(links, null) is null
+         and array_to_string(links, ',') ~ '^([a-z0-9-]{3,60}-[a-z0-9]{6}(,[a-z0-9-]{3,60}-[a-z0-9]{6})*)?$'),
   dup_of bigint references private.takedown_requests(id),
   kind text not null default 'unclassified'
        check (kind in ('remove_events', 'stop_source', 'correction', 'add_calendar', 'spam', 'other', 'unclassified')),
@@ -368,7 +383,7 @@ declare
   v_id bigint; v_dup bigint; v_mid text; v_recv timestamptz; v_state text; v_key text;
   v_allowed constant text[] := array['msg_key', 'received_at', 'envelope_from', 'header_from', 'from_domain', 'message_id',
                                      'subject', 'body_text', 'has_attachments', 'truncated', 'auto_kind', 'legal', 'links'];
-  v_links text[];
+  v_links text[]; v_el jsonb;
 begin
   if p is null or jsonb_typeof(p) <> 'object' then raise exception 'payload must be an object' using errcode = '22023'; end if;
   for v_key in select jsonb_object_keys(p) loop
@@ -377,10 +392,15 @@ begin
   perform pg_advisory_xact_lock(7311046301);
   v_recv := (p ->> 'received_at')::timestamptz;
   v_mid := p ->> 'message_id';
-  if jsonb_typeof(p -> 'links') = 'array' then
-    select coalesce(array_agg(x), '{}') into v_links from jsonb_array_elements_text(p -> 'links') x;
-  else
-    v_links := '{}';
+  v_links := '{}';
+  if p ? 'links' and jsonb_typeof(p -> 'links') <> 'null' then
+    if jsonb_typeof(p -> 'links') <> 'array' then raise exception 'links must be an array' using errcode = '22023'; end if;
+    for v_el in select e from jsonb_array_elements(p -> 'links') e loop
+      if jsonb_typeof(v_el) <> 'string' or (v_el #>> '{}') !~ '^[a-z0-9-]{3,60}-[a-z0-9]{6}$' then
+        raise exception 'bad link' using errcode = '22023';
+      end if;
+      v_links := v_links || (v_el #>> '{}');
+    end loop;
   end if;
   if v_mid is not null and v_recv is not null then
     select r.id into v_dup from private.takedown_requests r
