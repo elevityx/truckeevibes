@@ -4,7 +4,7 @@ import { REGION_TZ } from '@/lib/filters/predicates';
 import { AREA_LABELS } from '@/lib/filters/state';
 import { dayLabel, startOfDay, toUtc } from '@/lib/time/pacific';
 
-const SUFFIX = 'Everything happening around Truckee and North Tahoe, on one list.';
+const SUFFIX = 'More events in Truckee and North Lake Tahoe this week.';
 
 function startIso(e: VibeEvent, tz: string): string {
   if (e.allDay && e.startDate) {

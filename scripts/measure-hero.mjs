@@ -56,7 +56,7 @@ try {
         const h1 = stack.querySelector('h1');
         stack.style.minHeight = '0px';
         let max = 0;
-        for (const t of ['Around Truckee this week', 'This weekend around Truckee']) {
+        for (const t of ['Events in Truckee this week', 'Events in Truckee this weekend']) {
           h1.textContent = t;
           max = Math.max(max, stack.getBoundingClientRect().height);
         }

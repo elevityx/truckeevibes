@@ -304,7 +304,7 @@ test.describe('R1b home layout', () => {
     await expect(page.locator('h1')).toHaveText('Music around Truckee');
     await expect(page).toHaveURL(/\/music\/$/);
     await page.locator('.tiles').getByRole('link', { name: /^Music/ }).click();
-    await expect(page.locator('h1')).toHaveText('Around Truckee this week');
+    await expect(page.locator('h1')).toHaveText('Events in Truckee this week');
     await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
   });
   test('a mouse press on a chip near the row end still picks it (focus does not scroll the row mid-click)', async ({ page }, info) => {
@@ -1263,7 +1263,7 @@ test.describe('Amendment H1 fixed hero height', () => {
       ['Family friendly', 'Family friendly around Truckee'],
       ['Outdoors', 'Outdoors around Truckee'],
       ['Food & drink', 'Food & drink around Truckee'],
-      ['All', 'Around Truckee this week'],
+      ['All', 'Events in Truckee this week'],
     ];
     const read = () =>
       page.evaluate(() => {

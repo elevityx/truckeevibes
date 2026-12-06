@@ -83,7 +83,11 @@ describe('AC-R1a-08 footer [build-time]', () => {
   it('contains the exact copy', () => {
     const t = text(rel);
     for (const s of [
-      'A free, plain list of what is happening in Truckee and North Lake Tahoe, gathered from local calendars with links back to the organizers.',
+      "Events in Truckee and North Lake Tahoe, all on one free list. Live music, art, kids' events, outdoors, food and drink, and nights out. In Truckee, Donner Lake, Tahoe City, Olympic Valley, Kings Beach and Incline Village.",
+      // The old line explained how the list is made (brand voice: never); it must not come back.
+    ]) expect(t).toContain(s);
+    expect(t).not.toContain('gathered from local calendars');
+    for (const s of [
       'Sister sites: TruckeeLights (Christmas and winter) and TruckeeFrights (Halloween and fall) draw from this list.',
       'No cookies, no accounts.',
       'Truckee sits on the ancestral homeland of the Washoe (Wašiw) people.',
