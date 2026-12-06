@@ -58,7 +58,7 @@ describe('AC-R1c-13 owner veto', () => {
     const h = html();
     expect(h).not.toContain('Our picks');
     expect(h).not.toContain('Our pick');
-    expect(h).toContain('Around Truckee this week'); // the page itself still renders
+    expect(h).toContain('Events in Truckee this week'); // the page itself still renders
   });
   it('a bad picks file fails the render (the build)', () => {
     const dir = workdir();

@@ -94,3 +94,31 @@ describe('AC-SEO-S1-06 home JSON-LD [build-time]', () => {
     }
   });
 });
+describe('SEO copy: "events in Truckee" phrase family (#145, 2026-12-06) [build-time]', () => {
+  const h = () => html('index.html');
+  const plain = (s) => s.replace(/&amp;/g, '&').replace(/&#x27;/g, "'");
+  it('home <title>, description, og and twitter carry the new copy', () => {
+    const t = plain(h().match(/<title>([^<]*)<\/title>/)[1]);
+    expect(t).toBe('Events in Truckee & North Lake Tahoe | TruckeeVibes');
+    const d = plain(h().match(/<meta name="description" content="([^"]*)"/)[1]);
+    expect(d).toBe("Things to do in Truckee and North Lake Tahoe today, tonight and this weekend: live music, art, kids' events, outdoors, food and drink. Free, no account.");
+    expect(d.length).toBeLessThanOrEqual(160);
+    expect(plain(meta(h(), 'og:title'))).toBe(t);
+    expect(plain(meta(h(), 'og:description'))).toBe(d);
+  });
+  it('home h1 is the "Events in Truckee this week/weekend" hook', () => {
+    const h1 = plain(h().match(/<h1[^>]*>([^<]*)<\/h1>/)[1]);
+    expect(['Events in Truckee this week', 'Events in Truckee this weekend']).toContain(h1);
+  });
+  it('WebSite JSON-LD carries a description; no page explains how the list is made', () => {
+    const blocks = [...h().matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+    const w = blocks.find((o) => o['@type'] === 'WebSite');
+    expect(w.description).toMatch(/^Events in Truckee and North Lake Tahoe/);
+    expect(w.alternateName).toBe('Truckee Vibes');
+    for (const rel of ['index.html', 'about/index.html', 'sources/index.html']) expect(html(rel)).not.toContain('gathered from local calendars');
+  });
+  it('home is indexable: no robots noindex, self canonical', () => {
+    expect(h()).not.toMatch(/<meta name="robots" content="[^"]*noindex/);
+    expect(canon(h())).toBe(`${SITE}/`);
+  });
+});

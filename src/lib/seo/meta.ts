@@ -9,7 +9,7 @@ export const SHARE_IMAGE = {
   url: '/og/site.png',
   width: 1200,
   height: 630,
-  alt: 'TruckeeVibes: everything happening around Truckee and North Lake Tahoe, on one list',
+  alt: 'TruckeeVibes: events in Truckee and North Lake Tahoe, all on one list',
 } as const;
 
 export type Robots = 'index' | 'noindex,follow' | 'noindex,nofollow';
@@ -54,7 +54,7 @@ export function pageMeta(p: { path: string; title: string; description: string; 
   return meta;
 }
 /** The home page title (also restored by the in-place list switch when it returns to All). */
-export const HOME_TITLE = 'TruckeeVibes: events in Truckee and North Lake Tahoe';
+export const HOME_TITLE = 'Events in Truckee & North Lake Tahoe | TruckeeVibes';
 
 /** "Music around Truckee & North Lake Tahoe | TruckeeVibes" */
 export function listTitle(l: Pick<ListDef, 'title'>): string {

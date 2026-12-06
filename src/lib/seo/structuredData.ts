@@ -98,7 +98,10 @@ export function websiteJsonLd(): object {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: 'TruckeeVibes',
+    alternateName: 'Truckee Vibes',
     url: `${SITE}/`,
+    description: 'Events in Truckee and North Lake Tahoe: things to do today, this weekend and this week.',
+    inLanguage: 'en-US',
   };
 }
 

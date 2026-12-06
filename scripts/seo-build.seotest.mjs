@@ -388,7 +388,7 @@ test('AC-SEO-S5-02 list and area pages: files, robots, h1, lede, meta, breadcrum
     assert.equal(crumb.itemListElement[1].position, 2);
     assert.ok(!blocks.some((b) => b['@type'] === 'Event' || b['@type'] === 'ItemList'), p.path);
     if (p.area) {
-      for (const s of ['Around Truckee this week', 'This weekend around Truckee', 'in the next 7 days']) assert.ok(!text.includes(s), `${p.path}: ${s}`);
+      for (const s of ['Events in Truckee this week', 'Events in Truckee this weekend', 'in the next 7 days']) assert.ok(!text.includes(s), `${p.path}: ${s}`);
       const eyebrow = text.match(/<p class="eyebrow">([\s\S]*?)<\/p>/)?.[1].replace(/<[^>]+>/g, '|') ?? '';
       assert.match(eyebrow, /A list · /, p.path);
     }

@@ -6,10 +6,10 @@ import { dayLabel, longDay, monthDay } from '@/lib/time/pacific';
 
 const TZ = REGION_TZ;
 
-/** "This weekend around Truckee" from Friday 3 pm to Monday 12 am (inside the This weekend window), else "Around Truckee this week". */
+/** "Events in Truckee this weekend" from Friday 3 pm to Monday 12 am (inside the This weekend window), else "Events in Truckee this week". */
 export function heroLine(now: number): string {
   const [s, e] = whenWindow('weekend', now, TZ);
-  return now >= s && now < e ? 'This weekend around Truckee' : 'Around Truckee this week';
+  return now >= s && now < e ? 'Events in Truckee this weekend' : 'Events in Truckee this week';
 }
 
 const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`;

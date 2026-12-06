@@ -13,12 +13,12 @@ const SAT = Date.parse('2026-10-17T17:00:00Z'); // Sat 10:00 am PDT
 
 describe('AC-R1b-03 hero', () => {
   it('heroLine: weekday mornings say "this week", Fri 3 pm to Mon say "This weekend"', () => {
-    expect(heroLine(THU)).toBe('Around Truckee this week');
-    expect(heroLine(SAT)).toBe('This weekend around Truckee');
-    expect(heroLine(Date.parse('2026-10-16T21:59:00Z'))).toBe('Around Truckee this week'); // Fri 2:59 pm
-    expect(heroLine(Date.parse('2026-10-16T22:00:00Z'))).toBe('This weekend around Truckee'); // Fri 3:00 pm
-    expect(heroLine(Date.parse('2026-10-19T06:59:00Z'))).toBe('This weekend around Truckee'); // Sun 11:59 pm
-    expect(heroLine(Date.parse('2026-10-19T07:00:00Z'))).toBe('Around Truckee this week'); // Mon 12:00 am
+    expect(heroLine(THU)).toBe('Events in Truckee this week');
+    expect(heroLine(SAT)).toBe('Events in Truckee this weekend');
+    expect(heroLine(Date.parse('2026-10-16T21:59:00Z'))).toBe('Events in Truckee this week'); // Fri 2:59 pm
+    expect(heroLine(Date.parse('2026-10-16T22:00:00Z'))).toBe('Events in Truckee this weekend'); // Fri 3:00 pm
+    expect(heroLine(Date.parse('2026-10-19T06:59:00Z'))).toBe('Events in Truckee this weekend'); // Sun 11:59 pm
+    expect(heroLine(Date.parse('2026-10-19T07:00:00Z'))).toBe('Events in Truckee this week'); // Mon 12:00 am
   });
   it('the visual fixture counts', () => {
     expect(fp.counts.hero).toEqual({ n7: 9, nw: 5, total: 35, lastStart: '2026-11-11' });

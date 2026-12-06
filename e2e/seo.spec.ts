@@ -147,7 +147,7 @@ test.describe('AC-SEO-S4-04 ?e= slug bootstrap', () => {
 test.describe('AC-SEO-S5-05 tiles switch in place on / and navigate from area pages', () => {
   test.use({ baseURL: process.env.PW_BASE_URL ?? 'http://127.0.0.1:4173' });
   const MUSIC_TITLE = 'Music around Truckee & North Lake Tahoe | TruckeeVibes';
-  const HOME_TITLE = 'TruckeeVibes: events in Truckee and North Lake Tahoe';
+  const HOME_TITLE = 'Events in Truckee & North Lake Tahoe | TruckeeVibes';
 
   async function ready(page: import('@playwright/test').Page, url: string) {
     await page.clock.install({ time: new Date('2026-10-15T15:00:00Z') });

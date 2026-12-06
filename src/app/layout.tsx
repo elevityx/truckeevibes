@@ -10,8 +10,8 @@ const wordmark = localFont({ src: './fonts/BricolageWordmark.woff2', weight: '80
 // Built by scripts/make-count-font.sh from the pinned OFL source. OFL: see scripts/og/fonts.
 const count = localFont({ src: './fonts/BricolageCount.woff2', weight: '600', variable: '--font-count', display: 'swap', preload: true });
 
-const TITLE = 'TruckeeVibes: events in Truckee and North Lake Tahoe';
-const DESCRIPTION = 'A free, plain list of what is happening in Truckee and North Lake Tahoe, gathered from local calendars with links back to the organizers.';
+const TITLE = 'Events in Truckee & North Lake Tahoe | TruckeeVibes';
+const DESCRIPTION = "Things to do in Truckee and North Lake Tahoe today, tonight and this weekend: live music, art, kids' events, outdoors, food and drink. Free, no account.";
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://truckeevibes.com'),
