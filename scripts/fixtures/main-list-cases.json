@@ -1,0 +1,322 @@
+[
+ {
+  "name": "arts+kids",
+  "categories": [
+   "arts",
+   "kids"
+  ],
+  "age": "unknown",
+  "main": "kids",
+  "matches": [
+   "kids",
+   "art",
+   "family"
+  ]
+ },
+ {
+  "name": "arts+music",
+  "categories": [
+   "arts",
+   "music"
+  ],
+  "age": "unknown",
+  "main": "music",
+  "matches": [
+   "music",
+   "art"
+  ]
+ },
+ {
+  "name": "music+food-drink 21+",
+  "categories": [
+   "food-drink",
+   "music"
+  ],
+  "age": "21_plus",
+  "main": "music",
+  "matches": [
+   "music",
+   "food-drink",
+   "21-plus"
+  ]
+ },
+ {
+  "name": "nightlife 21+",
+  "categories": [
+   "nightlife"
+  ],
+  "age": "21_plus",
+  "main": "21-plus",
+  "matches": [
+   "21-plus"
+  ]
+ },
+ {
+  "name": "all ages only",
+  "categories": [],
+  "age": "all_ages",
+  "main": "family",
+  "matches": [
+   "family"
+  ]
+ },
+ {
+  "name": "community only",
+  "categories": [
+   "community"
+  ],
+  "age": "unknown",
+  "main": "other",
+  "matches": []
+ },
+ {
+  "name": "empty unknown",
+  "categories": [],
+  "age": "unknown",
+  "main": "other",
+  "matches": []
+ },
+ {
+  "name": "kids+music 21+ (no kids)",
+  "categories": [
+   "kids",
+   "music"
+  ],
+  "age": "21_plus",
+  "main": "music",
+  "matches": [
+   "music",
+   "21-plus"
+  ]
+ },
+ {
+  "name": "family 18+ (not family)",
+  "categories": [
+   "family"
+  ],
+  "age": "18_plus",
+  "main": "other",
+  "matches": []
+ },
+ {
+  "name": "owner 1 kids art class",
+  "categories": [
+   "arts",
+   "kids",
+   "learning"
+  ],
+  "age": "unknown",
+  "main": "kids",
+  "matches": [
+   "kids",
+   "art",
+   "family"
+  ]
+ },
+ {
+  "name": "owner 2 winter beach party",
+  "categories": [
+   "family",
+   "music",
+   "nightlife",
+   "outdoors"
+  ],
+  "age": "unknown",
+  "main": "music",
+  "matches": [
+   "music",
+   "outdoors",
+   "family"
+  ]
+ },
+ {
+  "name": "owner 3 apres ski at brewery",
+  "categories": [
+   "food-drink",
+   "nightlife",
+   "outdoors"
+  ],
+  "age": "unknown",
+  "main": "outdoors",
+  "matches": [
+   "outdoors",
+   "food-drink"
+  ]
+ },
+ {
+  "name": "owner 4 library holiday party",
+  "categories": [
+   "arts",
+   "community",
+   "holiday",
+   "kids",
+   "nightlife"
+  ],
+  "age": "unknown",
+  "main": "kids",
+  "matches": [
+   "kids",
+   "art",
+   "family"
+  ]
+ },
+ {
+  "name": "mockup Rustlers Moon",
+  "categories": [
+   "music",
+   "food-drink"
+  ],
+  "age": "unknown",
+  "main": "music",
+  "matches": [
+   "music",
+   "food-drink"
+  ]
+ },
+ {
+  "name": "mockup trivia tacos tequila",
+  "categories": [
+   "food-drink",
+   "nightlife"
+  ],
+  "age": "unknown",
+  "main": "food-drink",
+  "matches": [
+   "food-drink"
+  ]
+ },
+ {
+  "name": "mockup Country Fridays",
+  "categories": [
+   "food-drink"
+  ],
+  "age": "unknown",
+  "main": "food-drink",
+  "matches": [
+   "food-drink"
+  ]
+ },
+ {
+  "name": "line dance 21+",
+  "categories": [
+   "food-drink",
+   "arts",
+   "nightlife"
+  ],
+  "age": "21_plus",
+  "main": "art",
+  "matches": [
+   "art",
+   "food-drink",
+   "21-plus"
+  ]
+ },
+ {
+  "name": "pancake breakfast",
+  "categories": [
+   "food-drink",
+   "outdoors",
+   "family",
+   "kids",
+   "learning"
+  ],
+  "age": "unknown",
+  "main": "kids",
+  "matches": [
+   "kids",
+   "outdoors",
+   "food-drink",
+   "family"
+  ]
+ },
+ {
+  "name": "kids 21+ is only 21+",
+  "categories": [
+   "kids"
+  ],
+  "age": "21_plus",
+  "main": "21-plus",
+  "matches": [
+   "21-plus"
+  ]
+ },
+ {
+  "name": "outdoors all ages",
+  "categories": [
+   "outdoors"
+  ],
+  "age": "all_ages",
+  "main": "outdoors",
+  "matches": [
+   "outdoors",
+   "family"
+  ]
+ },
+ {
+  "name": "kids family-age",
+  "categories": [
+   "kids"
+  ],
+  "age": "family",
+  "main": "kids",
+  "matches": [
+   "kids",
+   "family"
+  ]
+ },
+ {
+  "name": "food-drink all ages",
+  "categories": [
+   "food-drink"
+  ],
+  "age": "all_ages",
+  "main": "food-drink",
+  "matches": [
+   "food-drink",
+   "family"
+  ]
+ },
+ {
+  "name": "learning family-age",
+  "categories": [
+   "learning"
+  ],
+  "age": "family",
+  "main": "family",
+  "matches": [
+   "family"
+  ]
+ },
+ {
+  "name": "arts 18+",
+  "categories": [
+   "arts"
+  ],
+  "age": "18_plus",
+  "main": "art",
+  "matches": [
+   "art"
+  ]
+ },
+ {
+  "name": "sports+markets unknown",
+  "categories": [
+   "sports",
+   "markets"
+  ],
+  "age": "unknown",
+  "main": "other",
+  "matches": []
+ },
+ {
+  "name": "family category only",
+  "categories": [
+   "family"
+  ],
+  "age": "unknown",
+  "main": "family",
+  "matches": [
+   "family"
+  ]
+ }
+]
