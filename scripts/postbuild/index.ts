@@ -4,6 +4,7 @@ import { parseManifest } from '../lib/manifest';
 import { parseSnapshot } from '../../src/components/list/snapshot';
 import { eventRoutes, PLACEHOLDER_SLUG } from '../../src/lib/seo/routes';
 import { writeRedirects } from './redirects';
+import { writeSitemaps } from './sitemaps';
 import { stripEventPrefetchPayloads } from './stripEventPrefetch';
 
 const OUT = 'out';
@@ -57,6 +58,8 @@ function main(): number {
   writeRedirects(redirects, OUT);
   const stripped = stripEventPrefetchPayloads(OUT);
   if (stripped > 0) console.log(`post:export: stripped ${stripped} event prefetch txt`);
+  const site = writeSitemaps(OUT, snap, man, builtAtMs);
+  if (site !== 0) return site;
   return 0;
 }
 

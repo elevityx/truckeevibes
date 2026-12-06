@@ -59,8 +59,8 @@ describe('AC-N0-04 /privacy/ copy', () => {
 });
 
 describe('AC-N0-04 sitemap and Footer', () => {
-  it('lists /privacy/ in public/sitemap.xml', () => {
-    const sm = readFileSync(join(root, 'public/sitemap.xml'), 'utf8');
+  it('lists /privacy/ in out/sitemap-pages.xml', () => {
+    const sm = readFileSync(join(root, 'out/sitemap-pages.xml'), 'utf8');
     expect(sm).toContain('<url><loc>https://truckeevibes.com/privacy/</loc></url>');
   });
 
