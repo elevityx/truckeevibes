@@ -52,6 +52,33 @@ describe('AC-X-05 email addresses in supabase/src/scripts/e2e', () => {
   });
 });
 
+describe('AC-T1-02 workers/** email roots (Takedown T1, step 1.10)', () => {
+  const stray = ['leak', 'evil.biz'].join('@');
+  const example = JSON.stringify({ _note: 'real config lives with the maintainer', vars: { FORWARD_TO: 'owner@example.test' } });
+  it('flags a personal address in workers/takedown-intake/wrangler.example.json with file:line', () => {
+    const json = JSON.stringify({ vars: { FORWARD_TO: stray } }, null, 2) + '\n';
+    const { status, out } = run({ 'workers/takedown-intake/wrangler.example.json': json });
+    expect(status).toBe(1);
+    expect(out).toContain(`workers/takedown-intake/wrangler.example.json:3 email:${stray}`);
+  });
+  it('flags the same address in workers/x.ts', () => {
+    const { status, out } = run({ 'workers/x.ts': `const a = '${stray}';\n` });
+    expect(status).toBe(1);
+    expect(out).toContain(`workers/x.ts:1 email:${stray}`);
+  });
+  it('passes owner@example.test in the worker JSON', () =>
+    expect(run({ 'workers/takedown-intake/wrangler.example.json': example + '\n' }).status).toBe(0));
+  it('scans .jsonc and .toml under workers/ too', () => {
+    expect(run({ 'workers/a/wrangler.jsonc': `{"x": "${stray}"}\n` }).status).toBe(1);
+    expect(run({ 'workers/a/wrangler.toml': `forward = "${stray}"\n` }).status).toBe(1);
+  });
+  it('still ignores .json outside workers/ (src/app/x/data.json and an address in src/x.json)', () => {
+    expect(run({ 'src/app/x/data.json': '{"a":"costs"}\n' }).status).toBe(0);
+    expect(run({ 'src/x.json': `{"a":"${stray}"}\n` }).status).toBe(0);
+    expect(run({ 'supabase/x.json': `{"a":"${stray}"}\n` }).status).toBe(0);
+  });
+});
+
 describe('bot page wording (AC-M0-19)', () => {
   const page = readFileSync(join(REPO_ROOT, 'src', 'app', 'bot', 'page.tsx'), 'utf8');
   it('has the exact conditional-requests sentence', () =>
