@@ -13,7 +13,7 @@ export const metadata = pageMeta({
   path: '/',
   title: HOME_TITLE,
   description:
-    "Things to do in Truckee and North Lake Tahoe today, tonight and this weekend: live music, art, kids' events, outdoors, food and drink. Free, no account.",
+    "Things to do in Truckee and North Lake Tahoe today, tonight and this weekend. Live music, art, kids' events, outdoors, food and drink. Free, no account.",
 });
 
 // A server component: it runs once, at build, so the snapshot's rows are in the exported HTML (first paint).

@@ -9,7 +9,7 @@ export const SHARE_IMAGE = {
   url: '/og/site.png',
   width: 1200,
   height: 630,
-  alt: 'TruckeeVibes: events in Truckee and North Lake Tahoe, all on one list',
+  alt: 'TruckeeVibes: everything happening around Truckee and North Lake Tahoe, on one list',
 } as const;
 
 export type Robots = 'index' | 'noindex,follow' | 'noindex,nofollow';

@@ -11,7 +11,7 @@ const wordmark = localFont({ src: './fonts/BricolageWordmark.woff2', weight: '80
 const count = localFont({ src: './fonts/BricolageCount.woff2', weight: '600', variable: '--font-count', display: 'swap', preload: true });
 
 const TITLE = 'Events in Truckee & North Lake Tahoe | TruckeeVibes';
-const DESCRIPTION = "Things to do in Truckee and North Lake Tahoe today, tonight and this weekend: live music, art, kids' events, outdoors, food and drink. Free, no account.";
+const DESCRIPTION = "Things to do in Truckee and North Lake Tahoe today, tonight and this weekend. Live music, art, kids' events, outdoors, food and drink. Free, no account.";
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://truckeevibes.com'),

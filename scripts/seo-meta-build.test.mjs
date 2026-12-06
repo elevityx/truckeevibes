@@ -101,7 +101,7 @@ describe('SEO copy: "events in Truckee" phrase family (#145, 2026-12-06) [build-
     const t = plain(h().match(/<title>([^<]*)<\/title>/)[1]);
     expect(t).toBe('Events in Truckee & North Lake Tahoe | TruckeeVibes');
     const d = plain(h().match(/<meta name="description" content="([^"]*)"/)[1]);
-    expect(d).toBe("Things to do in Truckee and North Lake Tahoe today, tonight and this weekend: live music, art, kids' events, outdoors, food and drink. Free, no account.");
+    expect(d).toBe("Things to do in Truckee and North Lake Tahoe today, tonight and this weekend. Live music, art, kids' events, outdoors, food and drink. Free, no account.");
     expect(d.length).toBeLessThanOrEqual(160);
     expect(plain(meta(h(), 'og:title'))).toBe(t);
     expect(plain(meta(h(), 'og:description'))).toBe(d);
@@ -113,7 +113,8 @@ describe('SEO copy: "events in Truckee" phrase family (#145, 2026-12-06) [build-
   it('WebSite JSON-LD carries a description; no page explains how the list is made', () => {
     const blocks = [...h().matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
     const w = blocks.find((o) => o['@type'] === 'WebSite');
-    expect(w.description).toMatch(/^Events in Truckee and North Lake Tahoe/);
+    expect(w.description).toBe('Events in Truckee and North Lake Tahoe: things to do today, this weekend and this week.');
+    expect(w.inLanguage).toBe('en-US');
     expect(w.alternateName).toBe('Truckee Vibes');
     for (const rel of ['index.html', 'about/index.html', 'sources/index.html']) expect(html(rel)).not.toContain('gathered from local calendars');
   });
