@@ -120,7 +120,7 @@ describe('AC-H-10/11 Homewood honest read (real main, fake deps, migration row)'
     expect(r.submits).toHaveLength(1);
     const sub = r.submits[0];
     expect(sub.status).toBe('ok');
-    expect(sub.version).toBe('tribe.1-c5-h');
+    expect(sub.version).toBe('tribe.1-c6-h');
     expect(sub.extra.robots).toEqual({ hash: createHash('sha256').update(ROBOTS, 'utf8').digest('hex'), ai_bots_blocked: false });
     expect(sub.items.map((i) => `${i.externalKey}|${i.startsAt}|${i.allDay}`)).toEqual([
       '9101|2026-12-11T00:00:00Z|true',

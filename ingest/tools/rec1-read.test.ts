@@ -234,7 +234,7 @@ describe('R3-4 the granted row is the only authority after the grant', () => {
     await rec1Main(['tcpud-rec1'], f.deps);
     expect(f.ua()).toBeUndefined();
     expect(f.httpLog.some((h) => h.url.endsWith('/robots.txt'))).toBe(false);
-    expect((f.submit[0] as unknown[])[5]).toBe('rec1_catalog.2-c5');
+    expect((f.submit[0] as unknown[])[5]).toBe('rec1_catalog.2-c6');
   });
 
   it('HTML-only grant: the catalog page is read, no getTabs request; stopped method_not_allowed, exit 1', async () => {
