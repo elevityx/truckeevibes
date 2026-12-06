@@ -140,7 +140,7 @@ begin
   -- needs: Kids/Family, then Free
   if not exists (select 1 from pg_temp.nl_sel s where s.picked and not s.hidden and 'family' = any(private.list_matches(s.cats, s.age))) then  -- #192
     for r in select s.event_id from pg_temp.nl_sel s where not s.picked and s.excluded is null and not s.in_view
-                and 'family' = any(private.list_matches(s.cats, s.age)) order by  -- #192 s.score desc, s.starts_at, s.event_id loop
+                and 'family' = any(private.list_matches(s.cats, s.age)) order by s.score desc, s.starts_at, s.event_id loop  -- #192
       if private.nl_sel_fits(monthly, r.event_id) then
         n := n + 1; update pg_temp.nl_sel s set picked = true, seq = n where s.event_id = r.event_id; exit;
       end if;
