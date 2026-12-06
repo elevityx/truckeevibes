@@ -312,8 +312,8 @@ select pg_temp.eq($$(select string_agg(p.proname || ':' || p.prosecdef::text, ',
 select pg_temp.eq($$(select has_function_privilege('authenticated', 'public.admin_update_event(uuid, jsonb)', 'EXECUTE')::text || '|' || has_function_privilege('anon', 'public.admin_update_event(uuid, jsonb)', 'EXECUTE')::text
    || '|' || has_function_privilege('service_role', 'public.admin_update_event(uuid, jsonb)', 'EXECUTE')::text || '|' || has_function_privilege('public', 'public.admin_update_event(uuid, jsonb)', 'EXECUTE')::text)$$,
   'true|false|false|false', 'AC-T2-10 admin_update_event keeps its grant: authenticated only');
-select pg_temp.eq($$(select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and (p.proname like 'takedown%' or p.proname like 'svc\_takedown%'))$$, '0',
-  'AC-T2 T2 adds no function to the public schema');
+select pg_temp.eq($$(select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and (p.proname like 'takedown%' or p.proname like 'svc\_takedown%'))$$, '3',
+  'AC-T2 T2 adds no function to the public schema (the 3 here are the svc_takedown_ack_* that T3 adds)');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Fixtures. Every listing goes through the real ingest path; event days are Pacific-today offsets 30+, so no sweep or lifecycle rule

@@ -490,3 +490,182 @@ Deno.test('AC-T1-09 takedown_stale keeps the owner address, API key and bearer o
     assertFalse(logged.includes(secret));
   }
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// AC-T3-05 (Takedown T3, step 3.5, §P-8): kind takedown_ack. Failing-first: the kind does not exist yet.
+// ---------------------------------------------------------------------------------------------------------------------
+const TD_TO = ['sender', 'example.org'].join('@');
+const TD_REF = '0b9d6a52-2e47-4c1c-9d1f-3f7a5c1b2e10';
+const TD_MSGID = '<abc123@example.org>';
+const ACK_FROM_X = 'TruckeeVibes <takedown@mail.truckeevibes.com>';
+const ACK_SUBJECT_X = 'TruckeeVibes: we got your message';
+const ACK_TEXT_X = 'We got your message to takedown@truckeevibes.com. We act on requests within 24 hours.\n\nHow we list events and handle requests: https://truckeevibes.com/bot/';
+
+interface AckSent { url: string; headers: Headers; body: Record<string, unknown> }
+function ackFake(opts: { claim?: { to: string; ack_ref: string; message_id: string | null } | null; reserve?: boolean; fetchImpl?: () => Promise<Response>;
+  claimThrows?: boolean; now?: string } = {}) {
+  const sent: AckSent[] = [];
+  const logs: string[] = [];
+  const claims: number[] = [];
+  const marks: [number, string, string][] = [];
+  const reserves: [string, string][] = [];
+  const claim = opts.claim === undefined ? { to: TD_TO, ack_ref: TD_REF, message_id: TD_MSGID } : opts.claim;
+  const deps = {
+    db: {
+      weeklyReport: () => Promise.reject(new Error('never')),
+      takedownAckClaim: (n: number) => { claims.push(n); return opts.claimThrows ? Promise.reject(new Error('rpc')) : Promise.resolve(claim); },
+      takedownAckMark: (n: number, s: string, c: string) => { marks.push([n, s, c]); return Promise.resolve(true); },
+      budgetReserve: (k: string, key: string) => { reserves.push([k, key]); return Promise.resolve(opts.reserve ?? true); },
+    },
+    fetch: (url: string | URL | Request, init?: RequestInit) => {
+      if (opts.fetchImpl) return opts.fetchImpl();
+      const u = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url;
+      sent.push({ url: u, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
+      return Promise.resolve(new Response(JSON.stringify({ id: 'em_1' }), { status: 200 }));
+    },
+    now: () => new Date(opts.now ?? '2026-12-07T18:00:00Z'),
+    log: (c: string, n?: Record<string, number>) => logs.push(n ? `${c} ${JSON.stringify(n)}` : c),
+  };
+  return { sent, logs, claims, marks, reserves, deps };
+}
+
+Deno.test('AC-T3-05 takedown_ack 7: the Resend body is exactly {from, to, reply_to, subject, html, text, headers, tags}, key takedown_ack:7, mark sent/ok', async () => {
+  const handle = await load();
+  const f = ackFake();
+  const res = await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, f.deps);
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).sent, true);
+  assertEquals(f.claims, [7]);
+  assertEquals(f.sent.length, 1);
+  const s = f.sent[0]!;
+  assertEquals(s.headers.get('Idempotency-Key'), 'takedown_ack:7');
+  assertEquals(Object.keys(s.body).sort(), ['from', 'headers', 'html', 'reply_to', 'subject', 'tags', 'text', 'to']);
+  assertEquals(s.body.from, ACK_FROM_X);
+  assertEquals(s.body.to, TD_TO);
+  assertEquals(s.body.reply_to, 'takedown@truckeevibes.com');
+  assertEquals(s.body.subject, ACK_SUBJECT_X);
+  assertEquals(s.body.text, ACK_TEXT_X);
+  assertEquals(s.body.headers, { 'Auto-Submitted': 'auto-replied', 'In-Reply-To': TD_MSGID, 'References': TD_MSGID });
+  assertEquals(s.body.tags, [{ name: 'td_ref', value: TD_REF }]);
+  assertEquals(f.marks, [[7, 'sent', 'ok']]);
+});
+
+Deno.test('AC-T3-05 the html carries the same two paragraphs escaped, with the bot URL as one link', async () => {
+  const handle = await load();
+  const f = ackFake();
+  await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, f.deps);
+  const html = String(f.sent[0]!.body.html);
+  assertStringIncludes(html, 'We got your message to takedown@truckeevibes.com. We act on requests within 24 hours.');
+  assertStringIncludes(html, 'How we list events and handle requests: ');
+  assertEquals(html.split('<a ').length - 1, 1);
+  assertStringIncludes(html, 'href="https://truckeevibes.com/bot/"');
+  assertEquals(html.split('<p>').length - 1, 2);
+  assertFalse(html.includes('<script'));
+});
+
+Deno.test('AC-T3-05 a null message_id omits In-Reply-To and References, keeps Auto-Submitted', async () => {
+  const handle = await load();
+  const f = ackFake({ claim: { to: TD_TO, ack_ref: TD_REF, message_id: null } });
+  const res = await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, f.deps);
+  assertEquals(res.status, 200);
+  assertEquals(f.sent[0]!.body.headers, { 'Auto-Submitted': 'auto-replied' });
+});
+
+Deno.test('AC-T3-05 claim null -> 409 not_eligible, nothing reserved, sent or marked', async () => {
+  const handle = await load();
+  const f = ackFake({ claim: null });
+  const res = await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, f.deps);
+  assertEquals(res.status, 409);
+  assertEquals((await res.json()).error, 'not_eligible');
+  assertEquals(f.sent.length, 0);
+  assertEquals(f.marks, []);
+  assertEquals(f.reserves, []);
+});
+
+Deno.test('AC-T3-05 budget refused -> takedownAckMark(7, skip_budget, budget), 200 {skipped:budget}, no send', async () => {
+  const handle = await load();
+  const f = ackFake({ reserve: false });
+  const res = await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, f.deps);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.skipped, 'budget');
+  assertFalse('sent' in body);
+  assertEquals(f.sent.length, 0);
+  assertEquals(f.marks, [[7, 'skip_budget', 'budget']]);
+  assertEquals(f.reserves, [['report', 'rp:takedown_ack:7']]);
+});
+
+Deno.test('AC-T3-05 a timeout or network error -> unconfirmed, 502', async () => {
+  const handle = await load();
+  const f = ackFake({ fetchImpl: () => Promise.reject(new DOMException('timed out', 'TimeoutError')) });
+  const res = await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, f.deps);
+  assertEquals(res.status, 502);
+  assertEquals(f.marks, [[7, 'unconfirmed', 'network']]);
+});
+
+Deno.test('AC-T3-05 a Resend 5xx is ambiguous -> unconfirmed, 502', async () => {
+  const handle = await load();
+  const f = ackFake({ fetchImpl: () => Promise.resolve(new Response('{}', { status: 500 })) });
+  const res = await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, f.deps);
+  assertEquals(res.status, 502);
+  assertEquals(f.marks, [[7, 'unconfirmed', 'http_500']]);
+});
+
+Deno.test('AC-T3-05 a Resend 4xx -> failed, 502', async () => {
+  const handle = await load();
+  const f = ackFake({ fetchImpl: () => Promise.resolve(new Response('{}', { status: 422 })) });
+  const res = await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, f.deps);
+  assertEquals(res.status, 502);
+  assertEquals(f.marks, [[7, 'failed', 'http_422']]);
+});
+
+Deno.test('AC-T3-05 a bad report (missing, 0, negative, fractional, string) -> 400 bad_report, nothing claimed', async () => {
+  const handle = await load();
+  for (const report of [undefined, 0, -3, 1.5, '7', null]) {
+    const f = ackFake();
+    const res = await handle(post({ kind: 'takedown_ack', report }), ENV, f.deps);
+    assertEquals(res.status, 400, String(report));
+    assertEquals((await res.json()).error, 'bad_report');
+    assertEquals(f.claims, []);
+    assertEquals(f.sent.length, 0);
+  }
+});
+
+Deno.test('AC-T3-05 without the bearer -> 401, nothing claimed; a failing claim RPC -> 500 unavailable', async () => {
+  const handle = await load();
+  const f = ackFake();
+  assertEquals((await handle(post({ kind: 'takedown_ack', report: 7 }, 'nope'), ENV, f.deps)).status, 401);
+  assertEquals(f.claims, []);
+  const g = ackFake({ claimThrows: true });
+  const res = await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, g.deps);
+  assertEquals(res.status, 500);
+  assertEquals((await res.json()).error, 'unavailable');
+  assertEquals(g.sent.length, 0);
+});
+
+Deno.test('AC-T3-05 no log line or response holds the address, the ref or the message id (success, budget, failure)', async () => {
+  const handle = await load();
+  const variants = [ackFake(), ackFake({ reserve: false }), ackFake({ fetchImpl: () => Promise.resolve(new Response('{}', { status: 422 })) }),
+    ackFake({ fetchImpl: () => Promise.reject(new Error('boom ' + TD_TO)) }), ackFake({ claim: null })];
+  for (const f of variants) {
+    const res = await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, f.deps);
+    const text = await res.text();
+    const logged = f.logs.join('\n');
+    for (const secret of [TD_TO, TD_REF, TD_MSGID, 'abc123', OWNER, RESEND, CRON]) {
+      assertFalse(text.includes(secret), `response has ${secret}`);
+      assertFalse(logged.includes(secret), `log has ${secret}`);
+    }
+    for (const line of f.logs) assert(/^[a-z0-9_ =:{}",.-]+$/i.test(line), line);
+    assert(f.logs.some((l) => l.startsWith('weekly-email kind=takedown_ack status=')), f.logs.join('|'));
+  }
+});
+
+Deno.test('AC-T3-05 the other kinds keep rejecting takedown_ack payload shapes and the owner address is never the recipient', async () => {
+  const handle = await load();
+  const f = ackFake();
+  await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, f.deps);
+  assertEquals(f.sent[0]!.body.to !== OWNER, true);
+  const g = ackFake();
+  const res = await handle(post({ kind: 'takedown_nope', report: 7 }), ENV, g.deps);
+  assertEquals(res.status, 400);
+});
