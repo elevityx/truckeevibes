@@ -623,10 +623,10 @@ select is(pg_temp.jp((select t from _u1), array['reverted']) || '|' || pg_temp.j
   '2|[]|[]|2', 'AC-T2-09 owner undo of R1: reverted 2, no conflicts, no issues, 2 events recomputed');
 select is(pg_temp.es('h1') || ' ' || pg_temp.es('ms') || ' ' || pg_temp.es('hid0') || ' ' || pg_temp.na('R1', 'hide_event') || pg_temp.jc('h1', 'rule:takedown_undo'), 'published|false|<null> published|false|<null> hidden|true|hidden by hand 21',
   'AC-T2-09 status, reject_reason and status_by_admin are restored; the hand-hidden event is left alone');
-select is(pg_temp.cards('h1', 'event', 'open') || pg_temp.cards('h1', 'possible_duplicate', 'open') || '|' || pg_temp.cards('h1', 'event', 'closed') || pg_temp.cards('h1', 'possible_duplicate', 'closed') || ' ' || pg_temp.jc('h1', 'rule:takedown_undo'), '12|00 1',
-  'AC-T2-09 the three closed cards are open again (no other open card of their kind existed)');
+select is(pg_temp.cards('h1', 'event', 'open') || pg_temp.cards('h1', 'possible_duplicate', 'open') || '|' || pg_temp.cards('h1', 'event', 'closed') || pg_temp.cards('h1', 'possible_duplicate', 'closed') || ' ' || pg_temp.jc('h1', 'rule:takedown_undo'), '02|10 1',
+  'AC-T2-09 the two closed duplicate cards are open again; the event card of an auto-published event stays closed (recompute closes it as auto_published, Amendment 4)');
 select is(pg_temp.q(format($f$(select count(*) from public.review_cards c where c.status = 'open' and c.decision is null and c.reason is null and c.decided_at is null
-   and (c.event_id = %L or c.other_event_id = %L))$f$, pg_temp.id('h1'), pg_temp.id('h1'))) || ' ' || pg_temp.jc('h1', 'rule:takedown_undo'), '3 1', 'AC-T2-09 ... reopened with decision, reason and decided_at null');
+   and (c.event_id = %L or c.other_event_id = %L))$f$, pg_temp.id('h1'), pg_temp.id('h1'))) || ' ' || pg_temp.jc('h1', 'rule:takedown_undo'), '2 1', 'AC-T2-09 ... reopened with decision, reason and decided_at null');
 select is(pg_temp.jc('h1', 'rule:takedown_undo') || pg_temp.jc('ms', 'rule:takedown_undo') || ' ' || pg_temp.jlast('h1'), '11 rule:takedown_undo|"published"', 'AC-T2-09 one rule:takedown_undo status row per event, newest');
 select is((select (a.id < b.id)::text from (select max(c.id) id from public.event_changes c where c.event_id = pg_temp.id('ms') and c.decided_by = 'rule:takedown_undo') a,
                                           (select max(c.id) id from public.event_changes c where c.event_id = pg_temp.id('h1') and c.decided_by = 'rule:takedown_undo') b), 'true',
@@ -637,9 +637,9 @@ create temp table _u1b as select pg_temp.undo('R1') as t;
 select is(pg_temp.jp((select t from _u1b), array['reverted']) || '|' || pg_temp.jp((select t from _u1b), array['conflicts']) || '|' || pg_temp.jc('h1', 'rule:takedown_undo'), '0|[]|1', 'AC-T2-09 a second undo reverts nothing and writes no journal row');
 
 -- reopen a card only when no open card of that kind exists
-select pg_temp.putx('rc', 'td-org', 'Rowan Lantern Tour', 95);
+select pg_temp.putx('rc', 'td-agg', 'Rowan Lantern Tour', 95);
 select pg_temp.putx('rc2', 'td-org', 'Sedge Ladle Contest', 95);
-insert into public.review_cards (kind, event_id) values ('event', pg_temp.id('rc'));
+insert into public.review_cards (kind, event_id) values ('event', pg_temp.id('rc')) on conflict do nothing;
 insert into public.review_cards (kind, event_id, other_event_id) values ('possible_duplicate', pg_temp.id('rc'), pg_temp.id('rc2'));
 select pg_temp.rq('Rrc', 141);
 select is(pg_temp.res(pg_temp.hide('Rrc', array['rc'], 'owner')), 'ok', 'fixture: rc hidden by takedown, closing its event card and its duplicate card');
@@ -648,7 +648,7 @@ select pg_temp.x('postgres', format($$insert into public.review_cards (kind, eve
 select is(pg_temp.cards('rc', 'event', 'open') || pg_temp.cards('rc', 'possible_duplicate', 'open') || '|' || pg_temp.cards('rc', 'event', 'closed') || pg_temp.cards('rc', 'possible_duplicate', 'closed'), '11|11', 'fixture: a new open card of each kind now exists beside the closed one');
 select is(pg_temp.jp(pg_temp.undo('Rrc'), array['reverted']), '1', 'AC-T2-09 undo of the card case reverts the event');
 select is(pg_temp.es('rc') || ' ' || pg_temp.cards('rc', 'event', 'open') || pg_temp.cards('rc', 'possible_duplicate', 'open') || '|' || pg_temp.cards('rc', 'event', 'closed') || pg_temp.cards('rc', 'possible_duplicate', 'closed'),
-  'published|false|<null> 11|11', 'AC-T2-09 ... the closed cards stay closed because an open card of that kind exists');
+  'pending|false|<null> 11|11', 'AC-T2-09 ... the closed cards stay closed because an open card of that kind exists');
 select is(pg_temp.q(format($f$(select count(*) from public.review_cards c where c.status = 'closed' and c.decision = 'takedown' and (c.event_id = %L or c.other_event_id = %L))$f$, pg_temp.id('rc'), pg_temp.id('rc'))), '2',
   'AC-T2-09 ... still decision takedown');
 
@@ -714,7 +714,7 @@ select ok(pg_temp.refused(pg_temp.x('postgres', format($$select private.takedown
 select is(pg_temp.jp(pg_temp.undo('Rist'), array['issues']), '[7701]', 'AC-T2-09 undo lists the recorded issue numbers for the CLI to close');
 
 -- fixes: offsets and time zones, all-day, locks and field_sources
-create function pg_temp.pst(p_ts timestamptz) returns text language sql as $$ select to_char(p_ts at time zone 'America/Los_Angeles', 'YYYY-MM-DD"T"HH24:MI:SS') || '-08:00' $$;
+create function pg_temp.pst(p_ts timestamptz) returns text language sql as $$ select to_char((p_ts at time zone 'UTC') - interval '8 hours', 'YYYY-MM-DD"T"HH24:MI:SS') || '-08:00' $$;
 select pg_temp.putx('f1', 'td-org', 'Fennel Jam Session', 40);
 select is(pg_temp.x('admin', format($$select public.admin_update_event(%L, jsonb_build_object('ends_at', %L::text))$$, pg_temp.id('f1'), (select e.ends_at::text from public.events e where e.id = pg_temp.id('f1')))), 'OK',
   'fixture: an admin locks f1.ends_at (same value)');
@@ -840,7 +840,7 @@ select is(pg_temp.res(pg_temp.stop('Rg1s', 'td-g1', 'owner')), 'ok', 'fixture: g
 select pg_temp.putx('g1t', 'truckee-chamber', 'Plover Zither Night', 51);
 select is(pg_temp.id('g1t') = pg_temp.id('g1s') and pg_temp.es('g1s') like 'hidden|true|%', true, 'AC-T2-11 the same holds for a row hidden by takedown_stop');
 select pg_temp.putx('g1c', 'alibi-truckee', 'Open Mic Banjo Night', 52);
-update public.events set status = 'hidden' where id = pg_temp.id('g1c');
+update public.events set status = 'hidden', status_by_admin = true where id = pg_temp.id('g1c');
 insert into public.event_changes (event_id, field, old_value, new_value, decided_by) values (pg_temp.id('g1c'), 'status', '"published"', '"hidden"', 'rule:autopilot_dup');
 select pg_temp.putx('g1d', 'truckee-chamber', 'Open Mic Banjo Night', 52);
 select is(pg_temp.id('g1d') <> pg_temp.id('g1c') and pg_temp.es('g1c') like 'hidden|%', true, 'AC-T2-11 control: an autopilot_dup hide still does not take the join (the copy is its own event)');
@@ -970,6 +970,54 @@ select is(pg_temp.q(format($f$private.takedown_site_expect(%s)::text$f$, pg_temp
   'AC-T2-22 undone actions still count: the stop request lists both its events');
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- Amendment 4 (PR #206 review)
+-- ---------------------------------------------------------------------------------------------------------------------
+-- step 2: a pending (review-source) event gets its closed cards back; an undo never reopens a card its own recompute closed
+select pg_temp.putx('pc', 'td-agg', 'Tamarack Zither Clinic', 96);
+select pg_temp.x('postgres', format($$insert into public.review_cards (kind, event_id) values ('event', %L) on conflict do nothing$$, pg_temp.id('pc')));
+select pg_temp.x('postgres', format($$insert into public.review_cards (kind, event_id, other_event_id) values ('possible_duplicate', %L, %L)$$, pg_temp.id('pc'), pg_temp.id('rc2')));
+select pg_temp.rq('Rpc', 147);
+select is(pg_temp.res(pg_temp.hide('Rpc', array['pc'], 'owner')), 'ok', 'fixture: pc (pending) hidden, its two cards closed');
+select is(pg_temp.jp(pg_temp.undo('Rpc'), array['reverted']) || ' ' || pg_temp.es('pc') || ' ' || pg_temp.cards('pc', 'event', 'open') || pg_temp.cards('pc', 'possible_duplicate', 'open'),
+  '1 pending|false|<null> 11', 'AC-T2-09 undo of a pending event reopens its event card and its duplicate card');
+select pg_temp.mksrc('td-cm2', 'community', 'auto', 'cm2.example.test');
+select pg_temp.putx('shx', 'td-agg', 'Yucca Marimba Evening', 97);
+select pg_temp.putx('shx2', 'td-cm2', 'Yucca Marimba Evening', 97);
+select is(pg_temp.id('shx') = pg_temp.id('shx2') and split_part(pg_temp.es('shx'), '|', 1) = 'published', true, 'fixture: shx is one published event listed by a review source and an auto source');
+select pg_temp.rq('Rshx', 148);
+select is(pg_temp.res(pg_temp.stop('Rshx', 'td-cm2', 'owner')), 'ok', 'fixture: the auto source is stopped; shx falls back to pending and gets an open event card');
+select pg_temp.undo('Rshx');
+select is(split_part(pg_temp.es('shx'), '|', 1) || ' ' || pg_temp.cards('shx', 'event', 'open'), 'published 0',
+  'AC-T2-09 undo of a stop that restores an auto-published shared event leaves zero open event cards (recompute closed it; the undo does not reopen it)');
+-- step 4: an impossible date hint is no hint
+select is(pg_temp.jp(pg_temp.rev(array[]::text[], jsonb_build_array(
+      jsonb_build_object('idx', 7, 'title_hint', 'Quince Lantern Festival', 'date_hint', '2026-02-30'),
+      jsonb_build_object('idx', 8, 'host', 'tix.hosttest.example.test', 'date_hint', '2026-13-45'))), array['none']), '[7, 8]',
+  'AC-T2-12 an impossible date_hint (2026-02-30, 2026-13-45) is no hint: none, never an error');
+-- step 5: a host held by two sources is dropped, the unique one decides
+select pg_temp.mksrc('td-gc1', 'organizer', 'auto', 'gc1.example.test');
+select pg_temp.mksrc('td-gc2', 'organizer', 'auto', 'gc2.example.test');
+update public.sources set allowed_hosts = allowed_hosts || array['calendar.google.com'] where slug in ('td-gc1', 'td-gc2');
+select is(pg_temp.jp(pg_temp.rsrc(array['gc1.example.test', 'calendar.google.com'], null), array['how']) || ':' || pg_temp.jp(pg_temp.rsrc(array['gc1.example.test', 'calendar.google.com'], null), array['slug']),
+  'host:td-gc1', 'AC-T2-12 a unique organizer host plus a shared calendar.google.com identifies the organizer (how host)');
+select is(pg_temp.jp(pg_temp.rsrc(array['calendar.google.com'], null), array['how']), 'none', 'AC-T2-12 ... the shared host alone identifies none');
+-- step 6: a partly restored stop still marks the site pending
+select pg_temp.mksrc('td-ps', 'organizer', 'auto', 'ps.example.test');
+select pg_temp.putx('ps1', 'td-ps', 'Larkspur Cello Hour', 98);
+select pg_temp.putx('ps2', 'td-ps', 'Mullein Drum Hour', 99);
+select pg_temp.rq('Rps', 149);
+select is(pg_temp.res(pg_temp.stop('Rps', 'td-ps', 'owner')), 'ok', 'fixture: td-ps stopped (two events, two rows)');
+select pg_temp.x('admin', format($$select public.admin_set_event_status(%L, 'published', 't51 admin changed it')$$, pg_temp.id('ps1')));
+select pg_temp.x('admin', format($$select public.admin_set_event_status(%L, 'published', 't51 admin changed it')$$, pg_temp.id('ps2')));
+update public.sources set terms_recheck_at = now() - interval '1 day' where slug = 'td-ps';
+update public.source_events set source_status = 'live' where source_id = pg_temp.id('src:td-ps') and cluster_id = pg_temp.id('ps2');
+update private.takedown_requests set site_state = 'cleared' where id = pg_temp.r('Rps');
+create temp table _u_ps as select pg_temp.undo('Rps') as t;
+select is(pg_temp.jp((select t from _u_ps), array['reverted']) || ' ' || (select count(*) from jsonb_array_elements(pg_temp.jb((select t from _u_ps)) -> 'conflicts'))::text || ' ' || pg_temp.rcol('Rps', $$site_state$$),
+  '0 4 pending', 'AC-T2-09 a partly restored stop (one row back, two events changed since, one row gone, source lapsed) leaves site_state pending');
+
+
+-- ---------------------------------------------------------------------------------------------------------------------
 -- AC-T2-20 (re-run): running the whole migration again changes nothing.
 -- RERUN-BODY: implementer pastes supabase/migrations/20261207000200_takedown_act.sql here, between the $mig$ tags (Learnings 2026-12-03:
 --   a guard-only block passes vacuously). Until the placeholder line below is replaced, the guard assertion fails on purpose.
@@ -981,8 +1029,9 @@ create temp table _td2_mig as select $mig$
 -- fix a field, undo), the resolvers, the re-list check, the site expectation, and the G1 widening in cluster_and_publish.
 -- Idempotent: the table is `if not exists`, every function is `create or replace`, the canonical grant block is last.
 -- No table or function here is reachable by anon, authenticated or service_role; the runner reads and writes as postgres.
--- Locks: takedown lock pg_advisory_xact_lock(7311046301), then lock_timeout 5 s + the cluster drain lock 7311046001, both inside a block
--- whose lock_not_available handler raises `busy` (P0001), as duplicate_guard_core.sql:516-578 does.
+-- Locks: callers serialize on the takedown lock pg_advisory_xact_lock(7311046301); the mutators then set lock_timeout 5 s and take the cluster
+-- drain lock 7311046001, inside a block whose lock_not_available handler raises `busy` (P0001) when 7311046001 or a row lock is held
+-- longer than 5 s, as duplicate_guard_core.sql:516-578 does.
 
 -- 1 Table (staff-only: RLS enabled + forced, no policy, no grant)
 create table if not exists private.takedown_actions (
@@ -1335,7 +1384,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   r private.takedown_requests; a private.takedown_actions; e public.events; c public.review_cards; v_row jsonb;
   v_to_recompute uuid[] := '{}'; v_reverted int := 0; v_conflicts jsonb := '[]'::jsonb; v_issues jsonb := '[]'::jsonb; v_changed boolean := false;
-  v_by text; v_at timestamptz; v_id uuid; v_result text; v_open_cards uuid[];
+  v_by text; v_at timestamptz; v_id uuid; v_result text;
 begin
   if p_by is distinct from 'owner' then raise exception 'forbidden' using errcode = '22023'; end if;
   perform pg_advisory_xact_lock(7311046301);
@@ -1385,9 +1434,11 @@ begin
           if not found then
             v_conflicts := v_conflicts || jsonb_build_object('kind', a.kind, 'target', v_row ->> 'id', 'why', 'row_gone');
             v_result := 'conflict';
+          else
+            v_changed := true;
           end if;
         end loop;
-        if v_result = 'reverted' then v_reverted := v_reverted + 1; v_changed := true; end if;
+        if v_result = 'reverted' then v_reverted := v_reverted + 1; end if;
       elsif a.kind = 'stop_source' then
         update public.sources set opt_out = (a.prev ->> 'opt_out')::boolean where id = a.target::uuid;
         begin
@@ -1426,16 +1477,8 @@ begin
       update private.takedown_actions set undone_at = now(), undo_result = v_result where id = a.id;
     end loop;
     v_to_recompute := array(select distinct ev.id from public.events ev where ev.id = any (v_to_recompute) and ev.merged_into is null order by ev.id);
-    -- recompute_event closes an open event card of an auto-published event (decision auto_published); an undo restores the queue as it was,
-    -- so the event cards that were open before the recompute are reopened when it closed them just now.
-    v_open_cards := array(select rc.id from public.review_cards rc where rc.kind = 'event' and rc.status = 'open' and rc.event_id = any (v_to_recompute));
     foreach v_id in array v_to_recompute loop
-      perform private.recompute_event(v_id);
-    end loop;
-    for c in select * from public.review_cards x where x.id = any (v_open_cards) and x.status = 'closed' and x.decision = 'auto_published'
-                and x.decided_at = now() order by x.created_at, x.id loop
-      update public.review_cards o set status = 'open', decision = null, decided_at = null
-       where o.id = c.id and not exists (select 1 from public.review_cards z where z.status = 'open' and z.kind = 'event' and z.event_id = c.event_id);
+      v_changed := private.recompute_event(v_id) or v_changed;
     end loop;
     update private.takedown_requests set state = 'restored', site_drop = 0,
         site_state = case when v_changed then 'pending' else site_state end, updated_at = now()
@@ -1484,10 +1527,10 @@ begin
     v_idx := (h ->> 'idx')::int;
     v_title := nullif(left(h ->> 'title_hint', 80), '');
     v_host := private.takedown_host('https://' || nullif(h ->> 'host', ''));
-    if h ->> 'date_hint' is not null and (h ->> 'date_hint') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
-      raise exception 'invalid_input' using errcode = '22023', detail = 'date_hint';
+    v_date := null;   -- an impossible date (2026-02-30, 2026-13-45) is no hint
+    if (h ->> 'date_hint') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+      begin v_date := (h ->> 'date_hint')::date; exception when others then v_date := null; end;
     end if;
-    v_date := (h ->> 'date_hint')::date;
     v_nt := case when v_title is null then null else private.normalize_title(v_title) end;
     if v_date is null or (v_nt is null and v_host is null) then v_none := v_none || to_jsonb(v_idx); continue; end if;
     select count(*) as n, (array_agg(q.id order by q.id))[1] as id, (array_agg(q.slug order by q.id))[1] as slug,
@@ -1519,9 +1562,16 @@ declare
 begin
   v_hosts := array(select distinct private.takedown_host('https://' || x) from unnest(coalesce(p_hosts, '{}')) x where x is not null);
   if cardinality(v_hosts) > 0 then
-    v_ids := array(select distinct x.id from public.sources x
-                    where private.takedown_host(x.homepage_url) = any (v_hosts)
-                       or exists (select 1 from unnest(x.allowed_hosts) a where regexp_replace(lower(a), '^www\.', '') = any (v_hosts)));
+    -- only a host held by exactly one source identifies it; a shared host (calendar.google.com) is dropped
+    v_ids := array(select distinct q.id from (
+                    select x.id, h.host from public.sources x
+                      cross join lateral (select private.takedown_host(x.homepage_url) as host
+                                          union select regexp_replace(lower(a), '^www\.', '') from unnest(x.allowed_hosts) a) h
+                     where h.host = any (v_hosts)) q
+                   where (select count(distinct q2.id) from (
+                            select x2.id from public.sources x2
+                             where private.takedown_host(x2.homepage_url) = q.host
+                                or exists (select 1 from unnest(x2.allowed_hosts) a2 where regexp_replace(lower(a2), '^www\.', '') = q.host)) q2) = 1);
     if cardinality(v_ids) = 1 then v_how := 'host'; v_id := v_ids[1]; end if;
   end if;
   if v_how = 'none' and nullif(btrim(p_name), '') is not null then
