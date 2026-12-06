@@ -94,14 +94,17 @@ describe('AC-R1c-CO5 live events read', () => {
 });
 
 describe('AC-R1c-CO5 live sources read', () => {
-  it('3 active sources: the hero says "from 3 local calendars"', async () => {
+  it('3 active sources: the proof line ends after the count, no calendars clause or /sources/ link', async () => {
     listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
     listSourcesPublic.mockResolvedValue(
       ['A', 'B', 'C'].map((n) => ({ name: `Example Source ${n}`, homepageUrl: `https://example.org/${n}`, status: 'active' })),
     );
     await mount(props(snap.events));
     expect(listSourcesPublic).toHaveBeenCalled();
-    expect(text()).toContain('from 3 local calendars');
+    expect(text()).not.toContain('local calendar');
+    expect(text()).not.toContain('checked daily');
+    expect(document.querySelector('p.proof a[href="/sources/"]')).toBeNull();
+    expect(document.querySelector('p.proof.dsk')!.textContent).toMatch(/ events through [A-Z][a-z]{2} \d+\.$/);
   });
   it('before the read there is no calendars clause, and a failed read keeps it that way', async () => {
     listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });

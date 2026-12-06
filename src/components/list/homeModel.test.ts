@@ -23,23 +23,23 @@ describe('AC-R1b-14 unknown counts never show as 0', () => {
     expect(m.tileCounts).toBeNull();
     expect(m.activeSources).toBe(0);
   });
-  it('after a mocked live read of 3 sources and 5 events the hero says "from 3 local calendars"', () => {
+  it('after a mocked live read of 3 sources and 5 events the hero line ends after the event count', () => {
     const rows = full.events.slice(0, 5);
     const load = liveLoaded(initialLoad(empty, true), { events: rows, truncated: false });
     const src = [1, 2, 3].map((i) => ({ name: `S${i}`, homepageUrl: `https://example.org/${i}`, status: 'active' as const }));
     const m = homeModel({ load, counts: emptyCounts, liveSources: src, now: NOW });
     expect(m.known).toBe(true);
     expect(m.activeSources).toBe(3);
-    expect(heroProof(m.hero!, m.activeSources, 'desktop')).toContain('from 3 local calendars, checked daily.');
+    expect(heroProof(m.hero!, m.activeSources, 'desktop')).toMatch(/ events through [A-Z][a-z]{2} \d+\.$/);
     expect(m.tileCounts!.all).toBe(5);
   });
-  it('a snapshot with events but no known sources omits the calendars clause, never "0 local calendars"', () => {
+  it('a snapshot with events but no known sources has no calendars clause, never "0 local calendars"', () => {
     const c = buildCounts(full.events, [], Date.parse(full.builtAt!), 'America/Los_Angeles');
     const m = homeModel({ load: initialLoad(full, false), counts: c, liveSources: null, now: NOW });
     expect(m.known).toBe(true);
     const p = heroProof(m.hero!, m.activeSources, 'desktop');
     expect(p).not.toContain('local calendar');
-    expect(p).toBe('9 things in the next 7 days, 5 this weekend. 35 events through Nov 11, checked daily.');
+    expect(p).toBe('9 things in the next 7 days, 5 this weekend. 35 events through Nov 11.');
   });
   it('a live source read replaces the build sources', () => {
     const m = homeModel({ load: initialLoad(full, false), counts: fullCounts, liveSources: [{ name: 'Only', homepageUrl: 'https://example.org/', status: 'active' }], now: NOW });

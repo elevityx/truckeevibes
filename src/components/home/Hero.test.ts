@@ -26,19 +26,19 @@ describe('AC-R1b-03 hero', () => {
   });
   it('proof, desktop', () => {
     expect(heroProof(fp.counts.hero, fp.counts.sources.active, 'desktop')).toBe(
-      '9 things in the next 7 days, 5 this weekend. 35 events through Nov 11 from 4 local calendars, checked daily.',
+      '9 things in the next 7 days, 5 this weekend. 35 events through Nov 11.',
     );
   });
   it('proof, phone', () => {
-    expect(heroProof(fp.counts.hero, fp.counts.sources.active, 'phone')).toBe('9 things in 7 days, 5 this weekend. 35 events from 4 local calendars, checked daily.');
+    expect(heroProof(fp.counts.hero, fp.counts.sources.active, 'phone')).toBe('9 things in 7 days, 5 this weekend. 35 events.');
   });
-  it('singulars: 1 thing, 1 event, 1 local calendar', () => {
+  it('singulars: 1 thing, 1 event', () => {
     const h = { n7: 1, nw: 0, total: 1, lastStart: '2026-10-15' };
-    expect(heroProof(h, 1, 'desktop')).toBe('1 thing in the next 7 days, 0 this weekend. 1 event through Oct 15 from 1 local calendar, checked daily.');
+    expect(heroProof(h, 1, 'desktop')).toBe('1 thing in the next 7 days, 0 this weekend. 1 event through Oct 15.');
   });
-  it('k = 0 omits the calendars clause (AC-R1b-14)', () => {
+  it('the source count never changes the line (k = 0 and k > 0 match)', () => {
     const h = { n7: 9, nw: 5, total: 35, lastStart: '2026-11-11' };
-    expect(heroProof(h, 0, 'desktop')).toBe('9 things in the next 7 days, 5 this weekend. 35 events through Nov 11, checked daily.');
-    expect(heroProof(h, 0, 'phone')).toBe('9 things in 7 days, 5 this weekend. 35 events, checked daily.');
+    expect(heroProof(h, 0, 'desktop')).toBe('9 things in the next 7 days, 5 this weekend. 35 events through Nov 11.');
+    expect(heroProof(h, 0, 'phone')).toBe('9 things in 7 days, 5 this weekend. 35 events.');
   });
 });
