@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { parseSnapshot } from '@/components/list/snapshot';
 import { applyFilters, withSpan } from '@/lib/filters/predicates';
 import { EMPTY_FILTERS } from '@/lib/filters/state';
-import { listBySlug } from '@/lib/lists';
+import { listBySlug, mainList } from '@/lib/lists';
 import DayGroup, { planDays } from './DayGroup';
 
 const TZ = 'America/Los_Angeles';
@@ -105,5 +105,21 @@ describe('active list row tones', () => {
     const tones = [...h.matchAll(/class="glyph dsk tone-([^"]+)"/g)].map((m) => m[1]);
     expect(tones.length).toBeGreaterThan(0);
     expect(tones.every((t) => t === 'music')).toBe(true);
+  });
+});
+
+describe('AC16 (#192) row tone is the main list', () => {
+  it('on the visual fixture every glyph tone equals tone-${mainList(e)} (all music here: the fixture has no kids rows)', () => {
+    const music = applyFilters(all, EMPTY_FILTERS, NOW, TZ).filter((e) => listBySlug('music')!.match(e));
+    expect(music.every((e) => mainList(e) === 'music')).toBe(true);
+    const h = strip(renderToStaticMarkup(createElement(DayGroup, { events: music, tz: TZ, now: NOW, fillEmpty: true, active: 'music', onOpen: () => {} })));
+    const tones = [...h.matchAll(/class="glyph dsk tone-([^"]+)"/g)].map((m) => m[1]);
+    expect(tones).toHaveLength(music.length);
+    expect(tones).toEqual(music.map((e) => mainList(e) ?? 'other'));
+  });
+  it('a kids+music row on the Music list takes the kids tone (the main), not the active list', () => {
+    const e = { ...all.find((x) => listBySlug('music')!.match(x))!, categories: ['kids', 'music'], age: 'unknown' as const };
+    const h = strip(renderToStaticMarkup(createElement(DayGroup, { events: [e], tz: TZ, now: NOW, fillEmpty: true, active: 'music', onOpen: () => {} })));
+    expect(h).toContain('class="glyph dsk tone-kids"');
   });
 });

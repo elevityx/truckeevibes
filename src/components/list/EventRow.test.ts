@@ -6,6 +6,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { VibeEvent } from '@/lib/data/types';
+import { mainList } from '@/lib/lists';
+import EventGlyph from './EventGlyph';
 import { EventRow, shortVenue } from './EventRow';
 import { timeParts, timeText } from './when';
 
@@ -144,5 +146,36 @@ describe('AC-M1-133 (r4) Members only badge', () => {
     expect(on).toContain('<span class="tg members">Members only</span>');
     expect(on.indexOf('tg free')).toBeLessThan(on.indexOf('tg members'));
     expect(html({ categories: ['food-drink'] })).not.toContain('Members only');
+  });
+});
+
+describe('AC14 (#192) the row glyph is the main list glyph', () => {
+  const glyphSvg = (glyph: string | null, cats: string[] = []) => renderToStaticMarkup(createElement(EventGlyph, { categories: cats, glyph }));
+  const row = (o: Partial<VibeEvent>) => {
+    const e = { ...base, ...o } as VibeEvent;
+    return renderToStaticMarkup(createElement(EventRow, { e, tz: TZ, tone: mainList(e) ?? 'other', onOpen: () => {} })).replace(/<!-- -->/g, '');
+  };
+  it('line dance {food-drink, arts, nightlife} 21+: the arts glyph, tone-art', () => {
+    const h = row({ categories: ['food-drink', 'arts', 'nightlife'], age: '21_plus' });
+    expect(h).toContain('class="glyph dsk tone-art"');
+    expect(h).toContain(glyphSvg('arts'));
+    expect(h).not.toContain(glyphSvg('food-drink'));
+  });
+  it('pancake breakfast {food-drink, outdoors, family, kids, learning}: the family glyph, tone-kids', () => {
+    const h = row({ categories: ['food-drink', 'outdoors', 'family', 'kids', 'learning'] });
+    expect(h).toContain('class="glyph dsk tone-kids"');
+    expect(h).toContain(glyphSvg('family'));
+    expect(h).not.toContain(glyphSvg('food-drink'));
+    expect(h).not.toContain(glyphSvg('outdoors'));
+  });
+  it('a band at a bar {music, food-drink}: the music glyph, tone-music', () => {
+    const h = row({ categories: ['food-drink', 'music'] });
+    expect(h).toContain('class="glyph dsk tone-music"');
+    expect(h).toContain(glyphSvg('music'));
+  });
+  it('{community}: the community glyph (fallback), tone-other', () => {
+    const h = row({ categories: ['community'] });
+    expect(h).toContain('class="glyph dsk tone-other"');
+    expect(h).toContain(glyphSvg(null, ['community']));
   });
 });
