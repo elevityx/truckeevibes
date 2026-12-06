@@ -10,6 +10,7 @@ import { validateSourceEvent } from './core/normalize';
 import { applyNotices } from './core/notices';
 import { OUR_SLUGS } from './core/categoryMaps';
 import { capReasons } from './core/reasonCodes';
+import { applyFinalVenueAdult, applyVenueRule } from './core/venueKind';
 import type { Adapter, AdapterResult, GrantOut, RunMeta, RunStatus, SourceEvent } from './types';
 
 export interface RunDeps {
@@ -114,7 +115,7 @@ export async function main(deps: RunDeps): Promise<number> {
     if (r.lastModified) run.last_modified = r.lastModified;
     if (r.contentHash) run.content_hash = r.contentHash;
     const adapter = registry[g.source.family];
-    if (adapter) run.parser_version = `${adapter.version}-c5`;
+    if (adapter) run.parser_version = `${adapter.version}-c6`;
     const code = o.errorCode ?? r.errorCode;
     if (code) run.error_code = code;
     if (o.errorDetail) run.error_detail = o.errorDetail;
@@ -172,7 +173,7 @@ export async function main(deps: RunDeps): Promise<number> {
       else valid.push(v);
     }
     const noticed = applyNotices(valid);
-    const items = noticed.items.map((i) => applySourceDefaults(stripMembersOnly(i, g.source.family), g.source.config));
+    const items = noticed.items.map((i) => applyVenueRule(applySourceDefaults(applyFinalVenueAdult(stripMembersOnly(i, g.source.family)), g.source.config)));
     return { status: 'ok', items, result: base, invalid, dropped: noticed.dropped, cancelled: noticed.cancelled };
   }
 

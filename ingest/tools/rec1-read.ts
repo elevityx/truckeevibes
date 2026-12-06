@@ -165,7 +165,7 @@ export async function main(argv: string[], deps: Rec1ReadDeps = REAL, prefix?: s
   const config = (grantRow.config ?? {}) as unknown as Rec1Config;
   const tabLabels = config.tabs;
   const honest = isHonest(grantRow.config ?? {});
-  const parser = honest ? 'rec1_catalog.3-h' : 'rec1_catalog.2-c5';
+  const parser = honest ? 'rec1_catalog.3-h' : 'rec1_catalog.2-c6';
   const budget = typeof grantRow.page_cap === 'number' && grantRow.page_cap > 0 ? grantRow.page_cap : 0;
   const allowed_hosts = Array.isArray(grantRow.allowed_hosts) ? grantRow.allowed_hosts : [];
   const allowed_methods = Array.isArray(grantRow.allowed_methods) ? grantRow.allowed_methods : [];

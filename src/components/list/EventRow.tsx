@@ -4,7 +4,7 @@ import EventGlyph from './EventGlyph';
 import { ChevIcon } from './icons';
 import { ACCESS_TAG_LABELS } from '@/lib/categories';
 import { eventPagePath, isPlainClick, townOf } from './links';
-import type { RowTone } from '@/lib/lists';
+import { mainGlyph, type RowTone } from '@/lib/lists';
 import { isFar, timeParts, timeText, whenLine } from './when';
 
 interface RowProps {
@@ -12,7 +12,7 @@ interface RowProps {
   tz: string;
   /** One of Our picks: the aspen top edge and the "Our pick" tag. */
   picked?: boolean;
-  /** Icon tone (rowList); default 'other'. */
+  /** Icon tone (mainList); default 'other'. */
   tone?: RowTone;
   onOpen(id: string, from?: HTMLElement): void;
 }
@@ -76,7 +76,7 @@ export const EventRow = memo(function EventRow({ e, tz, picked = false, tone = '
       </span>
       <span className="r" aria-hidden="true">
         <span className={`glyph dsk tone-${tone}`}>
-          <EventGlyph categories={e.categories} />
+          <EventGlyph categories={e.categories} glyph={mainGlyph(e)} />
         </span>
         <span className="chev phn">
           <ChevIcon />

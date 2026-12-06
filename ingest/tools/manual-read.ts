@@ -58,7 +58,7 @@ export async function main(argv: string[], deps: ManualReadDeps = REAL): Promise
   let adapter;
   try { adapter = manualAdapter(source); } catch { await submit(grant, startedAt, 'parse_error', [], { error_code: 'no_adapter' }, 'manual.1'); say('no manual adapter'); return 1; }
   const honest = isHonest(source.config);
-  const version = `${adapter.version}-c5${honest ? '-h' : ''}`;
+  const version = `${adapter.version}-c6${honest ? '-h' : ''}`;
   const dir = mkdtempSync(join(tmpdir(), 'tv-manual-'));
   chmodSync(dir, 0o700);
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));

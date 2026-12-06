@@ -11,6 +11,7 @@ import { createSpacer } from '../core/rateLimit';
 import { validateSourceEvent } from '../core/normalize';
 import { applyNotices } from '../core/notices';
 import { applySourceDefaults } from '../run';
+import { applyFinalVenueAdult, applyVenueRule } from '../core/venueKind';
 import type { Adapter, AdapterResult, GrantOut, SourceEvent } from '../types';
 
 export interface ReportRow {
@@ -67,7 +68,7 @@ export async function runReport(rows: ReportRow[], deps: ReportDeps): Promise<nu
     const valid: SourceEvent[] = [];
     for (const it of result.items) { const v = validateSourceEvent(it); if (!('invalid' in v)) valid.push(v); }
     const noticed = applyNotices(valid);
-    const kept = noticed.items.map((i) => applySourceDefaults(i, source.config));
+    const kept = noticed.items.map((i) => applyVenueRule(applySourceDefaults(applyFinalVenueAdult(i), source.config)));
     const keptKeys = new Set(kept.map((i) => i.externalKey));
     const tags: Record<string, number> = {};
     const priceReasons: Record<string, number> = {};

@@ -12,6 +12,7 @@ import { mapAlterra, mapParksCa } from './manualHtml';
 import { ConfigMindbodyInvalid, mapMindbody, mindbodyUrls } from './manualMindbody';
 import { applyNotices } from '../core/notices';
 import { applySourceDefaults, stripMembersOnly } from '../run';
+import { applyFinalVenueAdult, applyVenueRule } from '../core/venueKind';
 import { isBlocked } from './rec1';
 import type { Adapter, AdapterCtx, AdapterResult, GrantOut, SourceEvent } from '../types';
 
@@ -310,7 +311,7 @@ export function postProcess(items: SourceEvent[], source: GrantOut['source']): {
     else valid.push(v);
   }
   const noticed = applyNotices(valid, tzOf(source.config));
-  const out = noticed.items.map((i) => applySourceDefaults(stripMembersOnly(i, source.family), source.config));
+  const out = noticed.items.map((i) => applyVenueRule(applySourceDefaults(applyFinalVenueAdult(stripMembersOnly(i, source.family)), source.config)));
   if (Buffer.byteLength(JSON.stringify(out), 'utf8') > MAX_PAYLOAD_BYTES) return { error: 'too_large' };
   return { items: out, invalid, noticeDropped: noticed.dropped, cancelled: noticed.cancelled };
 }

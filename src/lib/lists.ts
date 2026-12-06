@@ -69,13 +69,33 @@ export function listBySlug(s: string): ListDef | null {
 }
 
 export type RowTone = Exclude<ListSlug, 'all'> | 'other';
-/** Row icon color order on All (RQ2): audience lists first, Family friendly last as the broadest. */
-export const ROW_TONE_ORDER: readonly Exclude<ListSlug, 'all'>[] = ['kids', '21-plus', 'art', 'music', 'outdoors', 'food-drink', 'family'];
-/** The list whose ink colors this row's icon: the picked list when one is picked (and the row matches it); on All, the first match in ROW_TONE_ORDER; else null (Other). */
-export function rowList(e: VibeEvent, active: ListSlug): Exclude<ListSlug, 'all'> | null {
-  if (active !== 'all' && listBySlug(active)?.match(e)) return active;
-  for (const s of ROW_TONE_ORDER) if (listBySlug(s)!.match(e)) return s;
+/** #192: one main per event. Order: kids, music, art, outdoors, food-drink, family, then 21-plus (an age; last fallback). */
+export const MAIN_ORDER: readonly Exclude<ListSlug, 'all'>[] = ['kids', 'music', 'art', 'outdoors', 'food-drink', 'family', '21-plus'];
+/** @deprecated name kept for imports; equals MAIN_ORDER. */
+export const ROW_TONE_ORDER = MAIN_ORDER;
+/** Category slug behind each tag-backed list (21-plus is age-only; family also matches by age). */
+export const LIST_CATEGORY: Readonly<Partial<Record<ListSlug, string>>> = { kids: 'kids', music: 'music', art: 'arts', outdoors: 'outdoors', 'food-drink': 'food-drink', family: 'family' };
+/** Twin of public.categories.sort after 20261206000100 (pinned by tests on both sides). */
+export const CATEGORY_SORT: readonly string[] = ['kids', 'music', 'arts', 'outdoors', 'food-drink', 'family', 'community', 'markets', 'sports', 'nightlife', 'learning', 'holiday', 'halloween-fall', 'schools', 'members-only'];
+export function mainList(e: VibeEvent): Exclude<ListSlug, 'all'> | null {
+  for (const s of MAIN_ORDER) if (listBySlug(s)!.match(e)) return s;
   return null;
+}
+/** @deprecated #192: the row tone is always the main list; `active` is ignored. Kept for seo/s5-list-pages imports. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function rowList(e: VibeEvent, _active?: ListSlug): Exclude<ListSlug, 'all'> | null { return mainList(e); }
+/** Glyph key for the row: the main list's glyph; for no main, null (EventGlyph falls back to the first known category). */
+export function mainGlyph(e: VibeEvent): string | null {
+  const m = mainList(e);
+  return m ? listBySlug(m)!.glyph : null;
+}
+/** Categories for pills: main's category first, then the rest in CATEGORY_SORT order (unknown slugs last, stable). */
+export function orderedCategories(e: VibeEvent): string[] {
+  const m = mainList(e);
+  const first = m ? LIST_CATEGORY[m] : undefined;
+  const rank = (c: string) => { const i = CATEGORY_SORT.indexOf(c); return i < 0 ? CATEGORY_SORT.length : i; };
+  const rest = e.categories.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map((x) => x.c);
+  return first && e.categories.includes(first) ? [first, ...rest.filter((c) => c !== first)] : rest;
 }
 
 export function countLists(events: readonly VibeEvent[]): Record<ListSlug, number> {
