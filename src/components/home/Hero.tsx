@@ -52,12 +52,22 @@ interface Props {
 
 /** `ghost`: the hidden height copy prints the link text without the anchor, so it holds nothing focusable. */
 function Proof({ h, k, mode, ghost }: { h: HeroCounts; k: number; mode: 'desktop' | 'phone'; ghost?: boolean }) {
-  const p = proofParts(h, k, mode);
+  const last = h.lastStart ? ` through ${monthDay(h.lastStart)}` : '';
+  const n7 = mode === 'desktop' ? `${things(h.n7)} in the next 7 days` : `${things(h.n7)} in 7 days`;
+  const nw = `${h.nw} this weekend`;
+  const n7El = ghost || h.n7 <= 0 ? n7 : <a href="/this-week/">{n7}</a>;
+  const nwEl = ghost || h.nw <= 0 ? nw : <a href="/this-weekend/">{nw}</a>;
   return (
     <p className={`proof ${mode === 'desktop' ? 'dsk' : 'phn'}`}>
-      {p.before}
-      {p.link && (ghost ? p.link : <a href="/sources/">{p.link}</a>)}
-      {p.after}
+      {n7El}, {nwEl}. {events(h.total)}
+      {last}
+      {k > 0 && (
+        <>
+          {' from '}
+          {ghost ? calendars(k) : <a href="/sources/">{calendars(k)}</a>}
+        </>
+      )}
+      , checked daily.
     </p>
   );
 }

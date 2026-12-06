@@ -350,7 +350,8 @@ test.describe('AC-SEO-S8-05 when pages refresh title, lede and rows from the clo
     await page.clock.install({ time: new Date(iso) });
     await page.goto(`${SEO}/this-week/`);
     await page.waitForSelector('.lp[data-hydrated="1"]');
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => document.querySelector('.lp')?.getAttribute('data-hydrated') === '1');
+    await page.clock.runFor(100);
   }
 
   for (const c of clocks) {
@@ -358,7 +359,8 @@ test.describe('AC-SEO-S8-05 when pages refresh title, lede and rows from the clo
       await readyWhen(page, c.iso);
       await expect(page.locator('h1')).toHaveText('Truckee events this week');
       await expect(page.locator('.hero-cur .lede')).toContainText(c.weekLede);
-      await expect(page).toHaveTitle(new RegExp(`${c.weekTitle.replace(/[()]/g, '\\$&')} \\| TruckeeVibes`));
+      const titleRe = new RegExp(`${c.weekTitle.replace(/[()]/g, '\\$&')} \\| TruckeeVibes`);
+      await expect.poll(async () => page.evaluate(() => document.title)).toMatch(titleRe);
       const rows = page.locator('a.drow');
       const n = await rows.count();
       if (n > 0) await expect(rows.first()).toBeVisible();
@@ -383,7 +385,8 @@ test.describe('AC-SEO-S8-06 proof, footer, and when-page chrome', () => {
     await expect(proof.locator('a[href="/this-weekend/"]')).toBeVisible();
   });
 
-  test('S8 home proof links to when pages (phone)', async ({ page }) => {
+  test('S8 home proof links to when pages (phone)', async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('phone'), 'phone proof line only');
     await ready(page, '/');
     const proof = page.locator('.proof.phn');
     await expect(proof.locator('a[href="/this-week/"]')).toBeVisible();

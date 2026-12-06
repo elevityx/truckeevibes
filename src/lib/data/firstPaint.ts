@@ -81,14 +81,20 @@ export function buildCounts(events: readonly VibeEvent[], sources: Snapshot['sou
 export function firstPaint(
   snapshot: Snapshot,
   list: ListSlug,
-  opts: { tz?: string; area?: Area } = {},
+  opts: { tz?: string; area?: Area; when?: '7d' | 'weekend' } = {},
 ): { initialSnapshot: Pick<Snapshot, 'builtAt' | 'events'>; counts: BuildCounts } {
   const tz = opts.tz ?? REGION_TZ;
   const builtMs = snapshot.builtAt ? Date.parse(snapshot.builtAt) : Date.now();
   const def = listBySlug(list) ?? LISTS[0];
   const cutoff = startOfDay(addDays(localDate(builtMs, tz), WINDOW_DAYS), tz);
   const rows = snapshot.events
-    .filter((e) => def.match(e) && (!opts.area || e.area === opts.area) && Date.parse(e.startsAt) < cutoff)
+    .filter(
+      (e) =>
+        def.match(e) &&
+        (!opts.area || e.area === opts.area) &&
+        (!opts.when || matchesWhen(e, opts.when, builtMs, tz)) &&
+        Date.parse(e.startsAt) < cutoff,
+    )
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
     .slice(0, FIRST_PAINT_ROWS);
   return { initialSnapshot: { builtAt: snapshot.builtAt, events: rows }, counts: buildCounts(snapshot.events, snapshot.sources, builtMs, tz) };

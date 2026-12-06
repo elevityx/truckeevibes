@@ -19,6 +19,8 @@ interface Props {
   /** Phone header B: whether the When panel is open (local state in ListApp). Default false. */
   whenOpen?: boolean;
   onToggleWhen?(): void;
+  /** false on when pages (SEO S8): hide When pills and the phone When button. Default true. */
+  showWhen?: boolean;
   /** The list index (Tiles), rendered between the phone search row and the desktop search. */
   lists?: ReactNode;
 }
@@ -39,6 +41,7 @@ export default function FinderBar({
   onMore,
   whenOpen = false,
   onToggleWhen,
+  showWhen = true,
   lists,
 }: Props) {
   const [text, setText] = useState(filters.q);
@@ -91,38 +94,42 @@ export default function FinderBar({
     <section className={`find${whenOpen ? ' open' : ''}`} aria-label="Find an event">
       <div className="srow-p">
         {search('search')}
-        <button type="button" className="whenbtn" aria-expanded={whenOpen} aria-controls="find-panel" onClick={() => onToggleWhen?.()}>
-          <span className="ic">
-            <CalendarIcon />
-          </span>
-          When
-          {!whenOpen && nHint > 0 && (
-            <>
-              <span className="n whenn"> {nHint}</span>
-              <span className="sr-only"> filters on</span>
-            </>
-          )}
-          <span className="cv">
-            <ChevDownIcon />
-          </span>
-        </button>
+        {showWhen && (
+          <button type="button" className="whenbtn" aria-expanded={whenOpen} aria-controls="find-panel" onClick={() => onToggleWhen?.()}>
+            <span className="ic">
+              <CalendarIcon />
+            </span>
+            When
+            {!whenOpen && nHint > 0 && (
+              <>
+                <span className="n whenn"> {nHint}</span>
+                <span className="sr-only"> filters on</span>
+              </>
+            )}
+            <span className="cv">
+              <ChevDownIcon />
+            </span>
+          </button>
+        )}
       </div>
       {lists}
       {search('search srch-d')}
       <div id="find-panel" className="fpanel">
-        <div className="band b-dates">
-          <p className="band-lbl" aria-hidden="true">
-            When
-          </p>
-          <WhenRow
-            when={filters.when}
-            minDate={minDate}
-            maxDate={maxDate}
-            tz={tz}
-            counts={counts}
-            onChange={(w) => onChange({ ...filters, when: w })}
-          />
-        </div>
+        {showWhen && (
+          <div className="band b-dates">
+            <p className="band-lbl" aria-hidden="true">
+              When
+            </p>
+            <WhenRow
+              when={filters.when}
+              minDate={minDate}
+              maxDate={maxDate}
+              tz={tz}
+              counts={counts}
+              onChange={(w) => onChange({ ...filters, when: w })}
+            />
+          </div>
+        )}
         <div className="band b-filters">
           <p className="band-lbl" aria-hidden="true">
             Quick filters

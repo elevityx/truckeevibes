@@ -23,6 +23,9 @@ export default function Footer() {
             <a href="/bot/">Our bot</a>
           </nav>
         </div>
+        <p className="small foot-when">
+          <a href="/this-week/">This week</a> · <a href="/this-weekend/">This weekend</a>
+        </p>
         {/* SEO S5 + A3-2: every list and area page, as the mockup's two headed columns under the site links (which stay as they are, AC-R1b-CO2). */}
         <nav className="foot-index" aria-label="Lists and areas">
           <div>
