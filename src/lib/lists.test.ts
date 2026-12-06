@@ -88,7 +88,7 @@ describe('AC11 (#192) MAIN_ORDER, CATEGORY_SORT and the shared main-list cases',
     expect(MAIN_ORDER.filter((s) => listBySlug(s)!.match(e))).toEqual(c.matches);
   });
   it('CATEGORY_SORT equals the migration post-image order', () => {
-    const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261207000150_categories_main.sql'), 'utf8');
+    const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261207000400_categories_main.sql'), 'utf8');
     const upd = /update public\.categories c set sort = x\.s from \(values([\s\S]*?)\) x\(slug, s\)/.exec(sql);
     expect(upd, 'the sort update in the migration').not.toBeNull();
     const rows = [...upd![1].matchAll(/\('([a-z-]+)',\s*(\d+)\)/g)].map((m) => [m[1], Number(m[2])] as const);

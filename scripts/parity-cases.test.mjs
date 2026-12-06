@@ -83,7 +83,7 @@ describe('adult_signal and categories.sort twins (#192)', () => {
     for (const w of ['tap haus', 'tap house', 'tasting room', 'tasting rooms', 'public house', 'brewfest', 'beerfest', 'tap takeover', 'tap takeovers', 'happy hours']) expect(tsWords, w).toContain(w);
   });
   it('the migration sort post-image equals CATEGORY_SORT in lists.ts', () => {
-    const sql = readFileSync(join(MIG_DIR, '20261207000150_categories_main.sql'), 'utf8');
+    const sql = readFileSync(join(MIG_DIR, '20261207000400_categories_main.sql'), 'utf8');
     const upd = /update public\.categories c set sort = x\.s from \(values([\s\S]*?)\) x\(slug, s\)/.exec(sql);
     expect(upd, 'the sort update').not.toBeNull();
     const sqlOrder = [...upd[1].matchAll(/\('([a-z-]+)',\s*(\d+)\)/g)].sort((a, b) => a[2] - b[2]).map((m) => m[1]);

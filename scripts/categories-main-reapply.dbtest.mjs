@@ -1,4 +1,4 @@
-// AC24 (#192, Spec_Food_Drink_S1): 20261207000150_categories_main.sql re-applies as a no-op on a migrated stack, and refuses a stack whose
+// AC24 (#192, Spec_Food_Drink_S1): 20261207000400_categories_main.sql re-applies as a no-op on a migrated stack, and refuses a stack whose
 // category sort is neither its pre-image nor its post-image (categories_main_sort_state).
 // Run with `npm run db:test:reapply` (node:test) against a freshly reset local stack. Every case runs in a transaction that is rolled back.
 import { after, before, test } from 'node:test';
@@ -14,7 +14,7 @@ const mk = () => new pg.Client({
   host: u.hostname, port: Number(u.port), database: u.pathname.slice(1) || 'postgres',
   user: decodeURIComponent(u.username), password: decodeURIComponent(u.password) || 'postgres', connectionTimeoutMillis: 5000,
 });
-const FILE = join(REPO_ROOT, 'supabase', 'migrations', '20261207000150_categories_main.sql');
+const FILE = join(REPO_ROOT, 'supabase', 'migrations', '20261207000400_categories_main.sql');
 const six = ['valid_reason_code', 'adult_signal', 'list_matches', 'main_list', 'nl_sel_fits', 'nl_select'];
 
 async function inTx(fn) {

@@ -17,7 +17,7 @@ const mk = () => new pg.Client({
 });
 const dir = join(REPO_ROOT, 'supabase', 'migrations');
 const nlFiles = readdirSync(dir)
-  .filter((f) => /^20261202000[123]00_newsletter/.test(f) || f === '20261207000150_categories_main.sql')   // #192: replay it last, so nl_select/nl_sel_fits keep their main-aware bodies
+  .filter((f) => /^20261202000[123]00_newsletter/.test(f) || f === '20261207000400_categories_main.sql')   // #192: replay it last, so nl_select/nl_sel_fits keep their main-aware bodies
   .sort();
 const SQL = nlFiles.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n\n');
 
@@ -270,8 +270,8 @@ test('(c) AC-X-01 upgrade from b3c1328: no newsletter objects, apply twice; cata
   });
 });
 
-test('(d) #192 AC24: replaying the newsletter migrations through 20261207000150 keeps nl_select/nl_sel_fits main-aware and nl_candidates at 12 columns', async () => {
-  assert.ok(nlFiles.includes('20261207000150_categories_main.sql'), '20261207000150_categories_main.sql is in the replay list');
+test('(d) #192 AC24: replaying the newsletter migrations through 20261207000400 keeps nl_select/nl_sel_fits main-aware and nl_candidates at 12 columns', async () => {
+  assert.ok(nlFiles.includes('20261207000400_categories_main.sql'), '20261207000400_categories_main.sql is in the replay list');
   await inTx(async (c) => {
     await c.query(SQL);
     const r = await c.query(`select p.proname, p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace

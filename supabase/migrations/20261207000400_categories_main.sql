@@ -213,7 +213,7 @@ update public.events e set summary = private.template_summary(e)
 -- 7 fetch-cache reset: every enabled source is due now, so the next runs re-classify every live item with c6
 update public.sources set etag = null, last_modified = null, content_hash = null, next_due_at = now() where enabled;
 
--- 8 Grants (cumulative): block copied unchanged from 20261207000100_takedown_intake.sql:293-end (the newest block; adds the takedown grants).
+-- 8 Grants (cumulative): block identical to the newest prior block (20261207000200_takedown_act.sql end; same grant list as 20261207000100).
 revoke all on all tables    in schema public, private from service_role;
 revoke all on all sequences in schema public, private from service_role;
 revoke execute on all functions in schema public  from public, anon, authenticated, service_role;

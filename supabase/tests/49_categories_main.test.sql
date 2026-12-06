@@ -1,7 +1,7 @@
 -- AC21 (#192, Spec_Food_Drink_S1): private.main_list / private.list_matches, the SQL twins of src/lib/lists.ts mainList and the six list matchers.
 -- The case table below is scripts/fixtures/main-list-cases.json pasted row by row (scripts/parity-cases.test.mjs compares the two).
 -- Every call into code under test goes through pg_temp.q, which turns a database error into a text value, so a missing function fails
--- single assertions instead of aborting the file. Written failing first: migration 20261207000150_categories_main.sql does not exist yet.
+-- single assertions instead of aborting the file. Written failing first: migration 20261207000400_categories_main.sql does not exist yet.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
