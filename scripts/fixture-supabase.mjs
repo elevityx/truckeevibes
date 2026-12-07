@@ -29,6 +29,8 @@ export function stubRpc(root, name) {
       return snapshot(root).events.map(toRow);
     case 'list_sources_public':
       return snapshot(root).sources.map(toRow);
+    case 'list_regular_nights':
+      return [];
     default:
       return undefined;
   }

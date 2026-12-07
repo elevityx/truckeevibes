@@ -64,7 +64,7 @@ describe('AC12 insert: the real first batch', () => {
     expect(h.out.filter((l) => l.startsWith('night override'))).toEqual(['night override no=3 kind=set', 'night override no=13 kind=add', 'night override no=14 kind=set']);
     expect(h.out.filter((l) => /^night insert no=\d+ result=inserted id=\d+$/.test(l))).toHaveLength(6);
     const p = payloads(h);
-    expect(p.map((x) => x.candidate_no).sort()).toEqual([3, 5, 6, 11, 13, 14]);
+    expect(p.map((x) => x.candidate_no).sort((a, b) => Number(a) - Number(b))).toEqual([3, 5, 6, 11, 13, 14]);
     const by = (n: number) => p.find((x) => x.candidate_no === n)!;
     expect(by(3).phrases).toEqual(['all night on Thursdays']);
     expect(by(14).venue).toBe('RMU Truckee');
@@ -205,7 +205,7 @@ describe('AC13 verify', () => {
     const f = h.files.find((x) => x.path === out)!;
     expect(f.mode).toBe(0o600);
     const doc = JSON.parse(f.data);
-    expect(Object.keys(doc).sort()).toEqual(['checked', 'counts', 'day', 'dry', 'due', 'expired', 'needs'].sort());
+    expect(Object.keys(doc).sort()).toEqual(['checked', 'counts', 'day', 'dry', 'expired', 'needs'].sort());
     expect(doc).toMatchObject({ day: '2026-12-07', dry: false, checked: 2, expired: 2, counts: { found: 1, missing: 1 } });
     expect(doc.needs).toEqual(NEEDS);
     expect(h.out.some((l) => l === 'night id=7 outcome=found state=active http=200')).toBe(true);

@@ -17,6 +17,8 @@ import type { Area } from '@/lib/data/types';
 import { HOME_TITLE, listTitle } from '@/lib/seo/meta';
 import { rangeLabel, whenDays, whenLede, whenTitle, type WhenPage } from '@/lib/seo/when';
 import { LISTS, listBySlug, type ListSlug } from '@/lib/lists';
+import { orderNights, visibleNights, type RegularNight } from '@/lib/regularNights';
+import RegularNights from './RegularNights';
 import type { Pick as PickItem } from '@/lib/picks';
 import { addDays, formatDay, formatTimes, localDate } from '@/lib/time/pacific';
 import { CLOCK_TICK_MS, useClock } from '@/lib/time/useClock';
@@ -79,6 +81,15 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   // The floating Filters button only appears once the finder has scrolled out of view (it would sit on the first screen's content).
   const finderRef = useRef<HTMLDivElement>(null);
   const [finderInView, setFinderInView] = useState(true);
+  const [nights, setNights] = useState<RegularNight[]>([]);
+  const [hydrated, setHydrated] = useState(false);
+  const nightsLoaded = useRef(false);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     const el = finderRef.current;
@@ -91,6 +102,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   // Filters and ?event= come from the URL after mount (the static export has no search string at build time).
   useEffect(() => {
     const t = setTimeout(() => {
+      setHydrated(true);
       const s = new URLSearchParams(window.location.search).get('e');
       if (s && SLUG_RE.test(s)) {
         location.replace(eventPagePath(s) + utmSearch(window.location.search));
@@ -123,6 +135,15 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       window.removeEventListener('popstate', onPop);
     };
   }, [list, mode]);
+
+  useEffect(() => {
+    if (active !== 'food-drink' || !supabaseConfigured() || nightsLoaded.current) return;
+    nightsLoaded.current = true;
+    import('@/lib/data')
+      .then((m) => m.listRegularNights())
+      .then((r) => mounted.current && setNights(orderNights(r)))
+      .catch(() => { nightsLoaded.current = false; });
+  }, [active]);
 
   // SEO S8: keep document.title on the same clock as the lede; static-export metadata can rewrite <title> after hydration.
   useEffect(() => {
@@ -273,6 +294,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const view = chooseView({ load, empty, upcoming: listEvents.length, shown: shown.length });
   // A3-5/A3-9: the home extras (empty-day filler, picks row, subscribe banner) belong to the unfiltered All list on home and list pages, never to an area or when page (S8).
   const homeAll = (mode === 'home' || mode === 'list') && active === 'all' && nActive === 0;
+  const showNights = active === 'food-drink' && (mode === 'home' || mode === 'list') && !filters.when && !filters.q && !filters.free && !filters.kids && filters.cats.length === 0;
   const whenRange =
     mode === 'when' && whenPage ? rangeLabel(...whenDays(whenPage, now, TZ)) : null;
   let body;
@@ -368,6 +390,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
             }
           />
         </div>
+        {showNights && <RegularNights nights={visibleNights(nights, filters.areas)} now={hydrated ? now : null} />}
         {homeAll && view === 'list' && <PicksRow picks={livePicks} tz={TZ} onOpen={open} />}
         {homeAll && view === 'list' && <NewsletterEntry kind="banner" />}
       </div>
