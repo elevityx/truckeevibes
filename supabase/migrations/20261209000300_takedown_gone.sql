@@ -1,5 +1,5 @@
 -- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1, 10, 11).
--- Idempotent: create or replace function + canonical grant block from 20261207000500_grants_after_categories_main.sql.
+-- Idempotent: create or replace function + cumulative grant block from 20261209000200 plus list_gone_pages().
 
 create or replace function public.list_gone_pages()
 returns jsonb
@@ -138,3 +138,4 @@ grant execute on function public.admin_forget_not_duplicate(uuid, uuid) to authe
 grant execute on function public.svc_takedown_ack_claim(bigint) to service_role;
 grant execute on function public.svc_takedown_ack_mark(bigint, text, text) to service_role;
 grant execute on function public.svc_takedown_ack_event(text, text, uuid, text) to service_role;
+grant execute on function public.list_regular_nights() to anon, authenticated;

@@ -1,4 +1,4 @@
--- Takedown gone pages (#216, Spec Amendment 8.1). Written FIRST (TDD): fails until 20261207000600_takedown_gone.sql lands.
+-- Takedown gone pages (#216, Spec Amendment 8.1). Written FIRST (TDD): fails until 20261209000300_takedown_gone.sql lands.
 -- Census: 01_acl (anon/authenticated allowlists), 28_geocode_expiry (EXECUTE grant count), 50/51/52 re-run grant blocks.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -239,9 +239,8 @@ select is(pg_temp.v('anon', $$(jsonb_array_length(public.list_gone_pages() -> 's
 select is(pg_temp.v('anon', $$(public.list_gone_pages() ->> 'capped')$$), 'false', '#216 anon capped false when total <= 400');
 
 -- re-run: whole migration body (Learnings: paste entire migration)
-create temp table _tg_mig as select $mig$
--- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1, 10, 11).
--- Idempotent: create or replace function + canonical grant block from 20261207000500_grants_after_categories_main.sql.
+create temp table _tg_mig as select $mig$-- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1, 10, 11).
+-- Idempotent: create or replace function + cumulative grant block from 20261209000200_regular_nights.sql plus list_gone_pages().
 
 create or replace function public.list_gone_pages()
 returns jsonb
@@ -379,7 +378,9 @@ grant execute on function public.admin_unmerge_event(uuid) to authenticated;
 grant execute on function public.admin_forget_not_duplicate(uuid, uuid) to authenticated;
 grant execute on function public.svc_takedown_ack_claim(bigint) to service_role;
 grant execute on function public.svc_takedown_ack_mark(bigint, text, text) to service_role;
-grant execute on function public.svc_takedown_ack_event(text, text, uuid, text) to service_role;$mig$::text as body;
+grant execute on function public.svc_takedown_ack_event(text, text, uuid, text) to service_role;
+grant execute on function public.list_regular_nights() to anon, authenticated;
+$mig$::text as body;
 select ok(position('RERUN-BODY' in (select body from _tg_mig)) = 0, '#216 whole migration body pasted (placeholder gone)');
 create temp table _tg_snap as select
   pg_temp.gone_slugs() as slugs,
