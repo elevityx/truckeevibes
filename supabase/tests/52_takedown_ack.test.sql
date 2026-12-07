@@ -144,9 +144,13 @@ select pg_temp.x('postgres', $$select pg_temp.wipe()$$);
 -- AC-T3-04: grants. The three svc_takedown_ack_* are service_role only; takedown_ack_queue is private and granted to no one.
 -- ---------------------------------------------------------------------------------------------------------------------
 select pg_temp.eq($$(select string_agg(format('%s(%s):%s:%s', p.proname, oidvectortypes(p.proargtypes), p.prosecdef::text, (p.proconfig = array['search_path=""'])::text), ',' order by p.proname)
-   from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and p.proname in ('takedown_ack_queue', 'svc_takedown_ack_claim', 'svc_takedown_ack_mark', 'svc_takedown_ack_event'))$$,
-  'svc_takedown_ack_claim(bigint):true:true,svc_takedown_ack_event(text, text, uuid, text):true:true,svc_takedown_ack_mark(bigint, text, text):true:true,takedown_ack_queue(bigint, boolean):true:true',
-  'AC-T3-04 the four functions exist, are SECURITY DEFINER and pin search_path = ''''');
+   from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and p.proname in ('takedown_ack_check', 'takedown_ack_queue', 'svc_takedown_ack_claim', 'svc_takedown_ack_mark', 'svc_takedown_ack_event'))$$,
+  'svc_takedown_ack_claim(bigint):true:true,svc_takedown_ack_event(text, text, uuid, text):true:true,svc_takedown_ack_mark(bigint, text, text):true:true,takedown_ack_check(private.takedown_requests, timestamp with time zone):false:true,takedown_ack_queue(bigint, boolean):true:true',
+  'AC-T3-04 the five functions exist; queue and svc are SECURITY DEFINER; pin search_path = ''''');
+select pg_temp.eq($$(select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace cross join (values ('anon'), ('authenticated'), ('service_role'), ('public')) r(role)
+    where n.nspname = 'private' and p.proname = 'takedown_ack_check' and has_function_privilege(r.role, p.oid, 'EXECUTE'))::text
+   || '|' || (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname = 'takedown_ack_check')::text$$, '0|1',
+  'AC-T3-04 takedown_ack_check is executable by nobody on the API (0 executable | 1 exists)');
 select pg_temp.eq($$(select string_agg(p.proname || ':' || (has_function_privilege('service_role', p.oid, 'EXECUTE'))::text || ':' || (has_function_privilege('anon', p.oid, 'EXECUTE'))::text
      || ':' || (has_function_privilege('authenticated', p.oid, 'EXECUTE'))::text || ':' || (has_function_privilege('public', p.oid, 'EXECUTE'))::text, ',' order by p.proname)
    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'svc\_takedown\_ack\_%')$$,
@@ -237,6 +241,9 @@ select pg_temp.eq($$pg_temp.qn(22)$$, 'queued', 'AC-T3-01 kind other is acknowle
 select pg_temp.x('postgres', $$select pg_temp.setst(22, 'failed')$$);  -- keep the Pacific-day count below its cap for the cases that follow
 select pg_temp.x('postgres', $$select pg_temp.ack_row(23, '{"legal": true}')$$);
 select pg_temp.eq($$pg_temp.qn(23)$$, 'skip_legal', 'AC-T3-01 legal -> skip_legal');
+select pg_temp.x('postgres', $$select pg_temp.ack_row(239)$$);
+select pg_temp.x('postgres', $$update private.takedown_requests set parsed = '{"legal_language": true}'::jsonb where id = pg_temp.rid(239)$$);
+select pg_temp.eq($$pg_temp.qn(239)$$, 'skip_legal', 'AC-T3-01 legal=false with parsed.legal_language true -> skip_legal');
 select pg_temp.x('postgres', $$select pg_temp.ack_row(24, jsonb_build_object('received_at', to_char((now() - interval '49 hours') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')))$$);
 select pg_temp.eq($$pg_temp.qn(24)$$, 'skip_late', 'AC-T3-01 49 h old -> skip_late');
 select pg_temp.x('postgres', $$select pg_temp.ack_row(25, jsonb_build_object('received_at', to_char((now() - interval '47 hours') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')))$$);
@@ -359,10 +366,15 @@ select pg_temp.x('postgres', $$select pg_temp.ack_row(90)$$);
 select pg_temp.x('postgres', $$select pg_temp.ack_row(91, '{"message_id": null}')$$);
 select pg_temp.eq($$pg_temp.sv('service_role', format('public.svc_takedown_ack_claim(%s)', pg_temp.rid(90)))$$, '<null>', 'AC-T3-02 claim of a request whose note is null -> null');
 select pg_temp.eq($$pg_temp.qn(90) || '|' || pg_temp.qn(91)$$, 'queued|queued', 'AC-T3-02 (setup) two queued');
-select pg_temp.eq($$(pg_temp.jb(pg_temp.sv('service_role', format('public.svc_takedown_ack_claim(%s)', pg_temp.rid(90))))) ->> 'to'$$, 's90@example.org', 'AC-T3-02 claim returns {to} = the From address');
+create temp table _claim90 as select pg_temp.jb(pg_temp.sv('service_role', format('public.svc_takedown_ack_claim(%s)', pg_temp.rid(90)))) as j;
+select pg_temp.eq($$(select j ->> 'to' from _claim90)$$, 's90@example.org', 'AC-T3-02 claim returns {to} = the From address');
+select pg_temp.eq($$(select j ->> 'message_id' from _claim90)$$, '<a90@example.org>', 'AC-T3-02 claim returns {message_id} when the row has one');
 select pg_temp.eq($$pg_temp.st(90)$$, 'sending', 'AC-T3-02 ... and the state is sending');
-select pg_temp.eq($$(select (ack_ref::text = (pg_temp.jb(pg_temp.sv('service_role', format('public.svc_takedown_ack_claim(%s)', pg_temp.rid(91))))) ->> 'ack_ref')::text from private.takedown_requests where id = pg_temp.rid(91))$$, 'true',
+create temp table _claim91 as select pg_temp.jb(pg_temp.sv('service_role', format('public.svc_takedown_ack_claim(%s)', pg_temp.rid(91)))) as j;
+select pg_temp.eq($$(select (ack_ref::text = (select j ->> 'ack_ref' from _claim91))::text from private.takedown_requests where id = pg_temp.rid(91))$$, 'true',
   'AC-T3-02 claim returns {ack_ref} = the stored ack_ref');
+select pg_temp.eq($$(select (select j ->> 'message_id' from _claim91) is null)::text$$, 'true',
+  'AC-T3-02 claim returns null {message_id} when the row has none');
 select pg_temp.eq($$pg_temp.sv('service_role', format('public.svc_takedown_ack_claim(%s)', pg_temp.rid(90)))$$, '<null>', 'AC-T3-02 a second claim of a sending row -> null');
 select pg_temp.eq($$(select (pg_temp.jb(pg_temp.sv('service_role', format('public.svc_takedown_ack_claim(%s)', 0)))) is null)::text$$, 'true', 'AC-T3-02 claim of an unknown id -> null');
 select pg_temp.eq($$pg_temp.sv('service_role', format('public.svc_takedown_ack_mark(%s, ''queued'', ''ok'')', pg_temp.rid(90)))$$, 'false', 'AC-T3-02 mark to a state outside sent|failed|unconfirmed|skip_budget -> false');
@@ -428,7 +440,7 @@ select pg_temp.eq($$pg_temp.sv('service_role', format('public.svc_takedown_ack_e
 select pg_temp.eq($$pg_temp.sv('service_role', format('public.svc_takedown_ack_event(%L, %L, %L::uuid, null)', 'm6', 'email.complained', pg_temp.ref(103)))$$, 'complained', 'AC-T3-03 a complaint on a sending note -> complained');
 select pg_temp.eq($$pg_temp.sv('service_role', format('public.svc_takedown_ack_event(%L, %L, %L::uuid, null)', 'm7', 'email.complained', pg_temp.ref(104)))$$, 'ignored', 'AC-T3-03 a complaint on a note that was never sent (null state) -> ignored');
 select pg_temp.eq($$pg_temp.st(104)$$, '<null>', 'AC-T3-03 ... and the state stays null');
-select pg_temp.eq($$pg_temp.sv('service_role', format('public.svc_takedown_ack_event(%L, %L, %L::uuid, null)', 'bad id', 'email.complained', pg_temp.ref(102))) like 'ERR:%'$$, 'true', 'AC-T3-03 a svix id with a space is refused (22023 or CHECK)');
+select pg_temp.eq($$pg_temp.sv('service_role', format('public.svc_takedown_ack_event(%L, %L, %L::uuid, null)', 'bad id', 'email.complained', pg_temp.ref(102))) like 'ERR:22023%'$$, 'true', 'AC-T3-03 a svix id with a space is refused (22023)');
 select pg_temp.eq($$pg_temp.st(102)$$, 'unconfirmed', 'AC-T3-03 ... without a state change');
 select pg_temp.eq($$(select (pe = (select md5(coalesce(string_agg(t::text, '|' order by t::text), '-')) from private.nl_provider_events t)
    and sup = (select md5(coalesce(string_agg(t::text, '|' order by t::text), '-')) from private.nl_suppressions t)
@@ -486,7 +498,7 @@ begin
   if r.dup_of is not null then return 'dup'; end if;
   if r.auto_kind is not null then return 'auto'; end if;
   if r.kind not in ('remove_events', 'stop_source', 'correction', 'add_calendar', 'other') then return 'kind'; end if;
-  if r.legal then return 'legal'; end if;
+  if r.legal or (r.parsed -> 'legal_language') = 'true'::jsonb then return 'legal'; end if;
   if r.envelope_from is null or r.header_from is null or lower(r.envelope_from) <> lower(r.header_from) then return 'from_mismatch'; end if;
   if split_part(lower(r.header_from), '@', 1) ~ '^(no-?reply|do-?not-?reply|donotreply|mailer-daemon|postmaster|bounces?([+._-].*)?)$' then return 'noreply'; end if;
   if r.received_at < p_now - interval '48 hours' then return 'late'; end if;
@@ -725,7 +737,7 @@ select ok(position('RERUN-BODY' in (select body from _td_mig)) = 0
 create temp table _td_snap as select
   pg_temp.snap('private.takedown_requests') as req,
   (select md5(string_agg(pg_get_functiondef(p.oid), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where (n.nspname = 'private' and p.proname in ('takedown_ack_queue', 'takedown_report', 'run_notify'))
+    where (n.nspname = 'private' and p.proname in ('takedown_ack_check', 'takedown_ack_queue', 'takedown_report', 'run_notify'))
        or (n.nspname = 'public' and p.proname in ('svc_takedown_ack_claim', 'svc_takedown_ack_mark', 'svc_takedown_ack_event'))) as defs,
   (select md5(string_agg(p.oid::regprocedure::text || ':' || (select coalesce(string_agg(a::text, ',' order by a::text), '-') from unnest(coalesce(p.proacl, '{}'::aclitem[])) a), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private')) as fn_acl,
@@ -739,12 +751,12 @@ select is(case when position('RERUN-BODY' in (select body from _td_mig)) = 0 the
 select is((select (pg_temp.snap('private.takedown_requests') = req and req not like 'ERR:%' and req <> '-')::text from _td_snap), 'true',
   'AC-T3-04 re-run leaves every takedown_requests row unchanged (ack_ref and ack_state kept, not reset; the table has rows)');
 select is((select ((select md5(string_agg(pg_get_functiondef(p.oid), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where (n.nspname = 'private' and p.proname in ('takedown_ack_queue', 'takedown_report', 'run_notify'))
+    where (n.nspname = 'private' and p.proname in ('takedown_ack_check', 'takedown_ack_queue', 'takedown_report', 'run_notify'))
        or (n.nspname = 'public' and p.proname in ('svc_takedown_ack_claim', 'svc_takedown_ack_mark', 'svc_takedown_ack_event'))) = defs
     and (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where (n.nspname = 'private' and p.proname in ('takedown_ack_queue', 'takedown_report', 'run_notify'))
-       or (n.nspname = 'public' and p.proname in ('svc_takedown_ack_claim', 'svc_takedown_ack_mark', 'svc_takedown_ack_event'))) = 6)::text from _td_snap),
-  'true', 'AC-T3-04 re-run leaves the six function definitions byte-identical (all six exist)');
+    where (n.nspname = 'private' and p.proname in ('takedown_ack_check', 'takedown_ack_queue', 'takedown_report', 'run_notify'))
+       or (n.nspname = 'public' and p.proname in ('svc_takedown_ack_claim', 'svc_takedown_ack_mark', 'svc_takedown_ack_event'))) = 7)::text from _td_snap),
+  'true', 'AC-T3-04 re-run leaves the seven function definitions byte-identical (all seven exist)');
 select is((select md5(string_agg(p.oid::regprocedure::text || ':' || (select coalesce(string_agg(a::text, ',' order by a::text), '-') from unnest(coalesce(p.proacl, '{}'::aclitem[])) a), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private')) = (select fn_acl from _td_snap) and to_regprocedure('public.svc_takedown_ack_event(text, text, uuid, text)') is not null, true,
   'AC-T3-04 re-run leaves every function ACL in public and private unchanged');

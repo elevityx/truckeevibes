@@ -27,7 +27,7 @@ begin
   if r.dup_of is not null then return 'dup'; end if;
   if r.auto_kind is not null then return 'auto'; end if;
   if r.kind not in ('remove_events', 'stop_source', 'correction', 'add_calendar', 'other') then return 'kind'; end if;
-  if r.legal then return 'legal'; end if;
+  if r.legal or (r.parsed -> 'legal_language') = 'true'::jsonb then return 'legal'; end if;
   if r.envelope_from is null or r.header_from is null or lower(r.envelope_from) <> lower(r.header_from) then return 'from_mismatch'; end if;
   if split_part(lower(r.header_from), '@', 1) ~ '^(no-?reply|do-?not-?reply|donotreply|mailer-daemon|postmaster|bounces?([+._-].*)?)$' then return 'noreply'; end if;
   if r.received_at < p_now - interval '48 hours' then return 'late'; end if;

@@ -502,8 +502,8 @@ const ACK_SUBJECT_X = 'TruckeeVibes: we got your message';
 const ACK_TEXT_X = 'We got your message to takedown@truckeevibes.com. We act on requests within 24 hours.\n\nHow we list events and handle requests: https://truckeevibes.com/bot/';
 
 interface AckSent { url: string; headers: Headers; body: Record<string, unknown> }
-function ackFake(opts: { claim?: { to: string; ack_ref: string; message_id: string | null } | null; reserve?: boolean; fetchImpl?: () => Promise<Response>;
-  claimThrows?: boolean; now?: string } = {}) {
+function ackFake(opts: { claim?: { to: string; ack_ref: string; message_id: string | null } | null; reserve?: boolean; reserveThrows?: boolean;
+  fetchImpl?: () => Promise<Response>; claimThrows?: boolean; now?: string } = {}) {
   const sent: AckSent[] = [];
   const logs: string[] = [];
   const claims: number[] = [];
@@ -515,7 +515,11 @@ function ackFake(opts: { claim?: { to: string; ack_ref: string; message_id: stri
       weeklyReport: () => Promise.reject(new Error('never')),
       takedownAckClaim: (n: number) => { claims.push(n); return opts.claimThrows ? Promise.reject(new Error('rpc')) : Promise.resolve(claim); },
       takedownAckMark: (n: number, s: string, c: string) => { marks.push([n, s, c]); return Promise.resolve(true); },
-      budgetReserve: (k: string, key: string) => { reserves.push([k, key]); return Promise.resolve(opts.reserve ?? true); },
+      budgetReserve: (k: string, key: string) => {
+        reserves.push([k, key]);
+        if (opts.reserveThrows) return Promise.reject(new Error('rpc'));
+        return Promise.resolve(opts.reserve ?? true);
+      },
     },
     fetch: (url: string | URL | Request, init?: RequestInit) => {
       if (opts.fetchImpl) return opts.fetchImpl();
@@ -580,6 +584,17 @@ Deno.test('AC-T3-05 claim null -> 409 not_eligible, nothing reserved, sent or ma
   assertEquals(f.sent.length, 0);
   assertEquals(f.marks, []);
   assertEquals(f.reserves, []);
+});
+
+Deno.test('AC-T3-05 budget RPC fails after claim -> mark failed/budget_rpc, 500 unavailable, no send', async () => {
+  const handle = await load();
+  const f = ackFake({ reserveThrows: true });
+  const res = await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, f.deps);
+  assertEquals(res.status, 500);
+  assertEquals((await res.json()).error, 'unavailable');
+  assertEquals(f.sent.length, 0);
+  assertEquals(f.marks, [[7, 'failed', 'budget_rpc']]);
+  assertEquals(f.claims, [7]);
 });
 
 Deno.test('AC-T3-05 budget refused -> takedownAckMark(7, skip_budget, budget), 200 {skipped:budget}, no send', async () => {

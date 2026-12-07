@@ -230,6 +230,7 @@ export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDe
     };
     let reserved: boolean;
     try { reserved = await deps.db.budgetReserve('report', budgetKey(key)); } catch {
+      await mark('failed', 'budget_rpc');
       deps.log('weekly-email kind=takedown_ack status=500 code=budget_rpc');
       return json(500, { error: 'unavailable' });
     }
