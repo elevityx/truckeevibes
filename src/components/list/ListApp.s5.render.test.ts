@@ -135,8 +135,8 @@ describe('A3-2 footer: headed Lists and Areas columns', () => {
       ['/area/incline-crystal-bay/', 'Incline & Crystal Bay'], ['/area/reno-carson/', 'Reno & Carson'],
     ]);
   });
-  it('the site links row is unchanged (AC-R1b-CO2)', () => {
+  it('the site links row is the five site links plus Instagram (AC-R1b-CO2)', () => {
     const row = /<nav class="row" aria-label="Footer">(.*?)<\/nav>/.exec(h)?.[1] ?? '';
-    expect([...row.matchAll(/href="([^"]*)"/g)].map((x) => x[1])).toEqual(['/sources/', '/about/', '/privacy/', '/sources/#add', '/bot/']);
+    expect([...row.matchAll(/href="([^"]*)"/g)].map((x) => x[1])).toEqual(['/sources/', '/about/', '/privacy/', '/sources/#add', '/bot/', 'https://www.instagram.com/truckeevibes/']);
   });
 });
