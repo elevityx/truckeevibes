@@ -10,6 +10,8 @@ export function loadEventBuild() {
     const man = readManifest();
     const builtAtMs = Date.parse(snap.builtAt ?? new Date().toISOString());
     const table = eventRoutes(snap, man, builtAtMs);
+    const gone = new Set(man.gone ?? []);
+    for (const slug of gone) table.routes.delete(slug);
     cache = { ...table, builtAtMs };
   }
   return cache;

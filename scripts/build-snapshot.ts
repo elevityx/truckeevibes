@@ -9,7 +9,7 @@ import { parseSnapshot } from '../src/components/list/snapshot';
 import { mapEvent, type EventRow } from '../src/lib/data/mapEvent';
 import { SITE } from '../src/lib/seo/meta';
 import { eventRoutes } from '../src/lib/seo/routes';
-import { checkCaps, EMPTY_MANIFEST, fetchManifest, parseManifest } from './lib/manifest';
+import { checkCaps, EMPTY_MANIFEST, fetchGonePages, fetchManifest, parseManifest, validateGoneSlugs } from './lib/manifest';
 import { prevDeploy } from './lib/prevDeploy';
 import { lastKnownSources, type SnapshotSource } from './snapshot-sources';
 
@@ -135,10 +135,19 @@ export async function main(deps: BuildDeps = REAL): Promise<number> {
   const snapshot = { builtAt, events, sources };
 
   let m = EMPTY_MANIFEST;
+  let gone: string[] = [];
   if (manFixture) {
     try {
-      m = parseManifest(JSON.parse(deps.readFile(manFixture)) as unknown);
+      const raw = JSON.parse(deps.readFile(manFixture)) as Record<string, unknown>;
+      const fixtureGone = raw.gone;
+      if (fixtureGone !== undefined) {
+        if (!Array.isArray(fixtureGone) || !fixtureGone.every((s) => typeof s === 'string')) throw new Error('bad gone');
+        gone = fixtureGone as string[];
+        delete raw.gone;
+      }
+      m = parseManifest(raw);
       checkCaps(m);
+      validateGoneSlugs(gone, m);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'error';
       return fail(msg);
@@ -147,13 +156,17 @@ export async function main(deps: BuildDeps = REAL): Promise<number> {
     try {
       m = await fetchManifest(url, key, deps.fetch);
       checkCaps(m);
+      gone = await fetchGonePages(url, key, deps.fetch);
+      validateGoneSlugs(gone, m);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'error';
       if (gate) return fail(msg);
       console.warn(`snapshot: manifest ${msg}, using empty manifest`);
       m = EMPTY_MANIFEST;
+      gone = [];
     }
   }
+  m = { ...m, gone };
 
   const builtAtMs = Date.parse(snapshot.builtAt ?? deps.now());
   const { routes, redirects, warnings } = eventRoutes(snapshot, m, builtAtMs);

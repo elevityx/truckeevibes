@@ -39,10 +39,11 @@ function toRows(events: Array<Record<string, unknown>>) {
   }));
 }
 
-function liveFetch(events: Array<Record<string, unknown>>, manifest: unknown) {
+function liveFetch(events: Array<Record<string, unknown>>, manifest: unknown, gone: unknown[] = []) {
   return vi.fn(async (url: string) => {
     if (url.includes('list_events')) return new Response(JSON.stringify(toRows(events)), { status: 200 });
     if (url.includes('list_event_pages')) return new Response(JSON.stringify(manifest), { status: 200 });
+    if (url.includes('list_gone_pages')) return new Response(JSON.stringify(gone), { status: 200 });
     if (url.includes('list_sources_public')) return new Response(JSON.stringify([]), { status: 200 });
     throw new Error(url);
   }) as typeof fetch;

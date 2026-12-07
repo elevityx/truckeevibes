@@ -22,8 +22,10 @@ function main(): number {
   try {
     snap = parseSnapshot(JSON.parse(readFileSync(SNAP, 'utf8')) as unknown);
     const raw = JSON.parse(readFileSync(MAN, 'utf8')) as Record<string, unknown>;
-    delete raw.builtAt;
-    man = parseManifest(raw);
+    const gone = Array.isArray(raw.gone) ? (raw.gone as string[]) : [];
+  delete raw.builtAt;
+    delete raw.gone;
+    man = { ...parseManifest(raw), gone };
   } catch (e) {
     console.error(`post:export: ${e instanceof Error ? e.message : 'read failed'}`);
     return 1;
@@ -55,7 +57,7 @@ function main(): number {
     console.error(`post:export: placeholder out/e/${PLACEHOLDER_SLUG}/ emitted although build-info says ${eventPages} event pages`);
     return 1;
   }
-  writeRedirects(redirects, OUT);
+  writeRedirects({ merge: redirects, gone: man.gone ?? [] }, OUT);
   const stripped = stripEventPrefetchPayloads(OUT);
   if (stripped > 0) console.log(`post:export: stripped ${stripped} event prefetch txt`);
   const site = writeSitemaps(OUT, snap, man, builtAtMs);

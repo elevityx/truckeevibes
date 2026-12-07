@@ -23,6 +23,7 @@ describe('AC-M0-01 repo wiring', () => {
     const v1 = read('AGENTS.md').split('\n').find((l) => l.startsWith('- V1 '));
     expect(v1).toBeTruthy();
     expect(v1).toContain('`list_event_pages`');
+    expect(v1).toContain('`list_gone_pages`');
     expect(v1).toContain('`list_events`');
     expect(v1).toContain('`list_sources_public`');
   });

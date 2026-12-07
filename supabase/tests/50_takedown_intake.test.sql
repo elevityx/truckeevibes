@@ -643,6 +643,7 @@ grant execute on function public.svc_cluster_and_publish(integer) to service_rol
 grant execute on function public.svc_weekly_report() to service_role;
 grant execute on function public.admin_owner_minutes_7d() to authenticated;
 grant execute on function public.list_event_pages() to anon, authenticated;
+grant execute on function public.list_gone_pages() to anon, authenticated;
 grant execute on function public.api_events_v1(text, text, integer, date, date, text[], text[], integer, text) to anon, authenticated;
 grant execute on function public.svc_manual_grant(text) to service_role;
 grant execute on function public.admin_set_force_due(text, boolean) to authenticated;

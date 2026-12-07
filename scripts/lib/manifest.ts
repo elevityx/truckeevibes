@@ -34,6 +34,8 @@ export interface Manifest {
   redirectTotal: number;
   pageCapHit: boolean;
   redirectCapHit: boolean;
+  /** Takedown-hidden slugs from list_gone_pages (build file only; not in the RPC envelope). */
+  gone?: string[];
 }
 
 export const EMPTY_MANIFEST: Manifest = {
@@ -43,6 +45,7 @@ export const EMPTY_MANIFEST: Manifest = {
   redirectTotal: 0,
   pageCapHit: false,
   redirectCapHit: false,
+  gone: [],
 };
 
 const ENVELOPE_KEYS = ['v', 'pageTotal', 'redirectTotal', 'pageCapHit', 'redirectCapHit', 'pages', 'redirects'] as const;
@@ -184,4 +187,31 @@ export async function fetchManifest(url: string, key: string, fetchImpl: typeof 
   if (!res.ok) throw new Error(`list_event_pages HTTP ${res.status}`);
   const data: unknown = await res.json();
   return parseManifest(data);
+}
+
+export async function fetchGonePages(url: string, key: string, fetchImpl: typeof fetch = fetch): Promise<string[]> {
+  const res = await fetchImpl(`${url.replace(/\/+$/, '')}/rest/v1/rpc/list_gone_pages`, {
+    method: 'POST',
+    headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: '{}',
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) throw new Error(`list_gone_pages HTTP ${res.status}`);
+  const data: unknown = await res.json();
+  if (!Array.isArray(data)) throw new Error('list_gone_pages: bad body');
+  const slugs: string[] = [];
+  for (const row of data) {
+    if (!isObj(row) || typeof row.slug !== 'string') throw new Error('list_gone_pages: bad row');
+    slugs.push(row.slug);
+  }
+  return slugs;
+}
+
+export function validateGoneSlugs(gone: readonly string[], manifest: Manifest): void {
+  const pageSlugs = new Set(manifest.pages.map((p) => p.slug));
+  for (const slug of gone) {
+    if (pageSlugs.has(slug)) {
+      throw new Error(`manifest: gone slug ${slug} is also in list_event_pages`);
+    }
+  }
 }

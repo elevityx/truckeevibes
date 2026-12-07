@@ -9,6 +9,7 @@
     "post:export": "tsx scripts/postbuild/index.ts",
     "snapshot": "tsx scripts/build-snapshot.ts",
     "test:seo": "SNAPSHOT_FIXTURE=scripts/fixtures/snapshot-seo.json MANIFEST_FIXTURE=scripts/fixtures/event-pages-seo.json npm run build && node --test scripts/seo-build.seotest.mjs",
+    "test:takedown-gone": "SNAPSHOT_FIXTURE=scripts/fixtures/snapshot-seo.json MANIFEST_FIXTURE=scripts/fixtures/event-pages-gone.json npm run build && node --test scripts/takedown-gone-build.seotest.mjs",
     "test:scale": "node scripts/fixtures/make-big-fixture.mjs --events 3000 --seed 2 && node scripts/run-scale-build.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
