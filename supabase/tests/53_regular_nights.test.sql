@@ -223,6 +223,11 @@ select isnt(pg_temp.ins('d-nh', 'mon', '2026-12-20', '2027-01-06', 'needs_human'
 select isnt(pg_temp.ins('d-hid', 'mon', '2026-12-20', '2027-01-06', 'hidden'), null, 'setup');
 select pg_temp.eq($$(select string_agg(url, ',') from private.regular_nights_due('2027-01-06'::date) where id = pg_temp.rid('d-due'))$$, 'https://verify.example.test/boot', 'AC6 due returns the row with verify_url as url');
 select pg_temp.eq($$(select count(*) from private.regular_nights_due('2027-01-06'::date) where id in (pg_temp.rid('d-later'), pg_temp.rid('d-nh'), pg_temp.rid('d-hid')))$$, '0', 'AC6 not-due, needs_human and hidden rows are never due');
+select ok(pg_temp.x('postgres', $q$
+  insert into private.regular_nights (venue, town, area, weekdays, label, host_url, phrases, approved_by_owner, approval_ref, last_verified_at, next_check_on, state)
+  select 'Cap Venue', 'Truckee', 'truckee', array['tue'], 'due-cap-' || g, 'https://cap.example.test/' || g, array['phrase cap'], '2026-12-01'::date, 'cap test', '2026-12-07'::date, '2026-12-01'::date, 'active'
+    from generate_series(1, 55) g
+$q$) = 'OK', 'setup: 55 active rows due by 2099-01-01 for the p_limit cap');
 select pg_temp.eq($$(select count(*) from private.regular_nights_due('2099-01-01'::date, 1000))$$, '50', 'AC6 due is capped at 50');
 select isnt(pg_temp.ins('e-46', 'tue', '2026-12-26', '2027-03-01', 'needs_human'), null, 'setup');
 select pg_temp.eq($$(select private.regular_nights_expire('2027-02-10'::date) >= 0)$$, 'true', 'AC6 expire runs');
