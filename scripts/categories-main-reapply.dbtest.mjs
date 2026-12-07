@@ -3,7 +3,7 @@
 // Run with `npm run db:test:reapply` (node:test) against a freshly reset local stack. Every case runs in a transaction that is rolled back.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
 import { REPO_ROOT } from './_testlib.mjs';
@@ -15,6 +15,18 @@ const mk = () => new pg.Client({
   user: decodeURIComponent(u.username), password: decodeURIComponent(u.password) || 'postgres', connectionTimeoutMillis: 5000,
 });
 const FILE = join(REPO_ROOT, 'supabase', 'migrations', '20261207000400_categories_main.sql');
+// The cumulative EXECUTE block of 20261207000400 predates later migrations' grants (takedown T3, Food & drink S3), so replaying
+// 000400 alone on a fully migrated stack would revoke them. Re-apply the newest migration's grant block after each replay,
+// which is what a fresh install ends with (#212).
+const MIG_DIR = join(REPO_ROOT, 'supabase', 'migrations');
+const NEWEST_GRANTS = (() => {
+  const marker = 'revoke all on all tables    in schema public, private from service_role;';
+  const f = readdirSync(MIG_DIR).filter((n) => n.endsWith('.sql')).sort().reverse()
+    .find((n) => readFileSync(join(MIG_DIR, n), 'utf8').includes(marker));
+  if (!f) throw new Error('no migration with a cumulative grant block');
+  const body = readFileSync(join(MIG_DIR, f), 'utf8');
+  return body.slice(body.lastIndexOf(marker));
+})();
 const six = ['valid_reason_code', 'adult_signal', 'list_matches', 'main_list', 'nl_sel_fits', 'nl_select'];
 
 async function inTx(fn) {
@@ -69,11 +81,13 @@ test('(a) AC24: applying the whole migration a second time is a no-op (categorie
     const before = await snap(c);
     assert.equal(before.functions.n, six.length, `the migration defines the 6 changed/new functions (found ${before.functions.n})`);
     await c.query(sql);
+    await c.query(NEWEST_GRANTS);
     const after1 = await snap(c);
     assert.deepEqual(after1, before, 'categories, summaries, functions, ACLs and sources (minus cache columns) unchanged by the re-apply');
     const cache = await c.query(`select count(*)::int n from public.sources where enabled and terms_recheck_at > now() and (etag is not null or last_modified is not null or content_hash is not null)`);
     assert.equal(cache.rows[0].n, 0, 'the re-apply resets the fetch cache again');
     await c.query(sql);
+    await c.query(NEWEST_GRANTS);
     assert.deepEqual(await snap(c), before, 'and a third apply is still a no-op');
   });
 });
