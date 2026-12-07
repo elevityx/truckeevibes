@@ -105,7 +105,8 @@ create or replace function private.regular_night_verdict(p_id bigint, p_outcome 
 declare r private.regular_nights%rowtype; v_m int; v_t int;
 begin
   if p_today is null then raise exception 'rn_bad_input' using errcode = '22023', detail = 'p_today'; end if;
-  if p_outcome is null or p_outcome not in ('found','missing','gone','transient','blocked','needs_js','robots','redirect','private_ip','http_other','crawl_delay') then
+  if p_outcome is null then raise exception 'rn_bad_input' using errcode = '22023', detail = 'p_outcome'; end if;
+  if p_outcome not in ('found','missing','gone','transient','blocked','needs_js','robots','redirect','private_ip','http_other','crawl_delay') then
     raise exception 'rn_bad_outcome' using errcode = '22023', detail = p_outcome; end if;
   select * into r from private.regular_nights where id = p_id for update;
   if not found then return 'not_found'; end if;

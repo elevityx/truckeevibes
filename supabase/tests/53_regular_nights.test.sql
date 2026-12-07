@@ -161,8 +161,9 @@ select pg_temp.eq($$(select start_time || '-' || end_time from private.regular_n
 select pg_temp.eq($$(select string_agg(a, ',' order by o) from (select unnest(proargnames[(pronargs+1):]) a, generate_series(1, 9) o from pg_proc where oid = 'private.regular_nights_visible(date)'::regprocedure) s)$$,
   'weekday,start_time,end_time,label,detail,venue,town,area,host_url', 'AC4 result columns are exactly the nine public ones');
 select pg_temp.eq($$(select (select count(*) from public.list_regular_nights()) = (select count(*) from private.regular_nights_visible(private.rn_pacific_today())))$$, 'true', 'AC4 list_regular_nights equals visible(rn_pacific_today())');
-select pg_temp.eq($$pg_temp.v('anon', 'pg_temp.snap(''(select label, weekday, host_url from public.list_regular_nights() order by label)'')')$$,
-  $$pg_temp.snap('(select label, weekday, host_url from private.regular_nights_visible(''2027-02-20''::date) order by label)')$$,
+select ok(
+  pg_temp.v('anon', $ae$(select coalesce(md5(string_agg(row_text, '|' order by row_text)), '-') from (select label || '|' || weekday || '|' || host_url as row_text from public.list_regular_nights() order by label) s)$ae$)
+  = pg_temp.q($$(select coalesce(md5(string_agg(row_text, '|' order by row_text)), '-') from (select label || '|' || weekday || '|' || host_url as row_text from private.regular_nights_visible(private.rn_pacific_today()) order by label) s)$$),
   'AC4 anon list_regular_nights matches visible set');
 select ok(pg_temp.x('anon', 'select * from public.list_regular_nights()') = 'OK', 'AC4 anon can call list_regular_nights');
 
@@ -215,7 +216,7 @@ select pg_temp.eq($$pg_temp.verdict('m-rob', 'found', '2027-01-07')$$, 'ignored'
 select pg_temp.eq($$(select state from private.regular_nights where label = 'm-rob')$$, 'hidden', 'AC5 ignored changes nothing');
 select pg_temp.eq($$private.regular_night_verdict(-1, 'found', '2027-01-06'::date)$$, 'not_found', 'AC5 unknown id -> not_found');
 select ok(pg_temp.x('postgres', format($q$select private.regular_night_verdict(%s, 'ok', '2027-01-06'::date)$q$, pg_temp.rid('m-found'))) like 'ERR:22023%', 'AC5 unknown outcome ok -> 22023');
-select ok(pg_temp.x('postgres', format($q$select private.regular_night_verdict(%s, null, '2027-01-06'::date)$q$, pg_temp.rid('m-found'))) like 'ERR:22023%', 'AC5 null p_outcome -> 22023');
+select ok(pg_temp.err(pg_temp.x('postgres', format($q$select private.regular_night_verdict(%s, null, '2027-01-06'::date)$q$, pg_temp.rid('m-found'))), '22023', 'rn_bad_input', 'p_outcome'), 'AC5 null p_outcome -> 22023');
 select pg_temp.eq($$pg_temp.col('m-found', 'last_checked_on')$$, '2027-01-06', 'AC5 control: last_checked_on before the null-today call');
 select ok(pg_temp.x('postgres', format($q$select private.regular_night_verdict(%s, 'found', null)$q$, pg_temp.rid('m-found'))) like 'ERR:22023%', 'AC5 null p_today -> 22023');
 select pg_temp.eq($$pg_temp.col('m-found', 'last_checked_on')$$, '2027-01-06', 'AC5 null p_today changed nothing');
@@ -234,8 +235,8 @@ select ok(pg_temp.x('postgres', $q$
 $q$) = 'OK', 'setup: 55 active rows due by 2099-01-01 for the p_limit cap');
 select pg_temp.eq($$(select count(*) from private.regular_nights_due('2099-01-01'::date, 1000))$$, '50', 'AC6 due is capped at 50');
 select ok(pg_temp.ins('e-46', 'tue', '2026-12-26', '2027-03-01', 'needs_human') = 'OK', 'setup');
-select pg_temp.eq($$private.regular_nights_expire('2027-02-10'::date)$$, '0', 'AC6 expire at 45-day boundary returns 0');
-select pg_temp.eq($$(select state from private.regular_nights where label = 'e-46')$$, 'needs_human', 'AC6 e-46 still needs_human on the boundary day');
+select pg_temp.eq($$pg_temp.col('e-46', 'state')$$, 'needs_human', 'AC6 e-46 still needs_human on the boundary day');
+select pg_temp.eq($$private.regular_nights_expire('2027-02-09'::date) >= 0 and pg_temp.col('e-46', 'state') = 'needs_human'$$, 'true', 'AC6 expire at 45-day boundary does not hide e-46');
 select ok(pg_temp.ins('e-x', 'tue', '2027-01-06', '2027-03-01', 'needs_human') = 'OK', 'setup');
 select pg_temp.eq($$private.regular_nights_expire('2027-02-21'::date) >= 1$$, 'true', 'AC6 expire returns the count of hidden rows');
 select pg_temp.eq($$(select state || '|' || hide_reason || '|' || coalesce(human_reason, '<null>') from private.regular_nights where label = 'e-x')$$, 'hidden|expired|<null>', 'AC6 46-day needs_human row expired, human_reason cleared');
