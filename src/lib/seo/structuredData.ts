@@ -1,6 +1,7 @@
 import { safeWebsite } from '@/components/list/links';
 import type { VibeEvent } from '@/lib/data/types';
 import { AREA_REGION } from '@/lib/areas';
+import { INSTAGRAM_URL } from '@/lib/social';
 import { interval, REGION_TZ } from '@/lib/filters/predicates';
 import { addDays, isoWithOffset, localDate } from '@/lib/time/pacific';
 import { isIndexableState } from './liveness';
@@ -112,6 +113,7 @@ export function organizationJsonLd(): object {
     name: 'TruckeeVibes',
     url: `${SITE}/`,
     logo: `${SITE}/apple-touch-icon.png`,
+    sameAs: [INSTAGRAM_URL],
   };
 }
 
