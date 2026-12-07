@@ -91,9 +91,12 @@ describe('applyFinalVenueAdult (a)', () => {
     expect(o.tagReasons).toEqual(expect.arrayContaining(['age:ambiguous', 'conflict:adult_signal']));
   });
   it('leaves age unset when the input had none and nothing was demoted', () => {
-    const i = item('Sunday Gathering', { venue: 'Alibi Ale Works - Incline Public House' });
+    const i = item('Sunday Gathering', { venue: 'Truckee Tahoe Airport' });
+    i.venueName = 'Alibi Ale Works - Incline Public House';
     delete (i as { age?: unknown }).age;
-    expect('age' in applyFinalVenueAdult({ ...i, categoriesHint: ['music'] })).toBe(false);
+    const o = applyFinalVenueAdult(i);
+    expect(o.tagReasons).toContain('conflict:adult_signal');
+    expect('age' in o).toBe(false);
   });
   it('a venue with no adult word is unchanged', () => {
     const i = item('Sunday Gathering', { venue: 'Truckee Tahoe Airport', hints: ['kids', 'family'] });
@@ -129,6 +132,24 @@ describe('AC6 withVenue path (postProcess, diamond-peak Tribe config from 202610
     expect(o.categoriesHint).not.toContain('kids');
     expect(o.categoriesHint).not.toContain('family');
     expect(o.categoriesHint).toContain('food-drink');
+  });
+  it('geocoded Alibi (lat/lng keeps the name) with [kids, family] strips kids/family and gains food-drink', () => {
+    const p = postProcess([item('Sunday Gathering', { venue: 'Alibi', hints: ['kids', 'family'], ageText: 'All ages', family: 'tribe', lat: 39.25, lng: -119.95 })], src);
+    if ('error' in p) throw new Error(p.error);
+    const o = p.items[0];
+    expect(o.venueName).toBe('Alibi');
+    expect(o.categoriesHint).not.toContain('kids');
+    expect(o.categoriesHint).not.toContain('family');
+    expect(o.age).toBe('unknown');
+    expect(o.tagReasons).toContain('conflict:adult_signal');
+    expect(o.categoriesHint).toContain('food-drink');
+    expect(o.tagReasons).toContain('cat:venue_kind');
+  });
+  it('Pete N Peters with All ages and [family] drops family and age', () => {
+    const o = applyVenueKind(item('Open Evening', { venue: 'Pete N Peters', hints: ['family'], ageText: 'All ages' }));
+    expect(o.categoriesHint).not.toContain('family');
+    expect(o.age).toBe('unknown');
+    expect(o.tagReasons).toContain('conflict:adult_signal');
   });
 });
 

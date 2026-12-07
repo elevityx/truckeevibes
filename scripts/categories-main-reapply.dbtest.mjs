@@ -71,7 +71,7 @@ test('(a) AC24: applying the whole migration a second time is a no-op (categorie
     await c.query(sql);
     const after1 = await snap(c);
     assert.deepEqual(after1, before, 'categories, summaries, functions, ACLs and sources (minus cache columns) unchanged by the re-apply');
-    const cache = await c.query(`select count(*)::int n from public.sources where enabled and (etag is not null or last_modified is not null or content_hash is not null)`);
+    const cache = await c.query(`select count(*)::int n from public.sources where enabled and terms_recheck_at > now() and (etag is not null or last_modified is not null or content_hash is not null)`);
     assert.equal(cache.rows[0].n, 0, 'the re-apply resets the fetch cache again');
     await c.query(sql);
     assert.deepEqual(await snap(c), before, 'and a third apply is still a no-op');

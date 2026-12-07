@@ -7,6 +7,8 @@ import { normText } from './normText';
 export type VenueKind = 'brewpub' | 'restaurant' | 'bar' | 'brewery' | 'winery' | 'distillery' | 'cafe';
 /** Names with no kind word (startsWith on the normalized name). Never fetch or link these hosts from here. */
 export const VENUE_NAMED: readonly [string, VenueKind][] = [['alibi', 'brewpub'], ['gar woods', 'restaurant'], ['pete n peters', 'bar'], ["pete 'n peter's", 'bar']];
+/** Named venues with no adult word in the name; still treated as adult in applyFinalVenueAdult (startsWith on normText). */
+export const NAMED_ADULT: readonly string[] = ['alibi', 'pete n peters', "pete 'n peter's"];
 export const VENUE_NOT = /\b(?:casino|resort|ski area|base area|the village at|clubhouse|center|centre|hall|theater|theatre|church|library|school|chateau)\b/;
 const KIND_WORDS: [RegExp, VenueKind][] = [
   [/\b(?:brewpub|ale works|ale house|alehouse|public house|taproom|tap room|tap haus|tap house)\b/, 'brewpub'],
@@ -40,7 +42,11 @@ const AGE_OR_CONFLICT = /^(?:age:|conflict:)/;
 /** (a) Adult invariant on the FINAL venue name. Runs after withVenue (manual) and BEFORE applySourceDefaults. Pure. */
 export function applyFinalVenueAdult(item: SourceEvent): SourceEvent {
   const reasons = item.tagReasons ?? [];
-  if (!adultSignal(stripKidsSafe(normText(item.venueName))) || reasons.includes('conflict:adult_signal')) return item;
+  const vn = normText(item.venueName);
+  const isAdultVenue = adultSignal(stripKidsSafe(vn)) || NAMED_ADULT.some((k) => vn.startsWith(k));
+  const hasKidsOrFam = item.categoriesHint.includes('kids') || item.categoriesHint.includes('family')
+    || item.age === 'all_ages' || item.age === 'family';
+  if (!isAdultVenue || (reasons.includes('conflict:adult_signal') && !hasKidsOrFam)) return item;
   const s = {
     cats: new Set(item.categoriesHint),
     age: item.age ?? 'unknown',

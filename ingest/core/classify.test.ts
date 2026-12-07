@@ -602,6 +602,8 @@ describe('AC2 (#192) no other window row gains Food & drink', () => {
   it('the named rows are in that set and stay out', async () => {
     for (const re of [/^Backcountry Film Festival/, /^The Rescue/, /Crystal Bay/i, /DJ Joolz/, /Edge Clinic/, /board meeting|Northwoods/i, /Alchemy Space/]) {
       const hit = rest.filter((r) => re.test(r.title) || re.test(r.venue ?? ''));
+      if (re.source === 'Crystal Bay') expect(hit).toHaveLength(4);
+      else expect(hit.length, re.source).toBeGreaterThan(0);
       for (const r of hit) expect((await fdRow(r)).categoriesHint, `${r.title} @ ${r.venue}`).not.toContain('food-drink');
     }
   });

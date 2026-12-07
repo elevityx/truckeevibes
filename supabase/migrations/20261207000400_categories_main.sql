@@ -210,8 +210,8 @@ end $$;
 update public.events e set summary = private.template_summary(e)
  where e.merged_into is null and not ('summary' = any (e.locked_fields)) and e.summary is distinct from private.template_summary(e);
 
--- 7 fetch-cache reset: every enabled source is due now, so the next runs re-classify every live item with c6
-update public.sources set etag = null, last_modified = null, content_hash = null, next_due_at = now() where enabled;
+-- 7 fetch-cache reset: permitted enabled sources are due now, so the next runs re-classify every live item with c6
+update public.sources set etag = null, last_modified = null, content_hash = null, next_due_at = now() where enabled and terms_recheck_at > now();
 
 -- 8 Grants (cumulative): block identical to the newest prior block (20261207000200_takedown_act.sql end; same grant list as 20261207000100).
 revoke all on all tables    in schema public, private from service_role;
@@ -287,7 +287,12 @@ grant execute on function public.admin_forget_not_duplicate(uuid, uuid) to authe
 
 -- 9 self-check
 do $$ begin
-  if not private.valid_reason_code('cat:venue_kind') or private.valid_reason_code('cat:venue_made_up') then raise exception 'categories_main_state reason_code'; end if;
+  if (select count(*) from unnest(array[
+    'cat:source_map','cat:title_kw','cat:desc_kids','cat:desc_family','cat:default',
+    'price:text_free','price:text_paid','price:text_donation','price:desc_free','price:title_free','price:neg_blocked','price:unknown',
+    'age:21_admission','age:18_admission','age:adult_phrase','age:all_ages','age:family','age:ambiguous','age:unknown',
+    'conflict:adult','conflict:adult_signal','notice:cancel_sibling','price:source_free','cat:venue_kind']::text[]) c(code) where private.valid_reason_code(code)) <> 24
+     or private.valid_reason_code('cat:venue_made_up') then raise exception 'categories_main_state reason_code'; end if;
   if (select string_agg(slug, ',' order by sort) from public.categories) not like 'kids,music,arts,outdoors,food-drink,family%' then raise exception 'categories_main_state sort'; end if;
   if private.main_list('{arts,kids}', 'unknown') is distinct from 'kids'
      or private.main_list('{arts,music}', 'unknown') is distinct from 'music'
@@ -297,5 +302,7 @@ do $$ begin
      or private.main_list('{community}', 'unknown') is distinct from 'other' then raise exception 'categories_main_state main_list'; end if;
   if not private.adult_signal('tahoe tap haus') or not private.adult_signal('happy hours') or private.adult_signal('pancake breakfast') then
     raise exception 'categories_main_state adult_signal'; end if;
-  if pg_get_function_result('private.nl_candidates(uuid)'::regprocedure) ~ '\mage\M' then raise exception 'categories_main_state nl_candidates'; end if;
+  if pg_get_function_result('private.nl_candidates(uuid)'::regprocedure) is distinct from
+     'TABLE(event_id uuid, base integer, buzz integer, score integer, cats text[], town text, venue_id uuid, starts_at timestamp with time zone, start_day date, price_kind text, excluded text, reason text)'
+    then raise exception 'categories_main_state nl_candidates'; end if;
 end $$;
