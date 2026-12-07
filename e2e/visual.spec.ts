@@ -272,7 +272,7 @@ test.describe('AC-R1b-CO2 footer links', () => {
         pad, n: links.length,
       };
     });
-    expect(m.n).toBe(5);
+    expect(m.n).toBe(6);
     for (const [l, r] of m.pad) expect([l, r]).toEqual(['0px', '0px']);
     if (info.project.name.startsWith('phone')) expect(Math.abs(m.firstLeft - m.lockLeft)).toBeLessThanOrEqual(1);
     else expect(Math.abs(m.lastRight - m.footRight)).toBeLessThanOrEqual(1);

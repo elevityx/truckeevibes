@@ -59,6 +59,10 @@ describe('breadcrumbJsonLd', () => {
 });
 
 describe('organizationJsonLd', () => {
+  it('lists the Instagram profile in sameAs', () => {
+    expect((organizationJsonLd() as { sameAs: string[] }).sameAs).toEqual(['https://www.instagram.com/truckeevibes/']);
+  });
+
   it('uses the square apple-touch-icon as logo', () => {
     expect((organizationJsonLd() as { logo: string }).logo).toBe('https://truckeevibes.com/apple-touch-icon.png');
   });

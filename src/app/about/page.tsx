@@ -1,6 +1,7 @@
 import Footer from '@/components/layout/Footer';
 import Header from '@/components/layout/Header';
 import { readBuildSnapshot } from '@/lib/data/snapshotFile';
+import { INSTAGRAM_URL } from '@/lib/social';
 import { pageMeta } from '@/lib/seo/meta';
 
 export const metadata = pageMeta({
@@ -58,6 +59,13 @@ export default function AboutPage() {
             <h2 className="h2">Sister sites</h2>
             <p>
               TruckeeVibes is the year-round list. TruckeeLights covers Christmas and winter, TruckeeFrights covers Halloween and fall; both keep their own look and will draw their events from this list.
+            </p>
+
+            <h2 className="h2">Follow us</h2>
+            <p>
+              {'Follow '}
+              <a href={INSTAGRAM_URL} rel="noopener noreferrer">@truckeevibes on Instagram</a>
+              {' for what is happening this week and this weekend.'}
             </p>
 
             <h2 className="h2">Font licenses</h2>

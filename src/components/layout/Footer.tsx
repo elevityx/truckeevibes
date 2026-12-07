@@ -3,6 +3,7 @@ import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import { SISTER_SITES } from '@/config/features';
 import { AREA_DEFS } from '@/lib/areas';
 import { LISTS } from '@/lib/lists';
+import { INSTAGRAM_URL } from '@/lib/social';
 
 function Site({ name, href }: { name: string; href: string | null }) {
   return href ? <a href={href} rel="noopener noreferrer">{name}</a> : <>{name}</>;
@@ -21,6 +22,7 @@ export default function Footer() {
             <a href="/privacy/">Privacy</a>
             <a href="/sources/#add">Add your calendar</a>
             <a href="/bot/">Our bot</a>
+            <a href={INSTAGRAM_URL} rel="noopener noreferrer">Instagram</a>
           </nav>
         </div>
         <p className="small foot-when">
