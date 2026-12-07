@@ -167,3 +167,13 @@ describe('AC-M1-133 (r4) Members only badge in the sheet', () => {
     expect(render({ ...first, categories: ['music'] })).not.toContain('Members only');
   });
 });
+
+describe('AC15 (#192) EventSheet pills follow the main', () => {
+  const pills = (h: string) => [...h.matchAll(/<span class="tg">([^<]*)<\/span>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+  it('pancake breakfast {food-drink, outdoors, family, kids, learning}: Kids, Outdoors', () => {
+    expect(pills(render({ ...first, categories: ['food-drink', 'outdoors', 'family', 'kids', 'learning'], age: 'unknown' }))).toEqual(['Kids', 'Outdoors']);
+  });
+  it('line dance {food-drink, arts, nightlife}: Arts, Food & drink', () => {
+    expect(pills(render({ ...first, categories: ['food-drink', 'arts', 'nightlife'], age: 'unknown' }))).toEqual(['Arts', 'Food & drink']);
+  });
+});

@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import type { EventPageState } from '@/lib/seo/liveness';
-import { LISTS, rowList } from '@/lib/lists';
+import { LISTS, mainList } from '@/lib/lists';
 import type { VibeEvent } from '@/lib/data/types';
 
 export default function StatusBanner({ state, e }: { state: EventPageState; e: VibeEvent }) {
   if (state === 'ended') {
-    const listSlug = rowList(e, 'all');
+    const listSlug = mainList(e);
     const list = listSlug ? LISTS.find((l) => l.slug === listSlug) : null;
     if (list) {
       return (

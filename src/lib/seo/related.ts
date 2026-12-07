@@ -1,5 +1,5 @@
 import type { ListDef } from '@/lib/lists';
-import { LISTS, rowList } from '@/lib/lists';
+import { LISTS, mainList } from '@/lib/lists';
 import { interval, REGION_TZ } from '@/lib/filters/predicates';
 import { localDate } from '@/lib/time/pacific';
 import type { AreaDef } from '@/lib/areas';
@@ -58,12 +58,12 @@ export function related(
     );
   }
 
-  const listSlug = rowList(e, 'all');
+  const listSlug = mainList(e);
   const list = listSlug ? (LISTS.find((l) => l.slug === listSlug) ?? null) : null;
   if (list) {
     pick(
       upcoming.filter((x) => {
-        const ls = rowList(x.event, 'all');
+        const ls = mainList(x.event);
         if (ls !== list.slug) return false;
         return interval(x.event, tz)[0] >= minStart;
       }),

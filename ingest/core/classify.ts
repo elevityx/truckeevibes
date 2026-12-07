@@ -1,4 +1,4 @@
-// Classifier v5 (Spec_21Plus_Coverage c5: age separators, `music` title word, Events Manager labels; v4 plan 3.3; A15 adds source-free labels, $0 and description price phrases, and explicit kids/family phrases; Spec_Kids_Live c4
+// Classifier v6 (#192 Food & drink: normalized title matching, new Food & drink words and adult phrases, shared adult-invariant helper; v5 was Spec_21Plus_Coverage c5: age separators, `music` title word, Events Manager labels; v4 plan 3.3; A15 adds source-free labels, $0 and description price phrases, and explicit kids/family phrases; Spec_Kids_Live c4
 // adds kids title keywords, a kids-safe `club` exemption for the word-list check, and audience-authoritative families): fail-closed. Description text is read here, in memory, and never returned; every output
 // that explains a tag is a closed reason code. When unsure, no tag.
 import type { AgeKind, PriceKind } from '../types';
@@ -6,11 +6,13 @@ import { ageOf } from './ageGrammar';
 import { negatedInSentence, normalizeForNegation } from './negation';
 import { mapHints } from './categoryMaps';
 import { capReasons, type ReasonCode } from './reasonCodes';
+import { normText } from './normText';
 
 /** Whole-word title keywords. `kids` and `family` never come from the title (plan 3.3 step 1b). */
 const TABLES: [string, RegExp][] = [
   ['music', /\b(?:concert|live music|music|band|dj|open mic|bluegrass|jazz|orchestra|symphony)(?:s|es)?\b/], // c5: + music, orchestra, symphony
   ['food-drink', /\b(?:beer|brew|brewery|breweries|brewing|wine|tasting|dinner|brunch|food truck)(?:s|es)?\b/],
+  ['food-drink', /\b(?:trivia|tap takeovers?|tacos?|cocktails?|suppers?|happy hours?|brewfests?|beerfests?|crab feeds?|pancake breakfasts?|chili cook[- ]?offs?|apres(?:-ski)?)\b|\b(?:wine|beer|food|cheese|chocolate|dinner|tasting|cider|spirits?|whiskey|sake)\s+pairings?\b|\bpairing\s+(?:dinner|menu|night)s?\b|\b(?:beer|bottle|keg|wine|cider)\s+releases?\b|\bcan release part(?:y|ies)\b|\bpaint\s*(?:&|\+|and|'?n'?)\s*sip\b|\bsip\s*(?:&|\+|and|'?n'?)\s*paint\b/],
   ['outdoors', /\b(?:hike|hiking|trail|paddle|paddling|ski|skiing|snowshoe|bike|biking|run|running|race)(?:s|es)?\b/],
   ['arts', /\b(?:art|gallery|theater|theatre|film|dance|craft)(?:s|es)?\b/],
   ['markets', /\b(?:market|fair|bazaar|craft fair)(?:s|es)?\b/],
@@ -32,7 +34,7 @@ const KIDS_TITLE_NEG = /\b(?:adults?|grown[- ]?ups?|no kids|kids?[- ]free|adults
 const AUDIENCE_FAMILIES: ReadonlySet<string> = new Set(['rss_libcal', 'rec1_catalog']);
 /** c4 kids-safe exemption for the word-list check only (`adultSignal` itself and `private.adult_signal` are unchanged). */
 const KIDS_SAFE_CLUB = /\b(?:lego(?:\s*\/\s*duplo)?|duplo|builders?|kids'?|children's|chess|homework|reading|science|stem|steam|boys (?:&|and) girls|(?:kids'?|children's|teen|tween) book)\s+club\b/g;
-const stripKidsSafe = (t: string) => t.replace(KIDS_SAFE_CLUB, ' ');
+export const stripKidsSafe = (t: string) => t.replace(KIDS_SAFE_CLUB, ' ');
 
 function titleKids(title: string): boolean {
   if (KIDS_TITLE_NEG.test(title)) return false;
@@ -66,8 +68,8 @@ const DESC_POSITIVES: { re: RegExp; cat: 'kids' | 'family'; ok?: (m: RegExpMatch
   { re: /\bages?\s+(\d{1,2})\s*(?:and|&)\s*under\b/g, cat: 'kids', ok: (m) => +m[1] <= 12 },
 ];
 
-/** TS mirror of `private.adult_signal` (20261020000200_ingest_rpcs.sql:37-40), same word list. Expects lowercase text. */
-const ADULT_WORDS = /\b(?:21|18|bar|bars|pub|pubs|crawl|cocktail|cocktails|happy hour|brewery|breweries|brewing|brewpub|taproom|tap room|alehouse|ale works|ale house|winery|wine|wines|beer|beers|saloon|tavern|lounge|cantina|casino|nightclub|club|burlesque|drag|speakeasy|distillery|spirits|tequila|whiskey|whisky|margarita|mimosa|bottomless)\b/;
+/** TS mirror of `private.adult_signal` (20261207000400_categories_main.sql, after 20261020000200_ingest_rpcs.sql:37-40), same word list. Expects lowercase text. */
+const ADULT_WORDS = /\b(?:21|18|bar|bars|pub|pubs|crawl|cocktail|cocktails|happy hour|brewery|breweries|brewing|brewpub|taproom|tap room|alehouse|ale works|ale house|winery|wine|wines|beer|beers|saloon|tavern|lounge|cantina|casino|nightclub|club|burlesque|drag|speakeasy|distillery|spirits|tequila|whiskey|whisky|margarita|mimosa|bottomless|tap haus|tap house|tasting room|tasting rooms|public house|brewfest|beerfest|tap takeover|tap takeovers|happy hours)\b/;
 export function adultSignal(t: string | null | undefined): boolean {
   return t ? ADULT_WORDS.test(t) : false;
 }
@@ -169,6 +171,27 @@ function descCategories(description: string): Map<'kids' | 'family', ReasonCode>
   return out;
 }
 
+export interface AdultState { cats: Set<string>; age: AgeKind; reasons: ReasonCode[] /* cat/price reasons */; ageReasons: ReasonCode[] }
+/** classify step 4 (the DR12 final invariant). explicit = ageRes.adult || ageRes.ambiguous; wordList = adult word on title/venue; adult = ageRes.adult. Mutates `s`. */
+export function applyAdultInvariant(s: AdultState, o: { explicit: boolean; adult: boolean; wordList: boolean }): void {
+  const { cats, reasons, ageReasons } = s;
+  const positive = cats.has('kids') || cats.has('family') || s.age === 'all_ages' || s.age === 'family';
+  cats.delete('kids');
+  cats.delete('family');
+  for (const [code, cat] of [['cat:desc_kids', 'kids'], ['cat:desc_family', 'family']] as const) { const i = reasons.indexOf(code); if (i >= 0 && !cats.has(cat)) reasons.splice(i, 1); }
+  if (s.age === 'all_ages' || s.age === 'family') {
+    s.age = 'unknown';
+    for (const c of ['age:all_ages', 'age:family'] as const) { const i = ageReasons.indexOf(c); if (i >= 0) ageReasons.splice(i, 1); }
+  }
+  if (positive && !o.adult && s.age === 'unknown' && !ageReasons.includes('age:ambiguous')) {
+    const i = ageReasons.indexOf('age:unknown');
+    if (i >= 0) ageReasons.splice(i, 1);
+    ageReasons.push('age:ambiguous');
+  }
+  if (o.explicit) ageReasons.push('conflict:adult');
+  if (o.wordList) ageReasons.push('conflict:adult_signal');
+}
+
 export function classify(item: ClassifyInput, descriptionText?: string): Classified {
   const description = normalizeForNegation(descriptionText);
   const title = item.title.toLowerCase();
@@ -178,7 +201,8 @@ export function classify(item: ClassifyInput, descriptionText?: string): Classif
   // 1. categories: (a) source map, (b) whole-word title keywords, (c) description positives for kids/family
   const { slugs, unmapped, sourceFree } = mapHints(item.family, (item.categoriesHint ?? []).map(String));
   if (slugs.length) { reasons.push('cat:source_map'); for (const s of slugs) cats.add(s); }
-  const kw = TABLES.filter(([, re]) => re.test(title)).map(([s]) => s);
+  const kwTitle = normText(item.title);
+  const kw = TABLES.filter(([, re]) => re.test(kwTitle)).map(([s]) => s);
   if (kw.length) { reasons.push('cat:title_kw'); for (const s of kw) cats.add(s); }
   const audienceFamily = !!item.family && AUDIENCE_FAMILIES.has(item.family);
   if (!audienceFamily && titleKids(title)) { if (!reasons.includes('cat:title_kw')) reasons.push('cat:title_kw'); cats.add('kids'); }
@@ -197,21 +221,9 @@ export function classify(item: ClassifyInput, descriptionText?: string): Classif
   const wl = adultSignal(stripKidsSafe(title)) || adultSignal(stripKidsSafe((item.venueName ?? '').toLowerCase()));
   const explicit = ageRes.adult || ageRes.ambiguous;
   if (explicit || wl) {
-    const positive = cats.has('kids') || cats.has('family') || age === 'all_ages' || age === 'family';
-    cats.delete('kids');
-    cats.delete('family');
-    for (const [code, cat] of [['cat:desc_kids', 'kids'], ['cat:desc_family', 'family']] as const) { const i = reasons.indexOf(code); if (i >= 0 && !cats.has(cat)) reasons.splice(i, 1); }
-    if (age === 'all_ages' || age === 'family') {
-      age = 'unknown';
-      for (const c of ['age:all_ages', 'age:family'] as const) { const i = ageReasons.indexOf(c); if (i >= 0) ageReasons.splice(i, 1); }
-    }
-    if (positive && !ageRes.adult && age === 'unknown' && !ageReasons.includes('age:ambiguous')) {
-      const i = ageReasons.indexOf('age:unknown');
-      if (i >= 0) ageReasons.splice(i, 1);
-      ageReasons.push('age:ambiguous');
-    }
-    if (explicit) ageReasons.push('conflict:adult');
-    if (wl) ageReasons.push('conflict:adult_signal');
+    const st: AdultState = { cats, age, reasons, ageReasons };
+    applyAdultInvariant(st, { explicit, adult: ageRes.adult, wordList: wl });
+    age = st.age;
   }
   reasons.push(...ageReasons);
 

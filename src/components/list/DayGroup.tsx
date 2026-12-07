@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { VibeEvent } from '@/lib/data/types';
-import { rowList, type ListSlug } from '@/lib/lists';
+import { mainList, type ListSlug } from '@/lib/lists';
 import { addDays, dayLabel, localDate, longDay, monthDay, startOfDay } from '@/lib/time/pacific';
 import DateChip from './DateChip';
 import { EventRow } from './EventRow';
@@ -74,7 +74,7 @@ export function DayHead({ date, count, today, tz }: { date: string; count: numbe
 /** The day-by-day list: seven day groups, then "Later". */
 const NO_PICKS: ReadonlySet<string> = new Set();
 
-export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PICKS, active = 'all', onOpen }: Props) {
+export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PICKS, onOpen }: Props) {
   const [all, setAll] = useState(false);
   const plan = planDays(events, { now, tz, fillEmpty });
   const today = localDate(now, tz);
@@ -97,7 +97,7 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
             <ul className="rows">
               {d.events.map((e) => (
                 <li key={e.id}>
-                  <EventRow e={e} tz={tz} picked={pickedIds.has(e.id)} tone={rowList(e, active) ?? 'other'} onOpen={onOpen} />
+                  <EventRow e={e} tz={tz} picked={pickedIds.has(e.id)} tone={mainList(e) ?? 'other'} onOpen={onOpen} />
                 </li>
               ))}
             </ul>
@@ -121,7 +121,7 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
                 <ul className="rows">
                   {g.rows.map((e) => (
                     <li key={e.id}>
-                      <EventRow e={e} tz={tz} picked={pickedIds.has(e.id)} tone={rowList(e, active) ?? 'other'} onOpen={onOpen} />
+                      <EventRow e={e} tz={tz} picked={pickedIds.has(e.id)} tone={mainList(e) ?? 'other'} onOpen={onOpen} />
                     </li>
                   ))}
                 </ul>

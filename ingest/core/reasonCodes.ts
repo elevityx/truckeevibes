@@ -4,7 +4,7 @@ export const REASON_CODES = [
   'cat:source_map', 'cat:title_kw', 'cat:desc_kids', 'cat:desc_family', 'cat:default',
   'price:text_free', 'price:text_paid', 'price:text_donation', 'price:desc_free', 'price:title_free', 'price:neg_blocked', 'price:unknown',
   'age:21_admission', 'age:18_admission', 'age:adult_phrase', 'age:all_ages', 'age:family', 'age:ambiguous', 'age:unknown',
-  'conflict:adult', 'conflict:adult_signal', 'notice:cancel_sibling', 'price:source_free',
+  'conflict:adult', 'conflict:adult_signal', 'notice:cancel_sibling', 'price:source_free', 'cat:venue_kind',
 ] as const;
 
 export type ReasonCode = typeof REASON_CODES[number];

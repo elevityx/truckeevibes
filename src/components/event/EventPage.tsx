@@ -9,7 +9,7 @@ import {
 } from '@/components/list/links';
 import { ACCESS_TAG_LABELS, CATEGORY_LABELS } from '@/lib/categories';
 import type { VibeEvent } from '@/lib/data/types';
-import { LISTS, rowList } from '@/lib/lists';
+import { LISTS, mainList, orderedCategories } from '@/lib/lists';
 import { type EventPageState } from '@/lib/seo/liveness';
 import { related } from '@/lib/seo/related';
 import type { EventRoute } from '@/lib/seo/routes';
@@ -46,7 +46,7 @@ function chipDates(e: VibeEvent, tz: string): string[] {
 }
 
 function EventTags({ e, state }: { e: VibeEvent; state: EventPageState }) {
-  const cats = e.categories.slice(0, 2).map((c) => CATEGORY_LABELS[c]).filter(Boolean);
+  const cats = orderedCategories(e).slice(0, 2).map((c) => CATEGORY_LABELS[c]).filter(Boolean);
   return (
     <p className="etags">
       {cats.map((c) => (
@@ -130,7 +130,7 @@ export default function EventPage({
   const { state, event: e } = route;
   const tz = REGION_TZ;
   const rel = related(route, allRoutes, builtAtMs);
-  const listSlug = rowList(e, 'all');
+  const listSlug = mainList(e);
   const list = listSlug ? LISTS.find((l) => l.slug === listSlug) : null;
   const crumb: { name: string; path?: string }[] = [{ name: 'Home', path: '/' }];
   if (list) crumb.push({ name: list.label, path: list.path });

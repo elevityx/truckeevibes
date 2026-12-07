@@ -379,10 +379,10 @@ const at = (title: string, key: string, extra: Record<string, unknown> = {}) => 
 describe('notices and tags in the runner (AC-R4b-09, AC-R4b-16)', () => {
   const sentinelTitle = 'NO Sentinel Fx Tonight';
   const items = () => [at(sentinelTitle, 'n'), at('Sentinel Fx', 's', { tagReasons: ['age:ambiguous', 'conflict:adult'], categoriesHint: ['music'], priceKind: 'free' }), at('Other Night', 'o', { categoriesHint: ['music', 'kids'] })];
-  it('parser_version is <adapter.version>-c5 (tribe.1-c5)', async () => {
+  it('parser_version is <adapter.version>-c6 (tribe.1-c6)', async () => {
     const h = harness({ grants: [grant('tribe')], adapters: { tribe: { family: 'tribe', version: 'tribe.1', fetch: async () => okResult(1) } } });
     await h.run();
-    expect(h.submits()[0].body.run.parser_version).toBe('tribe.1-c5');
+    expect(h.submits()[0].body.run.parser_version).toBe('tribe.1-c6');
     expect(h.submits()[0].body.run.parser_version).toMatch(/^[a-z0-9._-]{1,40}$/);
   });
   it('a notice is never submitted; its same-day first-ever sibling goes out cancelled; the log line ends with the counts and has no title', async () => {
@@ -449,6 +449,29 @@ describe('source defaults (DR12)', () => {
   });
 });
 
+describe('#192 venue steps in the runner (Spec_Food_Drink_S1 step 5)', () => {
+  const run = async (config: Record<string, unknown>, item: Record<string, unknown>) => {
+    const h = harness({ grants: [grant('a', { config })], adapters: { a: fake('a', async () => ({ items: [at('Sample Evening', 'k', item)], status: 'ok' as const })) } });
+    await h.run();
+    return h.submits()[0].body.items[0];
+  };
+  it('a band at a bar is submitted with food-drink + cat:venue_kind and keeps music', async () => {
+    const it = await run({}, { venueName: 'Bar of America', categoriesHint: ['music'] });
+    expect(it.categoriesHint).toEqual(['food-drink', 'music']);
+    expect(it.tagReasons).toContain('cat:venue_kind');
+  });
+  it('the final-venue adult check runs BEFORE source defaults, so a default cannot add kids/family at an adult venue', async () => {
+    const it = await run({ defaultCategories: ['community', 'kids', 'family'] }, { venueName: 'Alibi Ale Works - Truckee Public House' });
+    expect(it.categoriesHint).toEqual(['community', 'food-drink']);
+    expect(it.tagReasons).toEqual(expect.arrayContaining(['conflict:adult_signal', 'cat:default', 'cat:venue_kind']));
+  });
+  it('the venue rule runs AFTER source defaults: a default category still fills an empty item first', async () => {
+    const it = await run({ defaultCategories: ['community'] }, { venueName: 'Cottonwood Restaurant' });
+    expect(it.categoriesHint).toEqual(['community', 'food-drink']);
+    expect(it.tagReasons).toEqual(expect.arrayContaining(['cat:default', 'cat:venue_kind']));
+  });
+});
+
 describe('the Tribe fixture yields a real free event (AC-R4b-13, plan RG2)', () => {
   it('item 103 (organizer cost "Free") is free with price:text_free, and the runner submits it', async () => {
     const h = harness({
@@ -466,7 +489,7 @@ describe('the Tribe fixture yields a real free event (AC-R4b-13, plan RG2)', () 
     expect(free.priceKind).toBe('free');
     expect(free.tagReasons).toContain('price:text_free');
     expect(sent.filter((i) => i.priceKind === 'free').length).toBeGreaterThanOrEqual(1);
-    expect(h.submits()[0].body.run.parser_version).toBe('tribe.1-c5');
+    expect(h.submits()[0].body.run.parser_version).toBe('tribe.1-c6');
   });
 });
 
@@ -491,7 +514,7 @@ describe('A12 TTUSD sources through the runner (AC-M1-114 c/d/h, AC-M1-120)', ()
     const line = h.logs.find((l) => l.startsWith('source=ttusd-te'))!;
     expect(line).toMatch(/^source=ttusd-te status=ok found=4 new=4 changed=0 invalid=0 filtered=6 /);
     expect(line).not.toMatch(/Pumpkin|Walk|Parade|Concert|https?:|calendar|cal_date/i);
-    expect(h.submits()[0].body.run.parser_version).toBe('html_finalsite.1-c5');
+    expect(h.submits()[0].body.run.parser_version).toBe('html_finalsite.1-c6');
     const cats = (h.submits()[0].body.items as { categoriesHint: string[] }[]).every((i) => i.categoriesHint.includes('schools'));
     expect(cats).toBe(true);
   });
@@ -555,7 +578,7 @@ describe('A13 members-only is ours alone (AC-M1-128b r4)', () => {
     const line = h.logs.find((l) => l.startsWith('source=tahoe-donner'))!;
     expect(line).toMatch(/^source=tahoe-donner status=ok found=8 new=\d+ changed=\d+ invalid=0 filtered=6 /);
     expect(line).not.toMatch(/Light Up|Board|https?:|tahoedonner\.com/i);
-    expect(h.submits()[0].body.run.parser_version).toBe('html_tahoedonner.1-c5');
+    expect(h.submits()[0].body.run.parser_version).toBe('html_tahoedonner.1-c6');
     expect(h.submits()[0].body.items).toHaveLength(8);
   });
 });
@@ -598,7 +621,7 @@ describe('A14 21+ venues and aviation through the runner (AC-M1-142)', () => {
   it('the crystal batch carries the parser version, default category nightlife and no tixr', async () => {
     const h = await go();
     const b = h.submits().find((s) => s.body.grant === 'g-cb')!.body;
-    expect(b.run.parser_version).toBe('wprest_crystalbay.2-c5');
+    expect(b.run.parser_version).toBe('wprest_crystalbay.2-c6');
     expect(b.items).toHaveLength(7);
     expect(JSON.stringify(b.items).toLowerCase()).not.toContain('tixr');
     for (const it of b.items) expect(it.categoriesHint).toContain('nightlife');

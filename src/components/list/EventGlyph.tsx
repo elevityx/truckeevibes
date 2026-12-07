@@ -27,7 +27,7 @@ const GLYPHS: Record<string, ReactNode> = {
 const ALIAS: Record<string, string> = { kids: 'family' };
 
 /** A line glyph for the event's first known category (`kids` uses the family glyph); a calendar for the rest. Decorative. Paths from the approved mockup. */
-export default function EventGlyph({ categories }: { categories: readonly string[] }) {
-  const key = categories.map((c) => ALIAS[c] ?? c).find((c) => c in GLYPHS);
+export default function EventGlyph({ categories, glyph }: { categories: readonly string[]; glyph?: string | null }) {
+  const key = glyph && glyph in GLYPHS ? glyph : categories.map((c) => ALIAS[c] ?? c).find((c) => c in GLYPHS);
   return <Svg>{key ? GLYPHS[key] : <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>}</Svg>;
 }

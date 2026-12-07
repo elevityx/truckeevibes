@@ -1,6 +1,10 @@
 // Classifier v2 (plan 3.3). Description text is read here, in memory, and never returned. Synthetic titles only.
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { classify, adultSignal } from './classify';
+import * as classifyMod from './classify';
+import { makeEvent } from '../adapters/common';
 import { REASON_CODES } from './reasonCodes';
 import { CATEGORY_MAPS, mapHints } from './categoryMaps';
 import { DESC_SENTINEL } from '../testing/fakes';
@@ -550,5 +554,140 @@ describe('c5 music title word and Events Manager labels', () => {
     expect(mapHints('ics_eventsmanager', ['Open Mic/ Open Stage']).slugs).toEqual([]);
     expect(mapHints('tribe', ['Trivia'])).toMatchObject({ slugs: [], unmapped: ['trivia'] });
     expect(CATEGORY_MAPS.ics_chambermaster.trivia).toBeUndefined();
+  });
+});
+
+// ---- #192 Food & drink Slice 1 (Spec_Food_Drink_S1 AC1-AC4, AC7, AC8) ------------------------------------------------------------
+// `./venueKind` does not exist before the implement phase, so it is imported per test: the failure then names the missing module
+// and every other test in this file keeps running.
+interface FdRow { id: string; title: string; venue: string | null; sources: string[]; age: string; startsAt: string; endsAt: string | null; allDay: boolean; startDate: string | null; endDate: string | null; before: string[]; after: string[]; why: 'title_kw' | 'venue_kind' | null }
+const FD = JSON.parse(readFileSync(join(process.cwd(), 'scripts/fixtures/food-drink-s1.json'), 'utf8')) as { meta: { rows: number; whyNonNull: number }; rows: FdRow[] };
+const vk = () => import('./venueKind');
+const tz = 'America/Los_Angeles';
+/** The submitted shape: the adapter's makeEvent (classify), then the venue steps applySourceDefaults sits between (none here). */
+async function submitted(f: { title: string; venue?: string | null; hints?: string[]; description?: string; family?: string; ageText?: string }) {
+  const { applyVenueKind } = await vk();
+  const e = makeEvent({ externalKey: `fd-${f.title}`, title: f.title, startsAt: '2026-12-10T20:00:00.000Z', allDay: false, tz, venueName: f.venue ?? undefined, hints: f.hints ?? [], family: f.family ?? 'curated_dates', ageText: f.ageText }, f.description);
+  return applyVenueKind(e);
+}
+const fdRow = (r: FdRow) => submitted({ title: r.title, venue: r.venue, hints: r.before });
+
+describe('AC1 (#192) the 45 approved Food & drink joins', () => {
+  const joins = FD.rows.filter((r) => r.why !== null);
+  it('the fixture has 196 rows and 45 joins', () => {
+    expect(FD.rows).toHaveLength(196);
+    expect(joins).toHaveLength(45);
+    expect(FD.meta.whyNonNull).toBe(45);
+  });
+  it('each join gets food-drink with its reason code and keeps every earlier tag', async () => {
+    const bad: string[] = [];
+    for (const r of joins) {
+      const out = await fdRow(r);
+      const want = r.why === 'title_kw' ? 'cat:title_kw' : 'cat:venue_kind';
+      const ok = out.categoriesHint.includes('food-drink') && (out.tagReasons ?? []).includes(want) && r.before.every((c) => out.categoriesHint.includes(c));
+      if (!ok) bad.push(`${r.title} @ ${r.venue}: want food-drink + ${want}, got [${out.categoriesHint}] ${JSON.stringify(out.tagReasons)}`);
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('AC2 (#192) no other window row gains Food & drink', () => {
+  const rest = FD.rows.filter((r) => r.why === null && !r.before.includes('food-drink'));
+  it('146 other rows', () => expect(rest).toHaveLength(146));
+  it('none of them gains food-drink', async () => {
+    const gained: string[] = [];
+    for (const r of rest) if ((await fdRow(r)).categoriesHint.includes('food-drink')) gained.push(`${r.title} @ ${r.venue}`);
+    expect(gained).toEqual([]);
+  });
+  it('the named rows are in that set and stay out', async () => {
+    for (const re of [/^Backcountry Film Festival/, /^The Rescue/, /Crystal Bay/i, /DJ Joolz/, /Edge Clinic/, /board meeting|Northwoods/i, /Alchemy Space/]) {
+      const hit = rest.filter((r) => re.test(r.title) || re.test(r.venue ?? ''));
+      if (re.source === 'Crystal Bay') expect(hit).toHaveLength(4);
+      else expect(hit.length, re.source).toBeGreaterThan(0);
+      for (const r of hit) expect((await fdRow(r)).categoriesHint, `${r.title} @ ${r.venue}`).not.toContain('food-drink');
+    }
+  });
+});
+
+describe('AC3 (#192) venue-rule negatives and the one positive', () => {
+  const ALIBI = 'Alibi Ale Works - Truckee Public House';
+  it.each(['NFL at Alibi', 'Alibi Pubs Closed', 'Christmas Eve Hours at Alibi', 'Movie Night', 'Avalanche Talk'])('%s at Alibi stays without food-drink', async (title) => {
+    expect((await submitted({ title, venue: ALIBI })).categoriesHint).not.toContain('food-drink');
+  });
+  it('Gar Woods polar bear swim and the Pete N Peters dog pull stay without it', async () => {
+    expect((await submitted({ title: 'Gar Woods Annual Polar Bear Swim', venue: 'Gar Woods Grill & Pier' })).categoriesHint).not.toContain('food-drink');
+    expect((await submitted({ title: 'Tahoe City Dog Pull', venue: 'Pete N Peters' })).categoriesHint).not.toContain('food-drink');
+  });
+  it('Kilowatt Hours at Bar of America gains it through the venue', async () => {
+    const o = await submitted({ title: 'Kilowatt Hours', venue: 'Bar of America' });
+    expect(o.categoriesHint).toContain('food-drink');
+    expect(o.tagReasons).toContain('cat:venue_kind');
+  });
+});
+
+describe('AC4 (#192) title words', () => {
+  it.each([
+    "Paint 'n Sip", 'Paint n Sip', 'Paint + Sip', 'Sip & Paint', 'Paint and Sip', 'Chili Cook Off', 'Chili Cook-Off', 'Wine Pairing Dinner', 'Pairing Dinner',
+    'Can Release Party', 'Keg Release', 'Après Ski Party', 'Apres-Ski DJ', 'Tap Takeover', 'Happy Hours',
+  ])('%s -> food-drink + cat:title_kw', (title) => {
+    const r = classify({ title, categoriesHint: [] });
+    expect(r.categories).toContain('food-drink');
+    expect(r.reasons).toContain('cat:title_kw');
+  });
+  it.each(['Chess Pairings', 'Golf Pairing', 'How You Can Release Stress'])('%s -> no food-drink', (title) => {
+    expect(classify({ title, categoriesHint: [] }).categories).not.toContain('food-drink');
+  });
+  it('Album Release Party at Crystal Bay Casino Red Room -> no food-drink, even after the venue step', async () => {
+    const o = await submitted({ title: 'Album Release Party', venue: 'Crystal Bay Casino Red Room' });
+    expect(o.categoriesHint).not.toContain('food-drink');
+  });
+  it('the other new title words (tacos, cocktails, tap takeovers, brewfest, crab feed, pancake breakfast)', () => {
+    for (const t of ['Taco Tuesday', 'Cocktails and Carols', 'Tap Takeovers', 'Winter Brewfest', 'Crab Feed', 'Pancake Breakfast', 'Supper Club', 'Beer Release']) {
+      expect(classify({ title: t, categoriesHint: [] }).categories, t).toContain('food-drink');
+    }
+  });
+});
+
+describe('AC7 (#192) adult phrases', () => {
+  it('a family-friendly description at Tahoe Tap Haus gives no kids/family and conflict:adult_signal', () => {
+    const r = classify({ title: 'Sunday Gathering', categoriesHint: [], venueName: 'Tahoe Tap Haus', family: 'curated_dates' }, 'A family friendly afternoon with games.');
+    expect(r.categories).not.toContain('family');
+    expect(r.categories).not.toContain('kids');
+    expect(r.reasons).toContain('conflict:adult_signal');
+  });
+  it('adultSignal knows the new phrases and not pancake breakfast', () => {
+    for (const t of ['tahoe tap haus', 'tap house', 'the tasting room', 'tasting rooms', 'truckee public house', 'brewfest', 'beerfest', 'tap takeover', 'tap takeovers', 'happy hours']) expect(adultSignal(t), t).toBe(true);
+    expect(adultSignal('pancake breakfast')).toBe(false);
+  });
+  it('Pancake Breakfast at Truckee Tahoe Airport keeps kids and family from its hints, and gains food-drink', async () => {
+    const o = await submitted({ title: 'EAA Chapter 1073 Pancake Breakfast', venue: 'Truckee Tahoe Airport', hints: ['kids', 'family'] });
+    expect(o.categoriesHint).toEqual(expect.arrayContaining(['kids', 'family', 'food-drink']));
+    expect(o.tagReasons).toContain('cat:title_kw');
+  });
+  it('a family dinner at Cottonwood Restaurant keeps family (restaurant is not an adult word)', async () => {
+    const o = await submitted({ title: 'Family Dinner Night', venue: 'Cottonwood Restaurant', hints: ['family'] });
+    expect(o.categoriesHint).toContain('family');
+    expect(o.tagReasons ?? []).not.toContain('conflict:adult_signal');
+  });
+});
+
+describe('AC8 (#192) the adult invariant is an exported helper, behavior-neutral', () => {
+  it('applyAdultInvariant is exported and applies the DR12 final invariant to the state', () => {
+    const fn = (classifyMod as unknown as Record<string, unknown>).applyAdultInvariant as ((s: unknown, o: unknown) => void) | undefined;
+    expect(typeof fn, 'applyAdultInvariant export').toBe('function');
+    const s = { cats: new Set(['kids', 'family', 'music']), age: 'all_ages', reasons: ['cat:source_map', 'cat:desc_kids'], ageReasons: ['age:all_ages'] };
+    fn!(s, { explicit: false, adult: false, wordList: true });
+    expect([...s.cats]).toEqual(['music']);
+    expect(s.age).toBe('unknown');
+    expect(s.reasons).toEqual(['cat:source_map']);
+    expect(s.ageReasons).toEqual(['age:ambiguous', 'conflict:adult_signal']);
+  });
+  it('stripKidsSafe is exported for the venue step', () => {
+    expect(typeof (classifyMod as unknown as Record<string, unknown>).stripKidsSafe).toBe('function');
+  });
+  it('classify on an adult venue still demotes kids/family exactly as before (fixture-free)', () => {
+    const r = classify({ title: 'Sample Evening', categoriesHint: ['kids', 'family'], venueName: 'Sample Brewing Co', family: 'curated_dates' });
+    expect(r.categories).not.toContain('kids');
+    expect(r.reasons).toContain('conflict:adult_signal');
   });
 });

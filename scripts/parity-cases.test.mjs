@@ -45,9 +45,10 @@ describe('notices.cases.json is the SSOT for the notice parity table', () => {
 
 describe('reason-code vocabulary', () => {
   const sqlCodes = [...(/array\[([\s\S]*?)\]::text\[\]/.exec(MIG.split(/create (?:or replace )?function private\.valid_reason_code/).pop())[1]).matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  it('the SQL list has the 23 distinct codes, all matching the shape check', () => {
-    expect(sqlCodes.length).toBe(23);
-    expect(new Set(sqlCodes).size).toBe(23);
+  it('the SQL list has the 24 distinct codes (#192 adds cat:venue_kind last), all matching the shape check', () => {
+    expect(sqlCodes.length).toBe(24);
+    expect(sqlCodes.at(-1)).toBe('cat:venue_kind');
+    expect(new Set(sqlCodes).size).toBe(24);
     for (const c of sqlCodes) expect(c).toMatch(/^[a-z0-9_:]{1,40}$/);
   });
   it('the pgTAP list equals the SQL list, in order', () => {
@@ -61,4 +62,54 @@ describe('reason-code vocabulary', () => {
     const arr = /REASON_CODES\s*=\s*\[([\s\S]*?)\]\s*as const/.exec(src)[1];
     expect([...arr.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual(sqlCodes);
   });
+});
+
+// #192 (Spec_Food_Drink_S1 AC18): the other two twins that the categories-main migration changes.
+describe('adult_signal and categories.sort twins (#192)', () => {
+  const latestDefining = (re) => {
+    const f = readdirSync(MIG_DIR).sort().filter((n) => n.endsWith('.sql') && re.test(readFileSync(join(MIG_DIR, n), 'utf8'))).pop();
+    expect(f, `a migration matching ${re}`).toBeTruthy();
+    return readFileSync(join(MIG_DIR, f), 'utf8');
+  };
+  it('the adult_signal alternation in the newest migration defining it equals ADULT_WORDS in classify.ts', () => {
+    const sql = latestDefining(/function private\.adult_signal/);
+    const body = sql.split(/create (?:or replace )?function private\.adult_signal/).pop();
+    const sqlAlt = /'\\m\(([^)]*)\)\\M'/.exec(body);
+    expect(sqlAlt, 'the word alternation in the SQL regex').not.toBeNull();
+    const sqlWords = sqlAlt[1].split('|');
+    const ts = readFileSync(join(REPO_ROOT, 'ingest', 'core', 'classify.ts'), 'utf8');
+    const tsWords = /ADULT_WORDS\s*=\s*\/\\b\(\?:([^)]*)\)\\b\//.exec(ts)[1].split('|');
+    expect(sqlWords).toEqual(tsWords);
+    for (const w of ['tap haus', 'tap house', 'tasting room', 'tasting rooms', 'public house', 'brewfest', 'beerfest', 'tap takeover', 'tap takeovers', 'happy hours']) expect(tsWords, w).toContain(w);
+  });
+  it('the migration sort post-image equals CATEGORY_SORT in lists.ts', () => {
+    const sql = readFileSync(join(MIG_DIR, '20261207000400_categories_main.sql'), 'utf8');
+    const upd = /update public\.categories c set sort = x\.s from \(values([\s\S]*?)\) x\(slug, s\)/.exec(sql);
+    expect(upd, 'the sort update').not.toBeNull();
+    const sqlOrder = [...upd[1].matchAll(/\('([a-z-]+)',\s*(\d+)\)/g)].sort((a, b) => a[2] - b[2]).map((m) => m[1]);
+    const lists = readFileSync(join(REPO_ROOT, 'src', 'lib', 'lists.ts'), 'utf8');
+    const m = /CATEGORY_SORT[^=]*=\s*\[([\s\S]*?)\]/.exec(lists);
+    expect(m, 'CATEGORY_SORT in lists.ts').not.toBeNull();
+    expect([...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1])).toEqual(sqlOrder);
+    // the post-image literal in the guard says the same
+    const post = /'(arts:3,[^']*)'\)/.exec(sql);
+    expect(post, 'the post-image literal in the guard').not.toBeNull();
+    const byName = Object.fromEntries(post[1].split(',').map((p) => p.split(':')));
+    expect(Object.keys(byName).sort((a, b) => byName[a] - byName[b])).toEqual(sqlOrder);
+  });
+  it('the SQL adult_signal regex shape matches the existing definition (word boundaries, lower-case)', () => {
+    const body = latestDefining(/function private\.adult_signal/).split(/create (?:or replace )?function private\.adult_signal/).pop();
+    expect(body).toMatch(/immutable/);
+    expect(body).toMatch(/search_path\s*=\s*''/);
+  });
+});
+
+describe('main-list-cases.json is the SSOT for pgTAP 49 (#192)', () => {
+  const cases = JSON.parse(readFileSync(join(REPO_ROOT, 'scripts', 'fixtures', 'main-list-cases.json'), 'utf8'));
+  const T49 = readFileSync(join(REPO_ROOT, 'supabase', 'tests', '49_categories_main.test.sql'), 'utf8');
+  it('has at least 20 rows', () => expect(cases.length).toBeGreaterThanOrEqual(20));
+  it('every row appears in 49_categories_main.test.sql as (\'<name>\', \'{cats}\', \'<age>\', \'<main>\', \'{matches}\')', () => {
+    for (const c of cases) expect(T49, c.name).toContain(`('${sq(c.name)}', '{${c.categories.join(',')}}', '${c.age}', '${c.main}', '{${c.matches.join(',')}}')`);
+  });
+  it('the SQL case count assertion equals the row count', () => expect(T49).toContain(`'AC21 the case table has all ${cases.length} rows of main-list-cases.json'`));
 });

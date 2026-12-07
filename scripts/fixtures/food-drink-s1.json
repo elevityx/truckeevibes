@@ -1,0 +1,4296 @@
+{
+ "meta": {
+  "source": "events-2026-12-05T0537Z.json",
+  "sha256": "fb0c681011734e06cef91a87eec55c739e4614e04cb0e8d4897a521fe0d736ca",
+  "builtAt": "2026-12-05T05:37:40.546Z",
+  "window": [
+   "2026-12-06",
+   "2027-01-04"
+  ],
+  "rows": 196,
+  "whyNonNull": 45,
+  "before": {
+   "all": 196,
+   "art": 21,
+   "music": 38,
+   "21-plus": 8,
+   "kids": 63,
+   "family": 79,
+   "outdoors": 11,
+   "food-drink": 5
+  },
+  "after": {
+   "all": 196,
+   "art": 21,
+   "music": 38,
+   "21-plus": 8,
+   "kids": 63,
+   "family": 79,
+   "outdoors": 11,
+   "food-drink": 50
+  }
+ },
+ "rows": [
+  {
+   "id": "7b5ca5e9-3f64-42d4-96c3-ce24e11dd98d",
+   "title": "Youth Water Polo",
+   "venue": "Incline Village Recreation Center",
+   "sources": [
+    "Incline Village GID"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-11-04T22:30:00+00:00",
+   "endsAt": "2026-12-19T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "8ec2de78-2e00-482f-bfe8-5dfef18fe5fd",
+   "title": "Glenshire Holiday Open Studio Tour",
+   "venue": "East Truckee - Glenshire Neighborhood (Map in Link)",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-06T18:00:00+00:00",
+   "endsAt": "2026-12-07T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "holiday"
+   ],
+   "after": [
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "0396ca08-e553-4720-aca5-cde1f37e1867",
+   "title": "Hut...Hut...BRUNCH!",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-06T18:00:00+00:00",
+   "endsAt": "2026-12-06T23:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "food-drink"
+   ],
+   "after": [
+    "food-drink"
+   ],
+   "why": null
+  },
+  {
+   "id": "c6972bf7-144c-45b6-ab8f-365c1c4c7bc6",
+   "title": "Fly-through Bird Houses",
+   "venue": "The Discovery",
+   "sources": [
+    "The Discovery (Reno)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-06T18:30:00+00:00",
+   "endsAt": "2026-12-07T00:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "learning"
+   ],
+   "after": [
+    "family",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "747a6941-8414-441f-b7e7-d38ad0a92e49",
+   "title": "Fair Trade Crafts Fair",
+   "venue": "Truckee Lutheran Presbyterian Church",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-06T19:00:00+00:00",
+   "endsAt": "2026-12-06T23:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "arts",
+    "markets"
+   ],
+   "after": [
+    "arts",
+    "markets"
+   ],
+   "why": null
+  },
+  {
+   "id": "8ef1c439-845a-457c-8024-60d33bac3949",
+   "title": "Nevada City Victorian Christmas",
+   "venue": "Downtown Nevada City",
+   "sources": [
+    "Nevada City Victorian Christmas (Nevada City Chamber)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-06T21:30:00+00:00",
+   "endsAt": "2026-12-07T02:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "community",
+    "holiday"
+   ],
+   "after": [
+    "family",
+    "community",
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "597c329b-62ed-4603-be42-629e8cf8cc28",
+   "title": "Bluegrass Sundays",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-07T02:00:00+00:00",
+   "endsAt": "2026-12-07T04:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "914f2f4b-a25c-4684-b5e3-4b9210c1d90a",
+   "title": "Baby Social",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-07T18:30:00+00:00",
+   "endsAt": "2026-12-08T06:50:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "community"
+   ],
+   "after": [
+    "kids",
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "ae85b30d-5a7c-4f52-a3d4-117e0afa45f9",
+   "title": "Boys Basketball vs Carson Middle School (Home)",
+   "venue": "Alder Creek Middle School",
+   "sources": [
+    "Alder Creek Middle School"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-07T23:00:00+00:00",
+   "endsAt": "2026-12-08T01:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "sports",
+    "schools"
+   ],
+   "after": [
+    "sports",
+    "schools"
+   ],
+   "why": null
+  },
+  {
+   "id": "627cc753-a94f-4e4e-95ff-d0207857058a",
+   "title": "3D Printer Certification",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-07T23:30:00+00:00",
+   "endsAt": "2026-12-08T00:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "learning"
+   ],
+   "after": [
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "2be17678-41a7-4cd8-87c8-3db0e248b9ad",
+   "title": "Youth Basketball Clinics: Session 1: 1st - 8th Grades Youth Basketball Clinic",
+   "venue": "North Tahoe High School",
+   "sources": [
+    "Tahoe City PUD programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-08T00:30:00+00:00",
+   "endsAt": "2026-12-08T01:45:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "4a1d4747-0d91-4ba0-955a-ff3a19d6a6c2",
+   "title": "Paint & Sip",
+   "venue": "FiftyFifty Brewing Co.",
+   "sources": [
+    "FiftyFifty Brewing"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-08T01:00:00+00:00",
+   "endsAt": "2026-12-08T03:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [
+    "food-drink"
+   ],
+   "why": "title_kw"
+  },
+  {
+   "id": "827e6d79-cac8-47b8-8fe3-637f981c40c5",
+   "title": "Family Story Time",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "all_ages",
+   "startsAt": "2026-12-08T18:30:00+00:00",
+   "endsAt": "2026-12-08T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "community",
+    "learning"
+   ],
+   "after": [
+    "kids",
+    "community",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "556fe760-17f1-4011-9fbb-db8f04169258",
+   "title": "Preschool Storytime at the Kings Beach Library",
+   "venue": "Kings Beach Library",
+   "sources": [
+    "Kings Beach Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-08T18:30:00+00:00",
+   "endsAt": "2026-12-08T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "2aa61d56-de67-406e-8699-87d02ee88d81",
+   "title": "Book a Librarian",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-08T19:00:00+00:00",
+   "endsAt": "2026-12-09T00:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "learning"
+   ],
+   "after": [
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "adaf2370-1e87-462e-9325-80a7c0458be0",
+   "title": "Builders Club at the Tahoe City Library",
+   "venue": "Tahoe City Library",
+   "sources": [
+    "Tahoe City Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-08T22:30:00+00:00",
+   "endsAt": "2026-12-08T23:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "fb8c3e0e-5e41-4040-8830-ab85588c8dbe",
+   "title": "Tween Craft: Upcycled Sweaters Mittens or Hats",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-09T00:00:00+00:00",
+   "endsAt": "2026-12-09T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "arts"
+   ],
+   "after": [
+    "kids",
+    "arts"
+   ],
+   "why": null
+  },
+  {
+   "id": "d022d225-d5a2-4461-ac7f-31adc2723211",
+   "title": "English Conversation Group",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-09T01:00:00+00:00",
+   "endsAt": "2026-12-09T02:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "df2483f3-6ed0-4e48-958f-39756c6faa61",
+   "title": "Fireside Hush Hour",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-09T02:00:00+00:00",
+   "endsAt": "2026-12-09T03:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "community"
+   ],
+   "after": [
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "763fe0c9-164b-486c-90c6-7c88fd8fe04c",
+   "title": "Trivia, Tacos + Tequila Tuesdays",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-09T03:00:00+00:00",
+   "endsAt": "2026-12-09T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "title_kw"
+  },
+  {
+   "id": "1a3f8b66-f564-436b-962f-b43a37f4c4b3",
+   "title": "All Schools Minimum Day",
+   "venue": "Tahoe Truckee Unified School District",
+   "sources": [
+    "Tahoe Truckee Unified School District"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-09T08:00:00+00:00",
+   "endsAt": "2026-12-10T08:00:00+00:00",
+   "allDay": true,
+   "startDate": "2026-12-09",
+   "endDate": "2026-12-10",
+   "before": [
+    "schools"
+   ],
+   "after": [
+    "schools"
+   ],
+   "why": null
+  },
+  {
+   "id": "675a5fc7-66fe-4592-aeb8-c8687521fa7e",
+   "title": "Small Wonder Wednesday",
+   "venue": "The Discovery",
+   "sources": [
+    "The Discovery (Reno)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-09T17:00:00+00:00",
+   "endsAt": "2026-12-09T18:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "b68f8779-3a8c-4d10-87cb-24c8189bef13",
+   "title": "Baby Lapsit at the Kings Beach Library",
+   "venue": "Kings Beach Library",
+   "sources": [
+    "Kings Beach Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-09T18:30:00+00:00",
+   "endsAt": "2026-12-09T19:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "d175e77e-de00-4b63-bba2-6568b4348b18",
+   "title": "GES | Kids Korner: GES TK/K Block | Minimum Day | Dec 9th",
+   "venue": "Truckee-Donner Recreation Park District",
+   "sources": [
+    "Truckee Donner Recreation & Park District programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-09T20:30:00+00:00",
+   "endsAt": "2026-12-10T01:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "2b5aa75d-0b72-41ff-ac55-95cb9e404f55",
+   "title": "CAC | Kids Korner: Creation Station | Minimum Day | December 9th",
+   "venue": "Community Arts Center",
+   "sources": [
+    "Truckee Donner Recreation & Park District programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-09T21:30:00+00:00",
+   "endsAt": "2026-12-10T01:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "d00debeb-29f0-49d0-839c-fed0e7eb43c9",
+   "title": "Homework Help",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-09T23:00:00+00:00",
+   "endsAt": "2026-12-10T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "7400e38f-d543-4abf-9d98-fae407245a00",
+   "title": "Sea Glass Ornaments at the Tahoe City Library",
+   "venue": "Tahoe City Library",
+   "sources": [
+    "Tahoe City Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-09T23:00:00+00:00",
+   "endsAt": "2026-12-10T00:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "da7eb75f-58e1-446d-8c07-02278fac11e3",
+   "title": "Craft at the Library: Create a Reindeer with Cardboard",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-10T00:00:00+00:00",
+   "endsAt": "2026-12-10T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "arts"
+   ],
+   "after": [
+    "kids",
+    "arts"
+   ],
+   "why": null
+  },
+  {
+   "id": "fbf59350-21fc-49d1-9e57-5cb6911cd120",
+   "title": "Hans Baumann Youth Hockey League | Winter (8-10 yr.)",
+   "venue": "Truckee River Regional Park",
+   "sources": [
+    "Truckee Donner Recreation & Park District programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-10T00:00:00+00:00",
+   "endsAt": "2026-12-10T02:45:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "4dfb7956-5fb3-4ac4-b654-e63abd04c59c",
+   "title": "Holiday Party with Santa",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-10T00:00:00+00:00",
+   "endsAt": "2026-12-10T01:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "arts",
+    "community",
+    "nightlife",
+    "holiday"
+   ],
+   "after": [
+    "kids",
+    "arts",
+    "community",
+    "nightlife",
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "2588cb4a-ac5d-4ab7-bc42-3b1d61a4c0db",
+   "title": "Nevada City Victorian Christmas",
+   "venue": "Downtown Nevada City",
+   "sources": [
+    "Nevada City Victorian Christmas (Nevada City Chamber)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-10T01:00:00+00:00",
+   "endsAt": "2026-12-10T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "community",
+    "holiday"
+   ],
+   "after": [
+    "family",
+    "community",
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "f1b700f1-b13f-4b02-b428-ef51d31cc519",
+   "title": "Boots 'n' Besties Line Dance Nights at Alibi",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)",
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "21_plus",
+   "startsAt": "2026-12-10T04:00:00+00:00",
+   "endsAt": "2026-12-10T06:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "arts",
+    "nightlife"
+   ],
+   "after": [
+    "arts",
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "15b29689-3779-4a0f-b620-09b0d2584833",
+   "title": "The Fretliners",
+   "venue": "Crystal Bay Casino Red Room",
+   "sources": [
+    "Crystal Bay Casino"
+   ],
+   "age": "21_plus",
+   "startsAt": "2026-12-10T04:00:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "nightlife"
+   ],
+   "after": [
+    "music",
+    "nightlife"
+   ],
+   "why": null
+  },
+  {
+   "id": "c6d1b9c8-9200-462c-a691-59f626003cc1",
+   "title": "Preschool Storytime",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-10T18:30:00+00:00",
+   "endsAt": "2026-12-10T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "5abcc3d6-9ea9-4a72-87b0-0f62680bf443",
+   "title": "Preschool Storytime at the Tahoe City Library",
+   "venue": "Tahoe City Library",
+   "sources": [
+    "Tahoe City Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-10T18:30:00+00:00",
+   "endsAt": "2026-12-10T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "1e958b46-dee5-4d15-9834-6b406be34e1f",
+   "title": "Model Railroad",
+   "venue": "Truckee Community Recreation Center",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-10T23:00:00+00:00",
+   "endsAt": "2026-12-11T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "156e2b44-cfb3-45e0-8d3d-ce430bbae6c5",
+   "title": "Hans Baumann Youth Hockey League | Winter (11-14 yr.)",
+   "venue": "Truckee River Regional Park",
+   "sources": [
+    "Truckee Donner Recreation & Park District programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-11T00:00:00+00:00",
+   "endsAt": "2026-12-11T02:45:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "3526b698-12cf-4329-938a-92686ad6d74c",
+   "title": "Holiday Block Party at NonProfit Row",
+   "venue": "Nonprofit Row, Truckee Tahoe Airport",
+   "sources": [
+    "Holiday Block Party at Nonprofit Row",
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-11T00:30:00+00:00",
+   "endsAt": "2026-12-11T04:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "community",
+    "markets",
+    "nightlife",
+    "holiday"
+   ],
+   "after": [
+    "family",
+    "community",
+    "markets",
+    "nightlife",
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "5e31379d-3b10-4090-9d3c-728d88bebdfd",
+   "title": "Backcountry Film Festival",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-11T02:00:00+00:00",
+   "endsAt": "2026-12-11T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "arts"
+   ],
+   "after": [
+    "arts"
+   ],
+   "why": null
+  },
+  {
+   "id": "236a7268-4743-4767-8e53-39478b445301",
+   "title": "Open Mic at Cottonwood Restaurant",
+   "venue": "Cottonwood Restaurant & Bar 10142 Rue Hilltop",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-11T02:00:00+00:00",
+   "endsAt": "2026-12-11T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "9c374a87-4cb9-439a-a4e9-ffafb44cbb39",
+   "title": "Tangled Roots Open Mic & Reading Series",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-11T02:00:00+00:00",
+   "endsAt": "2026-12-11T03:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "500e2d91-0477-4409-9756-21c6cc106efc",
+   "title": "Tangled Roots Poetry Open Mic at Alibi",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-11T02:00:00+00:00",
+   "endsAt": "2026-12-11T03:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "12a5ef8a-c04e-49c4-a8ad-08b49ea39395",
+   "title": "Science Distilled: Dark Skies & Distant Galaxies",
+   "venue": "The Discovery",
+   "sources": [
+    "The Discovery (Reno)"
+   ],
+   "age": "18_plus",
+   "startsAt": "2026-12-11T03:00:00+00:00",
+   "endsAt": "2026-12-11T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "outdoors"
+   ],
+   "after": [
+    "outdoors"
+   ],
+   "why": null
+  },
+  {
+   "id": "cb105756-1dee-45c2-ab95-e364d3e98538",
+   "title": "Thursday Trivia at National",
+   "venue": "Tahoe National Brewing Co.",
+   "sources": [
+    "Tahoe National Brewing"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-11T03:00:00+00:00",
+   "endsAt": "2026-12-11T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "title_kw"
+  },
+  {
+   "id": "f361bb9e-c24f-4ac9-861e-edbbe551505d",
+   "title": "Rustler's Moon",
+   "venue": "Bar of America",
+   "sources": [
+    "Bar of America"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-11T04:00:00+00:00",
+   "endsAt": "2026-12-11T07:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "fafab35b-9823-40ef-b0f0-7205f564a89f",
+   "title": "Holly Jolly Strolls",
+   "venue": "Tahoe City",
+   "sources": [
+    "Tahoe City Downtown Association"
+   ],
+   "age": "18_plus",
+   "startsAt": "2026-12-11T08:00:00+00:00",
+   "endsAt": "2026-12-12T08:00:00+00:00",
+   "allDay": true,
+   "startDate": "2026-12-11",
+   "endDate": "2026-12-12",
+   "before": [
+    "community"
+   ],
+   "after": [
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "2637c487-2fa0-4d0e-bdde-e72be1b22917",
+   "title": "Baby Lapsit at the Tahoe City Library",
+   "venue": "Tahoe City Library",
+   "sources": [
+    "Tahoe City Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-11T18:30:00+00:00",
+   "endsAt": "2026-12-11T19:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "1ea3218f-4e78-4046-9874-5e787d76410b",
+   "title": "Book a Librarian",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-11T19:00:00+00:00",
+   "endsAt": "2026-12-12T00:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "learning"
+   ],
+   "after": [
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "b03a02c2-507b-4806-89bb-16bca4a7f727",
+   "title": "Snowplay Opening Day",
+   "venue": "Snowplay",
+   "sources": [
+    "Tahoe Donner"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-11T20:15:00+00:00",
+   "endsAt": "2026-12-12T00:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family"
+   ],
+   "after": [
+    "family"
+   ],
+   "why": null
+  },
+  {
+   "id": "a0cf4e59-be5b-42c0-a634-3aafa945a25a",
+   "title": "3D Printer Certification",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-11T23:30:00+00:00",
+   "endsAt": "2026-12-12T00:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "learning"
+   ],
+   "after": [
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "7162cdd0-7285-41cc-8138-997ce5e73117",
+   "title": "Lego/Duplo Club",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "all_ages",
+   "startsAt": "2026-12-12T00:00:00+00:00",
+   "endsAt": "2026-12-12T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "learning"
+   ],
+   "after": [
+    "kids",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "60808001-3a34-4fa9-b18b-a0b26b6fa40d",
+   "title": "Festive Fridays Downtown",
+   "venue": "Downtown Truckee",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-12T01:00:00+00:00",
+   "endsAt": "2026-12-12T03:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "5f5b443c-f9b0-48fb-8374-9827ade5d1af",
+   "title": "Friday Night Music: Duo Dinimico",
+   "venue": "FiftyFifty Brewing Co.",
+   "sources": [
+    "FiftyFifty Brewing"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-12T02:00:00+00:00",
+   "endsAt": "2026-12-12T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "nightlife"
+   ],
+   "after": [
+    "music",
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "4b6b9a7f-93f3-4a97-9c86-e79b3b134b93",
+   "title": "Victor Wooten & The Wooten Brothers (SEATED SHOW)",
+   "venue": "Crystal Bay Casino Red Room",
+   "sources": [
+    "Crystal Bay Casino"
+   ],
+   "age": "21_plus",
+   "startsAt": "2026-12-12T04:00:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "nightlife"
+   ],
+   "after": [
+    "music",
+    "nightlife"
+   ],
+   "why": null
+  },
+  {
+   "id": "4f0e20c7-edb6-425a-bed6-549b8a98dbc6",
+   "title": "Country Fridays",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-12T05:00:00+00:00",
+   "endsAt": "2026-12-12T07:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "7462a699-3abe-4263-b576-5063a7d6f8b2",
+   "title": "Wild Ginger",
+   "venue": "Bar of America",
+   "sources": [
+    "Bar of America"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-12T05:00:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "c138b1ea-5bc4-40cd-be79-21c522dbc16b",
+   "title": "EAA Chapter 1073 Pancake Breakfast",
+   "venue": "Truckee Tahoe Airport",
+   "sources": [
+    "EAA Chapter 1073 Pancake Breakfast"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-12T16:00:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "outdoors",
+    "family",
+    "kids",
+    "learning"
+   ],
+   "after": [
+    "outdoors",
+    "family",
+    "kids",
+    "learning",
+    "food-drink"
+   ],
+   "why": "title_kw"
+  },
+  {
+   "id": "b5ba00c6-76c9-4aeb-aa3c-a3b4a8d447c3",
+   "title": "AI Day at The Discovery",
+   "venue": "The Discovery",
+   "sources": [
+    "The Discovery (Reno)"
+   ],
+   "age": "all_ages",
+   "startsAt": "2026-12-12T18:00:00+00:00",
+   "endsAt": "2026-12-13T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "learning"
+   ],
+   "after": [
+    "family",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "a9d40172-ce7d-4562-9466-24abf7a483c9",
+   "title": "Craft Club at the Kings Beach Library",
+   "venue": "Kings Beach Library",
+   "sources": [
+    "Kings Beach Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-12T22:00:00+00:00",
+   "endsAt": "2026-12-12T23:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "arts"
+   ],
+   "after": [
+    "arts"
+   ],
+   "why": null
+  },
+  {
+   "id": "6e58b993-3930-4609-8065-973fb45bc431",
+   "title": "DJ Joolz + Loft Bar Deck Party",
+   "venue": "Diamond Peak Ski Resort",
+   "sources": [
+    "Diamond Peak"
+   ],
+   "age": "21_plus",
+   "startsAt": "2026-12-12T22:00:00+00:00",
+   "endsAt": "2026-12-13T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "nightlife"
+   ],
+   "after": [
+    "music",
+    "nightlife"
+   ],
+   "why": null
+  },
+  {
+   "id": "8a7aafa1-4919-4a3b-b845-118b5eeab33e",
+   "title": "Handel's Messiah - Everline Resort",
+   "venue": null,
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-12T23:00:00+00:00",
+   "endsAt": "2026-12-13T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "09d896b2-c1f9-45b7-8ca0-d1c5ea851f6e",
+   "title": "Truckee Tahoe Community Chorus Holiday Concert - Ring in the Season!",
+   "venue": "Truckee High School Theater",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-13T00:00:00+00:00",
+   "endsAt": "2026-12-13T02:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "holiday"
+   ],
+   "after": [
+    "music",
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "496474b4-1c4a-4f2b-8001-dc65d7b9caa6",
+   "title": "Ski Tuning Series - Edge Clinic",
+   "venue": "Start Haus",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-13T02:00:00+00:00",
+   "endsAt": "2026-12-13T03:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "outdoors"
+   ],
+   "after": [
+    "outdoors"
+   ],
+   "why": null
+  },
+  {
+   "id": "af8e9785-e3da-4e16-9194-7f909e100a4b",
+   "title": "Pajama Storytime for Families at the Kings Beach Library",
+   "venue": "Kings Beach Library",
+   "sources": [
+    "Kings Beach Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-13T02:30:00+00:00",
+   "endsAt": "2026-12-13T03:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family"
+   ],
+   "after": [
+    "family"
+   ],
+   "why": null
+  },
+  {
+   "id": "71cfb952-678b-459a-943d-4c071b78a29f",
+   "title": "Dead Winter Carpenters w/ Special Guest: The Alex Lucero Band",
+   "venue": "Crystal Bay Casino Red Room",
+   "sources": [
+    "Crystal Bay Casino"
+   ],
+   "age": "21_plus",
+   "startsAt": "2026-12-13T04:00:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music"
+   ],
+   "why": null
+  },
+  {
+   "id": "8f51a7a4-e9ef-457c-bdb8-b1c0f47c4046",
+   "title": "Wild Ginger",
+   "venue": "Bar of America",
+   "sources": [
+    "Bar of America"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-13T05:00:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "62653aa7-8025-4786-8169-ed1021deb487",
+   "title": "XC Skill Clinic – Skate Skiing: “Happy Feet”",
+   "venue": "Alder Creek Adventure Center",
+   "sources": [
+    "Tahoe Donner"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-13T17:00:00+00:00",
+   "endsAt": "2026-12-13T18:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "outdoors"
+   ],
+   "after": [
+    "outdoors"
+   ],
+   "why": null
+  },
+  {
+   "id": "97b808e0-486a-4641-b900-d3b52a5c5e3e",
+   "title": "Hut...Hut...BRUNCH!",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-13T18:00:00+00:00",
+   "endsAt": "2026-12-13T23:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "food-drink"
+   ],
+   "after": [
+    "food-drink"
+   ],
+   "why": null
+  },
+  {
+   "id": "e37af186-f4e9-422e-85e3-0103b0775537",
+   "title": "Nevada City Victorian Christmas",
+   "venue": "Downtown Nevada City",
+   "sources": [
+    "Nevada City Victorian Christmas (Nevada City Chamber)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-13T21:30:00+00:00",
+   "endsAt": "2026-12-14T02:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "community",
+    "holiday"
+   ],
+   "after": [
+    "family",
+    "community",
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "c1d87fcd-ccbb-4132-a455-c41d4e699231",
+   "title": "Bluegrass Sundays",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-14T02:00:00+00:00",
+   "endsAt": "2026-12-14T04:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "e6c0dc18-b1e9-4b4c-bae7-d098cc0340b5",
+   "title": "Handel's Messiah - TOCCATA Tahoe Symphony Orchestra & Chorus in Truckee",
+   "venue": "Truckee High School Theater",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-15T02:30:00+00:00",
+   "endsAt": "2026-12-15T04:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music"
+   ],
+   "why": null
+  },
+  {
+   "id": "e39f7a3e-002f-4b11-b27a-321f7740795b",
+   "title": "Family Story Time",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "all_ages",
+   "startsAt": "2026-12-15T18:30:00+00:00",
+   "endsAt": "2026-12-15T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "community",
+    "learning"
+   ],
+   "after": [
+    "kids",
+    "community",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "1ee92e94-0836-4712-8d21-5d8573dc4c72",
+   "title": "Preschool Storytime at the Kings Beach Library",
+   "venue": "Kings Beach Library",
+   "sources": [
+    "Kings Beach Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-15T18:30:00+00:00",
+   "endsAt": "2026-12-15T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "244f1242-fdea-4e16-9993-8139b65cd740",
+   "title": "Book a Librarian",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-15T19:00:00+00:00",
+   "endsAt": "2026-12-16T00:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "learning"
+   ],
+   "after": [
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "b6860ef1-b5ad-4207-88f4-5d89262248ec",
+   "title": "Just Books Book Club",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-15T21:00:00+00:00",
+   "endsAt": "2026-12-15T22:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "9274c73d-43cf-4314-9682-639b36f75a5d",
+   "title": "ACMS Winter Concert, Cafetorium",
+   "venue": "Alder Creek Middle School",
+   "sources": [
+    "Alder Creek Middle School"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-15T23:00:00+00:00",
+   "endsAt": "2026-12-16T04:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "arts",
+    "schools"
+   ],
+   "after": [
+    "music",
+    "arts",
+    "schools"
+   ],
+   "why": null
+  },
+  {
+   "id": "220e37b2-ed9a-47ac-9ebb-f8e28903df5f",
+   "title": "English Conversation Group",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-16T01:00:00+00:00",
+   "endsAt": "2026-12-16T02:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "70f25de3-7126-415c-a3c9-f6afc376b0ac",
+   "title": "Fireside Hush Hour",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-16T02:00:00+00:00",
+   "endsAt": "2026-12-16T03:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "community"
+   ],
+   "after": [
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "bfd97233-e386-420a-9b5f-38f65300e3a4",
+   "title": "Planning Commission Meeting - Town of Truckee",
+   "venue": null,
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-16T02:00:00+00:00",
+   "endsAt": "2026-12-16T06:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "687ed3c9-369c-49d1-806a-9b95a037565f",
+   "title": "Truckee Trivia Tuesdays",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-16T02:00:00+00:00",
+   "endsAt": "2026-12-16T04:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "title_kw"
+  },
+  {
+   "id": "f98d3a9a-03cb-40fc-a42b-bfaa9c8ee5a7",
+   "title": "Trivia, Tacos + Tequila Tuesdays",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-16T03:00:00+00:00",
+   "endsAt": "2026-12-16T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "title_kw"
+  },
+  {
+   "id": "4f879ddc-9eae-4f4b-b305-cbe0dc106de2",
+   "title": "Small Wonder Wednesday",
+   "venue": "The Discovery",
+   "sources": [
+    "The Discovery (Reno)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-16T17:00:00+00:00",
+   "endsAt": "2026-12-16T18:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "2cc966e2-3f35-4a7e-81a4-a37f2a6f962d",
+   "title": "Truckee Chamber Government Action Committee Meeting",
+   "venue": "Truckee Town Hall Trout Creek Room",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-16T18:00:00+00:00",
+   "endsAt": "2026-12-16T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "f169273f-968b-4b84-a347-83bbfbff452c",
+   "title": "Baby Lapsit at the Kings Beach Library",
+   "venue": "Kings Beach Library",
+   "sources": [
+    "Kings Beach Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-16T18:30:00+00:00",
+   "endsAt": "2026-12-16T19:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "12810de9-6b42-44ba-8c06-73cf4586cb8d",
+   "title": "Book Club at the Tahoe City Library",
+   "venue": "Tahoe City Library",
+   "sources": [
+    "Tahoe City Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-16T22:00:00+00:00",
+   "endsAt": "2026-12-16T23:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "533fe090-77a1-4497-afe2-4e6603937024",
+   "title": "Homework Help",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-16T23:00:00+00:00",
+   "endsAt": "2026-12-17T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "aa2e11c3-5552-4274-bbd4-0573134b806f",
+   "title": "Wind-Down Wednesday: Sea Glass Trees",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-16T23:00:00+00:00",
+   "endsAt": "2026-12-17T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "arts",
+    "community"
+   ],
+   "after": [
+    "arts",
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "8f762b97-779c-4bf5-9344-6dabf2ce9988",
+   "title": "Lawyer in the Library- Truckee",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-16T23:30:00+00:00",
+   "endsAt": "2026-12-17T00:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "96b6bc42-1243-4122-8371-dd0431a13732",
+   "title": "Craft at the Library: Decorate a Craft Foam Gingerbread Person",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-17T00:00:00+00:00",
+   "endsAt": "2026-12-17T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "arts"
+   ],
+   "after": [
+    "kids",
+    "arts"
+   ],
+   "why": null
+  },
+  {
+   "id": "ac6f7ebd-67bb-4c7c-9607-b275f093da8e",
+   "title": "Paws 2 Read",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "all_ages",
+   "startsAt": "2026-12-17T00:00:00+00:00",
+   "endsAt": "2026-12-17T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "dc297055-7989-43a3-a988-84593841eeb8",
+   "title": "Open Build: Winter Ornaments",
+   "venue": "The Discovery",
+   "sources": [
+    "The Discovery (Reno)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-17T00:30:00+00:00",
+   "endsAt": "2026-12-17T03:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "learning"
+   ],
+   "after": [
+    "family",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "02b974e7-c5ac-4ce8-9bb9-3f846a7887fc",
+   "title": "Nevada City Victorian Christmas",
+   "venue": "Downtown Nevada City",
+   "sources": [
+    "Nevada City Victorian Christmas (Nevada City Chamber)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-17T01:00:00+00:00",
+   "endsAt": "2026-12-17T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "community",
+    "holiday"
+   ],
+   "after": [
+    "family",
+    "community",
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "aa767713-a156-4d2b-a9fe-ea4a87bfc361",
+   "title": "FuturePreneurs Club Monthly Meetup",
+   "venue": "Lift Workspace",
+   "sources": [
+    "FuturePreneurs Club Monthly Meetup"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-17T01:30:00+00:00",
+   "endsAt": "2026-12-17T02:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "community",
+    "learning"
+   ],
+   "after": [
+    "community",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "b21a7d0a-8a70-46bf-9072-92c3e9fe0289",
+   "title": "The Rescue - Avalanche Education Series w/ Tahoe Mountain Sports",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)",
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-17T02:00:00+00:00",
+   "endsAt": "2026-12-17T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "7d2a2e67-96b6-4cd4-b4c5-0672b0170e4b",
+   "title": "Family Story Time",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "all_ages",
+   "startsAt": "2026-12-17T18:30:00+00:00",
+   "endsAt": "2026-12-17T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "community"
+   ],
+   "after": [
+    "kids",
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "831f89a4-60db-48ae-9f4a-0f6c2f10ac05",
+   "title": "Preschool Storytime",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-17T18:30:00+00:00",
+   "endsAt": "2026-12-17T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "58d09127-4410-4227-adec-5bb09327ad69",
+   "title": "Preschool Storytime at the Tahoe City Library",
+   "venue": "Tahoe City Library",
+   "sources": [
+    "Tahoe City Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-17T18:30:00+00:00",
+   "endsAt": "2026-12-17T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "c798347d-9fc2-48ef-9eda-110e2df6d491",
+   "title": "Book Page Pinecones at the Tahoe City Library",
+   "venue": "Tahoe City Library",
+   "sources": [
+    "Tahoe City Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-17T23:00:00+00:00",
+   "endsAt": "2026-12-18T00:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "f747d6ac-cfb7-4fbf-b388-97bab8c7ba79",
+   "title": "Model Railroad",
+   "venue": "Truckee Community Recreation Center",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-17T23:00:00+00:00",
+   "endsAt": "2026-12-18T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "2059da51-cac2-4319-a8cc-f686928ff0b6",
+   "title": "Never Felt Better",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-17T23:00:00+00:00",
+   "endsAt": "2026-12-18T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "arts",
+    "community"
+   ],
+   "after": [
+    "arts",
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "e6a1ba68-2ae3-45a9-8449-630a8305d959",
+   "title": "TDXC Sip, Shop + Swap Holiday Event",
+   "venue": "Alder Creek Adventure Center",
+   "sources": [
+    "Tahoe Donner"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-18T01:00:00+00:00",
+   "endsAt": "2026-12-18T03:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "holiday"
+   ],
+   "after": [
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "5a1b3f65-8960-4f86-ba65-deb7fd578144",
+   "title": "Open Mic at Cottonwood Restaurant",
+   "venue": "Cottonwood Restaurant & Bar 10142 Rue Hilltop",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-18T02:00:00+00:00",
+   "endsAt": "2026-12-18T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "3605988d-1bba-4874-a357-3499d6245309",
+   "title": "Winter Band Concert",
+   "venue": "North Tahoe School",
+   "sources": [
+    "North Tahoe School"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-18T02:00:00+00:00",
+   "endsAt": "2026-12-18T04:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "arts",
+    "schools"
+   ],
+   "after": [
+    "music",
+    "arts",
+    "schools"
+   ],
+   "why": null
+  },
+  {
+   "id": "142db42e-82cd-4bf4-99fb-c41df5aca735",
+   "title": "Winter Concert",
+   "venue": "North Tahoe High School",
+   "sources": [
+    "North Tahoe High School"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-18T02:00:00+00:00",
+   "endsAt": "2026-12-18T05:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "arts",
+    "schools"
+   ],
+   "after": [
+    "music",
+    "arts",
+    "schools"
+   ],
+   "why": null
+  },
+  {
+   "id": "afa7d2ec-eb93-4c89-86dc-ffc3a57da5fd",
+   "title": "Thursday Trivia at National",
+   "venue": "Tahoe National Brewing Co.",
+   "sources": [
+    "Tahoe National Brewing"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-18T03:00:00+00:00",
+   "endsAt": "2026-12-18T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "title_kw"
+  },
+  {
+   "id": "fdf3dd76-6a35-40ec-895e-06431f69efe2",
+   "title": "Rustler's Moon",
+   "venue": "Bar of America",
+   "sources": [
+    "Bar of America"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-18T04:00:00+00:00",
+   "endsAt": "2026-12-18T07:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "e6d1ef60-1213-4a0c-8bfd-1094282e3cba",
+   "title": "Holly Jolly Strolls",
+   "venue": "Tahoe City",
+   "sources": [
+    "Tahoe City Downtown Association"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-18T08:00:00+00:00",
+   "endsAt": "2026-12-19T08:00:00+00:00",
+   "allDay": true,
+   "startDate": "2026-12-18",
+   "endDate": "2026-12-19",
+   "before": [
+    "community"
+   ],
+   "after": [
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "de010911-3a12-4614-a988-e86c6ce0bb2a",
+   "title": "December 18, 2026 Regular Board Meeting",
+   "venue": "Tahoe Donner Northwoods Clubhouse",
+   "sources": [
+    "Tahoe Donner"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-18T17:00:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "9724232f-f5c9-43c5-8b6e-7bed2156f40d",
+   "title": "Baby Lapsit at the Tahoe City Library",
+   "venue": "Tahoe City Library",
+   "sources": [
+    "Tahoe City Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-18T18:30:00+00:00",
+   "endsAt": "2026-12-18T19:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "bbc8dd31-1c6c-46ae-9d87-e5cad3a2b376",
+   "title": "Book a Librarian",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-18T19:00:00+00:00",
+   "endsAt": "2026-12-19T00:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "learning"
+   ],
+   "after": [
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "b33a5fa2-6eaf-4a0c-9247-31978328e01c",
+   "title": "Lego/Duplo Club",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "all_ages",
+   "startsAt": "2026-12-19T00:00:00+00:00",
+   "endsAt": "2026-12-19T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "learning"
+   ],
+   "after": [
+    "kids",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "10918552-0a0a-4b16-b475-18cd81ecb135",
+   "title": "Festive Fridays Downtown",
+   "venue": "Downtown Truckee",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-19T01:00:00+00:00",
+   "endsAt": "2026-12-19T03:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "565c41bd-8a4d-4709-bb92-7355fd0cf0c7",
+   "title": "Friday Night Music: Taylor Carlton",
+   "venue": "FiftyFifty Brewing Co.",
+   "sources": [
+    "FiftyFifty Brewing"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-19T02:00:00+00:00",
+   "endsAt": "2026-12-19T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "nightlife"
+   ],
+   "after": [
+    "music",
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "456af6f2-8bfc-474c-86a5-2de75bb7bf2c",
+   "title": "Friday Night Music at Cottonwood Restaurant",
+   "venue": "Cottonwood Bar & Restaurant",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-19T02:30:00+00:00",
+   "endsAt": "2026-12-19T04:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "nightlife"
+   ],
+   "after": [
+    "music",
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "3408fa5e-f3ca-42c0-9d97-3c0fa3f71173",
+   "title": "Country Fridays",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-19T03:00:00+00:00",
+   "endsAt": "2026-12-19T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "7193c749-ab22-436d-b719-7272dadc2577",
+   "title": "Next Up: Stand Up Comedy Show",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-19T04:00:00+00:00",
+   "endsAt": "2026-12-19T06:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "ec9a493b-3da4-49f3-a96e-cbb7aadec164",
+   "title": "Full Blast",
+   "venue": "Bar of America",
+   "sources": [
+    "Bar of America"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-19T05:00:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "7cf12d09-2b7a-4603-8454-38ba24bf4beb",
+   "title": "Builders Club at the Kings Beach Library",
+   "venue": "Kings Beach Library",
+   "sources": [
+    "Kings Beach Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-19T18:00:00+00:00",
+   "endsAt": "2026-12-19T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "230b4861-698f-42e8-80ec-b584c4226efb",
+   "title": "Open Build: Winter Ornaments",
+   "venue": "The Discovery",
+   "sources": [
+    "The Discovery (Reno)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-19T18:30:00+00:00",
+   "endsAt": "2026-12-20T00:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "learning"
+   ],
+   "after": [
+    "family",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "bfb94159-7293-4bb8-ba61-24c938b8489c",
+   "title": "Full Blast",
+   "venue": "Bar of America",
+   "sources": [
+    "Bar of America"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-20T05:00:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "4261b0c1-7512-4755-8178-8c6b5de8530e",
+   "title": "Hut...Hut...BRUNCH!",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-20T18:00:00+00:00",
+   "endsAt": "2026-12-20T23:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "food-drink"
+   ],
+   "after": [
+    "food-drink"
+   ],
+   "why": null
+  },
+  {
+   "id": "23058a4d-2d24-4480-afd6-be18d3d8e482",
+   "title": "Open Build: Winter Ornaments",
+   "venue": "The Discovery",
+   "sources": [
+    "The Discovery (Reno)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-20T18:30:00+00:00",
+   "endsAt": "2026-12-21T00:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "learning"
+   ],
+   "after": [
+    "family",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "5a9f4dc7-60ae-4824-a034-41b227aea741",
+   "title": "Nevada City Victorian Christmas",
+   "venue": "Downtown Nevada City",
+   "sources": [
+    "Nevada City Victorian Christmas (Nevada City Chamber)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-20T21:30:00+00:00",
+   "endsAt": "2026-12-21T02:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "community",
+    "holiday"
+   ],
+   "after": [
+    "family",
+    "community",
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "7146128b-1e1d-45de-9d75-4893944b9109",
+   "title": "Winter Speaker Night: U.S. XC Skiing: Where We Are Now + What’s Ahead",
+   "venue": "Alder Creek Adventure Center",
+   "sources": [
+    "Tahoe Donner"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-21T01:00:00+00:00",
+   "endsAt": "2026-12-21T03:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "outdoors",
+    "nightlife"
+   ],
+   "after": [
+    "outdoors",
+    "nightlife"
+   ],
+   "why": null
+  },
+  {
+   "id": "5659ba90-b847-4b6e-bf14-e1ca0edbaf73",
+   "title": "Bluegrass Sundays",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-21T02:00:00+00:00",
+   "endsAt": "2026-12-21T04:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "b32b935b-b0ec-4f65-90d0-94eaffe1d001",
+   "title": "Winter Break",
+   "venue": "Tahoe Truckee Unified School District",
+   "sources": [
+    "Tahoe Truckee Unified School District"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-21T08:00:00+00:00",
+   "endsAt": "2027-01-02T08:00:00+00:00",
+   "allDay": true,
+   "startDate": "2026-12-21",
+   "endDate": "2027-01-02",
+   "before": [
+    "schools"
+   ],
+   "after": [
+    "schools"
+   ],
+   "why": null
+  },
+  {
+   "id": "79f444c1-271f-489e-bfbd-ed0ce449b0ce",
+   "title": "Winter Break Day Camp",
+   "venue": null,
+   "sources": [
+    "Incline Village GID"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-21T17:00:00+00:00",
+   "endsAt": "2026-12-31T00:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "4631b49d-64d0-4706-b3a2-45d6e1020963",
+   "title": "Integration Circle with Tahoe Psychedelic Society",
+   "venue": "The Alchemy Space",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-22T01:30:00+00:00",
+   "endsAt": "2026-12-22T03:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "8b3399bb-bb2f-4ace-af5a-7eec6ebcc4ac",
+   "title": "XC Skill Clinic – Skate Skiing: Early Season Fun, Skills + Drills",
+   "venue": "Alder Creek Adventure Center",
+   "sources": [
+    "Tahoe Donner"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-22T17:00:00+00:00",
+   "endsAt": "2026-12-22T18:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "outdoors"
+   ],
+   "after": [
+    "outdoors"
+   ],
+   "why": null
+  },
+  {
+   "id": "91901f1d-32f4-496c-bade-46324a6631e8",
+   "title": "Family Story Time",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "all_ages",
+   "startsAt": "2026-12-22T18:30:00+00:00",
+   "endsAt": "2026-12-22T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "community",
+    "learning"
+   ],
+   "after": [
+    "kids",
+    "community",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "ab5e0225-8a7e-40ab-bff7-33d2e5422e10",
+   "title": "Preschool Storytime at the Kings Beach Library",
+   "venue": "Kings Beach Library",
+   "sources": [
+    "Kings Beach Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-22T18:30:00+00:00",
+   "endsAt": "2026-12-22T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "5fd3f8e6-0162-4c28-ad93-948b75e94377",
+   "title": "Book a Librarian",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-22T19:00:00+00:00",
+   "endsAt": "2026-12-23T00:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "learning"
+   ],
+   "after": [
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "96b9a643-a195-4b81-8485-323f1a1733f2",
+   "title": "English Conversation Group",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-23T01:00:00+00:00",
+   "endsAt": "2026-12-23T02:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "484e752d-2add-4dda-b8f1-c5a97c0d8422",
+   "title": "Fireside Hush Hour",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-23T02:00:00+00:00",
+   "endsAt": "2026-12-23T03:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "community"
+   ],
+   "after": [
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "9b7fe1c5-715d-409d-8e85-f2d019bad4e6",
+   "title": "Truckee Trivia Tuesdays",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-23T02:00:00+00:00",
+   "endsAt": "2026-12-23T04:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "title_kw"
+  },
+  {
+   "id": "37cb2d8b-af54-4d2d-bedd-966108ac5010",
+   "title": "Trivia, Tacos + Tequila Tuesdays",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-23T03:00:00+00:00",
+   "endsAt": "2026-12-23T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "title_kw"
+  },
+  {
+   "id": "a84fbc6f-7f43-4677-ae2c-90b872b88f13",
+   "title": "CRC | Kids Korner and Camps: Winter Wonderland | Dec 21st - 31st",
+   "venue": "Truckee Community Recreation Center",
+   "sources": [
+    "Truckee Donner Recreation & Park District programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-23T16:00:00+00:00",
+   "endsAt": "2026-12-24T01:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "165451c0-209f-470a-9158-bdc2dad0387a",
+   "title": "Small Wonder Wednesday",
+   "venue": "The Discovery",
+   "sources": [
+    "The Discovery (Reno)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-23T17:00:00+00:00",
+   "endsAt": "2026-12-23T18:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "a1c99dc8-15ed-472c-9f9e-1e637a9b088e",
+   "title": "Baby Lapsit at the Kings Beach Library",
+   "venue": "Kings Beach Library",
+   "sources": [
+    "Kings Beach Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-23T18:30:00+00:00",
+   "endsAt": "2026-12-23T19:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "adc04e7e-2e16-48bf-9084-794bbc8a01ed",
+   "title": "Santa & Penguin Pete Visit Diamond Peak",
+   "venue": "Diamond Peak Ski Resort",
+   "sources": [
+    "Diamond Peak"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-24T08:00:00+00:00",
+   "endsAt": "2026-12-26T08:00:00+00:00",
+   "allDay": true,
+   "startDate": "2026-12-24",
+   "endDate": "2026-12-26",
+   "before": [
+    "holiday"
+   ],
+   "after": [
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "34f7ff6f-0c25-4c8b-be5a-6986f4115e87",
+   "title": "Family Story Time",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "all_ages",
+   "startsAt": "2026-12-24T18:30:00+00:00",
+   "endsAt": "2026-12-24T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "community"
+   ],
+   "after": [
+    "kids",
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "229e970f-f08e-447b-8d22-9e95decc1bb3",
+   "title": "Preschool Storytime",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-24T18:30:00+00:00",
+   "endsAt": "2026-12-24T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "f705b470-2f0e-48c5-8b9c-77e7bcc5d796",
+   "title": "Preschool Storytime at the Tahoe City Library",
+   "venue": "Tahoe City Library",
+   "sources": [
+    "Tahoe City Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-24T18:30:00+00:00",
+   "endsAt": "2026-12-24T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "c3e085f2-02c9-4f64-a639-687544b6abbc",
+   "title": "Christmas in Truckee (3 pm and 5 pm)",
+   "venue": "Truckee Railroad Station",
+   "sources": [
+    "Christmas in Truckee (Tahoe Church)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-24T23:00:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "community",
+    "holiday"
+   ],
+   "after": [
+    "family",
+    "community",
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "f33dd05c-4799-4f1c-9e9c-9fb2cdff3278",
+   "title": "Model Railroad",
+   "venue": "Truckee Community Recreation Center",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-24T23:00:00+00:00",
+   "endsAt": "2026-12-25T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "7d51e3d3-c2fc-475f-b5e8-cc0377bf12c9",
+   "title": "Open Mic at Cottonwood Restaurant",
+   "venue": "Cottonwood Restaurant & Bar 10142 Rue Hilltop",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-25T02:00:00+00:00",
+   "endsAt": "2026-12-25T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "0710295d-8576-4888-8cbb-ea381f8d1b07",
+   "title": "Rustler's Moon",
+   "venue": "Bar of America",
+   "sources": [
+    "Bar of America"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-25T04:00:00+00:00",
+   "endsAt": "2026-12-25T07:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "17f627d3-4436-4707-b4fd-b1f1c3a4ab34",
+   "title": "Holiday - Christmas",
+   "venue": "Tahoe Truckee Unified School District",
+   "sources": [
+    "Tahoe Truckee Unified School District"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-25T08:00:00+00:00",
+   "endsAt": "2026-12-26T08:00:00+00:00",
+   "allDay": true,
+   "startDate": "2026-12-25",
+   "endDate": "2026-12-26",
+   "before": [
+    "schools"
+   ],
+   "after": [
+    "schools"
+   ],
+   "why": null
+  },
+  {
+   "id": "b7fba7f1-5571-464f-9bf1-7f2f75edd88d",
+   "title": "Ski + Ride With Santa",
+   "venue": "Tahoe Donner Downhill Ski Resort",
+   "sources": [
+    "Tahoe Donner"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-25T19:30:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "outdoors",
+    "family",
+    "kids",
+    "holiday"
+   ],
+   "after": [
+    "outdoors",
+    "family",
+    "kids",
+    "holiday"
+   ],
+   "why": null
+  },
+  {
+   "id": "294c15bf-4732-4a47-bb18-aec19a6cbfc9",
+   "title": "Boots 'n' Besties Line Dance Nights at Alibi",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "21_plus",
+   "startsAt": "2026-12-26T04:00:00+00:00",
+   "endsAt": "2026-12-26T06:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "arts",
+    "nightlife"
+   ],
+   "after": [
+    "arts",
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "52af5830-1ce3-4c8c-a83c-a84f9535e29c",
+   "title": "Country Fridays",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-26T05:00:00+00:00",
+   "endsAt": "2026-12-26T07:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "64698522-fd84-48ce-8e8c-e74aaf90a210",
+   "title": "Winter Pull Toys",
+   "venue": "The Discovery",
+   "sources": [
+    "The Discovery (Reno)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-26T18:30:00+00:00",
+   "endsAt": "2026-12-27T00:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "learning"
+   ],
+   "after": [
+    "family",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "8080ed5b-54e6-48c2-bffc-182dbeade541",
+   "title": "Michael Tegio and Something Else",
+   "venue": "Bar of America",
+   "sources": [
+    "Bar of America"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-27T05:00:00+00:00",
+   "endsAt": "2026-12-27T06:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "56b3f247-fd8c-4260-bded-59047de6200c",
+   "title": "Hut...Hut...BRUNCH!",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-27T18:00:00+00:00",
+   "endsAt": "2026-12-27T23:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "food-drink"
+   ],
+   "after": [
+    "food-drink"
+   ],
+   "why": null
+  },
+  {
+   "id": "ba6c4583-2e72-4796-b6d0-5e816f5fece4",
+   "title": "Winter Pull Toys",
+   "venue": "The Discovery",
+   "sources": [
+    "The Discovery (Reno)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-27T18:30:00+00:00",
+   "endsAt": "2026-12-28T00:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "family",
+    "learning"
+   ],
+   "after": [
+    "family",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "6771a951-c71e-4c49-a28c-9cf315da73a4",
+   "title": "Hands-On Cross Country Ski Wax Clinic",
+   "venue": "Alder Creek Adventure Center",
+   "sources": [
+    "Tahoe Donner"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-27T23:00:00+00:00",
+   "endsAt": "2026-12-28T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "outdoors"
+   ],
+   "after": [
+    "outdoors"
+   ],
+   "why": null
+  },
+  {
+   "id": "05083503-ff87-4b58-b8c0-39f566999012",
+   "title": "Bluegrass Sundays",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-28T02:00:00+00:00",
+   "endsAt": "2026-12-28T04:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "b5e3a4ed-e966-424a-988c-7c1d47334376",
+   "title": "Art Camp for Kids",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-28T22:00:00+00:00",
+   "endsAt": "2026-12-29T00:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "arts",
+    "community",
+    "learning"
+   ],
+   "after": [
+    "kids",
+    "arts",
+    "community",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "9ace4d44-acef-4acc-acaf-bb99ce4b3f25",
+   "title": "Family Story Time",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "all_ages",
+   "startsAt": "2026-12-29T18:30:00+00:00",
+   "endsAt": "2026-12-29T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "community",
+    "learning"
+   ],
+   "after": [
+    "kids",
+    "community",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "1ce81b5c-b0e8-45f1-a028-c40995d39dff",
+   "title": "Preschool Storytime at the Kings Beach Library",
+   "venue": "Kings Beach Library",
+   "sources": [
+    "Kings Beach Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-29T18:30:00+00:00",
+   "endsAt": "2026-12-29T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "81d1a07d-6043-479b-a7de-928b12f8a58d",
+   "title": "Book a Librarian",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-29T19:00:00+00:00",
+   "endsAt": "2026-12-30T00:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "learning"
+   ],
+   "after": [
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "2c75a686-4d48-4920-9252-e5d9b44f352c",
+   "title": "Art Camp for Kids",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-29T22:00:00+00:00",
+   "endsAt": "2026-12-30T00:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "arts",
+    "community",
+    "learning"
+   ],
+   "after": [
+    "kids",
+    "arts",
+    "community",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "04aee67c-c8df-45f0-922f-0c5d3231f712",
+   "title": "English Conversation Group",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-30T01:00:00+00:00",
+   "endsAt": "2026-12-30T02:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "83d8c755-a25d-4d70-acd2-b819f1d0cf12",
+   "title": "Fireside Hush Hour",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-30T02:00:00+00:00",
+   "endsAt": "2026-12-30T03:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "community"
+   ],
+   "after": [
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "95e1d5da-8971-44b1-96c5-97e82b91a06d",
+   "title": "Truckee Trivia Tuesdays",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-30T02:00:00+00:00",
+   "endsAt": "2026-12-30T04:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "title_kw"
+  },
+  {
+   "id": "9a1ba608-18c0-41fa-b1e1-1d1c18701378",
+   "title": "Trivia, Tacos + Tequila Tuesdays",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-30T03:00:00+00:00",
+   "endsAt": "2026-12-30T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "title_kw"
+  },
+  {
+   "id": "82ca017e-b60f-4122-b368-9e0ac42eaa5b",
+   "title": "Small Wonder Wednesday",
+   "venue": "The Discovery",
+   "sources": [
+    "The Discovery (Reno)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-30T17:00:00+00:00",
+   "endsAt": "2026-12-30T18:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "ec6b79d9-da80-41b4-81cc-8a1958b22064",
+   "title": "Baby Lapsit at the Kings Beach Library",
+   "venue": "Kings Beach Library",
+   "sources": [
+    "Kings Beach Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-30T18:30:00+00:00",
+   "endsAt": "2026-12-30T19:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "cd8055d1-48c5-4f4b-9ea9-1f593a8e2395",
+   "title": "NYE Paco's 5K Skate",
+   "venue": "Auburn Ski Club Training Center",
+   "sources": [
+    "Auburn Ski Club Training Center"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-31T08:00:00+00:00",
+   "endsAt": "2027-01-01T08:00:00+00:00",
+   "allDay": true,
+   "startDate": "2026-12-31",
+   "endDate": "2027-01-01",
+   "before": [
+    "sports"
+   ],
+   "after": [
+    "sports"
+   ],
+   "why": null
+  },
+  {
+   "id": "ee063393-3592-4a69-b254-feefdeada8d7",
+   "title": "Family Story Time",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "all_ages",
+   "startsAt": "2026-12-31T18:30:00+00:00",
+   "endsAt": "2026-12-31T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "community"
+   ],
+   "after": [
+    "kids",
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "11f2dba8-4173-4b56-a553-6882b5ec1a26",
+   "title": "Preschool Storytime",
+   "venue": "Truckee Library",
+   "sources": [
+    "Truckee Library (Nevada County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-31T18:30:00+00:00",
+   "endsAt": "2026-12-31T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "d2c9e7ec-a864-46da-b92a-e0ffd72f33b9",
+   "title": "Preschool Storytime at the Tahoe City Library",
+   "venue": "Tahoe City Library",
+   "sources": [
+    "Tahoe City Library (Placer County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-31T18:30:00+00:00",
+   "endsAt": "2026-12-31T19:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "96a2ed4c-d174-42ea-b104-b60cf1257d50",
+   "title": "Happy Noon Year!",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-31T19:00:00+00:00",
+   "endsAt": "2026-12-31T20:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "arts",
+    "community"
+   ],
+   "after": [
+    "kids",
+    "arts",
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "0f9dd2e7-3e87-4a1a-9270-8be870d2429b",
+   "title": "Model Railroad",
+   "venue": "Truckee Community Recreation Center",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2026-12-31T23:00:00+00:00",
+   "endsAt": "2027-01-01T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [],
+   "after": [],
+   "why": null
+  },
+  {
+   "id": "0d198b2a-245d-4d17-af71-b47cb212d42b",
+   "title": "New Year’s Eve Guided Snowshoe Tour",
+   "venue": "Tahoe Donner Cross Country Ski Center",
+   "sources": [
+    "Tahoe Donner"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-01T01:30:00+00:00",
+   "endsAt": "2027-01-01T04:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "outdoors"
+   ],
+   "after": [
+    "outdoors"
+   ],
+   "why": null
+  },
+  {
+   "id": "b7d92496-3e2e-4d5a-ad41-a85072051910",
+   "title": "Open Mic at Cottonwood Restaurant",
+   "venue": "Cottonwood Restaurant & Bar 10142 Rue Hilltop",
+   "sources": [
+    "Truckee Chamber of Commerce"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-01T02:00:00+00:00",
+   "endsAt": "2027-01-01T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "7949d57e-928d-4b4e-9a18-786c41aadd0f",
+   "title": "New Year’s Eve Light Parade + Fireworks Show",
+   "venue": "Tahoe Donner Downhill Ski Resort",
+   "sources": [
+    "Tahoe Donner"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-01T02:15:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "outdoors",
+    "family",
+    "kids"
+   ],
+   "after": [
+    "outdoors",
+    "family",
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "9e6f6f17-83b0-43d5-b537-995334ea2428",
+   "title": "Kilowatt Hours",
+   "venue": "Bar of America",
+   "sources": [
+    "Bar of America"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-01T05:00:00+00:00",
+   "endsAt": "2027-01-01T08:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "88fc3ece-7cfb-4de5-81f1-a43a5f027625",
+   "title": "OPIUO + Wreckno (NEW YEARS EVE!)",
+   "venue": "Crystal Bay Casino Red Room",
+   "sources": [
+    "Crystal Bay Casino"
+   ],
+   "age": "21_plus",
+   "startsAt": "2027-01-01T05:00:00+00:00",
+   "endsAt": null,
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "nightlife"
+   ],
+   "after": [
+    "music",
+    "nightlife"
+   ],
+   "why": null
+  },
+  {
+   "id": "9615a7a7-0604-46ea-bd65-148a450acb55",
+   "title": "Holiday - New Year's Day",
+   "venue": "Tahoe Truckee Unified School District",
+   "sources": [
+    "Tahoe Truckee Unified School District"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-01T08:00:00+00:00",
+   "endsAt": "2027-01-02T08:00:00+00:00",
+   "allDay": true,
+   "startDate": "2027-01-01",
+   "endDate": "2027-01-02",
+   "before": [
+    "schools"
+   ],
+   "after": [
+    "schools"
+   ],
+   "why": null
+  },
+  {
+   "id": "6f21ef03-f56f-4d54-8a90-58a46adf55bd",
+   "title": "Fun Fridays: Apres-Ski DJ Series",
+   "venue": "Diamond Peak Ski Resort",
+   "sources": [
+    "Diamond Peak"
+   ],
+   "age": "21_plus",
+   "startsAt": "2027-01-01T23:00:00+00:00",
+   "endsAt": "2027-01-02T02:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "outdoors"
+   ],
+   "after": [
+    "music",
+    "outdoors",
+    "food-drink"
+   ],
+   "why": "title_kw"
+  },
+  {
+   "id": "517136ff-45cf-42bc-9429-d9ddfe23156c",
+   "title": "Disco Tubing",
+   "venue": "Palisades Tahoe Base Area",
+   "sources": [
+    "Palisades Tahoe"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-02T01:00:00+00:00",
+   "endsAt": "2027-01-02T04:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music",
+    "nightlife"
+   ],
+   "after": [
+    "music",
+    "nightlife"
+   ],
+   "why": null
+  },
+  {
+   "id": "2e3c5544-0896-442e-8922-da7ff36306ad",
+   "title": "Country Fridays",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-02T05:00:00+00:00",
+   "endsAt": "2027-01-02T07:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "nightlife"
+   ],
+   "after": [
+    "nightlife",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "e0195ce1-a2e7-4b09-ab83-d20a62449e78",
+   "title": "kilowatt Hours",
+   "venue": "Bar of America",
+   "sources": [
+    "Bar of America"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-02T05:00:00+00:00",
+   "endsAt": "2027-01-02T08:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "97a0a14d-4562-41ab-b61f-724784c02ab7",
+   "title": "Kilowatt Hours",
+   "venue": "Bar of America",
+   "sources": [
+    "Bar of America"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-03T05:00:00+00:00",
+   "endsAt": "2027-01-03T08:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "5ea8c830-d4e2-4760-819e-2b9bad658758",
+   "title": "Hut...Hut...BRUNCH!",
+   "venue": "Alibi Ale Works - Incline Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-03T18:00:00+00:00",
+   "endsAt": "2027-01-03T23:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "food-drink"
+   ],
+   "after": [
+    "food-drink"
+   ],
+   "why": null
+  },
+  {
+   "id": "3706e93e-ed30-4d00-bced-20cbb5a89813",
+   "title": "Bluegrass Sundays",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-04T02:00:00+00:00",
+   "endsAt": "2027-01-04T04:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "901e3d05-e287-46d8-b652-ebe2df81a390",
+   "title": "Baby Social",
+   "venue": "Incline Village Library",
+   "sources": [
+    "Incline Village Library (Washoe County Library)"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-04T18:30:00+00:00",
+   "endsAt": "2027-01-05T06:50:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "community"
+   ],
+   "after": [
+    "kids",
+    "community"
+   ],
+   "why": null
+  },
+  {
+   "id": "2645f3e4-aab7-4f2a-856e-181a5747dcb2",
+   "title": "Art Classes: Learn to Draw | Grades 6-8",
+   "venue": "Community Arts Center",
+   "sources": [
+    "Truckee Donner Recreation & Park District programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-04T22:45:00+00:00",
+   "endsAt": "2027-01-05T00:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "arts",
+    "learning"
+   ],
+   "after": [
+    "kids",
+    "arts",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "b8399e2e-e0be-4274-a82b-0f9b41edbc36",
+   "title": "Sierra Nevada Dance: Ballet I (5-7 Yrs)",
+   "venue": "Truckee Community Recreation Center",
+   "sources": [
+    "Truckee Donner Recreation & Park District programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-05T00:00:00+00:00",
+   "endsAt": "2027-01-05T01:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "arts"
+   ],
+   "after": [
+    "kids",
+    "arts"
+   ],
+   "why": null
+  },
+  {
+   "id": "9af79b83-4cf4-4935-9eda-bea06e455d1c",
+   "title": "Youth Hockey Clinics: Han's Hockey Skills & Drills (Hockey Clinics) | Grades",
+   "venue": "Truckee River Regional Park",
+   "sources": [
+    "Truckee Donner Recreation & Park District programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-05T00:00:00+00:00",
+   "endsAt": "2027-01-05T01:15:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "d7b85dfb-aa48-453c-b67d-cf2f2d0aa21c",
+   "title": "Art Classes: Ceramics | Intro Youth",
+   "venue": "Community Arts Center",
+   "sources": [
+    "Truckee Donner Recreation & Park District programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-05T00:30:00+00:00",
+   "endsAt": "2027-01-05T01:45:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "arts",
+    "learning"
+   ],
+   "after": [
+    "kids",
+    "arts",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "0bfc4335-03e7-471e-b0da-c94105807b8b",
+   "title": "Art Classes: Learn to Draw | Grades 2-5",
+   "venue": "Community Arts Center",
+   "sources": [
+    "Truckee Donner Recreation & Park District programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-05T00:30:00+00:00",
+   "endsAt": "2027-01-05T01:45:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids",
+    "arts",
+    "learning"
+   ],
+   "after": [
+    "kids",
+    "arts",
+    "learning"
+   ],
+   "why": null
+  },
+  {
+   "id": "7706f41d-8388-47e5-bc57-f2534b373b93",
+   "title": "Youth Hockey Clinics: Hans' Skills & Drills (Hockey Clinics) | Grades 1st-3rd",
+   "venue": "Truckee River Regional Park",
+   "sources": [
+    "Truckee Donner Recreation & Park District programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-05T01:15:00+00:00",
+   "endsAt": "2027-01-05T02:30:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  },
+  {
+   "id": "79306f1c-6b58-47dd-92d4-de5a3ab6051a",
+   "title": "Truckee Hot Club: Jazz Open Stage",
+   "venue": "Alibi Ale Works - Truckee Public House",
+   "sources": [
+    "Alibi Ale Works (Truckee)"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-05T02:30:00+00:00",
+   "endsAt": "2027-01-05T05:00:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "music"
+   ],
+   "after": [
+    "music",
+    "food-drink"
+   ],
+   "why": "venue_kind"
+  },
+  {
+   "id": "b5307043-9fbf-494b-b330-8b310130d9e7",
+   "title": "Youth Hockey Clinics: Hans' Skills & Drills (Hockey Clinics) | Grades 4th-7th",
+   "venue": "Truckee River Regional Park",
+   "sources": [
+    "Truckee Donner Recreation & Park District programs"
+   ],
+   "age": "unknown",
+   "startsAt": "2027-01-05T02:30:00+00:00",
+   "endsAt": "2027-01-05T03:45:00+00:00",
+   "allDay": false,
+   "startDate": null,
+   "endDate": null,
+   "before": [
+    "kids"
+   ],
+   "after": [
+    "kids"
+   ],
+   "why": null
+  }
+ ]
+}

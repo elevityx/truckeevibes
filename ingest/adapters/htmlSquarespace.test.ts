@@ -228,7 +228,7 @@ describe('AC-B3B-19 sentinel chain: contaminated fixture → real adapter + runn
     expect(code).toBe(0);
     expect(urls).toContain(LIST);
     expect(submits).toHaveLength(1);
-    expect(submits[0]!.run).toMatchObject({ status: 'ok', parser_version: 'html_squarespace.1-c5' });
+    expect(submits[0]!.run).toMatchObject({ status: 'ok', parser_version: 'html_squarespace.1-c6' });
     const sent = submits[0]!.items;
     expect(sent.length).toBe(2);
     expect(sent).toEqual(golden());

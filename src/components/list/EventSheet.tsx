@@ -4,6 +4,7 @@ import Sheet from '@/components/ui/Sheet';
 import { publicEnv } from '@/config/public-env';
 import type { VibeEvent } from '@/lib/data/types';
 import { ACCESS_TAG_LABELS, CATEGORY_LABELS } from '@/lib/categories';
+import { orderedCategories } from '@/lib/lists';
 import AlsoOn, { alsoOn } from './AlsoOn';
 import DateChip from './DateChip';
 import { buildIcs, icsFileName } from './ics';
@@ -46,7 +47,7 @@ export default function EventSheet({ event: e, events, now, tz, pickLine = null,
   const price = priceText(e);
   const place = placeLine(e);
   const also = alsoOn(e, events, now, tz);
-  const cats = e.categories.slice(0, 2).map((c) => CATEGORY_LABELS[c]).filter(Boolean);
+  const cats = orderedCategories(e).slice(0, 2).map((c) => CATEGORY_LABELS[c]).filter(Boolean);
 
   const share = async () => {
     const url = eventPageUrl(publicEnv.siteUrl, e.slug);
