@@ -146,11 +146,9 @@ describe('AC2 UTC instants', () => {
     expect(r.items[0].startsAt).toBe('2027-01-01T05:00:00Z');
   });
   it.each(SLUGS)('%s external keys', async (slug) => {
-    const { r } = await fetchSlug(slug);
-    for (const i of r.items) {
-      const date = i.externalKey.replace(`curated:${slug}#`, '');
-      expect(i.externalKey).toBe(`curated:${slug}#${date}`);
-    }
+    const { r, config } = await fetchSlug(slug);
+    const dates = config.dates as { date: string }[];
+    expect(r.items.map((i) => i.externalKey)).toEqual(dates.map((d) => `curated:${slug}#${d.date}`));
   });
 });
 
@@ -165,14 +163,26 @@ describe('AC3 config + migration guards', () => {
     expect(new URL(url).hostname).toBe(host);
     expect(config.provenance).toMatch(/checked 2026-12-\d{2}/);
     const dates = config.dates as { date: string }[];
+    expect(dates.length).toBeGreaterThanOrEqual(1);
     expect(dates.length).toBeLessThanOrEqual(12);
-    expect(dates[dates.length - 1].date <= '2027-01-31').toBe(true);
+    for (const d of dates) expect(d.date <= '2027-01-31').toBe(true);
     expect((config.categories as string[]).includes('food-drink')).toBe(true);
   });
-  it('migration has no petenpeters and no tahoe.com urls except in Tap Haus notes', () => {
+  it('migration has no petenpeters and no tahoe.com https URLs', () => {
     expect(MIG.toLowerCase()).not.toMatch(/petenpeters/);
-    const urls = [...MIG.matchAll(/https?:\/\/tahoe\.com[^\s'"]*/gi)].map((m) => m[0]);
-    expect(urls).toEqual([]);
+    const candidates = [...MIG.matchAll(/https:\/\/[^\s'"]+/g)].map((m) => m[0]);
+    expect(candidates.length).toBeGreaterThan(0);
+    for (const raw of candidates) {
+      let parsed: URL;
+      try {
+        parsed = new URL(raw);
+      } catch {
+        throw new Error(`not an absolute https URL: ${raw}`);
+      }
+      expect(parsed.protocol).toBe('https:');
+      const host = parsed.hostname.toLowerCase();
+      expect(host === 'tahoe.com' || host.endsWith('.tahoe.com')).toBe(false);
+    }
     expect(MIG).toMatch(/tahoe\.com Tap Haus/);
   });
 });

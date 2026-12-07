@@ -40,12 +40,15 @@ before(async () => {
 });
 after(() => {});
 
+const rowSnap = `select slug, (to_jsonb(s) - 'next_due_at' - 'robots_checked_at')::text j from public.sources s where slug = any($1) order by slug`;
+
 test('(a) applying the body twice leaves each slug unchanged', async () => {
   await inTx(async (c) => {
+    await c.query(`update public.sources set next_due_at = now() + interval '1 day', robots_checked_at = now() where slug = 'rmu-trivia'`);
+    const before = await c.query(rowSnap, [SLUGS]);
     await c.query(SQL);
-    const before = await c.query(`select slug, row_to_json(s)::text j from public.sources s where slug = any($1) order by slug`, [SLUGS]);
     await c.query(SQL);
-    const after = await c.query(`select slug, row_to_json(s)::text j from public.sources s where slug = any($1) order by slug`, [SLUGS]);
+    const after = await c.query(rowSnap, [SLUGS]);
     assert.equal(before.rows.length, 9);
     assert.deepEqual(after.rows, before.rows);
     const n = await c.query(`select count(*)::int n from public.sources where slug = any($1)`, [SLUGS]);
