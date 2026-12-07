@@ -11,7 +11,7 @@ const full = (a: Answer): CurlResult => ({ body: '', complete: true, truncated: 
 const BIG = `<html><body>${'<p>We serve things all week long, come by.</p>'.repeat(20)} Taco Tuesday is back every week.</body></html>`;
 
 interface Rig { fetcher: ReturnType<typeof createNightFetcher>; log: Array<{ t: number; url: string; req: CurlReq }>; clock: { t: number }; resolves: string[] }
-function rig(routes: Record<string, Answer | (() => Answer)>, dns: Record<string, string[]> = {}): Rig {
+function rig(routes: Record<string, Answer | (() => Answer)>, dns: Record<string, string[]> = {}, extra: Partial<NightDeps> = {}): Rig {
   const log: Rig['log'] = [];
   const clock = { t: 1_000_000 };
   const resolves: string[] = [];
@@ -24,6 +24,7 @@ function rig(routes: Record<string, Answer | (() => Answer)>, dns: Record<string
     async resolve(host) { resolves.push(host); return dns[host] ?? ['203.0.113.10']; },
     now: () => clock.t,
     async sleep(ms) { clock.t += ms; },
+    ...extra,
   };
   return { fetcher: createNightFetcher(deps), log, clock, resolves };
 }
@@ -103,6 +104,29 @@ describe('AC10 fetch rules', () => {
     expect(r.log[1].req.resolve?.host).toBe('www.example.test');
     expect(r.resolves).toContain('www.example.test');
   });
+  it('after apex robots were cached via 301, a www URL still fetches www robots.txt', async () => {
+    const wwwPage = 'https://www.example.test/specials';
+    const wwwRb = 'https://www.example.test/robots.txt';
+    const r = rig({
+      [RB]: { status: 301, location: wwwRb },
+      [wwwRb]: { status: 200, body: 'User-agent: *\nAllow: /\n' },
+      [PAGE]: { status: 200, body: BIG },
+      [wwwPage]: { status: 200, body: BIG },
+    });
+    await check(r);
+    const n = r.log.length;
+    expect((await check(r, wwwPage)).outcome).toBe('found');
+    expect(r.log.slice(n).map((l) => l.url)).toEqual([wwwRb, wwwPage]);
+  });
+  it('robots isAllowed returning undefined -> robots with zero page requests', async () => {
+    const r = rig(
+      { [RB]: { status: 200, body: 'User-agent: *\nAllow: /\n' }, [PAGE]: { status: 200, body: BIG } },
+      {},
+      { parseRobots: () => ({ isAllowed: () => undefined, getCrawlDelay: () => undefined, getMatchingLineNumber: () => 0 }) as unknown as ReturnType<typeof import('robots-parser').default> },
+    );
+    expect((await check(r)).outcome).toBe('robots');
+    expect(pages(r)).toHaveLength(0);
+  });
   it('fail-open guard: a www robots body of Disallow: / reached by 301 still blocks the page (parser built on the original host)', async () => {
     const r = rig({
       [RB]: { status: 301, location: 'https://www.example.test/robots.txt' },
@@ -148,7 +172,7 @@ describe('AC10 fetch rules', () => {
     expect(out).toMatchObject({ outcome: 'found', hops: 1 });
     expect(robots(r).map((l) => l.url)).toContain('https://www.example.test/robots.txt');
   });
-  for (const ip of ['10.0.0.5', '127.0.0.1', '169.254.169.254', '::1', 'fd00::1', '::ffff:192.168.1.1', '::ffff:7f00:1', '64:ff9b::a00:5']) {
+  for (const ip of ['10.0.0.5', '127.0.0.1', '169.254.169.254', '::1', 'fd00::1', '::ffff:192.168.1.1', '::ffff:7f00:1', '64:ff9b::a00:5', '0:0:0:0:0:0:0:1', '0::1', '0:0:0:0:0:0:0:0', '64:ff9b:0:0:0:0:a00:5', '64:ff9b:0:0::a00:5', '0064:ff9b::a00:5']) {
     it(`a host resolving to ${ip} -> private_ip with zero HTTP requests`, async () => {
       const r = rig({ [PAGE]: { status: 200, body: BIG } }, { 'example.test': [ip] });
       expect((await check(r)).outcome).toBe('private_ip');
@@ -157,7 +181,11 @@ describe('AC10 fetch rules', () => {
   }
   it('203.0.113.10 is allowed, and any private address in a multi-answer blocks', async () => {
     expect(isPrivateAddress('203.0.113.10')).toBe(false);
+    expect(isPrivateAddress('::ffff:203.0.113.10')).toBe(false);
+    expect(isPrivateAddress('64:ff9b::cb00:710a')).toBe(false);
     expect(isPrivateAddress('2001:db8::1')).toBe(false);
+    const pub = rig({ [PAGE]: { status: 200, body: BIG } }, { 'example.test': ['64:ff9b::cb00:710a'] });
+    expect((await check(pub)).outcome).toBe('found');
     const r = rig({ [PAGE]: { status: 200, body: BIG } }, { 'example.test': ['203.0.113.10', '10.0.0.1'] });
     expect((await check(r)).outcome).toBe('private_ip');
   });

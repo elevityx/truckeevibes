@@ -105,7 +105,7 @@ create or replace function private.regular_night_verdict(p_id bigint, p_outcome 
 declare r private.regular_nights%rowtype; v_m int; v_t int;
 begin
   if p_today is null then raise exception 'rn_bad_input' using errcode = '22023', detail = 'p_today'; end if;
-  if p_outcome not in ('found','missing','gone','transient','blocked','needs_js','robots','redirect','private_ip','http_other','crawl_delay') then
+  if p_outcome is null or p_outcome not in ('found','missing','gone','transient','blocked','needs_js','robots','redirect','private_ip','http_other','crawl_delay') then
     raise exception 'rn_bad_outcome' using errcode = '22023', detail = p_outcome; end if;
   select * into r from private.regular_nights where id = p_id for update;
   if not found then return 'not_found'; end if;
@@ -144,7 +144,7 @@ end $$;
 create or replace function private.regular_night_owner(p_id bigint, p_action text, p_by text, p_today date default null) returns text language plpgsql set search_path = '' as $$
 declare d date := coalesce(p_today, private.rn_pacific_today()); r private.regular_nights%rowtype;
 begin
-  if p_action not in ('ok', 'drop') or p_by not in ('owner_chat', 'conductor') then
+  if p_action is null or p_by is null or p_action not in ('ok', 'drop') or p_by not in ('owner_chat', 'conductor') then
     raise exception 'rn_bad_input' using errcode = '22023', detail = 'action'; end if;
   select * into r from private.regular_nights where id = p_id;
   if not found then return 'not_found'; end if;
@@ -245,8 +245,9 @@ do $$ begin
     raise exception 'regular_nights_state' using detail = 'table'; end if;
   if not exists (select 1 from pg_class where oid = 'private.regular_nights'::regclass and relrowsecurity and relforcerowsecurity) then
     raise exception 'regular_nights_state' using detail = 'rls'; end if;
-  if exists (select 1 from (values ('anon'), ('authenticated'), ('service_role')) r(role)
-              where has_table_privilege(r.role, 'private.regular_nights', 'select')) then
+  if exists (select 1 from (values ('anon'), ('authenticated'), ('service_role')) r(role),
+              (values ('select'), ('insert'), ('update'), ('delete'), ('truncate'), ('references'), ('trigger')) p(priv)
+              where has_table_privilege(r.role, 'private.regular_nights', p.priv)) then
     raise exception 'regular_nights_state' using detail = 'table_priv'; end if;
   if not (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
             from pg_proc p where p.oid = 'public.list_regular_nights()'::regprocedure) then

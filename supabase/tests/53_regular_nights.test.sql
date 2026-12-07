@@ -114,7 +114,7 @@ create function pg_temp.verdict(p_label text, p_out text, p_today text) returns 
 -- AC1 shape and access -------------------------------------------------------------------------------------------------
 select pg_temp.eq($$(select count(*) from pg_class where oid = 'private.regular_nights'::regclass and relrowsecurity and relforcerowsecurity)$$, '1', 'AC1 RLS enabled and forced');
 select ok(pg_temp.x('anon', 'select * from private.regular_nights') like 'ERR:42501%', 'AC1 anon select -> 42501');
-select ok(pg_temp.x('authenticated', 'select * from private.regular_nights') like 'ERR:42501%' or pg_temp.x('user', 'select * from private.regular_nights') like 'ERR:42501%', 'AC1 authenticated select -> 42501');
+select ok(pg_temp.x('user', 'select * from private.regular_nights') like 'ERR:42501%', 'AC1 authenticated select -> 42501');
 select pg_temp.eq($$(select bool_or(has_table_privilege('service_role', 'private.regular_nights', p)) from unnest(array['select','insert','update','delete','truncate','references','trigger']) p)$$, 'false', 'AC1 service_role has no table privilege');
 select pg_temp.eq($$(select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = 'public.list_regular_nights()'::regprocedure)$$, 'true', 'AC1 list_regular_nights is security definer, stable, search_path empty');
 select pg_temp.eq($$(has_function_privilege('anon', 'public.list_regular_nights()', 'execute') and has_function_privilege('authenticated', 'public.list_regular_nights()', 'execute'))$$, 'true', 'AC1 anon and authenticated may execute list_regular_nights');
@@ -150,77 +150,81 @@ select ok(pg_temp.x('postgres', $q$select private.regular_night_insert(pg_temp.p
 select ok(pg_temp.x('postgres', $q$select private.regular_night_insert(pg_temp.pl('{"verified_on":"2026-12-08","label":"Other"}'), '2026-12-07'::date)$q$) like 'ERR:22023%', 'AC3 verified_on after p_today -> 22023');
 
 -- AC4 visibility ---------------------------------------------------------------------------------------------------------
-select isnt(pg_temp.ins('v-45', 'wed', '2027-01-06', '2027-02-05'), null, 'setup');
-select isnt(pg_temp.ins('v-46', 'wed', '2027-01-05', '2027-02-05'), null, 'setup');
-select isnt(pg_temp.ins('v-nh', 'mon', '2027-01-10', '2027-02-05', 'needs_human'), null, 'setup');
-select isnt(pg_temp.ins('v-hid', 'mon', '2027-02-01', '2027-02-05', 'hidden'), null, 'setup');
-select isnt(pg_temp.ins('v-sun', 'sun', '2027-02-10', '2027-03-05', 'active', 0, 0, '{"start_time":"09:30","end_time":"11:00"}'), null, 'setup');
+select ok(pg_temp.ins('v-45', 'wed', '2027-01-06', '2027-02-05') = 'OK', 'setup');
+select ok(pg_temp.ins('v-46', 'wed', '2027-01-05', '2027-02-05') = 'OK', 'setup');
+select ok(pg_temp.ins('v-nh', 'mon', '2027-01-10', '2027-02-05', 'needs_human') = 'OK', 'setup');
+select ok(pg_temp.ins('v-hid', 'mon', '2027-02-01', '2027-02-05', 'hidden') = 'OK', 'setup');
+select ok(pg_temp.ins('v-sun', 'sun', '2027-02-10', '2027-03-05', 'active', 0, 0, '{"start_time":"09:30","end_time":"11:00"}') = 'OK', 'setup');
 select pg_temp.eq($$(select string_agg(label, ',' order by ord) from (select label, row_number() over () ord from private.regular_nights_visible('2027-02-20'::date) where label in ('v-45','v-46','v-nh','v-hid','v-sun')) s)$$,
   'v-nh,v-45,v-sun', 'AC4 visibility: 45-day active in, 46-day out, needs_human in, hidden out, Mon->Sun order');
 select pg_temp.eq($$(select start_time || '-' || end_time from private.regular_nights_visible('2027-02-20'::date) where label = 'v-sun')$$, '09:30-11:00', 'AC4 times are HH:MM text');
 select pg_temp.eq($$(select string_agg(a, ',' order by o) from (select unnest(proargnames[(pronargs+1):]) a, generate_series(1, 9) o from pg_proc where oid = 'private.regular_nights_visible(date)'::regprocedure) s)$$,
   'weekday,start_time,end_time,label,detail,venue,town,area,host_url', 'AC4 result columns are exactly the nine public ones');
 select pg_temp.eq($$(select (select count(*) from public.list_regular_nights()) = (select count(*) from private.regular_nights_visible(private.rn_pacific_today())))$$, 'true', 'AC4 list_regular_nights equals visible(rn_pacific_today())');
+select pg_temp.eq($$pg_temp.v('anon', 'pg_temp.snap(''(select label, weekday, host_url from public.list_regular_nights() order by label)'')')$$,
+  $$pg_temp.snap('(select label, weekday, host_url from private.regular_nights_visible(''2027-02-20''::date) order by label)')$$,
+  'AC4 anon list_regular_nights matches visible set');
 select ok(pg_temp.x('anon', 'select * from public.list_regular_nights()') = 'OK', 'AC4 anon can call list_regular_nights');
 
 -- AC5 verdict matrix -------------------------------------------------------------------------------------------------------
-select isnt(pg_temp.ins('m-found', 'mon', '2026-12-07', '2026-12-30', 'active', 1, 2), null, 'setup');
+select ok(pg_temp.ins('m-found', 'mon', '2026-12-07', '2026-12-30', 'active', 1, 2) = 'OK', 'setup');
 select pg_temp.eq($$pg_temp.verdict('m-found', 'found', '2027-01-06')$$, 'active', 'AC5 found -> active');
 select pg_temp.eq($$(select misses || '|' || transient || '|' || next_check_on || '|' || last_verified_at || '|' || last_outcome || '|' || last_checked_on from private.regular_nights where label = 'm-found')$$, '0|0|2027-02-05|2027-01-06|found|2027-01-06', 'AC5 found resets counters, +30 days, sets verified');
-select isnt(pg_temp.ins('m-miss', 'mon', '2026-12-07', '2026-12-30'), null, 'setup');
+select ok(pg_temp.ins('m-miss', 'mon', '2026-12-07', '2026-12-30') = 'OK', 'setup');
 select pg_temp.eq($$pg_temp.verdict('m-miss', 'missing', '2027-01-06')$$, 'active', 'AC5 first missing stays active');
 select pg_temp.eq($$(select misses || '|' || next_check_on from private.regular_nights where label = 'm-miss')$$, '1|2027-01-13', 'AC5 first missing: misses 1, +7 days');
 select pg_temp.eq($$pg_temp.verdict('m-miss', 'gone', '2027-01-13')$$, 'hidden', 'AC5 second miss (gone) hides');
 select pg_temp.eq($$(select hide_reason from private.regular_nights where label = 'm-miss')$$, 'host_dropped', 'AC5 hide_reason host_dropped');
-select isnt(pg_temp.ins('m-mtm', 'mon', '2026-12-07', '2026-12-30'), null, 'setup');
-select isnt(pg_temp.verdict('m-mtm', 'missing', '2027-01-06'), null, 'setup');
+select ok(pg_temp.ins('m-mtm', 'mon', '2026-12-07', '2026-12-30') = 'OK', 'setup');
+select pg_temp.eq($$pg_temp.verdict('m-mtm', 'missing', '2027-01-06')$$, 'active', 'setup m-mtm first missing');
 select pg_temp.eq($$pg_temp.verdict('m-mtm', 'transient', '2027-01-07')$$, 'active', 'AC5 transient between misses stays active');
 select pg_temp.eq($$(select misses || '|' || transient || '|' || next_check_on from private.regular_nights where label = 'm-mtm')$$, '1|1|2027-01-08', 'AC5 transient leaves misses, +1 day');
 select pg_temp.eq($$pg_temp.verdict('m-mtm', 'missing', '2027-01-08')$$, 'hidden', 'AC5 missing, transient, missing hides');
-select isnt(pg_temp.ins('m-mf', 'mon', '2026-12-07', '2026-12-30'), null, 'setup');
-select isnt(pg_temp.verdict('m-mf', 'missing', '2027-01-06'), null, 'setup');
-select isnt(pg_temp.verdict('m-mf', 'found', '2027-01-13'), null, 'setup');
+select ok(pg_temp.ins('m-mf', 'mon', '2026-12-07', '2026-12-30') = 'OK', 'setup');
+select pg_temp.eq($$pg_temp.verdict('m-mf', 'missing', '2027-01-06')$$, 'active', 'setup m-mf missing');
+select pg_temp.eq($$pg_temp.verdict('m-mf', 'found', '2027-01-13')$$, 'active', 'setup m-mf found');
 select pg_temp.eq($$(select misses from private.regular_nights where label = 'm-mf')$$, '0', 'AC5 missing then found resets misses');
-select isnt(pg_temp.ins('m-tr', 'mon', '2026-12-07', '2026-12-30'), null, 'setup');
-select isnt(pg_temp.verdict('m-tr', 'transient', '2027-01-06'), null, 'setup');
-select isnt(pg_temp.verdict('m-tr', 'transient', '2027-01-07'), null, 'setup');
+select ok(pg_temp.ins('m-tr', 'mon', '2026-12-07', '2026-12-30') = 'OK', 'setup');
+select pg_temp.eq($$pg_temp.verdict('m-tr', 'transient', '2027-01-06')$$, 'active', 'setup m-tr t1');
+select pg_temp.eq($$pg_temp.verdict('m-tr', 'transient', '2027-01-07')$$, 'active', 'setup m-tr t2');
 select pg_temp.eq($$pg_temp.verdict('m-tr', 'transient', '2027-01-08')$$, 'needs_human', 'AC5 third transient -> needs_human');
 select pg_temp.eq($$(select human_reason from private.regular_nights where label = 'm-tr')$$, 'transient', 'AC5 human_reason transient');
-select isnt(pg_temp.ins('m-rob', 'mon', '2026-12-07', '2026-12-30'), null, 'setup');
+select ok(pg_temp.ins('m-rob', 'mon', '2026-12-07', '2026-12-30') = 'OK', 'setup');
 select pg_temp.eq($$pg_temp.verdict('m-rob', 'robots', '2027-01-06')$$, 'hidden', 'AC5 robots -> hidden');
 select pg_temp.eq($$(select hide_reason from private.regular_nights where label = 'm-rob')$$, 'robots', 'AC5 hide_reason robots');
-select isnt(pg_temp.ins('m-b1', 'mon', '2026-12-07', '2026-12-30'), null, 'setup');
-select isnt(pg_temp.ins('m-b2', 'tue', '2026-12-07', '2026-12-30'), null, 'setup');
-select isnt(pg_temp.ins('m-b3', 'wed', '2026-12-07', '2026-12-30'), null, 'setup');
-select isnt(pg_temp.ins('m-b4', 'thu', '2026-12-07', '2026-12-30'), null, 'setup');
-select isnt(pg_temp.ins('m-b5', 'fri', '2026-12-07', '2026-12-30'), null, 'setup');
-select isnt(pg_temp.ins('m-b6', 'sat', '2026-12-07', '2026-12-30'), null, 'setup');
-select isnt(pg_temp.verdict('m-b1', 'blocked', '2027-01-06'), null, 'setup');
+select ok(pg_temp.ins('m-b1', 'mon', '2026-12-07', '2026-12-30') = 'OK', 'setup');
+select ok(pg_temp.ins('m-b2', 'tue', '2026-12-07', '2026-12-30') = 'OK', 'setup');
+select ok(pg_temp.ins('m-b3', 'wed', '2026-12-07', '2026-12-30') = 'OK', 'setup');
+select ok(pg_temp.ins('m-b4', 'thu', '2026-12-07', '2026-12-30') = 'OK', 'setup');
+select ok(pg_temp.ins('m-b5', 'fri', '2026-12-07', '2026-12-30') = 'OK', 'setup');
+select ok(pg_temp.ins('m-b6', 'sat', '2026-12-07', '2026-12-30') = 'OK', 'setup');
+select pg_temp.eq($$pg_temp.verdict('m-b1', 'blocked', '2027-01-06')$$, 'needs_human', 'setup m-b1 blocked');
 select pg_temp.eq($$(select state || '/' || human_reason from private.regular_nights where label = 'm-b1')$$, 'needs_human/blocked', 'AC5 blocked -> needs_human');
-select isnt(pg_temp.verdict('m-b2', 'needs_js', '2027-01-06'), null, 'setup');
+select pg_temp.eq($$pg_temp.verdict('m-b2', 'needs_js', '2027-01-06')$$, 'needs_human', 'setup m-b2 needs_js');
 select pg_temp.eq($$(select state || '/' || human_reason from private.regular_nights where label = 'm-b2')$$, 'needs_human/needs_js', 'AC5 needs_js');
-select isnt(pg_temp.verdict('m-b3', 'redirect', '2027-01-06'), null, 'setup');
+select pg_temp.eq($$pg_temp.verdict('m-b3', 'redirect', '2027-01-06')$$, 'needs_human', 'setup m-b3 redirect');
 select pg_temp.eq($$(select state || '/' || human_reason from private.regular_nights where label = 'm-b3')$$, 'needs_human/redirect', 'AC5 redirect');
-select isnt(pg_temp.verdict('m-b4', 'private_ip', '2027-01-06'), null, 'setup');
+select pg_temp.eq($$pg_temp.verdict('m-b4', 'private_ip', '2027-01-06')$$, 'needs_human', 'setup m-b4 private_ip');
 select pg_temp.eq($$(select state || '/' || human_reason from private.regular_nights where label = 'm-b4')$$, 'needs_human/private_ip', 'AC5 private_ip');
-select isnt(pg_temp.verdict('m-b5', 'http_other', '2027-01-06'), null, 'setup');
+select pg_temp.eq($$pg_temp.verdict('m-b5', 'http_other', '2027-01-06')$$, 'needs_human', 'setup m-b5 http_other');
 select pg_temp.eq($$(select state || '/' || human_reason from private.regular_nights where label = 'm-b5')$$, 'needs_human/http_other', 'AC5 http_other');
-select isnt(pg_temp.verdict('m-b6', 'crawl_delay', '2027-01-06'), null, 'setup');
+select pg_temp.eq($$pg_temp.verdict('m-b6', 'crawl_delay', '2027-01-06')$$, 'needs_human', 'setup m-b6 crawl_delay');
 select pg_temp.eq($$(select state || '/' || human_reason from private.regular_nights where label = 'm-b6')$$, 'needs_human/crawl_delay', 'AC5 crawl_delay');
 select pg_temp.eq($$pg_temp.verdict('m-b1', 'found', '2027-01-07')$$, 'ignored', 'AC5 verdict on needs_human row -> ignored');
 select pg_temp.eq($$pg_temp.verdict('m-rob', 'found', '2027-01-07')$$, 'ignored', 'AC5 verdict on hidden row -> ignored');
 select pg_temp.eq($$(select state from private.regular_nights where label = 'm-rob')$$, 'hidden', 'AC5 ignored changes nothing');
 select pg_temp.eq($$private.regular_night_verdict(-1, 'found', '2027-01-06'::date)$$, 'not_found', 'AC5 unknown id -> not_found');
 select ok(pg_temp.x('postgres', format($q$select private.regular_night_verdict(%s, 'ok', '2027-01-06'::date)$q$, pg_temp.rid('m-found'))) like 'ERR:22023%', 'AC5 unknown outcome ok -> 22023');
+select ok(pg_temp.x('postgres', format($q$select private.regular_night_verdict(%s, null, '2027-01-06'::date)$q$, pg_temp.rid('m-found'))) like 'ERR:22023%', 'AC5 null p_outcome -> 22023');
 select pg_temp.eq($$pg_temp.col('m-found', 'last_checked_on')$$, '2027-01-06', 'AC5 control: last_checked_on before the null-today call');
 select ok(pg_temp.x('postgres', format($q$select private.regular_night_verdict(%s, 'found', null)$q$, pg_temp.rid('m-found'))) like 'ERR:22023%', 'AC5 null p_today -> 22023');
 select pg_temp.eq($$pg_temp.col('m-found', 'last_checked_on')$$, '2027-01-06', 'AC5 null p_today changed nothing');
 
 -- AC6 due / expire ---------------------------------------------------------------------------------------------------------
-select isnt(pg_temp.ins('d-due', 'mon', '2026-12-20', '2027-01-06', 'active', 0, 0, '{"verify_url":"https://verify.example.test/boot"}'), null, 'setup');
-select isnt(pg_temp.ins('d-later', 'mon', '2026-12-20', '2027-01-07'), null, 'setup');
-select isnt(pg_temp.ins('d-nh', 'mon', '2026-12-20', '2027-01-06', 'needs_human'), null, 'setup');
-select isnt(pg_temp.ins('d-hid', 'mon', '2026-12-20', '2027-01-06', 'hidden'), null, 'setup');
+select ok(pg_temp.ins('d-due', 'mon', '2026-12-20', '2027-01-06', 'active', 0, 0, '{"verify_url":"https://verify.example.test/boot"}') = 'OK', 'setup');
+select ok(pg_temp.ins('d-later', 'mon', '2026-12-20', '2027-01-07') = 'OK', 'setup');
+select ok(pg_temp.ins('d-nh', 'mon', '2026-12-20', '2027-01-06', 'needs_human') = 'OK', 'setup');
+select ok(pg_temp.ins('d-hid', 'mon', '2026-12-20', '2027-01-06', 'hidden') = 'OK', 'setup');
 select pg_temp.eq($$(select string_agg(url, ',') from private.regular_nights_due('2027-01-06'::date) where id = pg_temp.rid('d-due'))$$, 'https://verify.example.test/boot', 'AC6 due returns the row with verify_url as url');
 select pg_temp.eq($$(select count(*) from private.regular_nights_due('2027-01-06'::date) where id in (pg_temp.rid('d-later'), pg_temp.rid('d-nh'), pg_temp.rid('d-hid')))$$, '0', 'AC6 not-due, needs_human and hidden rows are never due');
 select ok(pg_temp.x('postgres', $q$
@@ -229,21 +233,24 @@ select ok(pg_temp.x('postgres', $q$
     from generate_series(1, 55) g
 $q$) = 'OK', 'setup: 55 active rows due by 2099-01-01 for the p_limit cap');
 select pg_temp.eq($$(select count(*) from private.regular_nights_due('2099-01-01'::date, 1000))$$, '50', 'AC6 due is capped at 50');
-select isnt(pg_temp.ins('e-46', 'tue', '2026-12-26', '2027-03-01', 'needs_human'), null, 'setup');
-select pg_temp.eq($$(select private.regular_nights_expire('2027-02-10'::date) >= 0)$$, 'true', 'AC6 expire runs');
-select isnt(pg_temp.ins('e-x', 'tue', '2027-01-06', '2027-03-01', 'needs_human'), null, 'setup');
+select ok(pg_temp.ins('e-46', 'tue', '2026-12-26', '2027-03-01', 'needs_human') = 'OK', 'setup');
+select pg_temp.eq($$private.regular_nights_expire('2027-02-10'::date)$$, '0', 'AC6 expire at 45-day boundary returns 0');
+select pg_temp.eq($$(select state from private.regular_nights where label = 'e-46')$$, 'needs_human', 'AC6 e-46 still needs_human on the boundary day');
+select ok(pg_temp.ins('e-x', 'tue', '2027-01-06', '2027-03-01', 'needs_human') = 'OK', 'setup');
 select pg_temp.eq($$private.regular_nights_expire('2027-02-21'::date) >= 1$$, 'true', 'AC6 expire returns the count of hidden rows');
 select pg_temp.eq($$(select state || '|' || hide_reason || '|' || coalesce(human_reason, '<null>') from private.regular_nights where label = 'e-x')$$, 'hidden|expired|<null>', 'AC6 46-day needs_human row expired, human_reason cleared');
 select pg_temp.eq($$private.regular_nights_expire('2027-02-21'::date)$$, '0', 'AC6 second expire returns 0');
 
 -- AC7 owner ------------------------------------------------------------------------------------------------------------------
-select isnt(pg_temp.ins('o-nh', 'mon', '2026-12-20', '2027-01-06', 'needs_human', 2, 2), null, 'setup');
+select ok(pg_temp.ins('o-nh', 'mon', '2026-12-20', '2027-01-06', 'needs_human', 2, 2) = 'OK', 'setup');
 select pg_temp.eq($$private.regular_night_owner(pg_temp.rid('o-nh'), 'ok', 'owner_chat', '2027-01-20'::date)$$, 'active', 'AC7 ok -> active');
 select pg_temp.eq($$(select last_verified_at || '|' || misses || '|' || transient || '|' || next_check_on || '|' || last_outcome from private.regular_nights where label = 'o-nh')$$, '2027-01-20|0|0|2027-02-19|owner_ok:owner_chat', 'AC7 ok resets and sets +30');
 select pg_temp.eq($$private.regular_night_owner(pg_temp.rid('o-nh'), 'drop', 'conductor', '2027-01-21'::date)$$, 'hidden', 'AC7 drop -> hidden');
 select pg_temp.eq($$(select hide_reason from private.regular_nights where label = 'o-nh')$$, 'owner_drop', 'AC7 hide_reason owner_drop');
 select pg_temp.eq($$private.regular_night_owner(pg_temp.rid('o-nh'), 'ok', 'owner_chat', '2027-01-22'::date)$$, 'active', 'AC7 ok revives a hidden row');
 select ok(pg_temp.x('postgres', format($q$select private.regular_night_owner(%s, 'ok', 'cc', '2027-01-22'::date)$q$, pg_temp.rid('o-nh'))) like 'ERR:22023%', 'AC7 p_by cc -> 22023');
+select ok(pg_temp.x('postgres', format($q$select private.regular_night_owner(%s, null, 'owner_chat', '2027-01-22'::date)$q$, pg_temp.rid('o-nh'))) like 'ERR:22023%', 'AC7 null p_action -> 22023');
+select ok(pg_temp.x('postgres', format($q$select private.regular_night_owner(%s, 'ok', null, '2027-01-22'::date)$q$, pg_temp.rid('o-nh'))) like 'ERR:22023%', 'AC7 null p_by -> 22023');
 select pg_temp.eq($$private.regular_night_owner(-1, 'ok', 'owner_chat', '2027-01-22'::date)$$, 'not_found', 'AC7 unknown id -> not_found');
 
 select * from finish();

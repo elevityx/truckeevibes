@@ -2,7 +2,7 @@
 // Runs the real CLI with a fake `curl` first on PATH (answers from a JSON map, logs argv), SUPABASE_BIN = a fake supabase that logs every
 // SQL file, and VITEST=true + TV_NIGHTS_HOSTS as the DNS test hook. Failing-first: the CLI file does not exist yet.
 import { execFile } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -66,7 +66,10 @@ process.stdout.write(JSON.stringify(rows));`);
 
 describe('AC14 regular-nights verify at the executable boundary', () => {
   it('every curl carries the honest UA, --proto =https, --resolve to the pinned IP and no -L; robots precedes each page; verdicts reach the database', async () => {
+    const before = new Set(readdirSync(tmpdir()).filter((d) => d.startsWith('tv-nights-')));
     const r = await run({ vitest: true });
+    const leaked = readdirSync(tmpdir()).filter((d) => d.startsWith('tv-nights-') && !before.has(d));
+    expect(leaked).toEqual([]);
     expect(r.code).toBe(0);
     expect(r.curl.length).toBeGreaterThanOrEqual(4);
     for (const a of r.curl) {

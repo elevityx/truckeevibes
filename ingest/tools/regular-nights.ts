@@ -59,7 +59,26 @@ function parseOwnerKept(s: string | undefined): Set<number> {
   return new Set(s.split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n)));
 }
 
-function validateEntry(e: Entry, out: (l: string) => void, no: number): string | null {
+function validIsoDay(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const t = Date.UTC(y, mo - 1, d);
+  const dt = new Date(t);
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+}
+
+function validClock(s: string): boolean {
+  const m = /^(\d{2}):(\d{2})$/.exec(s);
+  if (!m) return false;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  return h >= 0 && h <= 23 && min >= 0 && min <= 59;
+}
+
+function validateEntry(e: Entry): string | null {
   const weekday = String(e.weekday ?? '');
   if (!WEEKDAYS.has(weekday)) return 'weekday';
   const label = String(e.name ?? '');
@@ -70,18 +89,19 @@ function validateEntry(e: Entry, out: (l: string) => void, no: number): string |
   if (!TOWN_AREA[town]) return 'town';
   const host = String(e.host_url ?? '');
   const verify = e.verify_url != null && e.verify_url !== '' ? String(e.verify_url) : null;
-  if (!RN_URL.test(host)) return 'url';
-  if (verify && !RN_URL.test(verify)) return 'url';
+  if (!RN_URL.test(host) || host.length > 300) return 'url';
+  if (verify && (!RN_URL.test(verify) || verify.length > 300)) return 'url';
+  if (e.phrases !== undefined && !Array.isArray(e.phrases)) return 'phrases';
   const st = e.start_time != null && e.start_time !== '' ? String(e.start_time) : null;
   const en = e.end_time != null && e.end_time !== '' ? String(e.end_time) : null;
-  if (st && !/^\d{2}:\d{2}$/.test(st)) return 'time';
-  if (en && !/^\d{2}:\d{2}$/.test(en)) return 'time';
+  if (st && !validClock(st)) return 'time';
+  if (en && !validClock(en)) return 'time';
   if (en && !st) return 'time';
   if (st && en && en <= st) return 'time';
   const phrases = (Array.isArray(e.phrases) ? e.phrases : [label]) as unknown[];
   if (phrases.length < 1 || phrases.length > 5) return 'phrases';
   for (const p of phrases) {
-    const s = String(p);
+    const s = String(p).trim();
     if (s.length < 4 || s.length > 80) return 'phrases';
   }
   const detail = e.detail != null && e.detail !== '' ? String(e.detail) : null;
@@ -118,6 +138,7 @@ async function cmdInsert(argv: string[], deps: RegularNightsDeps): Promise<numbe
   const approvedOn = argVal(argv, '--approved-on');
   const dry = hasFlag(argv, '--dry');
   if (!file || !approvalRef || !approvedOn) return 1;
+  if (!validIsoDay(approvedOn)) return 1;
   let raw: unknown;
   try { raw = readJson(file); } catch { return 1; }
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > 20) return 1;
@@ -144,18 +165,22 @@ async function cmdInsert(argv: string[], deps: RegularNightsDeps): Promise<numbe
       if (hasSet === hasAdd) return 1;
       const no = Number(o.number);
       if (hasSet) {
-        const set = o.set as Entry;
+        const set = o.set;
+        if (!set || typeof set !== 'object' || Array.isArray(set)) return 1;
+        const setE = set as Entry;
         if (!byNo.has(no)) return 1;
-        for (const k of keysOf(set)) {
+        for (const k of keysOf(setE)) {
           if (k === 'number' || !OVERRIDE_KEYS.has(k)) return 1;
         }
-        byNo.set(no, { ...byNo.get(no)!, ...set });
+        byNo.set(no, { ...byNo.get(no)!, ...setE });
         deps.out(`night override no=${no} kind=set`);
       } else {
-        const add = o.add as Entry;
+        const add = o.add;
+        if (!add || typeof add !== 'object' || Array.isArray(add)) return 1;
+        const addE = add as Entry;
         if (byNo.has(no) || !ownerKept.has(no)) return 1;
-        for (const k of keysOf(add)) if (!FILE_KEYS.has(k)) return 1;
-        byNo.set(no, { ...add, number: no });
+        for (const k of keysOf(addE)) if (!FILE_KEYS.has(k)) return 1;
+        byNo.set(no, { ...addE, number: no });
         deps.out(`night override no=${no} kind=add`);
       }
     }
@@ -164,7 +189,7 @@ async function cmdInsert(argv: string[], deps: RegularNightsDeps): Promise<numbe
   let ok = true;
   for (const e of [...byNo.values()].sort((a, b) => Number(a.number) - Number(b.number))) {
     const no = Number(e.number);
-    const refuse = validateEntry(e, deps.out, no);
+    const refuse = validateEntry(e);
     if (refuse) {
       deps.out(`night insert no=${no} result=refused reason=${refuse}`);
       ok = false;
@@ -223,12 +248,15 @@ async function cmdVerify(argv: string[], deps: RegularNightsDeps): Promise<numbe
         if (id > 0) dueIds.push(id);
         deps.out(`night due id=${id}`);
       }
-      needs = await deps.sql(`select * from private.regular_nights_needs()`);
+      needs = await deps.sql(
+        `select id::int as id, venue, label, host_url, reason, to_char(last_verified_at, 'YYYY-MM-DD') as last_verified_at from private.regular_nights_needs()`,
+      );
     } else {
       const start = Date.now();
       for (const row of due) {
         if (Date.now() - start > VERIFY_BUDGET_MS) break;
         const id = Number(row.id);
+        if (!Number.isInteger(id) || id <= 0) throw new Error('bad_id');
         const url = String(row.url);
         const phrases = row.phrases as string[];
         const chk = await deps.fetcher.check(url, phrases);
@@ -241,7 +269,9 @@ async function cmdVerify(argv: string[], deps: RegularNightsDeps): Promise<numbe
         const http = chk.http != null ? String(chk.http) : '-';
         deps.out(`night id=${id} outcome=${chk.outcome} state=${state} http=${http}`);
       }
-      needs = await deps.sql(`select * from private.regular_nights_needs()`);
+      needs = await deps.sql(
+        `select id::int as id, venue, label, host_url, reason, to_char(last_verified_at, 'YYYY-MM-DD') as last_verified_at from private.regular_nights_needs()`,
+      );
     }
   } catch {
     deps.err('regular-nights: db_failed');
@@ -261,8 +291,8 @@ async function cmdVerify(argv: string[], deps: RegularNightsDeps): Promise<numbe
   return 0;
 }
 
-export async function main(argv: string[], deps?: RegularNightsDeps): Promise<number> {
-  const d = deps ?? defaultDeps();
+export async function main(argv: string[], deps: RegularNightsDeps): Promise<number> {
+  const d = deps;
   const cmd = argv[0];
   if (cmd === 'insert') return cmdInsert(argv.slice(1), d);
   if (cmd === 'verify') return cmdVerify(argv.slice(1), d);
@@ -278,20 +308,14 @@ function loadHostMap(): Record<string, string[]> | null {
   }
 }
 
-function defaultDeps(): RegularNightsDeps {
-  let curlDir = '';
+function defaultDeps(curlDir: string): RegularNightsDeps {
   const hostMap = loadHostMap();
   const resolve: NightDeps['resolve'] = hostMap
     ? async (host) => hostMap[host] ?? []
     : async (host) => (await lookup(host, { all: true, verbatim: true })).map((x) => x.address);
+  const curl = curlHttp(curlDir, false, () => {}, 30, HONEST_UA);
   const fetcher = createNightFetcher({
-    http: async (req) => {
-      if (!curlDir) {
-        curlDir = mkdtempSync(join(tmpdir(), 'tv-nights-'));
-        chmodSync(curlDir, 0o700);
-      }
-      return curlHttp(curlDir, false, () => {}, 30, HONEST_UA)(req);
-    },
+    http: (req) => curl(req),
     resolve,
     now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -310,16 +334,27 @@ function defaultDeps(): RegularNightsDeps {
   };
 }
 
+export async function runCli(argv: string[]): Promise<number> {
+  const curlDir = mkdtempSync(join(tmpdir(), 'tv-nights-'));
+  chmodSync(curlDir, 0o700);
+  try {
+    return await main(argv, defaultDeps(curlDir));
+  } catch {
+    console.error('regular-nights: db_failed');
+    return 1;
+  } finally {
+    rmSync(curlDir, { recursive: true, force: true });
+  }
+}
+
 const entry = process.argv[1];
 if (entry) {
   let self = false;
   try { self = import.meta.url === pathToFileURL(realpathSync(entry)).href; } catch { self = false; }
   if (self) {
-    const dir = mkdtempSync(join(tmpdir(), 'tv-nights-'));
-    chmodSync(dir, 0o700);
-    main(process.argv.slice(2)).then((c) => process.exit(c), () => {
+    runCli(process.argv.slice(2)).then((c) => { process.exitCode = c; }, () => {
       console.error('regular-nights: db_failed');
-      process.exit(1);
-    }).finally(() => rmSync(dir, { recursive: true, force: true }));
+      process.exitCode = 1;
+    });
   }
 }

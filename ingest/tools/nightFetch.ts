@@ -4,7 +4,6 @@ import { isIP } from 'node:net';
 import { crawlDelayOf, MAX_CRAWL_DELAY_S, ROBOTS_TOKEN } from '../core/politeFetch';
 import { normText } from '../core/normText';
 import { isBlocked } from './rec1';
-import { HONEST_UA } from './honest';
 import type { CurlReq, CurlResult } from './manualDb';
 
 export type NightOutcome =
@@ -18,35 +17,41 @@ export interface NightDeps {
   resolve(host: string): Promise<string[]>;
   now(): number;
   sleep(ms: number): Promise<void>;
+  /** Test-only: stub robots-parser (AC10 isAllowed undefined). */
+  parseRobots?: (url: string, body: string) => ReturnType<typeof robotsParser>;
 }
 export interface NightCheck { outcome: NightOutcome; http: number | null; hops: number }
 
-function expandIpv6(ip: string): number[] | null {
-  if (!ip.includes(':')) return null;
-  const parts = ip.toLowerCase().split('::');
-  if (parts.length > 2) return null;
-  const head = parts[0] ? parts[0].split(':').filter(Boolean) : [];
-  const tail = parts[1] ? parts[1].split(':').filter(Boolean) : [];
-  if (head.length + tail.length > 8) return null;
-  const missing = 8 - head.length - tail.length;
-  if (parts.length === 1 && head.length !== 8) return null;
-  const groups = [...head, ...Array(Math.max(0, missing)).fill('0'), ...tail];
-  if (groups.length !== 8) return null;
+function ipv6TokenGroups(part: string): number[] | null {
+  const tokens = part ? part.split(':').filter((x) => x !== '') : [];
   const out: number[] = [];
-  for (const g of groups) {
-    if (g.includes('.')) {
-      const v4 = g.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  for (const tok of tokens) {
+    if (tok.includes('.')) {
+      const v4 = tok.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
       if (!v4) return null;
-      const o = v4.slice(1).map(Number);
-      if (o.some((x: number) => x > 255)) return null;
-      out.push((o[0] << 8) | o[1], (o[2] << 8) | o[3]);
+      const octets = v4.slice(1).map(Number);
+      if (octets.some((x) => Number.isNaN(x) || x > 255)) return null;
+      out.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
       continue;
     }
-    const n = parseInt(g || '0', 16);
+    if (!/^[0-9a-f]{1,4}$/i.test(tok)) return null;
+    const n = parseInt(tok, 16);
     if (Number.isNaN(n) || n > 0xffff) return null;
     out.push(n);
   }
-  return out.length === 8 ? out : null;
+  return out;
+}
+
+function expandIpv6(ip: string): number[] | null {
+  const parts = ip.toLowerCase().trim().split('::');
+  if (parts.length > 2) return null;
+  const head = parts[0] ? ipv6TokenGroups(parts[0]) : [];
+  const tail = parts[1] ? ipv6TokenGroups(parts[1]) : [];
+  if (head === null || tail === null) return null;
+  if (parts.length === 1) return head.length === 8 ? head : null;
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0) return null;
+  return [...head, ...Array(missing).fill(0), ...tail];
 }
 
 function v4Private(octets: number[]): boolean {
@@ -62,6 +67,10 @@ function v4Private(octets: number[]): boolean {
   return false;
 }
 
+function v4FromGroups(g6: number, g7: number): number[] {
+  return [(g6 >> 8) & 0xff, g6 & 0xff, (g7 >> 8) & 0xff, g7 & 0xff];
+}
+
 export function isPrivateAddress(ip: string): boolean {
   const t = ip.trim();
   if (!t) return true;
@@ -72,38 +81,19 @@ export function isPrivateAddress(ip: string): boolean {
     return v4Private(p);
   }
   if (kind === 6) {
-    const low = t.toLowerCase();
-    if (low === '::' || low === '::1') return true;
-    if (low.startsWith('64:ff9b::')) {
-      const tail = low.slice('64:ff9b::'.length);
-      if (tail.includes(':')) return true;
-      const hextets = tail.split(':').filter(Boolean);
-      if (hextets.length === 1 && /^[0-9a-f]{1,4}$/i.test(hextets[0])) {
-        const n = parseInt(hextets[0], 16);
-        const a = (n >> 8) & 0xff;
-        const b = n & 0xff;
-        return v4Private([a, b, 0, 0]);
-      }
-      if (hextets.length === 2) {
-        const a = parseInt(hextets[0], 16);
-        const b = parseInt(hextets[1], 16);
-        if (!Number.isNaN(a) && !Number.isNaN(b)) return v4Private([(a >> 8) & 0xff, a & 0xff, (b >> 8) & 0xff, b & 0xff]);
-      }
-      return true;
-    }
     const g = expandIpv6(t);
-    if (!g) return true;
+    if (!g || g.length !== 8) return true;
+    if (g.every((x) => x === 0)) return true;
+    if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return true;
     if (g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0xffff) {
-      const a = (g[6] >> 8) & 0xff;
-      const b = g[6] & 0xff;
-      const c = (g[7] >> 8) & 0xff;
-      const d = g[7] & 0xff;
-      return v4Private([a, b, c, d]);
+      return v4Private(v4FromGroups(g[6], g[7]));
     }
-    const first = g[0];
-    if ((first & 0xffc0) === 0xfe80) return true;
-    if ((first & 0xfe00) === 0xfc00) return true;
-    if ((first & 0xff00) === 0xff00) return true;
+    if (g[0] === 0x0064 && g[1] === 0xff9b && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) {
+      return v4Private(v4FromGroups(g[6], g[7]));
+    }
+    if ((g[0] & 0xffc0) === 0xfe80) return true;
+    if ((g[0] & 0xfe00) === 0xfc00) return true;
+    if ((g[0] & 0xff00) === 0xff00) return true;
     return false;
   }
   return true;
@@ -147,16 +137,12 @@ function spaceKey(host: string): string {
   return host.replace(/^www\./, '');
 }
 
-function urlBad(u: URL, startHost: string, hops: number): 'redirect' | 'bad_url' {
-  if (u.protocol !== 'https:' || u.port || u.username || u.password) return hops > 0 ? 'redirect' : 'bad_url';
-  if (!aliasOk(startHost, u.hostname)) return 'redirect';
-  return 'bad_url';
-}
-
 type RobotsEntry =
   | { kind: 'allow' }
   | { kind: 'ok'; parser: ReturnType<typeof robotsParser>; delay: number }
   | { kind: 'fail'; outcome: NightOutcome };
+
+const ACCEPT = 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8';
 
 export function createNightFetcher(deps: NightDeps): { check(url: string, phrases: readonly string[]): Promise<NightCheck> } {
   const lastAt = new Map<string, number>();
@@ -166,9 +152,11 @@ export function createNightFetcher(deps: NightDeps): { check(url: string, phrase
   async function space(host: string): Promise<void> {
     const key = spaceKey(host);
     const min = Math.max(NIGHT_MIN_SPACING_MS, (crawlDelays.get(key) ?? 0) * 1000);
-    const last = lastAt.get(key) ?? 0;
-    const wait = Math.max(0, last + min - deps.now());
-    if (wait > 0) await deps.sleep(wait);
+    const last = lastAt.get(key);
+    if (last !== undefined) {
+      const wait = Math.max(0, last + min - deps.now());
+      if (wait > 0) await deps.sleep(wait);
+    }
     lastAt.set(key, deps.now());
   }
 
@@ -187,7 +175,7 @@ export function createNightFetcher(deps: NightDeps): { check(url: string, phrase
     let r = await deps.http({
       method: 'GET',
       url: base,
-      headers: { Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8', 'User-Agent': HONEST_UA },
+      headers: { Accept: ACCEPT },
       resolve: pinHere,
     });
     let classified = classifyTransport(r);
@@ -197,9 +185,14 @@ export function createNightFetcher(deps: NightDeps): { check(url: string, phrase
       return entry;
     }
     if (r.status >= 300 && r.status < 400) {
+      if (!r.location) {
+        const entry: RobotsEntry = { kind: 'fail', outcome: 'transient' };
+        robotsCache.set(hostname, entry);
+        return entry;
+      }
       let loc: URL;
       try {
-        loc = new URL(r.location ?? '', base);
+        loc = new URL(r.location, base);
       } catch {
         const entry: RobotsEntry = { kind: 'fail', outcome: 'transient' };
         robotsCache.set(hostname, entry);
@@ -235,7 +228,7 @@ export function createNightFetcher(deps: NightDeps): { check(url: string, phrase
       r = await deps.http({
         method: 'GET',
         url: loc.href,
-        headers: { Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8', 'User-Agent': HONEST_UA },
+        headers: { Accept: ACCEPT },
         resolve: { host: loc.hostname, ip: ips2[0] },
       });
       classified = classifyTransport(r);
@@ -265,7 +258,7 @@ export function createNightFetcher(deps: NightDeps): { check(url: string, phrase
       robotsCache.set(hostname, entry);
       return entry;
     }
-    const parser = robotsParser(base, r.body);
+    const parser = (deps.parseRobots ?? robotsParser)(base, r.body);
     const delay = crawlDelayOf(r.body, parser);
     if (delay > MAX_CRAWL_DELAY_S) {
       const entry: RobotsEntry = { kind: 'fail', outcome: 'crawl_delay' };
@@ -310,7 +303,7 @@ export function createNightFetcher(deps: NightDeps): { check(url: string, phrase
         const r = await deps.http({
           method: 'GET',
           url: cur.href,
-          headers: { Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8', 'User-Agent': HONEST_UA },
+          headers: { Accept: ACCEPT },
           resolve: pin,
         });
         if (isBlocked(r.status, r.body) || r.status === 451) return { outcome: 'blocked', http: r.status, hops };
@@ -318,9 +311,10 @@ export function createNightFetcher(deps: NightDeps): { check(url: string, phrase
         if (r.status >= 300 && r.status < 400) {
           hops += 1;
           if (hops > NIGHT_MAX_HOPS) return { outcome: 'redirect', http: r.status, hops };
+          if (!r.location) return { outcome: 'redirect', http: r.status, hops };
           let next: URL;
           try {
-            next = new URL(r.location ?? '', cur);
+            next = new URL(r.location, cur);
           } catch {
             return { outcome: 'redirect', http: r.status, hops };
           }
