@@ -1,6 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeFileSync } from 'node:fs';
+import { validateGoneSlugList } from '../lib/manifest';
 
 const MAX = 2000;
 
@@ -22,10 +22,16 @@ export function writeRedirects(input: WriteRedirectsInput, outDir: string): void
       process.exit(1);
     }
   }
+  const gone = validateGoneSlugList(input.gone, 'post:export');
   const lines: string[] = [];
-  for (const slug of [...input.gone].sort()) {
-    lines.push(`/e/${slug}/ /removed/ 301`);
-    lines.push(`/e/${slug} /removed/ 301`);
+  for (const slug of [...gone].sort()) {
+    const page = join(outDir, 'e', slug, 'index.html');
+    if (existsSync(page)) {
+      console.error(`post:export: gone slug still has a static page at ${page}`);
+      process.exit(1);
+    }
+    lines.push(`/e/${slug}/ /removed/ 302`);
+    lines.push(`/e/${slug} /removed/ 302`);
   }
   for (const r of [...input.merge].sort((a, b) => a.from.localeCompare(b.from))) {
     lines.push(`/e/${r.from}/ /e/${r.to}/ 301`);

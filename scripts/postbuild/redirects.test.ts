@@ -23,8 +23,8 @@ describe('Takedown #216 gone redirects in writeRedirects', () => {
       root,
     );
     const text = readFileSync(join(root, '_redirects'), 'utf8');
-    expect(text).toContain('/e/gone-event-aa0301/ /removed/ 301\n');
-    expect(text).toContain('/e/gone-event-aa0301 /removed/ 301\n');
+    expect(text).toContain('/e/gone-event-aa0301/ /removed/ 302\n');
+    expect(text).toContain('/e/gone-event-aa0301 /removed/ 302\n');
     expect(text).toContain('/e/loser-slug-aa0002/ /e/survivor-slug-aa0001/ 301\n');
     expect(text.indexOf('/e/gone-event-aa0301/')).toBeLessThan(text.indexOf('/e/loser-slug-aa0002/'));
   });
@@ -32,6 +32,32 @@ describe('Takedown #216 gone redirects in writeRedirects', () => {
   it('exits when /removed/index.html is missing', () => {
     root = mkdtempSync(join(tmpdir(), 'redir-'));
     const code = jestLikeExit(() => writeRedirects({ merge: [], gone: ['gone-event-aa0301'] }, root));
+    expect(code).toBe(1);
+  });
+
+  it('exits when a gone slug still has out/e/<slug>/index.html', () => {
+    root = mkdtempSync(join(tmpdir(), 'redir-'));
+    mkdirSync(join(root, 'removed'), { recursive: true });
+    writeFileSync(join(root, 'removed', 'index.html'), '<!doctype html>');
+    mkdirSync(join(root, 'e', 'gone-event-aa0301'), { recursive: true });
+    writeFileSync(join(root, 'e', 'gone-event-aa0301', 'index.html'), '<!doctype html>');
+    const code = jestLikeExit(() => writeRedirects({ merge: [], gone: ['gone-event-aa0301'] }, root));
+    expect(code).toBe(1);
+  });
+
+  it('throws on junk gone slugs', () => {
+    root = mkdtempSync(join(tmpdir(), 'redir-'));
+    mkdirSync(join(root, 'removed'), { recursive: true });
+    writeFileSync(join(root, 'removed', 'index.html'), '<!doctype html>');
+    expect(() => writeRedirects({ merge: [], gone: ['bad\nslug'] }, root)).toThrow(/bad gone slug/);
+  });
+
+  it('exits when redirect rules exceed the 2000 cap', () => {
+    root = mkdtempSync(join(tmpdir(), 'redir-'));
+    mkdirSync(join(root, 'removed'), { recursive: true });
+    writeFileSync(join(root, 'removed', 'index.html'), '<!doctype html>');
+    const gone = Array.from({ length: 1001 }, (_, i) => `gone-${String(i).padStart(4, '0')}-aa0001`);
+    const code = jestLikeExit(() => writeRedirects({ merge: [], gone }, root));
     expect(code).toBe(1);
   });
 });

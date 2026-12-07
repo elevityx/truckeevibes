@@ -41,6 +41,7 @@ jobs:
       - run: npm run check:repo
       - run: npm run test:static
       - run: npm run test:seo
+      - run: npm run test:takedown-gone
 
   db:
     runs-on: ubuntu-latest

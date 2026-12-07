@@ -71,6 +71,16 @@ begin
   update public.source_events set missing_runs = 0 where source_id = src.id and source_status = 'live';
   perform private.cluster_and_publish(500);
 end $$;
+create function pg_temp.putx_on(p_src text, p_name text, p_title text, p_day int) returns uuid language plpgsql as $$
+declare v jsonb := pg_temp.vi(1); it jsonb; v_id uuid;
+begin
+  it := pg_temp.item(p_name || '#', p_title, pg_temp.iso(p_day, '19:00'), pg_temp.iso(p_day, '19:00', 120), v ->> 'name', v ->> 'addr',
+                     (v ->> 'lat')::double precision, (v ->> 'lng')::double precision);
+  perform pg_temp.apply(p_src, it);
+  v_id := pg_temp.ev(p_src, p_name || '#');
+  insert into pg_temp.ids values (p_name, v_id) on conflict (k) do update set id = excluded.id;
+  return v_id;
+end $$;
 create function pg_temp.ev(p_slug text, p_key text) returns uuid language sql as $$
   select se.cluster_id from public.source_events se join public.sources s on s.id = se.source_id where s.slug = p_slug and se.external_key = p_key
 $$;
@@ -112,9 +122,12 @@ create function pg_temp.ing(p_n int) returns void language sql as $$
   select pg_temp.v('postgres', format('private.takedown_ingest(%L::jsonb)', pg_temp.pl(p_n)::text)) $$;
 create function pg_temp.slug(p_name text) returns text language sql as $$ select e.slug from public.events e where e.id = pg_temp.id(p_name) $$;
 create function pg_temp.gone_slugs() returns text language sql as $$
-  select coalesce(string_agg(g.slug, ',' order by g.slug), '') from public.list_gone_pages() g $$;
+  select coalesce(string_agg(elem, ',' order by elem), '')
+    from jsonb_array_elements_text(public.list_gone_pages() -> 'slugs') elem $$;
 create function pg_temp.has_gone(p_slug text) returns boolean language sql as $$
-  select exists (select 1 from public.list_gone_pages() g where g.slug = p_slug) $$;
+  select (public.list_gone_pages() -> 'slugs') @> to_jsonb(p_slug::text) $$;
+create function pg_temp.in_pages(p_slug text) returns boolean language sql as $$
+  select exists (select 1 from jsonb_array_elements(public.list_event_pages() -> 'pages') p where p ->> 'slug' = p_slug) $$;
 create function pg_temp.domerge() returns void language plpgsql as $$
 declare v uuid;
 begin
@@ -128,6 +141,9 @@ select ok(to_regprocedure('public.list_gone_pages()') is not null, '#216 list_go
 select pg_temp.eq($$has_function_privilege('anon', 'public.list_gone_pages()', 'EXECUTE')$$, 'true', '#216 anon can execute list_gone_pages()');
 select pg_temp.eq($$has_function_privilege('authenticated', 'public.list_gone_pages()', 'EXECUTE')$$, 'true', '#216 authenticated can execute list_gone_pages()');
 select pg_temp.eq($$has_function_privilege('service_role', 'public.list_gone_pages()', 'EXECUTE')$$, 'false', '#216 service_role cannot execute list_gone_pages()');
+select pg_temp.eq($$has_function_privilege('public', 'public.list_gone_pages()', 'EXECUTE')$$, 'false', '#216 PUBLIC cannot execute list_gone_pages()');
+select pg_temp.eq($$(select prosecdef::text || '|' || (proconfig = array['search_path=""'])::text from pg_proc where oid = 'public.list_gone_pages()'::regprocedure)$$, 'true|true',
+  '#216 list_gone_pages is security definer with search_path=""');
 
 select pg_temp.mksrc('td-53-gone');
 
@@ -139,7 +155,11 @@ select is(pg_temp.x('postgres', 'select pg_temp.domerge()'), 'OK', 'fixture: los
 select pg_temp.ing(9004);
 select is(pg_temp.v('postgres', format('private.takedown_hide(%s, array[%L::uuid], ''owner'')', pg_temp.rid(9004), pg_temp.id('root'))) like '%"result": "ok"%', true, 'fixture: hide merge root');
 select is(pg_temp.has_gone(pg_temp.slug('root')), true, '#216 survivor slug is listed');
-select is(pg_temp.has_gone(pg_temp.merged_loser_slug()), false, '#216 merged loser slug is excluded');
+select is(pg_temp.has_gone(pg_temp.merged_loser_slug()), true, '#216 merged loser of takedown-hidden survivor is listed');
+select pg_temp.putx('pub_surv', 'Published Merge Survivor', 46);
+select pg_temp.putx('pub_loser', 'Published Merge Loser', 46);
+select is(pg_temp.x('postgres', format('select private.merge_events(%L::uuid, %L::uuid, ''rule:dedupe_guard'', ''t53 pub merge'')', pg_temp.id('pub_surv'), pg_temp.id('pub_loser'))), 'OK', 'fixture: loser merged into published survivor');
+select is(pg_temp.has_gone(pg_temp.slug('pub_loser')), false, '#216 merged loser of a still-published survivor is excluded');
 
 select pg_temp.putx('gone_ok', 'Gone Listed Marmot', 40);
 select pg_temp.ing(1);
@@ -147,12 +167,27 @@ select is(pg_temp.v('postgres', format('private.takedown_hide(%s, array[%L::uuid
   '#216 takedown_hide -> slug listed');
 select is(pg_temp.has_gone(pg_temp.slug('gone_ok')), true, '#216 the hidden slug is in list_gone_pages()');
 
+select pg_temp.putx('stale_hide', 'Stale Takedown Hide', 38);
+update public.events set status = 'hidden', reject_reason = 'takedown' where id = pg_temp.id('stale_hide');
+insert into public.event_changes (event_id, field, old_value, new_value, decided_by, at)
+  values (pg_temp.id('stale_hide'), 'status', '"published"', '"hidden"', 'rule:takedown_hide', now() - interval '31 days');
+select is(pg_temp.has_gone(pg_temp.slug('stale_hide')), false, '#216 takedown hide older than 30 days is not listed');
+
+select pg_temp.putx('td_admin', 'Takedown Then Admin', 37);
+select pg_temp.ing(9008);
+select is(pg_temp.v('postgres', format('private.takedown_hide(%s, array[%L::uuid], ''owner'')', pg_temp.rid(9008), pg_temp.id('td_admin'))) like '%"result": "ok"%', true, 'fixture: takedown hide before admin');
+insert into public.event_changes (event_id, field, old_value, new_value, decided_by) values (pg_temp.id('td_admin'), 'status', '"hidden"', '"hidden"', 'admin:e1500000-0000-4000-a000-000000000001');
+select is(pg_temp.has_gone(pg_temp.slug('td_admin')), false, '#216 admin status change after takedown hide is not listed');
+
 select pg_temp.putx('gone_undo', 'Gone Undo Parade', 41);
 select pg_temp.ing(2);
 select is(pg_temp.v('postgres', format('private.takedown_hide(%s, array[%L::uuid], ''owner'')', pg_temp.rid(2), pg_temp.id('gone_undo'))) like '%"result": "ok"%', true, 'fixture: second hide');
 select is(pg_temp.has_gone(pg_temp.slug('gone_undo')), true, 'fixture: listed before undo');
 select is(pg_temp.v('postgres', format('private.takedown_undo(%s, ''owner'')', pg_temp.rid(2))) like '%"reverted": 1%', true, '#216 undo removes from gone');
 select is(pg_temp.has_gone(pg_temp.slug('gone_undo')), false, '#216 after takedown_undo the slug is not listed');
+select is(pg_temp.in_pages(pg_temp.slug('gone_undo')), true, '#216 list_event_pages includes the slug again after undo');
+select is(pg_temp.v('postgres', format('private.takedown_hide(%s, array[%L::uuid], ''owner'')', pg_temp.rid(2), pg_temp.id('gone_undo'))) like '%"result": "ok"%', true, 'fixture: re-hide after undo');
+select is(pg_temp.has_gone(pg_temp.slug('gone_undo')), true, '#216 re-hide after undo lists the slug again');
 
 select pg_temp.putx('admin_h', 'Admin Hidden Fox', 42);
 update public.events set status = 'hidden', status_by_admin = true, reject_reason = 'admin' where id = pg_temp.id('admin_h');
@@ -172,30 +207,76 @@ insert into public.events (id, region_id, slug, title, normalized_title, summary
 insert into public.event_changes (event_id, field, old_value, new_value, decided_by) values (pg_temp.id('never_pub'), 'status', '"pending"', '"hidden"', 'rule:takedown_hide');
 select is(pg_temp.has_gone('never-pub-gala-aa0998'), false, '#216 never-published hidden event is not listed');
 
-select is(pg_temp.v('anon', $$coalesce((select count(*)::text from public.list_gone_pages()), '0')$$), '2', '#216 anon can call list_gone_pages() (gone_ok and surv)');
+select pg_temp.mksrc('td-53-stop');
+select pg_temp.putx_on('td-53-stop', 'stop_ev', 'Stop Source Show', 36);
+select pg_temp.ing(9006);
+select is(pg_temp.v('postgres', format('private.takedown_stop_source(%s, %L::uuid, ''owner'')', pg_temp.rid(9006), pg_temp.id('src:td-53-stop'))) like '%"result": "ok"%', true,
+  '#216 takedown_stop_source -> slug listed');
+select is(pg_temp.has_gone(pg_temp.slug('stop_ev')), true, '#216 rule:takedown_stop hide is listed');
+
+select is(pg_temp.v('postgres', format('private.takedown_undo(%s, ''owner'')', pg_temp.rid(9004))) like '%"reverted": 1%', true, 'fixture: undo merge survivor hide');
+select is(pg_temp.has_gone(pg_temp.merged_loser_slug()), false, '#216 merged loser not listed after survivor undo');
+
+select is(pg_temp.v('anon', $$public.list_gone_pages() ->> 'total'$$), '3', '#216 anon envelope total (gone_ok, gone_undo, stop_ev; merge undone)');
+select is(pg_temp.v('anon', $$(jsonb_array_length(public.list_gone_pages() -> 'slugs'))::text$$), '3', '#216 anon slugs length matches total');
 
 -- re-run: whole migration body (Learnings: paste entire migration)
 create temp table _tg_mig as select $mig$
--- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1).
+-- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1, 10).
 -- Idempotent: create or replace function + canonical grant block from 20261207000500_grants_after_categories_main.sql.
 
 create or replace function public.list_gone_pages()
-returns table(slug text)
+returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select e.slug
-    from public.events e
-   where e.merged_into is null
-     and e.status = 'hidden'
-     and e.published_at is not null
-     and e.slug ~ '^[a-z0-9-]{3,60}-[a-z0-9]{6}$'
-     and (
-       select c.decided_by
-         from public.event_changes c
-        where c.event_id = e.id and c.field = 'status'
-        order by c.at desc, c.id desc
-        limit 1
-     ) in ('rule:takedown_hide', 'rule:takedown_stop')
-   order by e.slug
+  with recursive latest_status as (
+    select distinct on (c.event_id) c.event_id, c.decided_by, c.at
+      from public.event_changes c
+     where c.field = 'status'
+     order by c.event_id, c.at desc, c.id desc
+  ),
+  gone_roots as (
+    select e.id, e.slug
+      from public.events e
+      join latest_status ls on ls.event_id = e.id
+     where e.merged_into is null
+       and e.status = 'hidden'
+       and e.published_at is not null
+       and e.slug ~ '^[a-z0-9-]{3,60}-[a-z0-9]{6}$'
+       and ls.decided_by in ('rule:takedown_hide', 'rule:takedown_stop')
+       and ls.at >= now() - interval '30 days'
+  ),
+  rd0 as (
+    select l.id as loser_id, l.slug as loser_slug, l.merged_into
+      from public.events l
+     where l.merged_into is not null and l.published_at is not null and not private.event_matches_suppression(l)
+       and l.slug ~ '^[a-z0-9-]{3,60}-[a-z0-9]{6}$'
+       and exists (select 1 from public.event_changes c1 join public.event_changes c2
+                     on c2.event_id = c1.event_id and c2.at = c1.at and c2.decided_by = c1.decided_by
+                    where c1.event_id = l.id and c1.field = 'status' and c1.new_value = '"hidden"'::jsonb
+                      and c1.old_value in ('"published"'::jsonb, '"cancelled"'::jsonb)
+                      and c2.field = 'merged_into' and c2.new_value = to_jsonb(l.merged_into))),
+  chain as (
+    select r.loser_id, r.loser_slug, r.merged_into as cur, 1 as depth, array[r.loser_id, r.merged_into] as seen
+      from rd0 r
+    union all
+    select c.loser_id, c.loser_slug, e.merged_into, c.depth + 1, c.seen || e.merged_into
+      from chain c join public.events e on e.id = c.cur
+     where e.merged_into is not null and c.depth < 10 and e.merged_into <> all (c.seen)
+  ),
+  gone_losers as (
+    select distinct c.loser_slug as slug
+      from chain c
+     where exists (select 1 from gone_roots g where g.id = c.cur)
+  ),
+  all_slugs as (
+    select slug from gone_roots
+    union
+    select slug from gone_losers
+  )
+  select jsonb_build_object(
+    'total', (select count(*)::int from all_slugs),
+    'slugs', coalesce((select jsonb_agg(s.slug order by s.slug) from (select slug from all_slugs order by slug) s), '[]'::jsonb)
+  )
 $$;
 
 revoke all on all tables    in schema public, private from service_role;

@@ -1,23 +1,58 @@
--- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1).
+-- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1, 10).
 -- Idempotent: create or replace function + canonical grant block from 20261207000500_grants_after_categories_main.sql.
 
 create or replace function public.list_gone_pages()
-returns table(slug text)
+returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select e.slug
-    from public.events e
-   where e.merged_into is null
-     and e.status = 'hidden'
-     and e.published_at is not null
-     and e.slug ~ '^[a-z0-9-]{3,60}-[a-z0-9]{6}$'
-     and (
-       select c.decided_by
-         from public.event_changes c
-        where c.event_id = e.id and c.field = 'status'
-        order by c.at desc, c.id desc
-        limit 1
-     ) in ('rule:takedown_hide', 'rule:takedown_stop')
-   order by e.slug
+  with recursive latest_status as (
+    select distinct on (c.event_id) c.event_id, c.decided_by, c.at
+      from public.event_changes c
+     where c.field = 'status'
+     order by c.event_id, c.at desc, c.id desc
+  ),
+  gone_roots as (
+    select e.id, e.slug
+      from public.events e
+      join latest_status ls on ls.event_id = e.id
+     where e.merged_into is null
+       and e.status = 'hidden'
+       and e.published_at is not null
+       and e.slug ~ '^[a-z0-9-]{3,60}-[a-z0-9]{6}$'
+       and ls.decided_by in ('rule:takedown_hide', 'rule:takedown_stop')
+       and ls.at >= now() - interval '30 days'
+  ),
+  rd0 as (
+    select l.id as loser_id, l.slug as loser_slug, l.merged_into
+      from public.events l
+     where l.merged_into is not null and l.published_at is not null and not private.event_matches_suppression(l)
+       and l.slug ~ '^[a-z0-9-]{3,60}-[a-z0-9]{6}$'
+       and exists (select 1 from public.event_changes c1 join public.event_changes c2
+                     on c2.event_id = c1.event_id and c2.at = c1.at and c2.decided_by = c1.decided_by
+                    where c1.event_id = l.id and c1.field = 'status' and c1.new_value = '"hidden"'::jsonb
+                      and c1.old_value in ('"published"'::jsonb, '"cancelled"'::jsonb)
+                      and c2.field = 'merged_into' and c2.new_value = to_jsonb(l.merged_into))),
+  chain as (
+    select r.loser_id, r.loser_slug, r.merged_into as cur, 1 as depth, array[r.loser_id, r.merged_into] as seen
+      from rd0 r
+    union all
+    select c.loser_id, c.loser_slug, e.merged_into, c.depth + 1, c.seen || e.merged_into
+      from chain c join public.events e on e.id = c.cur
+     where e.merged_into is not null and c.depth < 10 and e.merged_into <> all (c.seen)
+  ),
+  gone_losers as (
+    select distinct c.loser_slug as slug
+      from chain c
+     where exists (select 1 from gone_roots g where g.id = c.cur)
+  ),
+  all_slugs as (
+    select slug from gone_roots
+    union
+    select slug from gone_losers
+  )
+  select jsonb_build_object(
+    'total', (select count(*)::int from all_slugs),
+    'slugs', coalesce((select jsonb_agg(s.slug order by s.slug) from (select slug from all_slugs order by slug) s), '[]'::jsonb)
+  )
 $$;
 
 revoke all on all tables    in schema public, private from service_role;

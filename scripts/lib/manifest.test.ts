@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkCaps, fetchGonePages, parseManifest, validateGoneSlugs } from './manifest';
+import {
+  checkGoneCaps,
+  checkCaps,
+  fetchGonePages,
+  parseGoneEnvelope,
+  parseGoneFileList,
+  parseManifest,
+  validateGoneSlugs,
+} from './manifest';
 
 const valid = {
   v: 1,
@@ -77,8 +85,8 @@ describe('AC-SEO-S2-01 manifest parse and caps', () => {
 });
 
 describe('Takedown #216 list_gone_pages fetch', () => {
-  it('parses slug rows from PostgREST', async () => {
-    const f = vi.fn(async () => new Response(JSON.stringify([{ slug: 'lake-fest-a1b2c3' }]), { status: 200 }));
+  it('parses the jsonb envelope from PostgREST', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ total: 1, slugs: ['lake-fest-a1b2c3'] }), { status: 200 }));
     await expect(fetchGonePages('https://example.org', 'k', f)).resolves.toEqual(['lake-fest-a1b2c3']);
   });
 
@@ -89,11 +97,43 @@ describe('Takedown #216 list_gone_pages fetch', () => {
 
   it('malformed body throws', async () => {
     const f = vi.fn(async () => new Response(JSON.stringify({ slug: 'x' }), { status: 200 }));
-    await expect(fetchGonePages('https://example.org', 'k', f)).rejects.toThrow(/list_gone_pages/);
+    await expect(fetchGonePages('https://example.org', 'k', f)).rejects.toThrow(/gone envelope/);
+  });
+
+  it('total mismatch throws truncated', () => {
+    expect(() => checkGoneCaps({ total: 2, slugs: ['lake-fest-a1b2c3'] })).toThrow(/truncated/);
+  });
+
+  it('total above cap throws', () => {
+    const slugs = Array.from({ length: 401 }, (_, i) => `gone-${String(i).padStart(4, '0')}-aa0001`);
+    expect(() => checkGoneCaps({ total: 401, slugs })).toThrow(/cap 400 exceeded/);
+  });
+
+  it('parseGoneEnvelope rejects extra keys', () => {
+    expect(() => parseGoneEnvelope({ total: 0, slugs: [], extra: 1 })).toThrow(/extra key/);
+  });
+
+  it('parseGoneFileList rejects junk slugs', () => {
+    expect(() => parseGoneFileList([''])).toThrow(/bad gone slug/);
   });
 
   it('a gone slug that is also in the pages list is an error', () => {
+    const slug = 'overlap-page-slug-aa0001';
+    const m = parseManifest({ ...valid, pages: [{ slug, pageState: 'upcoming' }] });
+    expect(() => validateGoneSlugs([slug], m)).toThrow(/also in list_event_pages/);
+  });
+
+  it('a gone slug that is also in manifest redirects is an error', () => {
+    const m = parseManifest({
+      ...valid,
+      redirectTotal: 1,
+      redirects: [{ slug: 'merge-loser-aa0001', redirectSlug: 'survivor-slug-aa0002' }],
+    });
+    expect(() => validateGoneSlugs(['merge-loser-aa0001'], m)).toThrow(/manifest redirects/);
+  });
+
+  it('a gone slug that is also in events.json is an error', () => {
     const m = parseManifest(valid);
-    expect(() => validateGoneSlugs(['example-event-01'], m)).toThrow(/also in list_event_pages/);
+    expect(() => validateGoneSlugs(['other-event-aa0001'], m, ['other-event-aa0001'])).toThrow(/events.json/);
   });
 });

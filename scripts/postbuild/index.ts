@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseManifest } from '../lib/manifest';
 import { parseSnapshot } from '../../src/components/list/snapshot';
+import { readManifest } from '../../src/lib/data/manifestFile';
 import { eventRoutes, PLACEHOLDER_SLUG } from '../../src/lib/seo/routes';
 import { writeRedirects } from './redirects';
 import { writeSitemaps } from './sitemaps';
@@ -21,11 +21,7 @@ function main(): number {
   let man;
   try {
     snap = parseSnapshot(JSON.parse(readFileSync(SNAP, 'utf8')) as unknown);
-    const raw = JSON.parse(readFileSync(MAN, 'utf8')) as Record<string, unknown>;
-    const gone = Array.isArray(raw.gone) ? (raw.gone as string[]) : [];
-  delete raw.builtAt;
-    delete raw.gone;
-    man = { ...parseManifest(raw), gone };
+    man = readManifest(MAN);
   } catch (e) {
     console.error(`post:export: ${e instanceof Error ? e.message : 'read failed'}`);
     return 1;

@@ -39,11 +39,15 @@ function toRows(events: Array<Record<string, unknown>>) {
   }));
 }
 
-function liveFetch(events: Array<Record<string, unknown>>, manifest: unknown, gone: unknown[] = []) {
+function liveGoneBody(slugs: string[]) {
+  return { total: slugs.length, slugs };
+}
+
+function liveFetch(events: Array<Record<string, unknown>>, manifest: unknown, gone: string[] = []) {
   return vi.fn(async (url: string) => {
     if (url.includes('list_events')) return new Response(JSON.stringify(toRows(events)), { status: 200 });
     if (url.includes('list_event_pages')) return new Response(JSON.stringify(manifest), { status: 200 });
-    if (url.includes('list_gone_pages')) return new Response(JSON.stringify(gone), { status: 200 });
+    if (url.includes('list_gone_pages')) return new Response(JSON.stringify(liveGoneBody(gone)), { status: 200 });
     if (url.includes('list_sources_public')) return new Response(JSON.stringify([]), { status: 200 });
     throw new Error(url);
   }) as typeof fetch;
@@ -269,4 +273,68 @@ describe('manifest round trip (S2 fix: written file must parse back)', () => {
     expect(m.pages.length).toBeGreaterThan(0);
     restore();
   });
+
+  it('gone survives the manifest round trip in the written file', async () => {
+    const manPath = mkdtempSync(join(tmpdir(), 'man-gone-'));
+    writeFileSync(
+      join(manPath, 'gone.json'),
+      JSON.stringify({ ...JSON.parse(readFileSync(MAN, 'utf8')), gone: ['example-takedown-gone-aa0999'] }),
+    );
+    const { deps, root, restore } = makeDeps({
+      SNAPSHOT_FIXTURE: SNAP,
+      MANIFEST_FIXTURE: join(manPath, 'gone.json'),
+    });
+    expect(await main(deps)).toBe(0);
+    const m = readManifest(join(root, '.build/event-pages.json'));
+    expect(m.gone).toEqual(['example-takedown-gone-aa0999']);
+    rmSync(manPath, { recursive: true, force: true });
+    restore();
+  });
 });
+
+describe('Takedown #216 build-snapshot fail closed (CF_PAGES=1)', () => {
+  it('list_gone_pages HTTP 503 → exit 1', async () => {
+    const { events, manifest } = nManifest(5);
+    const f = vi.fn(async (url: string) => {
+      if (url.includes('list_gone_pages')) return new Response('nope', { status: 503 });
+      if (url.includes('list_events')) return new Response(JSON.stringify(toRows(events)), { status: 200 });
+      if (url.includes('list_event_pages')) return new Response(JSON.stringify(manifest), { status: 200 });
+      if (url.includes('list_sources_public')) return new Response(JSON.stringify([]), { status: 200 });
+      throw new Error(url);
+    }) as typeof fetch;
+    const { deps, restore } = makeDeps(liveEnv, { fetch: f });
+    expect(await main(deps)).toBe(1);
+    restore();
+  });
+
+  it('gone overlap with list_event_pages → exit 1', async () => {
+    const { events, manifest } = nManifest(5);
+    const { deps, restore } = makeDeps(liveEnv, {
+      fetch: liveFetch(events, manifest, [events[0]!.slug as string]),
+    });
+    expect(await main(deps)).toBe(1);
+    restore();
+  });
+
+  it('CF_PAGES unset treats list_gone_pages failure as empty gone', async () => {
+    const f = vi.fn(async (url: string) => {
+      if (url.includes('list_gone_pages')) return new Response('nope', { status: 503 });
+      if (url.includes('list_events')) return new Response(JSON.stringify([]), { status: 200 });
+      if (url.includes('list_event_pages')) return new Response(JSON.stringify(EMPTY_MANIFEST_BODY()), { status: 200 });
+      if (url.includes('list_sources_public')) return new Response(JSON.stringify([]), { status: 200 });
+      throw new Error(url);
+    }) as typeof fetch;
+    const { deps, root, restore } = makeDeps(
+      { NEXT_PUBLIC_SUPABASE_URL: 'https://example.org', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'k' },
+      { fetch: f },
+    );
+    expect(await main(deps)).toBe(0);
+    const man = JSON.parse(readFileSync(join(root, '.build/event-pages.json'), 'utf8'));
+    expect(man.gone).toEqual([]);
+    restore();
+  });
+});
+
+function EMPTY_MANIFEST_BODY() {
+  return { v: 1, pageTotal: 0, redirectTotal: 0, pageCapHit: false, redirectCapHit: false, pages: [], redirects: [] };
+}
