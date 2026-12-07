@@ -125,3 +125,8 @@ do $$ declare r record; begin
     raise exception 'food_drink_sources_state' using detail = 'manifest rows changed';
   end if;
 end $$;
+
+-- Restores Takedown T3 svc grants dropped by 20261207000400_categories_main's full EXECUTE re-allowlist (no function bodies).
+grant execute on function public.svc_takedown_ack_claim(bigint) to service_role;
+grant execute on function public.svc_takedown_ack_mark(bigint, text, text) to service_role;
+grant execute on function public.svc_takedown_ack_event(text, text, uuid, text) to service_role;
