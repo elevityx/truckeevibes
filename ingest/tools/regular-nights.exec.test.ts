@@ -2,10 +2,11 @@
 // Runs the real CLI with a fake `curl` first on PATH (answers from a JSON map, logs argv), SUPABASE_BIN = a fake supabase that logs every
 // SQL file, and VITEST=true + TV_NIGHTS_HOSTS as the DNS test hook. Failing-first: the CLI file does not exist yet.
 import { execFile } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { runCli } from './regular-nights';
 
 const CLI = join(process.cwd(), 'ingest', 'tools', 'regular-nights.ts');
 const UA = 'TruckeeVibesBot/1.0 (+https://truckeevibes.com/bot/)';
@@ -89,6 +90,44 @@ describe('AC14 regular-nights verify at the executable boundary', () => {
     expect(verdicts.some((q) => /regular_night_verdict\(\s*2\s*,\s*'missing'/.test(q))).toBe(true);
     expect(existsSync(r.outFile)).toBe(true);
     expect(statSync(r.outFile).mode & 0o777).toBe(0o600);
+  }, 150_000);
+
+  it('removes tv-nights-* temp dirs after a thrown error mid-run', async () => {
+    const before = new Set(readdirSync(tmpdir()).filter((d) => d.startsWith('tv-nights-')));
+    const curlLog = join(dir, 'curl.log');
+    const sqlLog = join(dir, 'sql.log');
+    writeFileSync(join(dir, 'hosts.json'), JSON.stringify({ 'a.example.test': ['203.0.113.10'] }));
+    stub('curl', `
+const fs = require('node:fs');
+fs.appendFileSync(${JSON.stringify(curlLog)}, '[]\\n');
+process.stdout.write('200 ');`);
+    stub('supabase', `
+const fs = require('node:fs');
+const a = process.argv.slice(2);
+const f = a[a.indexOf('-f') + 1];
+const q = fs.readFileSync(f, 'utf8');
+fs.appendFileSync(${JSON.stringify(sqlLog)}, JSON.stringify(q) + '\\n');
+let rows = [];
+if (/regular_nights_expire/.test(q)) rows = [{ n: 0 }];
+else if (/regular_nights_due/.test(q)) rows = [{ id: 1, url: 'https://a.example.test/specials', phrases: ['Taco Tuesday'] }];
+else if (/regular_nights_needs/.test(q)) rows = [];
+else if (/regular_night_verdict/.test(q)) rows = [{ r: 'active' }];
+process.stdout.write(JSON.stringify(rows));`);
+    const outDir = join(dir, 'out-is-dir');
+    mkdirSync(outDir, { recursive: true });
+    const envSave = { SUPABASE_BIN: process.env.SUPABASE_BIN, VITEST: process.env.VITEST, TV_NIGHTS_HOSTS: process.env.TV_NIGHTS_HOSTS, PATH: process.env.PATH };
+    process.env.SUPABASE_BIN = join(dir, 'supabase');
+    process.env.VITEST = 'true';
+    process.env.TV_NIGHTS_HOSTS = join(dir, 'hosts.json');
+    process.env.PATH = `${dir}:${process.env.PATH ?? ''}`;
+    const code = await runCli(['verify', '--out', outDir]);
+    process.env.SUPABASE_BIN = envSave.SUPABASE_BIN;
+    process.env.VITEST = envSave.VITEST;
+    process.env.TV_NIGHTS_HOSTS = envSave.TV_NIGHTS_HOSTS;
+    process.env.PATH = envSave.PATH;
+    const leaked = readdirSync(tmpdir()).filter((d) => d.startsWith('tv-nights-') && !before.has(d));
+    expect(leaked).toEqual([]);
+    expect(code).toBe(1);
   }, 150_000);
 
   it('control: TV_NIGHTS_HOSTS without VITEST=true is ignored, resolution fails, both rows are transient', async () => {

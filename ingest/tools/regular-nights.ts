@@ -13,6 +13,7 @@ const RN_URL = /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a
 const WEEKDAYS = new Set(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
 const FILE_KEYS = new Set(['number', 'venue', 'town', 'name', 'weekday', 'start_time', 'end_time', 'host_url', 'quote', 'checked', 'phrases', 'verify_url', 'detail']);
 const OVERRIDE_KEYS = new Set([...FILE_KEYS].filter((k) => k !== 'number'));
+const WRAPPER_KEYS = new Set(['number', 'set', 'add', 'why']);
 const TOWN_AREA: Record<string, string> = {
   Truckee: 'truckee', 'Donner Lake': 'donner_lake', 'Tahoe City': 'tahoe_city_west_shore',
   'Olympic Valley': 'olympic_valley_northstar', Northstar: 'olympic_valley_northstar',
@@ -158,6 +159,7 @@ async function cmdInsert(argv: string[], deps: RegularNightsDeps): Promise<numbe
     for (const item of ov) {
       if (!item || typeof item !== 'object') return 1;
       const o = item as Entry;
+      for (const k of keysOf(o)) if (!WRAPPER_KEYS.has(k)) return 1;
       const why = String(o.why ?? '');
       if (why.length < 10 || why.length > 400) return 1;
       const hasSet = o.set != null;

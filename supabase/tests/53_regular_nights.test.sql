@@ -234,11 +234,14 @@ select ok(pg_temp.x('postgres', $q$
     from generate_series(1, 55) g
 $q$) = 'OK', 'setup: 55 active rows due by 2099-01-01 for the p_limit cap');
 select pg_temp.eq($$(select count(*) from private.regular_nights_due('2099-01-01'::date, 1000))$$, '50', 'AC6 due is capped at 50');
+select ok(pg_temp.x('postgres', $q$delete from private.regular_nights$q$) = 'OK', 'setup: isolate AC6 expire boundary');
 select ok(pg_temp.ins('e-46', 'tue', '2026-12-26', '2027-03-01', 'needs_human') = 'OK', 'setup');
-select pg_temp.eq($$pg_temp.col('e-46', 'state')$$, 'needs_human', 'AC6 e-46 still needs_human on the boundary day');
-select pg_temp.eq($$private.regular_nights_expire('2027-02-09'::date) >= 0 and pg_temp.col('e-46', 'state') = 'needs_human'$$, 'true', 'AC6 expire at 45-day boundary does not hide e-46');
+select pg_temp.eq($$private.regular_nights_expire('2027-02-09'::date)$$, '0', 'AC6 expire on day 45 returns 0');
+select pg_temp.eq($$pg_temp.col('e-46', 'state')$$, 'needs_human', 'AC6 e-46 still needs_human after day-45 expire');
+select pg_temp.eq($$private.regular_nights_expire('2027-02-10'::date)$$, '1', 'AC6 expire on day 46 returns 1');
+select pg_temp.eq($$(select state || '|' || hide_reason || '|' || coalesce(human_reason, '<null>') from private.regular_nights where label = 'e-46')$$, 'hidden|expired|<null>', 'AC6 e-46 expired on day 46');
 select ok(pg_temp.ins('e-x', 'tue', '2027-01-06', '2027-03-01', 'needs_human') = 'OK', 'setup');
-select pg_temp.eq($$private.regular_nights_expire('2027-02-21'::date) >= 1$$, 'true', 'AC6 expire returns the count of hidden rows');
+select pg_temp.eq($$private.regular_nights_expire('2027-02-21'::date)$$, '1', 'AC6 e-x expires on 2027-02-21 returning 1');
 select pg_temp.eq($$(select state || '|' || hide_reason || '|' || coalesce(human_reason, '<null>') from private.regular_nights where label = 'e-x')$$, 'hidden|expired|<null>', 'AC6 46-day needs_human row expired, human_reason cleared');
 select pg_temp.eq($$private.regular_nights_expire('2027-02-21'::date)$$, '0', 'AC6 second expire returns 0');
 

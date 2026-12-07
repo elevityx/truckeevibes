@@ -124,6 +124,10 @@ describe('AC12 override and file refusals (exit 1, no fetch, no SQL)', () => {
     const { h, code } = await run([{ number: 3, set: { venue: 'XX' }, add: entry({ number: 3 }), why }]);
     expect(code).toBe(1); expect(h.sqlLog).toHaveLength(0);
   });
+  it('an unknown key on an override wrapper refuses the file: exit 1, no fetch, no SQL', async () => {
+    const { h, code } = await run([{ number: 3, set: { venue: 'XX' }, why, extra_key: 1 }]);
+    expect(code).toBe(1); expect(h.checks).toHaveLength(0); expect(h.sqlLog).toHaveLength(0);
+  });
   it('an unknown key in --file refuses the whole file: exit 1, no SQL', async () => {
     const h = harness();
     const f = writeJson('f.json', [entry(), entry({ number: 21, extra_key: 1 })]);
