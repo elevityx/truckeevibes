@@ -1,4 +1,4 @@
--- Food & drink S3 regular nights (#192, Spec_Food_Drink_S3 AC1-AC7). Written FIRST (TDD): every check fails until
+-- Food & drink S3 regular nights (issue 192, Spec_Food_Drink_S3 AC1-AC7). Written FIRST (TDD): every check fails until
 -- 2026*_regular_nights.sql exists. Every call into code under test goes through pg_temp.v / x / q, so a missing object fails one assertion.
 -- Census edits (AC8: 01_acl, 28, 30, 31, 36) are separate and land with the migration.
 begin;
