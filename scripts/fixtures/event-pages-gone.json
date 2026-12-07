@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "pageTotal": 1,
+  "redirectTotal": 0,
+  "pageCapHit": false,
+  "redirectCapHit": false,
+  "pages": [
+    { "slug": "example-free-show-aa0001", "pageState": "upcoming" }
+  ],
+  "redirects": [],
+  "gone": ["example-takedown-gone-aa0999"]
+}

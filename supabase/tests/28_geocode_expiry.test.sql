@@ -185,7 +185,7 @@ select pg_temp.eq($$(select trust::text from public.sources where slug = 'x-fres
 -- AC-M1-103 grants unchanged: the same 24 grant statements (27 role grants) as the predecessor (01_acl pins the exact list) ------
 select pg_temp.eq($$(select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace, lateral aclexplode(p.proacl) a
    where n.nspname in ('public', 'private') and a.privilege_type = 'EXECUTE' and a.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated', 'service_role')))$$,
-  '76', 'AC-M1-103 explicit EXECUTE grants: A11 (27) + W1 (+2) + K3 (+1) + Sources V2 (+4) + Autopilot M1 (+3) + Newsletter N1 (21 svc × service_role + 2 reads × anon/authenticated + admin_nl_stats) + N3 (6 svc × service_role) + Duplicate Guard (2 admin RPCs) + Takedown T3 (3 svc) + Regular nights (list_regular_nights x anon, authenticated) = 76');   -- W1
+  '78', 'AC-M1-103 explicit EXECUTE grants: A11 (27) + W1 (+2) + K3 (+1) + Sources V2 (+4) + Autopilot M1 (+3) + Newsletter N1 (21 svc × service_role + 2 reads × anon/authenticated + admin_nl_stats) + N3 (6 svc × service_role) + Duplicate Guard (2 admin RPCs) + Takedown T3 (3 svc) + Regular nights (list_regular_nights x anon, authenticated) + Takedown #216 list_gone_pages (×2) = 78');   -- W1
 
 select * from finish();
 rollback;

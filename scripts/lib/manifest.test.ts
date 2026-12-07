@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { checkCaps, parseManifest } from './manifest';
+import { describe, expect, it, vi } from 'vitest';
+import { checkCaps, fetchGonePages, parseManifest, validateGoneSlugs } from './manifest';
 
 const valid = {
   v: 1,
@@ -73,5 +73,27 @@ describe('AC-SEO-S2-01 manifest parse and caps', () => {
         ...parseManifest({ ...valid, pageTotal: 2101, pages }),
       }),
     ).toThrow('manifest: truncated response (2000/2101)');
+  });
+});
+
+describe('Takedown #216 list_gone_pages fetch', () => {
+  it('parses slug rows from PostgREST', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify([{ slug: 'lake-fest-a1b2c3' }]), { status: 200 }));
+    await expect(fetchGonePages('https://example.org', 'k', f)).resolves.toEqual(['lake-fest-a1b2c3']);
+  });
+
+  it('non-2xx throws', async () => {
+    const f = vi.fn(async () => new Response('nope', { status: 503 }));
+    await expect(fetchGonePages('https://example.org', 'k', f)).rejects.toThrow(/list_gone_pages HTTP 503/);
+  });
+
+  it('malformed body throws', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ slug: 'x' }), { status: 200 }));
+    await expect(fetchGonePages('https://example.org', 'k', f)).rejects.toThrow(/list_gone_pages/);
+  });
+
+  it('a gone slug that is also in the pages list is an error', () => {
+    const m = parseManifest(valid);
+    expect(() => validateGoneSlugs(['example-event-01'], m)).toThrow(/also in list_event_pages/);
   });
 });
