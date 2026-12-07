@@ -368,9 +368,12 @@ insert into svc_calls values
   ('svc_nl_issue_claim(uuid, uuid, integer)', $$(select count(*) from public.svc_nl_issue_claim(gen_random_uuid(), gen_random_uuid(), 1))$$),
   ('svc_nl_store_payload(text, uuid, text, bytea)', $$public.svc_nl_store_payload('nl:' || gen_random_uuid(), gen_random_uuid(), '{}', '\x00'::bytea)$$),
   ('svc_nl_issue_skip(uuid, text)', $$public.svc_nl_issue_skip(gen_random_uuid(), 'content_gate')$$),
-  ('svc_nl_issue_finalize(uuid)', $$public.svc_nl_issue_finalize(gen_random_uuid())$$);
-select is((select count(*)::int from svc_calls c where pg_temp.v('anon', c.call) like 'ERR:42501%'), 38, 'AC-M1-05 anon calling any of the thirty-eight svc_* -> 42501 (Newsletter N1 adds twenty-one, N3 six)');
-select is((select count(*)::int from svc_calls c where pg_temp.v('user', c.call) like 'ERR:42501%'), 38, 'AC-M1-05 authenticated calling any of the thirty-eight svc_* -> 42501 (Newsletter N1 adds twenty-one, N3 six)');
+  ('svc_nl_issue_finalize(uuid)', $$public.svc_nl_issue_finalize(gen_random_uuid())$$),
+  ('svc_takedown_ack_claim(bigint)', $$public.svc_takedown_ack_claim(1)$$),
+  ('svc_takedown_ack_mark(bigint, text, text)', $$public.svc_takedown_ack_mark(1, 'sent', 'ok')$$),
+  ('svc_takedown_ack_event(text, text, uuid, text)', $$public.svc_takedown_ack_event('m', 'email.complained', gen_random_uuid(), null)$$);
+select is((select count(*)::int from svc_calls c where pg_temp.v('anon', c.call) like 'ERR:42501%'), 41, 'AC-M1-05 anon calling any of the forty-one svc_* -> 42501 (Newsletter N1 adds twenty-one, N3 six, Takedown T3 three)');
+select is((select count(*)::int from svc_calls c where pg_temp.v('user', c.call) like 'ERR:42501%'), 41, 'AC-M1-05 authenticated calling any of the forty-one svc_* -> 42501 (Newsletter N1 adds twenty-one, N3 six, Takedown T3 three)');
 select is(
   array(select format('%s(%s)', p.proname, oidvectortypes(p.proargtypes))
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -388,8 +391,9 @@ select is(
      'svc_nl_provider_event(text, text, text, bytea[], text, text)', 'svc_nl_release(uuid)', 'svc_nl_set_prefs(uuid, integer, timestamp with time zone, jsonb)',
      'svc_nl_store_payload(text, uuid, text, bytea)', 'svc_nl_subscribe(text, jsonb, text, bytea, bytea)', 'svc_nl_suppress(bytea, text)', 'svc_nl_undo(uuid, integer, uuid)',
      'svc_nl_unsubscribe(uuid, integer, timestamp with time zone, boolean)', 'svc_nl_wake_due()', 'svc_nl_worker_begin(uuid)',
-     'svc_set_venue_geocode(uuid, double precision, double precision, text)', 'svc_weekly_report()']) x),
-  'AC-M1-05 the service_role EXECUTE list in public is exactly the thirty-eight svc_* routines (Newsletter N1 adds twenty-one, N3 six)');
+     'svc_set_venue_geocode(uuid, double precision, double precision, text)',
+     'svc_takedown_ack_claim(bigint)', 'svc_takedown_ack_event(text, text, uuid, text)', 'svc_takedown_ack_mark(bigint, text, text)', 'svc_weekly_report()']) x),
+  'AC-M1-05 the service_role EXECUTE list in public is exactly the forty-one svc_* routines (Newsletter N1 adds twenty-one, N3 six, Takedown T3 three)');
 select is(
   array(select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname like 'svc\_%' and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE'))),

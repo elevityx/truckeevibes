@@ -157,7 +157,7 @@ select ok(to_regprocedure('private.takedown_ingest(jsonb)') is not null and pg_t
 select ok(to_regprocedure('private.check_takedown(timestamptz)') is not null and pg_temp.v('user', $$private.check_takedown()$$) like 'ERR:42501%', 'AC-T1-03 authenticated calling check_takedown -> 42501 (the function exists)');
 select pg_temp.eq($$(select (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and (p.proname like 'takedown%' or p.proname like 'svc\_takedown%'))::text || '|' || (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'private' and p.proname like 'takedown\_%')::text)$$, '0|21', 'AC-T1-03 T1 adds no function to the public schema (0 in public | 21 takedown_* in private: 7 from T1, 14 from T2 (11 spec functions + takedown_hide_one, takedown_survivor, takedown_host))');
+    where n.nspname = 'private' and p.proname like 'takedown\_%')::text)$$, '3|23', 'AC-T1-03 T1 adds no function to the public schema (3 in public: the svc_takedown_ack_* of T3 | 23 takedown_* in private: 7 from T1, 14 from T2 (11 spec functions + takedown_hide_one, takedown_survivor, takedown_host), 2 from T3 (takedown_ack_queue + its predicate takedown_ack_check))');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-T1-04: takedown_ingest
@@ -254,8 +254,8 @@ select pg_temp.eq($$(select string_agg(k, ',' order by k collate "C") from (sele
   'armed_at,last_error_at,last_error_code,last_ok_at', 'I3 takedown_report state has exactly armed_at, last_ok_at, last_error_code, last_error_at');
 select pg_temp.eq($$(select jsonb_array_length(j -> 'rows') from rep)$$, '4', 'I3 takedown_report rows: ids 1, 2, 4 and 18 (row 3 was received 40 days ago and is still new, so it is outside the window)');
 select pg_temp.eq($$(select string_agg(k, ',' order by k collate "C") from (select jsonb_object_keys(j -> 'rows' -> 0) k from rep) s)$$,
-  'ask,auto_kind,dup_of,fix_field,from_domain,id,kind,legal,origin,owner_answer,owner_answered_at,received_at,site_cleared_at,site_state,slugs,source_slug,state',
-  'I3 each takedown_report row has exactly the 17 typed fields');
+  'ack_state,ask,auto_kind,dup_of,fix_field,from_domain,id,kind,legal,origin,owner_answer,owner_answered_at,received_at,site_cleared_at,site_state,slugs,source_slug,state',
+  'I3 each takedown_report row has exactly the 18 typed fields (17 from T1 + ack_state from T3)');
 select pg_temp.eq($$(select (j::text like '%Please remove our event%' or j::text like '%Hello, please remove it.%' or j::text like '%sender@example.org%' or j::text like '%m1@example.org%')::text from rep)$$,
   'false', 'I3 takedown_report never carries a subject, body, address or message id');
 
@@ -695,7 +695,7 @@ create temp table _td_snap as select
   pg_temp.snap('private.takedown_state') as st,
   (select md5(string_agg(pg_get_functiondef(p.oid), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private' and p.proname in ('check_takedown', 'takedown_arm', 'takedown_http_outcome', 'takedown_ingest', 'takedown_mark',
-                                                  'takedown_open_work', 'takedown_report', 'takedown_update', 'run_notify', 'retention_sweep')) as defs,
+                                                  'takedown_open_work', 'takedown_update', 'retention_sweep')) as defs,
   (select md5(string_agg(p.oid::regprocedure::text || ':' || coalesce(p.proacl::text, 'null'), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private') as private_acl,
   (select md5(string_agg(c.relname || ':' || coalesce(c.relacl::text, 'null') || ':' || c.relrowsecurity::text || c.relforcerowsecurity::text, '|' order by c.relname)) from pg_class c
@@ -711,10 +711,10 @@ select is((select (pg_temp.snap('private.takedown_state') = st and st not like '
   'AC-T1-03 re-run leaves the state row unchanged (armed_at and last_ok_at kept, not reset)');
 select is((select ((select md5(string_agg(pg_get_functiondef(p.oid), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private' and p.proname in ('check_takedown', 'takedown_arm', 'takedown_http_outcome', 'takedown_ingest', 'takedown_mark',
-                                                  'takedown_open_work', 'takedown_report', 'takedown_update', 'run_notify', 'retention_sweep')) = defs
+                                                  'takedown_open_work', 'takedown_update', 'retention_sweep')) = defs
     and (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname in ('check_takedown', 'takedown_arm', 'takedown_http_outcome', 'takedown_ingest', 'takedown_mark',
-                                                  'takedown_open_work', 'takedown_report', 'takedown_update', 'run_notify', 'retention_sweep')) = 10)::text from _td_snap),
-  'true', 'AC-T1-03 re-run leaves the ten function definitions byte-identical (all ten exist)');
+                                                  'takedown_open_work', 'takedown_update', 'retention_sweep')) = 8)::text from _td_snap),
+  'true', 'AC-T1-03 re-run leaves the eight function definitions byte-identical (all eight exist; run_notify and takedown_report are re-created by T3, so they are not pinned here)');
 select is((select md5(string_agg(p.oid::regprocedure::text || ':' || coalesce(p.proacl::text, 'null'), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private') = (select private_acl from _td_snap) and to_regprocedure('private.check_takedown(timestamptz)') is not null, true,
   'AC-T1-03 re-run leaves every private function ACL unchanged');

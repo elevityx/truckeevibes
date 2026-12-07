@@ -192,3 +192,133 @@ Deno.test('AC-N1-37 timestamp 301 s in the future -> 401; RPC error -> 500', asy
   f2.deps.db.providerEvent = () => Promise.reject(new Error('rpc'));
   assertEquals((await handle(new Request('https://fn.test/events', { method: 'POST', body, headers: hdrs }), { webhookSecret: WEBHOOK_SECRET }, f2.deps)).status, 500);
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// AC-T3-07 (Takedown T3, step 3.6, §P-9): a webhook whose tags carry td_ref belongs to the takedown note, never to the newsletter.
+// ---------------------------------------------------------------------------------------------------------------------
+const TD_REF = '0b9d6a52-2e47-4c1c-9d1f-3f7a5c1b2e10';
+
+function tdDeps(opts: { tdResult?: string; tdThrows?: boolean } = {}) {
+  const f = deps();
+  const tdCalls: unknown[] = [];
+  const db = {
+    providerEvent: f.deps.db.providerEvent,
+    takedownAckEvent: (a: unknown) => {
+      tdCalls.push(a);
+      return opts.tdThrows ? Promise.reject(new Error('rpc')) : Promise.resolve(opts.tdResult ?? 'complained');
+    },
+  };
+  return { ...f, tdCalls, deps: { ...f.deps, db } };
+}
+async function send(f: ReturnType<typeof tdDeps>, payload: unknown, id: string): Promise<Response> {
+  const handle = await load();
+  const body = JSON.stringify(payload);
+  const hdrs = await signBody(body, id, String(Math.floor(NOW.getTime() / 1000)));
+  return await handle(new Request('https://fn.test/events', { method: 'POST', body, headers: hdrs }), { webhookSecret: WEBHOOK_SECRET }, f.deps);
+}
+
+Deno.test('AC-T3-07 a signed complaint with tags {td_ref} (object form) -> takedownAckEvent once, providerEvent never', async () => {
+  const f = tdDeps();
+  const res = await send(f, { type: 'email.complained', data: { to: ['x@example.test'], email_id: 'em_t1', tags: { td_ref: TD_REF } } }, 'td_1');
+  assertEquals(res.status, 200);
+  assertEquals(f.tdCalls, [{ p_svix_id: 'td_1', p_type: 'email.complained', p_ref: TD_REF, p_bounce_kind: null }]);
+  assertEquals(f.rpcCalls.length, 0);
+});
+
+Deno.test('AC-T3-07 the same with tags [{name:td_ref, value}] (array form)', async () => {
+  const f = tdDeps();
+  const res = await send(f, { type: 'email.complained', data: { to: 'x@example.test', tags: [{ name: 'td_ref', value: TD_REF }] } }, 'td_2');
+  assertEquals(res.status, 200);
+  assertEquals(f.tdCalls, [{ p_svix_id: 'td_2', p_type: 'email.complained', p_ref: TD_REF, p_bounce_kind: null }]);
+  assertEquals(f.rpcCalls.length, 0);
+});
+
+Deno.test('AC-T3-07 td_ref "not-a-uuid" (or upper-case) -> neither RPC, 200', async () => {
+  for (const bad of ['not-a-uuid', TD_REF.toUpperCase(), '', 5, null, `${TD_REF} `]) {
+    const f = tdDeps();
+    const res = await send(f, { type: 'email.complained', data: { to: 'x@example.test', tags: { td_ref: bad } } }, 'td_3');
+    assertEquals(res.status, 200, String(bad));
+    assertEquals(f.tdCalls.length, 0, String(bad));
+    assertEquals(f.rpcCalls.length, 0, String(bad));
+    const g = tdDeps();
+    const res2 = await send(g, { type: 'email.complained', data: { to: 'x@example.test', tags: [{ name: 'td_ref', value: bad }] } }, 'td_3b');
+    assertEquals(res2.status, 200, String(bad));
+    assertEquals(g.tdCalls.length + g.rpcCalls.length, 0, String(bad));
+  }
+});
+
+Deno.test('AC-T3-07 an untagged complaint -> providerEvent as before, takedownAckEvent never', async () => {
+  const f = tdDeps();
+  const ref = 'nl:00000000-0000-4000-8000-000000000099';
+  const res = await send(f, { type: 'email.complained', data: { to: 'x@example.test', email_id: 'em_t4', tags: { nl_ref: ref } } }, 'td_4');
+  assertEquals(res.status, 200);
+  assertEquals(f.rpcCalls.length, 1);
+  assertEquals((f.rpcCalls[0] as { p_send_ref: string }).p_send_ref, ref);
+  assertEquals(f.tdCalls.length, 0);
+  const g = tdDeps();
+  await send(g, { type: 'email.complained', data: { to: 'x@example.test' } }, 'td_4b');
+  assertEquals(g.rpcCalls.length, 1);
+  assertEquals(g.tdCalls.length, 0);
+});
+
+Deno.test('AC-T3-07 td_ref wins over nl_ref: any td_ref key keeps the event away from the newsletter path', async () => {
+  const f = tdDeps();
+  await send(f, { type: 'email.complained', data: { to: 'x@example.test', tags: { td_ref: TD_REF, nl_ref: 'nl:00000000-0000-4000-8000-000000000099' } } }, 'td_5');
+  assertEquals(f.tdCalls.length, 1);
+  assertEquals(f.rpcCalls.length, 0);
+  const g = tdDeps();
+  await send(g, { type: 'email.complained', data: { to: 'x@example.test', tags: { td_ref: 'garbage', nl_ref: 'nl:00000000-0000-4000-8000-000000000099' } } }, 'td_5b');
+  assertEquals(g.tdCalls.length + g.rpcCalls.length, 0);
+});
+
+Deno.test('AC-T3-07 a permanent bounce passes p_bounce_kind permanent; a transient one transient; a type outside the list is ignored', async () => {
+  const f = tdDeps({ tdResult: 'bounced' });
+  await send(f, { type: 'email.bounced', data: { to: 'x@example.test', bounce: { type: 'Permanent' }, tags: { td_ref: TD_REF } } }, 'td_6');
+  assertEquals((f.tdCalls[0] as { p_bounce_kind: string }).p_bounce_kind, 'permanent');
+  const g = tdDeps({ tdResult: 'ignored' });
+  await send(g, { type: 'email.bounced', data: { to: 'x@example.test', bounce: { type: 'Transient' }, tags: { td_ref: TD_REF } } }, 'td_6b');
+  assertEquals((g.tdCalls[0] as { p_bounce_kind: string }).p_bounce_kind, 'transient');
+  const h = tdDeps();
+  const res = await send(h, { type: 'email.opened', data: { tags: { td_ref: TD_REF } } }, 'td_6c');
+  assertEquals(res.status, 200);
+  assertEquals(h.tdCalls.length + h.rpcCalls.length, 0);
+});
+
+Deno.test('AC-T3-07 takedownAckEvent failing -> 500 unavailable, providerEvent never (the webhook is retried)', async () => {
+  const f = tdDeps({ tdThrows: true });
+  const res = await send(f, { type: 'email.complained', data: { to: 'x@example.test', tags: { td_ref: TD_REF } } }, 'td_7');
+  assertEquals(res.status, 500);
+  assertEquals((await res.json()).error, 'unavailable');
+  assertEquals(f.rpcCalls.length, 0);
+});
+
+Deno.test('AC-T3-07 a bad signature with a td_ref -> 401, no RPC at all', async () => {
+  const handle = await load();
+  const f = tdDeps();
+  const body = JSON.stringify({ type: 'email.complained', data: { tags: { td_ref: TD_REF } } });
+  const res = await handle(new Request('https://fn.test/events', {
+    method: 'POST', body,
+    headers: { 'svix-id': 'td_8', 'svix-timestamp': String(Math.floor(NOW.getTime() / 1000)), 'svix-signature': 'v1,AAAAAAAA' },
+  }), { webhookSecret: WEBHOOK_SECRET }, f.deps);
+  assertEquals(res.status, 401);
+  assertEquals(f.tdCalls.length + f.rpcCalls.length, 0);
+});
+
+Deno.test('AC-T3-07 log lines stay in the closed vocabulary and hold no ref or address', async () => {
+  const f = tdDeps();
+  await send(f, { type: 'email.complained', data: { to: 'x@example.test', tags: { td_ref: TD_REF } } }, 'td_9');
+  await send(f, { type: 'email.complained', data: { to: 'x@example.test', tags: { td_ref: 'nope' } } }, 'td_9b');
+  assertEquals(f.logs.length > 0, true);
+  for (const l of f.logs) {
+    assert(LINE_RE.test(l), l);
+    assertEquals(l.includes(TD_REF) || l.includes('example.test'), false, l);
+  }
+});
+
+Deno.test('AC-T3-07 validTdRef accepts only a lower-case uuid string', async () => {
+  const m = await import('../_shared/svixVerify.ts') as { validTdRef?: (v: unknown) => string | null };
+  assertEquals(typeof m.validTdRef, 'function');
+  const v = m.validTdRef!;
+  assertEquals(v(TD_REF), TD_REF);
+  for (const bad of [TD_REF.toUpperCase(), 'ob:' + TD_REF, TD_REF + 'x', ' ' + TD_REF, '', null, undefined, 7, {}, [TD_REF]]) assertEquals(v(bad), null, String(bad));
+});

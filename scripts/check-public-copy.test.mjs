@@ -103,3 +103,24 @@ describe('diff hygiene (AC-M0-20)', () => {
     expect(t.endsWith('\n\n')).toBe(false);
   });
 });
+
+describe('AC-T3-09 takedown ack sender address (Takedown T3, step 3.7)', () => {
+  // Addresses are built from parts so this file itself passes the real-repo scan.
+  const ack = ['takedown', 'mail.truckeevibes.com'].join('@');
+  const reply = ['takedown', 'truckeevibes.com'].join('@');
+  it('allows the ack sender address under supabase/functions', () => {
+    const { status } = run({ 'supabase/functions/weekly-email/index.ts': `const ACK_FROM = 'TruckeeVibes <${ack}>';\n` });
+    expect(status).toBe(0);
+  });
+  it('allows it in any letter case, and still allows the Reply-To address', () => {
+    const { status } = run({ 'supabase/functions/x.ts': `const a = '${ack.toUpperCase()}';\nconst b = '${reply}';\n` });
+    expect(status).toBe(0);
+  });
+  it('does not widen to other addresses on that host or lookalike hosts', () => {
+    for (const bad of [['owner', 'mail.truckeevibes.com'].join('@'), [ack, 'evil.biz'].join('.'), ['takedown', 'xmail.truckeevibes.com'].join('@')]) {
+      const { status, out } = run({ 'supabase/functions/x.ts': `const a = '${bad}';\n` });
+      expect(status, bad).toBe(1);
+      expect(out).toContain(`supabase/functions/x.ts:1 email:${bad}`);
+    }
+  });
+});

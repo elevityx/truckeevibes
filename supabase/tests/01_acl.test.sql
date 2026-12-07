@@ -149,8 +149,9 @@ select is(pg_temp.fn_list('service_role', 'public'),
      'svc_nl_provider_event(text, text, text, bytea[], text, text)', 'svc_nl_release(uuid)', 'svc_nl_set_prefs(uuid, integer, timestamp with time zone, jsonb)',
      'svc_nl_store_payload(text, uuid, text, bytea)', 'svc_nl_subscribe(text, jsonb, text, bytea, bytea)', 'svc_nl_suppress(bytea, text)', 'svc_nl_undo(uuid, integer, uuid)',
      'svc_nl_unsubscribe(uuid, integer, timestamp with time zone, boolean)', 'svc_nl_wake_due()', 'svc_nl_worker_begin(uuid)',
-     'svc_set_venue_geocode(uuid, double precision, double precision, text)', 'svc_weekly_report()']) x),
-  'AC-M1-05 / Autopilot AC-M1-02 / Newsletter N1 + N3 service_role EXECUTE in public is exactly the thirty-eight svc_* routines');
+     'svc_set_venue_geocode(uuid, double precision, double precision, text)',
+     'svc_takedown_ack_claim(bigint)', 'svc_takedown_ack_event(text, text, uuid, text)', 'svc_takedown_ack_mark(bigint, text, text)', 'svc_weekly_report()']) x),
+  'AC-M1-05 / Autopilot AC-M1-02 / Newsletter N1 + N3 + Takedown T3 (3) service_role EXECUTE in public is exactly the forty-one svc_* routines');
 select is(pg_temp.fn_list('service_role', 'private'), '{}'::text[], 'service_role executes nothing in private');
 select is(pg_temp.fn_list('anon', 'private'), '{}'::text[], 'anon executes nothing in private');
 select is(pg_temp.fn_list('authenticated', 'private'), '{}'::text[], 'authenticated executes nothing in private');

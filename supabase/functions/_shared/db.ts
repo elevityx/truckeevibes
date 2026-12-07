@@ -63,6 +63,10 @@ export interface WeeklyDb {
   markReport(id: number, status: 'sent' | 'failed' | 'unconfirmed', code: string): Promise<boolean>;
   autopilotState(): Promise<AutopilotState | null>;
   budgetReserve(klass: string, logicalKey: string): Promise<boolean>;
+  /** Takedown T3 (`svc_takedown_ack_claim`): the note to send, or null when the request is not (or no longer) eligible. */
+  takedownAckClaim(n: number): Promise<{ to: string; ack_ref: string; message_id: string | null } | null>;
+  /** `svc_takedown_ack_mark`: true when the row was `sending` and moved to `status`. */
+  takedownAckMark(n: number, status: 'sent' | 'failed' | 'unconfirmed' | 'skip_budget', code: string): Promise<boolean>;
 }
 
 export class RpcError extends Error {
@@ -283,6 +287,29 @@ export function weeklyDb(sb: SupabaseClient): WeeklyDb {
     async budgetReserve(klass, logicalKey) {
       const r = await rpc<unknown>(sb, 'svc_nl_budget_reserve', { p_class: klass, p_logical_key: logicalKey });
       return r === true;
+    },
+    async takedownAckClaim(n) {
+      const r = await rpc<{ to?: unknown; ack_ref?: unknown; message_id?: unknown } | null>(sb, 'svc_takedown_ack_claim', { p_id: n });
+      if (!r || typeof r !== 'object' || typeof r.to !== 'string' || typeof r.ack_ref !== 'string') return null;
+      if (r.message_id !== null && r.message_id !== undefined && typeof r.message_id !== 'string') return null;
+      return { to: r.to, ack_ref: r.ack_ref, message_id: typeof r.message_id === 'string' ? r.message_id : null };
+    },
+    async takedownAckMark(n, status, code) {
+      const r = await rpc<unknown>(sb, 'svc_takedown_ack_mark', { p_id: n, p_status: status, p_code: code });
+      return r === true;
+    },
+  };
+}
+
+/** Takedown T3: the Resend webhook's second consumer (`svc_takedown_ack_event`). Kept apart from `newsletterDb` so the newsletter path cannot call it. */
+export interface TakedownEventsDb {
+  takedownAckEvent(args: { p_svix_id: string; p_type: string; p_ref: string; p_bounce_kind: string | null }): Promise<string>;
+}
+export function takedownEventsDb(sb: SupabaseClient): TakedownEventsDb {
+  return {
+    async takedownAckEvent(args) {
+      const r = await rpc<unknown>(sb, 'svc_takedown_ack_event', args);
+      return typeof r === 'string' ? r : 'unknown';
     },
   };
 }

@@ -55,3 +55,28 @@ export function validNlRef(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   return /^(ob|nl):[0-9a-f-]{36}$/.test(raw) ? raw : null;
 }
+/** A takedown note's `td_ref` tag value: a lower-case uuid string, nothing else. */
+export function validTdRef(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(raw) ? raw : null;
+}
+
+/** Finds a `td_ref` tag in a Resend webhook's `data.tags` (object form `{td_ref: v}` or array form `[{name, value}]`). `present` is true for
+ *  ANY td_ref key, valid or not: such an event never belongs to the newsletter path. */
+export function tdRefOf(tags: unknown): { present: boolean; ref: unknown } {
+  if (Array.isArray(tags)) {
+    let present = false;
+    let ref: unknown = null;
+    for (const t of tags) {
+      if (t && typeof t === 'object' && (t as { name?: unknown }).name === 'td_ref') {
+        present = true;
+        ref = (t as { value?: unknown }).value;
+      }
+    }
+    return { present, ref };
+  }
+  if (tags && typeof tags === 'object' && Object.prototype.hasOwnProperty.call(tags, 'td_ref')) {
+    return { present: true, ref: (tags as { td_ref?: unknown }).td_ref };
+  }
+  return { present: false, ref: null };
+}
