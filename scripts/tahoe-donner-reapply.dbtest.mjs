@@ -49,8 +49,8 @@ test('(a) applying the migration body twice on the reset DB succeeds and leaves 
   await inTx(async (c) => {
     // Precondition: 0 A14-family rows on the A13 branch, 2 once the A14 migration exists.
     const hasA14 = readdirSync(dir).some((f) => f.endsWith('_bars_aviation.sql'));
-    const pre = await c.query(`select count(*)::int n from public.sources where family in ('wprest_crystalbay','curated_dates')`);
-    assert.equal(pre.rows[0].n, hasA14 ? 3 : 0);
+    const pre = await c.query(`select count(*)::int n from public.sources where slug in ('crystal-bay-casino','eaa-1073-breakfast')`);
+    assert.equal(pre.rows[0].n, hasA14 ? 2 : 0);
     await c.query(SQL);
     await c.query(SQL);
     await rowChecks(c);

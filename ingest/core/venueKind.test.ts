@@ -29,11 +29,16 @@ describe('AC5 venueKind', () => {
     ['Bar of America', 'bar'], ['Cottonwood Restaurant & Bar 10142 Rue Hilltop', 'restaurant'], ['FiftyFifty Brewing Co.', 'brewery'],
     ['Tahoe National Brewing Co.', 'brewery'], ['Tahoe Tap Haus', 'brewpub'], ['Gar Woods Grill & Pier', 'restaurant'], ['Gar Woods', 'restaurant'],
     ['Pete N Peters', 'bar'], ['Truckee Café', 'cafe'], ['River Ranch Lodge & Restaurant', 'restaurant'],
+    ['RMU Truckee', 'bar'], ['Truckee Family Wines', 'winery'], ['Dopo Pizza & Pasta', 'restaurant'], ['Dopo', 'restaurant'],
+    ['Uncorked Wine Bar & Shop (The Village at Palisades Tahoe)', 'winery'], ['Uncorked Truckee', 'winery'], ['Uncorked Tahoe City', 'winery'],
+    ['Glasses Wine Bar', 'winery'],
   ])('%s -> %s', (name, kind) => expect(venueKind(name)).toBe(kind));
   it.each([
     'Crystal Bay Casino Red Room', 'Diamond Peak Ski Resort', 'Tahoe Donner Downhill Ski Resort', 'Alpine Base Area', 'Palisades Tahoe', 'The Village at Palisades Tahoe',
     'The Chateau at Incline Village', 'Tahoe Donner Northwoods Clubhouse', 'Start Haus', 'Incline Village Library', 'Truckee Community Recreation Center', 'Tourist Club',
+    "Rumi's Kitchen", 'The Dopolino Gallery',
   ])('%s -> null', (name) => expect(venueKind(name)).toBeNull());
+  it("Trucker's Lounge is not winery", () => expect(venueKind("Trucker's Lounge")).not.toBe('winery'));
   it('null, undefined and empty give null', () => {
     expect(venueKind(null)).toBeNull();
     expect(venueKind(undefined)).toBeNull();

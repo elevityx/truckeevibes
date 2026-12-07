@@ -5,8 +5,11 @@ import { capReasons, type ReasonCode } from './reasonCodes';
 import { normText } from './normText';
 
 export type VenueKind = 'brewpub' | 'restaurant' | 'bar' | 'brewery' | 'winery' | 'distillery' | 'cafe';
-/** Names with no kind word (startsWith on the normalized name). Never fetch or link these hosts from here. */
-export const VENUE_NAMED: readonly [string, VenueKind][] = [['alibi', 'brewpub'], ['gar woods', 'restaurant'], ['pete n peters', 'bar'], ["pete 'n peter's", 'bar']];
+/** Names with no kind word (startsWith on the normalized name). #192 S2 adds RMU, Truckee Family Wines, Dopo, Uncorked. Never fetch or link hosts from here. */
+export const VENUE_NAMED: readonly [string, VenueKind][] = [
+  ['alibi', 'brewpub'], ['gar woods', 'restaurant'], ['pete n peters', 'bar'], ["pete 'n peter's", 'bar'],
+  ['rmu', 'bar'], ['truckee family wines', 'winery'], ['dopo', 'restaurant'], ['uncorked', 'winery'],
+];
 /** Named venues with no adult word in the name; still treated as adult in applyFinalVenueAdult (startsWith on normText). */
 export const NAMED_ADULT: readonly string[] = ['alibi', 'pete n peters', "pete 'n peter's"];
 export const VENUE_NOT = /\b(?:casino|resort|ski area|base area|the village at|clubhouse|center|centre|hall|theater|theatre|church|library|school|chateau)\b/;
