@@ -235,6 +235,9 @@ grant execute on function public.svc_nl_issue_skip(uuid, text) to service_role;
 grant execute on function public.svc_nl_issue_finalize(uuid) to service_role;
 grant execute on function public.admin_unmerge_event(uuid) to authenticated;
 grant execute on function public.admin_forget_not_duplicate(uuid, uuid) to authenticated;
+grant execute on function public.svc_takedown_ack_claim(bigint) to service_role;
+grant execute on function public.svc_takedown_ack_mark(bigint, text, text) to service_role;
+grant execute on function public.svc_takedown_ack_event(text, text, uuid, text) to service_role;
 grant execute on function public.list_regular_nights() to anon, authenticated;
 
 do $$ begin
