@@ -1,0 +1,4 @@
+{"status": 1, "data": {"widgets": {"87eb8b84-385b-4977-8059-82bf7110cb94": {"status": 1, "data": {"app": "event-calendar", "settings": {"events": [
+  {"id": "00000000-0000-4000-a000-000000000013", "name": "$12 Burger Day", "start": {"type": "datetime", "date": "2024-11-03", "time": "12:00"},
+   "end": {"type": "datetime", "date": "2024-11-03", "time": "21:00"}, "timeZone": "America/Los_Angeles", "repeatPeriod": "weeklyOn",
+   "repeatWeeklyOnDays": ["su"], "repeatEnds": "never", "description": "<div>MUST purchase a beverage. Dine in only.</div>"}]}}}}}}

@@ -1801,6 +1801,8 @@ grant execute on function public.svc_nl_issue_skip(uuid, text) to service_role;
 grant execute on function public.svc_nl_issue_finalize(uuid) to service_role;
 grant execute on function public.admin_unmerge_event(uuid) to authenticated;
 grant execute on function public.admin_forget_not_duplicate(uuid, uuid) to authenticated;
+-- Food & drink S3 (#192): later migration 20261209000200_regular_nights.sql adds this public read; the re-run snapshot is taken after all migrations, so the pasted body must restore it.
+grant execute on function public.list_regular_nights() to anon, authenticated;
 $mig$::text as body;
 select ok(position('RERUN-BODY' in (select body from _td2_mig)) = 0
       and position('private.takedown_actions' in (select body from _td2_mig)) > 0

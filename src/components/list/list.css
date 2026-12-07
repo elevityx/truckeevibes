@@ -261,6 +261,22 @@ a.drow,a.card.pick{color:inherit; text-decoration:none}
   .sheet-h .etitle{font-size:var(--fs-h2); line-height:var(--lh-h2)}
 }
 
+/* Regular nights (Food & drink S3): weekly specials strip */
+.rn{padding:var(--space-4) 0 var(--space-2)}
+.rn-h{margin:0 0 var(--space-2); font-family:var(--font-display); font-size:var(--fs-h2); line-height:var(--lh-h2); font-weight:var(--fw-h2)}
+.rn-sub{margin:0 0 var(--space-3); font-size:var(--fs-body); line-height:var(--lh-body); color:var(--ink-muted)}
+.rn-list{list-style:none; margin:0; padding:0; display:grid; gap:var(--space-3)}
+.rn-item{display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-2) var(--space-3); padding:var(--space-3) var(--space-4); border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface)}
+.rn-day{font-weight:700; font-size:var(--fs-eyebrow); letter-spacing:var(--ls-eyebrow); text-transform:uppercase; color:var(--ink-muted)}
+.rn-tonight{font-weight:700; font-size:var(--fs-eyebrow); color:var(--river); text-transform:uppercase}
+.rn-label{font-weight:700}
+.rn-where{color:var(--ink-muted)}
+.rn-time{font-size:var(--fs-body)}
+.rn-link{margin-left:auto; font-weight:700; color:var(--river); text-decoration:none; min-height:44px; display:inline-flex; align-items:center}
+@media (min-width:760px){
+  .rn-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
 /* Our picks (canvas .card.pick) */
 .picks{padding:var(--space-6) 0 var(--space-2)}
 .picks-h{display:flex; align-items:baseline; justify-content:space-between; gap:var(--space-4); flex-wrap:wrap}

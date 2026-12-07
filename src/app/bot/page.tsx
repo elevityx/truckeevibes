@@ -39,6 +39,7 @@ export default function BotPage() {
           <li>
             We read a source after reviewing its terms and robots.txt; most sources allow it. For a few, the owner of TruckeeVibes decided to list their public events even though their terms or robots.txt ask automated readers to stay away, and those are named below.
           </li>
+          <li>About once a month we also open the venue page behind each weekly special we list (for example a Taco Tuesday), to check it is still offered. If the page no longer shows it, we stop listing it.</li>
         </ul>
 
         <h2 className="h2">How often</h2>

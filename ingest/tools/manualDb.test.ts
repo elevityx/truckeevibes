@@ -99,3 +99,34 @@ describe('AC-B3A-07 curlHttp CurlResult shape', () => {
     expect(logs.some((l) => l.includes('example.test'))).toBe(false);
   });
 });
+// Spec_Food_Drink_S3 AC15 (R1): CurlReq.resolve pins the checked address with curl --resolve.
+describe('AC15 curlArgs resolve', () => {
+  let curlArgs: typeof import('./manualDb').curlArgs;
+  beforeAll(async () => {
+    ({ curlArgs } = await import('./manualDb'));
+  });
+  const req = (resolve?: { host: string; ip: string }) => ({ method: 'GET' as const, url: 'https://example.test/x', headers: { Accept: 'text/html' }, ...(resolve ? { resolve } : {}) });
+
+  it('without resolve the argv is byte-identical to the pre-S3 argv', () => {
+    expect(curlArgs(req(), '/tmp/out')).toEqual([
+      '-q', '-sS', '--max-time', '30', '--max-filesize', '5000000', '--proto', '=https', '-o', '/tmp/out',
+      '-w', '%{http_code} %{redirect_url}', '-H', 'Accept: text/html', 'https://example.test/x',
+    ]);
+    expect(curlArgs(req(), '/tmp/out', undefined, 30, 'UA/1')).toEqual([
+      '-q', '-sS', '--max-time', '30', '--max-filesize', '5000000', '--proto', '=https', '-o', '/tmp/out',
+      '-A', 'UA/1', '-w', '%{http_code} %{redirect_url}', '-H', 'Accept: text/html', 'https://example.test/x',
+    ]);
+  });
+  it('with resolve it inserts --resolve host:443:ip just before the URL', () => {
+    const a = curlArgs(req({ host: 'example.test', ip: '203.0.113.10' }) as never, '/tmp/out');
+    expect(a.slice(-3)).toEqual(['--resolve', 'example.test:443:203.0.113.10', 'https://example.test/x']);
+  });
+  it('an IPv6 literal is bracketed', () => {
+    const a = curlArgs(req({ host: 'example.test', ip: '2001:db8::1' }) as never, '/tmp/out');
+    expect(a.slice(-3)).toEqual(['--resolve', 'example.test:443:[2001:db8::1]', 'https://example.test/x']);
+  });
+  it('a bad host or ip throws bad_resolve', () => {
+    for (const r of [{ host: 'Bad Host', ip: '203.0.113.10' }, { host: 'a/b', ip: '203.0.113.10' }, { host: '', ip: '203.0.113.10' }, { host: 'example.test', ip: 'not-an-ip' }, { host: 'example.test', ip: '999.1.1.1' }])
+      expect(() => curlArgs(req(r) as never, '/tmp/out'), JSON.stringify(r)).toThrow('bad_resolve');
+  });
+});

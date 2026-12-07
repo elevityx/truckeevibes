@@ -55,6 +55,11 @@ describe('serve-out /__sb/ stub', () => {
   it('list_sources_public → the snapshot sources', async () => {
     expect(await (await rpc('list_sources_public')).json()).toEqual([{ name: 'Example Source A', homepage_url: 'https://example.org/', status: 'active' }]);
   });
+  it('list_regular_nights → [] by default (Spec_Food_Drink_S3 AC21: build:fixture pages and pixel baselines are unchanged)', async () => {
+    const r = await rpc('list_regular_nights');
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual([]);
+  });
   it('anything else → 404 JSON', async () => {
     const r = await rpc('admin_whoami');
     expect(r.status).toBe(404);

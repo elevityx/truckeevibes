@@ -2,6 +2,7 @@
 // Everything goes over the conductor's linked Supabase CLI login (`supabase db query --linked -f <tempfile>`); no HMAC key, no secret.
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,7 +37,10 @@ export function lit(s: string): string {
   return `$${tag}$${s}$${tag}$`;
 }
 
-export interface CurlReq { method: 'GET' | 'POST'; url: string; headers: Record<string, string>; form?: Record<string, string> }
+export interface CurlReq {
+  method: 'GET' | 'POST'; url: string; headers: Record<string, string>; form?: Record<string, string>;
+  resolve?: { host: string; ip: string };
+}
 export interface CurlResult { status: number; body: string; complete: boolean; truncated: boolean; location?: string; exit: number }
 /** Plain curl with curl's own default user agent (owner decision): -q (no curlrc), https only, no -L, no retry, 30 s (TDRPD 60 s), 5 MB. */
 export function curlArgs(req: CurlReq, out: string, jar?: string, maxTime = 30, ua?: string): string[] {
@@ -49,6 +53,11 @@ export function curlArgs(req: CurlReq, out: string, jar?: string, maxTime = 30, 
     args.push('-H', `${k}: ${v}`);
   }
   if (req.method === 'POST') for (const [k, v] of Object.entries(req.form ?? {})) args.push('--data-urlencode', `${k}=${v}`);
+  if (req.resolve) {
+    const { host, ip } = req.resolve;
+    if (!/^[a-z0-9.-]{1,253}$/.test(host) || isIP(ip) === 0) throw new Error('bad_resolve');
+    args.push('--resolve', `${host}:443:${ip.includes(':') ? `[${ip}]` : ip}`);
+  }
   args.push(req.url);
   return args;
 }

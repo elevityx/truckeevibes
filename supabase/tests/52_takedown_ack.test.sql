@@ -728,6 +728,8 @@ grant execute on function public.admin_forget_not_duplicate(uuid, uuid) to authe
 grant execute on function public.svc_takedown_ack_claim(bigint) to service_role;
 grant execute on function public.svc_takedown_ack_mark(bigint, text, text) to service_role;
 grant execute on function public.svc_takedown_ack_event(text, text, uuid, text) to service_role;
+-- Food & drink S3 (#192): later migration 20261209000200_regular_nights.sql adds this public read; the re-run snapshot is taken after all migrations, so the pasted body must restore it (same as 51_takedown_act).
+grant execute on function public.list_regular_nights() to anon, authenticated;
 $mig$::text as body;
 select ok(position('RERUN-BODY' in (select body from _td_mig)) = 0
       and position('takedown_ack_queue' in (select body from _td_mig)) > 0
