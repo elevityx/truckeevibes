@@ -170,7 +170,10 @@ describe('AC3 config + migration guards', () => {
   });
   it('migration has no petenpeters and no tahoe.com https URLs', () => {
     expect(MIG.toLowerCase()).not.toMatch(/petenpeters/);
-    const candidates = [...MIG.matchAll(/https:\/\/[^\s'"]+/g)].map((m) => m[0]);
+    // Any scheme, any case: every URL in the migration must be https and never on tahoe.com (incl. subdomains).
+    const candidates = [...MIG.matchAll(/[a-z][a-z0-9+.-]*:\/\/[^\s'"]+/gi)].map((m) => m[0]);
+    // Schemeless host references (e.g. "tahoe.com/events", "www.tahoe.com/x") are refused too.
+    expect(MIG).not.toMatch(/(^|[^a-z0-9.-])(?:[a-z0-9-]+\.)*tahoe\.com\//i);
     expect(candidates.length).toBeGreaterThan(0);
     for (const raw of candidates) {
       let parsed: URL;
