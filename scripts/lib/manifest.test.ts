@@ -86,7 +86,7 @@ describe('AC-SEO-S2-01 manifest parse and caps', () => {
 
 describe('Takedown #216 list_gone_pages fetch', () => {
   it('parses the jsonb envelope from PostgREST', async () => {
-    const f = vi.fn(async () => new Response(JSON.stringify({ total: 1, slugs: ['lake-fest-a1b2c3'] }), { status: 200 }));
+    const f = vi.fn(async () => new Response(JSON.stringify({ total: 1, slugs: ['lake-fest-a1b2c3'], capped: false }), { status: 200 }));
     await expect(fetchGonePages('https://example.org', 'k', f)).resolves.toEqual(['lake-fest-a1b2c3']);
   });
 
@@ -100,17 +100,24 @@ describe('Takedown #216 list_gone_pages fetch', () => {
     await expect(fetchGonePages('https://example.org', 'k', f)).rejects.toThrow(/gone envelope/);
   });
 
-  it('total mismatch throws truncated', () => {
-    expect(() => checkGoneCaps({ total: 2, slugs: ['lake-fest-a1b2c3'] })).toThrow(/truncated/);
+
+  it('capped envelope keeps min(total, 400) slugs', () => {
+    const slugs = Array.from({ length: 400 }, (_, i) => `gone-${String(i).padStart(4, '0')}-aa0001`);
+    expect(() => checkGoneCaps({ total: 401, slugs, capped: true })).not.toThrow();
+    expect(() => checkGoneCaps({ total: 401, slugs, capped: false })).toThrow(/capped flag/);
+    expect(() => checkGoneCaps({ total: 401, slugs: slugs.slice(0, 399), capped: true })).toThrow(/bad slug count/);
   });
 
-  it('total above cap throws', () => {
-    const slugs = Array.from({ length: 401 }, (_, i) => `gone-${String(i).padStart(4, '0')}-aa0001`);
-    expect(() => checkGoneCaps({ total: 401, slugs })).toThrow(/cap 400 exceeded/);
+  it('uncapped total must equal slugs length', () => {
+    expect(() => checkGoneCaps({ total: 2, slugs: ['lake-fest-a1b2c3'], capped: false })).toThrow(/bad slug count/);
   });
 
   it('parseGoneEnvelope rejects extra keys', () => {
-    expect(() => parseGoneEnvelope({ total: 0, slugs: [], extra: 1 })).toThrow(/extra key/);
+    expect(() => parseGoneEnvelope({ total: 0, slugs: [], capped: false, extra: 1 })).toThrow(/extra key/);
+  });
+
+  it('parseGoneEnvelope requires capped', () => {
+    expect(() => parseGoneEnvelope({ total: 0, slugs: [] })).toThrow(/missing capped/);
   });
 
   it('parseGoneFileList rejects junk slugs', () => {

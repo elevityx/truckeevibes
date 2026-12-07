@@ -1,4 +1,4 @@
--- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1, 10).
+-- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1, 10, 11).
 -- Idempotent: create or replace function + canonical grant block from 20261207000500_grants_after_categories_main.sql.
 
 create or replace function public.list_gone_pages()
@@ -11,7 +11,7 @@ language sql stable security definer set search_path = '' as $$
      order by c.event_id, c.at desc, c.id desc
   ),
   gone_roots as (
-    select e.id, e.slug
+    select e.id, e.slug, ls.at as takedown_at
       from public.events e
       join latest_status ls on ls.event_id = e.id
      where e.merged_into is null
@@ -20,11 +20,13 @@ language sql stable security definer set search_path = '' as $$
        and e.slug ~ '^[a-z0-9-]{3,60}-[a-z0-9]{6}$'
        and ls.decided_by in ('rule:takedown_hide', 'rule:takedown_stop')
        and ls.at >= now() - interval '30 days'
+       and e.starts_at < now() + interval '120 days'
+       and coalesce(e.ends_at, e.starts_at + interval '3 hours') > now() - interval '30 days'
   ),
   rd0 as (
     select l.id as loser_id, l.slug as loser_slug, l.merged_into
       from public.events l
-     where l.merged_into is not null and l.published_at is not null and not private.event_matches_suppression(l)
+     where l.merged_into is not null and l.published_at is not null
        and l.slug ~ '^[a-z0-9-]{3,60}-[a-z0-9]{6}$'
        and exists (select 1 from public.event_changes c1 join public.event_changes c2
                      on c2.event_id = c1.event_id and c2.at = c1.at and c2.decided_by = c1.decided_by
@@ -40,18 +42,25 @@ language sql stable security definer set search_path = '' as $$
      where e.merged_into is not null and c.depth < 10 and e.merged_into <> all (c.seen)
   ),
   gone_losers as (
-    select distinct c.loser_slug as slug
+    select distinct c.loser_slug as slug, g.takedown_at
       from chain c
-     where exists (select 1 from gone_roots g where g.id = c.cur)
+      join gone_roots g on g.id = c.cur
   ),
-  all_slugs as (
-    select slug from gone_roots
+  all_gone as (
+    select slug, takedown_at from gone_roots
     union
-    select slug from gone_losers
+    select slug, takedown_at from gone_losers
+  ),
+  totals as (
+    select count(*)::int as total from all_gone
   )
   select jsonb_build_object(
-    'total', (select count(*)::int from all_slugs),
-    'slugs', coalesce((select jsonb_agg(s.slug order by s.slug) from (select slug from all_slugs order by slug) s), '[]'::jsonb)
+    'total', (select total from totals),
+    'capped', (select total from totals) > 400,
+    'slugs', coalesce((
+      select jsonb_agg(p.slug order by p.takedown_at desc, p.slug)
+        from (select slug, takedown_at from all_gone order by takedown_at desc, slug limit 400) p
+    ), '[]'::jsonb)
   )
 $$;
 

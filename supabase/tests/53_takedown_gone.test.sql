@@ -161,6 +161,23 @@ select pg_temp.putx('pub_loser', 'Published Merge Loser', 46);
 select is(pg_temp.x('postgres', format('select private.merge_events(%L::uuid, %L::uuid, ''rule:dedupe_guard'', ''t53 pub merge'')', pg_temp.id('pub_surv'), pg_temp.id('pub_loser'))), 'OK', 'fixture: loser merged into published survivor');
 select is(pg_temp.has_gone(pg_temp.slug('pub_loser')), false, '#216 merged loser of a still-published survivor is excluded');
 
+select pg_temp.putx('sup_surv', 'Suppressed Survivor Show', 47);
+select pg_temp.putx('sup_loser', 'Suppressed Loser Show', 47);
+select is(pg_temp.x('postgres', format('select private.merge_events(%L::uuid, %L::uuid, ''rule:dedupe_guard'', ''t53 sup merge'')', pg_temp.id('sup_surv'), pg_temp.id('sup_loser'))), 'OK', 'fixture: suppressed loser merged into survivor');
+select is(pg_temp.x('postgres', format($e$insert into public.suppressions (kind, value, reason) values ('event', %L, 'r') on conflict do nothing$e$, pg_temp.id('sup_loser'))), 'OK', 'fixture: event suppression on merged loser');
+insert into pg_temp.ids values ('sup_root', (select e.id from public.events e where e.id in (pg_temp.id('sup_surv'), pg_temp.id('sup_loser')) and e.merged_into is null limit 1))
+  on conflict (k) do update set id = excluded.id;
+select pg_temp.ing(9010);
+select is(pg_temp.v('postgres', format('private.takedown_hide(%s, array[%L::uuid], ''owner'')', pg_temp.rid(9010), pg_temp.id('sup_root'))) like '%"result": "ok"%', true,
+  'fixture: hide suppressed merge root');
+select is(pg_temp.has_gone(pg_temp.slug('sup_loser')), true, '#216 A11 merged loser with event suppression is still listed');
+
+select pg_temp.putx('out_win', 'Outside Page Window Show', -60);
+select pg_temp.ing(9011);
+select is(pg_temp.v('postgres', format('private.takedown_hide(%s, array[%L::uuid], ''owner'')', pg_temp.rid(9011), pg_temp.id('out_win'))) like '%"result": "ok"%', true,
+  'fixture: hide event outside list_event_pages window');
+select is(pg_temp.has_gone(pg_temp.slug('out_win')), false, '#216 A11 event outside page window is not listed');
+
 select pg_temp.putx('gone_ok', 'Gone Listed Marmot', 40);
 select pg_temp.ing(1);
 select is(pg_temp.v('postgres', format('private.takedown_hide(%s, array[%L::uuid], ''owner'')', pg_temp.rid(1), pg_temp.id('gone_ok'))) like '%"result": "ok"%', true,
@@ -217,12 +234,13 @@ select is(pg_temp.has_gone(pg_temp.slug('stop_ev')), true, '#216 rule:takedown_s
 select is(pg_temp.v('postgres', format('private.takedown_undo(%s, ''owner'')', pg_temp.rid(9004))) like '%"reverted": 1%', true, 'fixture: undo merge survivor hide');
 select is(pg_temp.has_gone(pg_temp.merged_loser_slug()), false, '#216 merged loser not listed after survivor undo');
 
-select is(pg_temp.v('anon', $$public.list_gone_pages() ->> 'total'$$), '3', '#216 anon envelope total (gone_ok, gone_undo, stop_ev; merge undone)');
-select is(pg_temp.v('anon', $$(jsonb_array_length(public.list_gone_pages() -> 'slugs'))::text$$), '3', '#216 anon slugs length matches total');
+select is(pg_temp.v('anon', $$public.list_gone_pages() ->> 'total'$$), '5', '#216 anon envelope total (gone_ok, gone_undo, stop_ev, sup_root+sup_loser; merge undone)');
+select is(pg_temp.v('anon', $$(jsonb_array_length(public.list_gone_pages() -> 'slugs'))::text$$), '5', '#216 anon slugs length equals min(total, 400)');
+select is(pg_temp.v('anon', $$(public.list_gone_pages() ->> 'capped')$$), 'false', '#216 anon capped false when total <= 400');
 
 -- re-run: whole migration body (Learnings: paste entire migration)
 create temp table _tg_mig as select $mig$
--- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1, 10).
+-- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1, 10, 11).
 -- Idempotent: create or replace function + canonical grant block from 20261207000500_grants_after_categories_main.sql.
 
 create or replace function public.list_gone_pages()
@@ -235,7 +253,7 @@ language sql stable security definer set search_path = '' as $$
      order by c.event_id, c.at desc, c.id desc
   ),
   gone_roots as (
-    select e.id, e.slug
+    select e.id, e.slug, ls.at as takedown_at
       from public.events e
       join latest_status ls on ls.event_id = e.id
      where e.merged_into is null
@@ -244,11 +262,13 @@ language sql stable security definer set search_path = '' as $$
        and e.slug ~ '^[a-z0-9-]{3,60}-[a-z0-9]{6}$'
        and ls.decided_by in ('rule:takedown_hide', 'rule:takedown_stop')
        and ls.at >= now() - interval '30 days'
+       and e.starts_at < now() + interval '120 days'
+       and coalesce(e.ends_at, e.starts_at + interval '3 hours') > now() - interval '30 days'
   ),
   rd0 as (
     select l.id as loser_id, l.slug as loser_slug, l.merged_into
       from public.events l
-     where l.merged_into is not null and l.published_at is not null and not private.event_matches_suppression(l)
+     where l.merged_into is not null and l.published_at is not null
        and l.slug ~ '^[a-z0-9-]{3,60}-[a-z0-9]{6}$'
        and exists (select 1 from public.event_changes c1 join public.event_changes c2
                      on c2.event_id = c1.event_id and c2.at = c1.at and c2.decided_by = c1.decided_by
@@ -264,18 +284,25 @@ language sql stable security definer set search_path = '' as $$
      where e.merged_into is not null and c.depth < 10 and e.merged_into <> all (c.seen)
   ),
   gone_losers as (
-    select distinct c.loser_slug as slug
+    select distinct c.loser_slug as slug, g.takedown_at
       from chain c
-     where exists (select 1 from gone_roots g where g.id = c.cur)
+      join gone_roots g on g.id = c.cur
   ),
-  all_slugs as (
-    select slug from gone_roots
+  all_gone as (
+    select slug, takedown_at from gone_roots
     union
-    select slug from gone_losers
+    select slug, takedown_at from gone_losers
+  ),
+  totals as (
+    select count(*)::int as total from all_gone
   )
   select jsonb_build_object(
-    'total', (select count(*)::int from all_slugs),
-    'slugs', coalesce((select jsonb_agg(s.slug order by s.slug) from (select slug from all_slugs order by slug) s), '[]'::jsonb)
+    'total', (select total from totals),
+    'capped', (select total from totals) > 400,
+    'slugs', coalesce((
+      select jsonb_agg(p.slug order by p.takedown_at desc, p.slug)
+        from (select slug, takedown_at from all_gone order by takedown_at desc, slug limit 400) p
+    ), '[]'::jsonb)
   )
 $$;
 
@@ -352,8 +379,7 @@ grant execute on function public.admin_unmerge_event(uuid) to authenticated;
 grant execute on function public.admin_forget_not_duplicate(uuid, uuid) to authenticated;
 grant execute on function public.svc_takedown_ack_claim(bigint) to service_role;
 grant execute on function public.svc_takedown_ack_mark(bigint, text, text) to service_role;
-grant execute on function public.svc_takedown_ack_event(text, text, uuid, text) to service_role;
-$mig$::text as body;
+grant execute on function public.svc_takedown_ack_event(text, text, uuid, text) to service_role;$mig$::text as body;
 select ok(position('RERUN-BODY' in (select body from _tg_mig)) = 0, '#216 whole migration body pasted (placeholder gone)');
 create temp table _tg_snap as select
   pg_temp.gone_slugs() as slugs,

@@ -40,7 +40,7 @@ function toRows(events: Array<Record<string, unknown>>) {
 }
 
 function liveGoneBody(slugs: string[]) {
-  return { total: slugs.length, slugs };
+  return { total: slugs.length, slugs, capped: false };
 }
 
 function liveFetch(events: Array<Record<string, unknown>>, manifest: unknown, gone: string[] = []) {

@@ -50,7 +50,7 @@ export const EMPTY_MANIFEST: Manifest = {
 
 export const EVENT_SLUG_RE = /^[a-z0-9-]{3,60}-[a-z0-9]{6}$/;
 export const GONE_SLUG_CAP = 400;
-const GONE_ENVELOPE_KEYS = ['total', 'slugs'] as const;
+const GONE_ENVELOPE_KEYS = ['total', 'slugs', 'capped'] as const;
 
 const ENVELOPE_KEYS = ['v', 'pageTotal', 'redirectTotal', 'pageCapHit', 'redirectCapHit', 'pages', 'redirects'] as const;
 const FACT_KEYS = [
@@ -193,23 +193,25 @@ export async function fetchManifest(url: string, key: string, fetchImpl: typeof 
   return parseManifest(data);
 }
 
-export function parseGoneEnvelope(body: unknown): { total: number; slugs: string[] } {
+export function parseGoneEnvelope(body: unknown): { total: number; slugs: string[]; capped: boolean } {
   if (!isObj(body)) throw new Error('list_gone_pages: bad body');
   exactKeys(body, [...GONE_ENVELOPE_KEYS], 'gone envelope');
   if (typeof body.total !== 'number' || !Number.isInteger(body.total) || body.total < 0) {
     throw new Error('list_gone_pages: bad total');
   }
   if (!Array.isArray(body.slugs)) throw new Error('list_gone_pages: bad slugs');
+  if (typeof body.capped !== 'boolean') throw new Error('list_gone_pages: bad capped');
   const slugs = validateGoneSlugList(body.slugs, 'list_gone_pages');
-  return { total: body.total, slugs };
+  return { total: body.total, slugs, capped: body.capped };
 }
 
-export function checkGoneCaps(g: { total: number; slugs: string[] }): void {
-  if (g.total !== g.slugs.length) {
-    throw new Error(`list_gone_pages: truncated response (${g.slugs.length}/${g.total})`);
+export function checkGoneCaps(g: { total: number; slugs: string[]; capped: boolean }): void {
+  const expectLen = Math.min(g.total, GONE_SLUG_CAP);
+  if (g.slugs.length !== expectLen) {
+    throw new Error(`list_gone_pages: bad slug count (${g.slugs.length}, expected ${expectLen} for total ${g.total})`);
   }
-  if (g.total > GONE_SLUG_CAP) {
-    throw new Error(`list_gone_pages: cap ${GONE_SLUG_CAP} exceeded (${g.total}); raise it by migration`);
+  if (g.capped !== g.total > GONE_SLUG_CAP) {
+    throw new Error(`list_gone_pages: capped flag mismatch (capped=${g.capped}, total=${g.total})`);
   }
 }
 
@@ -244,6 +246,9 @@ export async function fetchGonePages(url: string, key: string, fetchImpl: typeof
   const data: unknown = await res.json();
   const parsed = parseGoneEnvelope(data);
   checkGoneCaps(parsed);
+  if (parsed.capped) {
+    console.warn(`list_gone_pages: capped at ${GONE_SLUG_CAP} (${parsed.total} taken-down slugs; oldest redirects omitted)`);
+  }
   return parsed.slugs;
 }
 

@@ -15,10 +15,8 @@ test('#216 gone fixture build output', () => {
   assert.match(redirects, new RegExp(`/e/${GONE}/ /removed/ 302`));
   assert.match(redirects, new RegExp(`/e/${GONE} /removed/ 302`));
   const goneIdx = redirects.indexOf(`/e/${GONE}/`);
-  const mergeIdx = redirects.indexOf('/e/loser-');
-  if (mergeIdx >= 0) {
-    assert.ok(goneIdx >= 0 && goneIdx < mergeIdx, 'gone redirect lines precede merge redirects');
-  }
+  const mergeIdx = redirects.indexOf('/e/fixture-merge-loser-aa0002/');
+  assert.ok(goneIdx >= 0 && goneIdx < mergeIdx, 'gone redirect lines precede merge redirects');
   const sitemap = readFileSync(join(ROOT, 'sitemap-pages.xml'), 'utf8');
   assert.doesNotMatch(sitemap, /\/removed\//);
   const removed = readFileSync(join(ROOT, 'removed', 'index.html'), 'utf8');
