@@ -6,7 +6,7 @@ import { interval, REGION_TZ } from '@/lib/filters/predicates';
 import { addDays, isoWithOffset, localDate } from '@/lib/time/pacific';
 import { isIndexableState } from './liveness';
 import { absolute, SHARE_IMAGE, SITE } from './meta';
-import { HOST_SOURCES } from './organizers';
+import { HOME_NOT_HOST_DOMAIN, HOST_SOURCES } from './organizers';
 import type { EventRoute } from './routes';
 
 const DAY_MS = 86_400_000;
@@ -76,7 +76,7 @@ export function organizerJsonLd(
   for (const src of e.sources) {
     if (!Object.hasOwn(hosts, src)) continue;
     const org: Record<string, unknown> = { '@type': 'Organization', name: hosts[src] };
-    const home = homes.get(src);
+    const home = HOME_NOT_HOST_DOMAIN.includes(src) ? undefined : homes.get(src);
     const url = home ? safeWebsite(home) : null;
     if (url) org.url = url;
     return org;
@@ -85,7 +85,10 @@ export function organizerJsonLd(
 }
 
 /** A5-3: a price we hold (free = 0, paid = lowest price) and/or a ticket URL; nothing invented. */
-export function offersJsonLd(e: Pick<VibeEvent, 'priceKind' | 'priceMin' | 'ticketUrl'>): object | null {
+export function offersJsonLd(
+  e: Pick<VibeEvent, 'priceKind' | 'priceMin' | 'ticketUrl'>,
+  withUrl = true,
+): object | null {
   const offer: Record<string, unknown> = { '@type': 'Offer' };
   let price: number | null = null;
   if (e.priceKind === 'free') price = 0;
@@ -94,7 +97,7 @@ export function offersJsonLd(e: Pick<VibeEvent, 'priceKind' | 'priceMin' | 'tick
     offer.price = price;
     offer.priceCurrency = 'USD';
   }
-  const ticket = safeWebsite(e.ticketUrl);
+  const ticket = withUrl ? safeWebsite(e.ticketUrl) : null;
   if (ticket) offer.url = ticket;
   return price !== null || ticket ? offer : null;
 }
@@ -117,7 +120,8 @@ export function eventJsonLd(r: EventRoute, ctx: EventJsonLdContext = {}): object
     // A5-2: no per-event image is held; the site share card (1200×630).
     image: [absolute(SHARE_IMAGE.url)],
   };
-  const offers = offersJsonLd(e);
+  // A cancelled page shows no Tickets link (SD5), so its offer carries no url.
+  const offers = offersJsonLd(e, r.state !== 'cancelled');
   if (offers) body.offers = offers;
   const organizer = organizerJsonLd(e, ctx.sourceHomes, ctx.hosts);
   if (organizer) body.organizer = organizer;

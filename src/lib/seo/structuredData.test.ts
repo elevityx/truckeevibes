@@ -15,7 +15,7 @@ import {
   serializeJsonLd,
 } from './structuredData';
 import { eventRoutes, type EventRoute } from './routes';
-import { HOST_SOURCES, LISTING_SOURCES } from './organizers';
+import { HOME_NOT_HOST_DOMAIN, HOST_SOURCES, LISTING_SOURCES } from './organizers';
 
 const ROOT = join(import.meta.dirname, '../../..');
 const snap = parseSnapshot(JSON.parse(readFileSync(join(ROOT, 'scripts/fixtures/snapshot-seo.json'), 'utf8')));
@@ -254,6 +254,14 @@ describe('AC-SEO-A5-02 offersJsonLd', () => {
   it('unsafe ticket link is dropped', () => {
     expect(offersJsonLd({ ...base, ticketUrl: 'javascript:alert(1)' })).toBeNull();
   });
+  it('withUrl false (cancelled page) drops the ticket url', () => {
+    expect(offersJsonLd({ ...base, priceKind: 'free', ticketUrl: 'https://example.org/t' }, false)).toEqual({
+      '@type': 'Offer',
+      price: 0,
+      priceCurrency: 'USD',
+    });
+    expect(offersJsonLd({ ...base, ticketUrl: 'https://example.org/t' }, false)).toBeNull();
+  });
   it('unknown price, no ticket → none', () => {
     expect(offersJsonLd(base)).toBeNull();
   });
@@ -285,6 +293,19 @@ describe('AC-SEO-A5-01 organizerJsonLd', () => {
   it('url left out when the home is missing or unsafe', () => {
     expect(organizerJsonLd({ sources: ['Host B'] }, homes, hosts)).toEqual({ '@type': 'Organization', name: 'Host B Org' });
     expect(organizerJsonLd({ sources: ['Host A'] }, new Map(), hosts)).toEqual({ '@type': 'Organization', name: 'Host A Org' });
+  });
+  it('a host whose homepage is on another site (rec1, tahoe.com) → name only', () => {
+    const h = new Map([['Truckee Donner Recreation & Park District programs', 'https://secure.rec1.com/CA/tdrpd/catalog']]);
+    expect(organizerJsonLd({ sources: ['Truckee Donner Recreation & Park District programs'] }, h)).toEqual({
+      '@type': 'Organization',
+      name: 'Truckee Donner Recreation & Park District',
+    });
+    for (const s of HOME_NOT_HOST_DOMAIN) expect(Object.hasOwn(HOST_SOURCES, s)).toBe(true);
+  });
+  it('cancelled event: offer keeps the price, drops the ticket url', () => {
+    const f1 = route('example-free-show-aa0001');
+    const o = eventJsonLd({ ...f1, state: 'cancelled' }) as { offers?: unknown };
+    expect(o.offers).toEqual({ '@type': 'Offer', price: 0, priceCurrency: 'USD' });
   });
   it('the real map: Alibi and an RMU curated night; listing sources never in it', () => {
     expect(organizerJsonLd({ sources: ['Alibi Ale Works (Truckee)'] })).toMatchObject({ name: 'Alibi Ale Works' });

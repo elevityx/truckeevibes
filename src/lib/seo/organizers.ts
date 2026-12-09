@@ -67,6 +67,14 @@ export const HOST_SOURCES: Readonly<Record<string, string>> = {
   'Truckee Roundhouse': 'Truckee Roundhouse',
 };
 
+/** Host sources whose public homepage sits on another company's site (a booking platform or a listings site), so it is
+ * not "the event host's domain URL" Google asks for: the organizer is emitted by name only. */
+export const HOME_NOT_HOST_DOMAIN: readonly string[] = [
+  'EAA Chapter 1073 Pancake Breakfast',
+  'Truckee Donner Recreation & Park District programs',
+  'Tahoe City PUD programs',
+];
+
 /** Sources that list events other people host. Never organizers; pinned by a test so they can't slip into the map. */
 export const LISTING_SOURCES: readonly string[] = [
   'Truckee Chamber of Commerce',
