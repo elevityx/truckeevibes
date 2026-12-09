@@ -11,9 +11,10 @@ import { SITE } from '../src/lib/seo/meta';
 import { eventRoutes } from '../src/lib/seo/routes';
 import {
   checkCaps,
+  dropOverlaps,
   EMPTY_MANIFEST,
-  fetchGonePages,
   fetchManifest,
+  parseGoneEnv,
   parseGoneFileList,
   parseManifest,
   validateGoneSlugs,
@@ -163,15 +164,31 @@ export async function main(deps: BuildDeps = REAL): Promise<number> {
     try {
       m = await fetchManifest(url, key, deps.fetch);
       checkCaps(m);
-      gone = await fetchGonePages(url, key, deps.fetch);
-      validateGoneSlugs(gone, m, events.map((e) => e.slug));
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'error';
       if (gate) return fail(msg);
       console.warn(`snapshot: manifest ${msg}, using empty manifest`);
       m = EMPTY_MANIFEST;
+    }
+    try {
+      const envGone = parseGoneEnv(env.TV_GONE_PAGES);
+      if (envGone.state === 'unset') {
+        console.log('snapshot: TV_GONE_PAGES unset, no takedown redirects');
+        gone = [];
+      } else {
+        const dropped = dropOverlaps(envGone.slugs, m, events.map((e) => e.slug));
+        gone = dropped.gone;
+        if (dropped.dropped > 0) {
+          console.warn(`snapshot: dropped ${dropped.dropped} takedown redirect(s) that are live pages again`);
+        }
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'error';
+      if (gate) return fail(msg === 'TV_GONE_PAGES: malformed' ? 'TV_GONE_PAGES malformed' : msg);
+      console.warn(`snapshot: ${msg}, no takedown redirects`);
       gone = [];
     }
+    console.log(`snapshot: takedown redirects ${gone.length}`);
   }
   m = { ...m, gone };
 

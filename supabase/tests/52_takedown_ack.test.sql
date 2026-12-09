@@ -742,7 +742,7 @@ create temp table _td_snap as select
     where (n.nspname = 'private' and p.proname in ('takedown_ack_check', 'takedown_ack_queue', 'takedown_report', 'run_notify'))
        or (n.nspname = 'public' and p.proname in ('svc_takedown_ack_claim', 'svc_takedown_ack_mark', 'svc_takedown_ack_event'))) as defs,
   (select md5(string_agg(p.oid::regprocedure::text || ':' || (select coalesce(string_agg(a::text, ',' order by a::text), '-') from unnest(coalesce(p.proacl, '{}'::aclitem[])) a), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'private') and p.proname <> 'list_gone_pages') as fn_acl,
+    where n.nspname in ('public', 'private')) as fn_acl,
   (select md5(string_agg(c.relname || ':' || coalesce(c.relacl::text, 'null') || ':' || c.relrowsecurity::text || c.relforcerowsecurity::text, '|' order by c.relname)) from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private') and c.relkind in ('r', 'S')) as rel_acl,
   (select md5(string_agg(a.attname || ':' || format_type(a.atttypid, a.atttypmod) || ':' || a.attnum, '|' order by a.attnum)) from pg_attribute a
@@ -760,7 +760,7 @@ select is((select ((select md5(string_agg(pg_get_functiondef(p.oid), '|' order b
        or (n.nspname = 'public' and p.proname in ('svc_takedown_ack_claim', 'svc_takedown_ack_mark', 'svc_takedown_ack_event'))) = 7)::text from _td_snap),
   'true', 'AC-T3-04 re-run leaves the seven function definitions byte-identical (all seven exist)');
 select is((select md5(string_agg(p.oid::regprocedure::text || ':' || (select coalesce(string_agg(a::text, ',' order by a::text), '-') from unnest(coalesce(p.proacl, '{}'::aclitem[])) a), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'private') and p.proname <> 'list_gone_pages') = (select fn_acl from _td_snap) and to_regprocedure('public.svc_takedown_ack_event(text, text, uuid, text)') is not null, true,
+    where n.nspname in ('public', 'private')) = (select fn_acl from _td_snap) and to_regprocedure('public.svc_takedown_ack_event(text, text, uuid, text)') is not null, true,
   'AC-T3-04 re-run leaves every function ACL in public and private unchanged');
 select is((select md5(string_agg(c.relname || ':' || coalesce(c.relacl::text, 'null') || ':' || c.relrowsecurity::text || c.relforcerowsecurity::text, '|' order by c.relname)) from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private') and c.relkind in ('r', 'S')) = (select rel_acl from _td_snap)

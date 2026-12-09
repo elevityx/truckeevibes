@@ -1822,7 +1822,7 @@ create temp table _td2_snap as select
                                                   'takedown_site_expect', 'takedown_record_issue', 'takedown_resolve_events', 'takedown_resolve_source', 'takedown_relist_check', 'cluster_and_publish'))
        or (n.nspname = 'public' and p.proname = 'admin_update_event')) as n_defs,
   (select md5(string_agg(p.oid::regprocedure::text || ':' || coalesce(p.proacl::text, 'null'), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'private') and p.proname not like 'svc\_takedown\_ack\_%' and p.proname <> 'list_gone_pages') as fn_acl,   -- T3's three grants + #216 list_gone_pages come after this migration's block
+    where n.nspname in ('public', 'private') and p.proname not like 'svc\_takedown\_ack\_%') as fn_acl,   -- T3's three grants come after this migration's block
   (select md5(string_agg(c.relname || ':' || coalesce(c.relacl::text, 'null') || ':' || c.relrowsecurity::text || c.relforcerowsecurity::text, '|' order by c.relname)) from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private') and c.relkind in ('r', 'S')) as rel_acl,
   (select count(*) from cron.job where jobname like 'tv-%') as jobs;
@@ -1836,7 +1836,7 @@ select is((select ((select md5(string_agg(pg_get_functiondef(p.oid), '|' order b
        or (n.nspname = 'public' and p.proname = 'admin_update_event')) = defs and n_defs = 14)::text from _td2_snap), 'true',
   'AC-T2-20 re-run leaves the fourteen function definitions (the twelve T2 functions, cluster_and_publish, admin_update_event) byte-identical, all fourteen present');
 select is((select ((select md5(string_agg(p.oid::regprocedure::text || ':' || coalesce(p.proacl::text, 'null'), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'private') and p.proname not like 'svc\_takedown\_ack\_%' and p.proname <> 'list_gone_pages') = fn_acl and to_regprocedure('private.takedown_hide(bigint, uuid[], text)') is not null)::text from _td2_snap), 'true', 'AC-T2-20 re-run leaves every function ACL unchanged');
+    where n.nspname in ('public', 'private') and p.proname not like 'svc\_takedown\_ack\_%') = fn_acl and to_regprocedure('private.takedown_hide(bigint, uuid[], text)') is not null)::text from _td2_snap), 'true', 'AC-T2-20 re-run leaves every function ACL unchanged');
 select is((select ((select md5(string_agg(c.relname || ':' || coalesce(c.relacl::text, 'null') || ':' || c.relrowsecurity::text || c.relforcerowsecurity::text, '|' order by c.relname)) from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private') and c.relkind in ('r', 'S')) = rel_acl and to_regclass('private.takedown_actions') is not null)::text from _td2_snap), 'true',
   'AC-T2-20 re-run leaves every table and sequence ACL and RLS flag unchanged');

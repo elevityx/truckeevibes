@@ -39,15 +39,11 @@ function toRows(events: Array<Record<string, unknown>>) {
   }));
 }
 
-function liveGoneBody(slugs: string[]) {
-  return { total: slugs.length, slugs, capped: false };
-}
-
-function liveFetch(events: Array<Record<string, unknown>>, manifest: unknown, gone: string[] = []) {
+function liveFetch(events: Array<Record<string, unknown>>, manifest: unknown) {
   return vi.fn(async (url: string) => {
+    if (url.includes('list_gone_pages')) throw new Error('list_gone_pages must not be fetched');
     if (url.includes('list_events')) return new Response(JSON.stringify(toRows(events)), { status: 200 });
     if (url.includes('list_event_pages')) return new Response(JSON.stringify(manifest), { status: 200 });
-    if (url.includes('list_gone_pages')) return new Response(JSON.stringify(liveGoneBody(gone)), { status: 200 });
     if (url.includes('list_sources_public')) return new Response(JSON.stringify([]), { status: 200 });
     throw new Error(url);
   }) as typeof fetch;
@@ -58,6 +54,7 @@ function makeDeps(env: Record<string, string | undefined>, extra: Partial<BuildD
   const logs: string[] = [];
   const ow = console.warn;
   const oe = console.error;
+  const ol = console.log;
   console.warn = (...a: unknown[]) => {
     logs.push(a.join(' '));
     ow(...a);
@@ -65,6 +62,10 @@ function makeDeps(env: Record<string, string | undefined>, extra: Partial<BuildD
   console.error = (...a: unknown[]) => {
     logs.push(a.join(' '));
     oe(...a);
+  };
+  console.log = (...a: unknown[]) => {
+    logs.push(a.join(' '));
+    ol(...a);
   };
   const deps: BuildDeps = {
     fetch: vi.fn().mockRejectedValue(new Error('list_events HTTP 500')),
@@ -91,13 +92,17 @@ function makeDeps(env: Record<string, string | undefined>, extra: Partial<BuildD
     restore: () => {
       console.warn = ow;
       console.error = oe;
+      console.log = ol;
       rmSync(root, { recursive: true, force: true });
     },
   };
 }
 
 function nManifest(n: number) {
-  const pages = Array.from({ length: n }, (_, i) => ({ slug: `example-n-${String(i).padStart(3, '0')}`, pageState: 'upcoming' }));
+  const pages = Array.from({ length: n }, (_, i) => ({
+    slug: `example-n-${String(i).padStart(3, '0')}-aa0001`,
+    pageState: 'upcoming' as const,
+  }));
   const events = pages.map((p, i) => ({
     id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
     slug: p.slug,
@@ -292,45 +297,48 @@ describe('manifest round trip (S2 fix: written file must parse back)', () => {
   });
 });
 
-describe('Takedown #216 build-snapshot fail closed (CF_PAGES=1)', () => {
-  it('list_gone_pages HTTP 503 → exit 1', async () => {
-    const { events, manifest } = nManifest(5);
-    const f = vi.fn(async (url: string) => {
-      if (url.includes('list_gone_pages')) return new Response('nope', { status: 503 });
-      if (url.includes('list_events')) return new Response(JSON.stringify(toRows(events)), { status: 200 });
-      if (url.includes('list_event_pages')) return new Response(JSON.stringify(manifest), { status: 200 });
-      if (url.includes('list_sources_public')) return new Response(JSON.stringify([]), { status: 200 });
-      throw new Error(url);
-    }) as typeof fetch;
-    const { deps, restore } = makeDeps(liveEnv, { fetch: f });
-    expect(await main(deps)).toBe(1);
-    restore();
-  });
+describe('Takedown #216 build-snapshot TV_GONE_PAGES (CF_PAGES=1)', () => {
+  const FIXTURE_GONE = 'example-takedown-gone-aa0999';
+  const prevOk = vi.fn().mockResolvedValue({ ok: true, info: { builtAt: '2026-01-01T00:00:00.000Z', eventPages: 5, redirects: 0 } });
 
-  it('gone overlap with list_event_pages → exit 1', async () => {
+  it('gated + env unset → exit 0, unset log, empty gone, no RPC', async () => {
     const { events, manifest } = nManifest(5);
-    const { deps, restore } = makeDeps(liveEnv, {
-      fetch: liveFetch(events, manifest, [events[0]!.slug as string]),
+    const { deps, root, logs, restore } = makeDeps(liveEnv, {
+      fetch: liveFetch(events, manifest),
+      prevDeploy: prevOk,
     });
+    expect(await main(deps)).toBe(0);
+    const man = JSON.parse(readFileSync(join(root, '.build/event-pages.json'), 'utf8'));
+    expect(man.gone).toEqual([]);
+    expect(logs.some((l) => l.includes('TV_GONE_PAGES unset'))).toBe(true);
+    expect(logs.some((l) => l.includes('takedown redirects 0'))).toBe(true);
+    expect(logs.join('\n')).not.toContain(FIXTURE_GONE);
+    restore();
+  });
+
+  it('gated + malformed env → exit 1', async () => {
+    const { events, manifest } = nManifest(5);
+    const { deps, restore } = makeDeps(
+      { ...liveEnv, TV_GONE_PAGES: 'not-v1' },
+      { fetch: liveFetch(events, manifest), prevDeploy: prevOk },
+    );
     expect(await main(deps)).toBe(1);
     restore();
   });
 
-  it('CF_PAGES unset treats list_gone_pages failure as empty gone', async () => {
-    const f = vi.fn(async (url: string) => {
-      if (url.includes('list_gone_pages')) return new Response('nope', { status: 503 });
-      if (url.includes('list_events')) return new Response(JSON.stringify([]), { status: 200 });
-      if (url.includes('list_event_pages')) return new Response(JSON.stringify(EMPTY_MANIFEST_BODY()), { status: 200 });
-      if (url.includes('list_sources_public')) return new Response(JSON.stringify([]), { status: 200 });
-      throw new Error(url);
-    }) as typeof fetch;
-    const { deps, root, restore } = makeDeps(
-      { NEXT_PUBLIC_SUPABASE_URL: 'https://example.org', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'k' },
-      { fetch: f },
+  it('gated + env lists a live page slug → exit 0, page kept, dropped warning', async () => {
+    const { events, manifest } = nManifest(5);
+    const pageSlug = events[0]!.slug as string;
+    const { deps, root, logs, restore } = makeDeps(
+      { ...liveEnv, TV_GONE_PAGES: `v1 ${pageSlug}` },
+      { fetch: liveFetch(events, manifest), prevDeploy: prevOk },
     );
     expect(await main(deps)).toBe(0);
     const man = JSON.parse(readFileSync(join(root, '.build/event-pages.json'), 'utf8'));
     expect(man.gone).toEqual([]);
+    expect(man.pages.some((p: { slug: string }) => p.slug === pageSlug)).toBe(true);
+    expect(logs.some((l) => l.includes('dropped 1 takedown redirect'))).toBe(true);
+    expect(logs.join('\n')).not.toContain(pageSlug);
     restore();
   });
 });

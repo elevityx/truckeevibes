@@ -1,9 +1,11 @@
--- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1, 10, 11).
--- Idempotent: create or replace function + cumulative grant block from 20261209000200 plus list_gone_pages().
+-- Takedown #216: private.list_gone_pages() for staff-only gone list (Amendment 12; build reads TV_GONE_PAGES).
+-- Idempotent: drop public RPC if present, create private function + cumulative grant block from 20261209000200 (no list_gone_pages grant).
 
-create or replace function public.list_gone_pages()
+drop function if exists public.list_gone_pages();
+
+create or replace function private.list_gone_pages()
 returns jsonb
-language sql stable security definer set search_path = '' as $$
+language sql stable set search_path = '' as $$
   with recursive latest_status as (
     select distinct on (c.event_id) c.event_id, c.decided_by, c.at
       from public.event_changes c
@@ -64,6 +66,8 @@ language sql stable security definer set search_path = '' as $$
   )
 $$;
 
+revoke all on function private.list_gone_pages() from public, anon, authenticated, service_role;
+
 revoke all on all tables    in schema public, private from service_role;
 revoke all on all sequences in schema public, private from service_role;
 revoke execute on all functions in schema public  from public, anon, authenticated, service_role;
@@ -93,7 +97,6 @@ grant execute on function public.svc_cluster_and_publish(integer) to service_rol
 grant execute on function public.svc_weekly_report() to service_role;
 grant execute on function public.admin_owner_minutes_7d() to authenticated;
 grant execute on function public.list_event_pages() to anon, authenticated;
-grant execute on function public.list_gone_pages() to anon, authenticated;
 grant execute on function public.api_events_v1(text, text, integer, date, date, text[], text[], integer, text) to anon, authenticated;
 grant execute on function public.svc_manual_grant(text) to service_role;
 grant execute on function public.admin_set_force_due(text, boolean) to authenticated;

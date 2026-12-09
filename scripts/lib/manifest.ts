@@ -34,7 +34,7 @@ export interface Manifest {
   redirectTotal: number;
   pageCapHit: boolean;
   redirectCapHit: boolean;
-  /** Takedown-hidden slugs from list_gone_pages (build file only; not in the RPC envelope). */
+  /** Takedown-hidden slugs from TV_GONE_PAGES or fixture (build file only). */
   gone?: string[];
 }
 
@@ -50,7 +50,9 @@ export const EMPTY_MANIFEST: Manifest = {
 
 export const EVENT_SLUG_RE = /^[a-z0-9-]{3,60}-[a-z0-9]{6}$/;
 export const GONE_SLUG_CAP = 400;
-const GONE_ENVELOPE_KEYS = ['total', 'slugs', 'capped'] as const;
+export const GONE_ENV = 'TV_GONE_PAGES';
+export const GONE_ENV_MAX_BYTES = 16_000;
+const GONE_ENV_RE = /^v1( [a-z0-9-]{3,60}-[a-z0-9]{6})*$/;
 
 const ENVELOPE_KEYS = ['v', 'pageTotal', 'redirectTotal', 'pageCapHit', 'redirectCapHit', 'pages', 'redirects'] as const;
 const FACT_KEYS = [
@@ -193,26 +195,19 @@ export async function fetchManifest(url: string, key: string, fetchImpl: typeof 
   return parseManifest(data);
 }
 
-export function parseGoneEnvelope(body: unknown): { total: number; slugs: string[]; capped: boolean } {
-  if (!isObj(body)) throw new Error('list_gone_pages: bad body');
-  exactKeys(body, [...GONE_ENVELOPE_KEYS], 'gone envelope');
-  if (typeof body.total !== 'number' || !Number.isInteger(body.total) || body.total < 0) {
-    throw new Error('list_gone_pages: bad total');
-  }
-  if (!Array.isArray(body.slugs)) throw new Error('list_gone_pages: bad slugs');
-  if (typeof body.capped !== 'boolean') throw new Error('list_gone_pages: bad capped');
-  const slugs = validateGoneSlugList(body.slugs, 'list_gone_pages');
-  return { total: body.total, slugs, capped: body.capped };
-}
+export type ParseGoneEnvResult = { state: 'unset' } | { state: 'ok'; slugs: string[] };
 
-export function checkGoneCaps(g: { total: number; slugs: string[]; capped: boolean }): void {
-  const expectLen = Math.min(g.total, GONE_SLUG_CAP);
-  if (g.slugs.length !== expectLen) {
-    throw new Error(`list_gone_pages: bad slug count (${g.slugs.length}, expected ${expectLen} for total ${g.total})`);
+export function parseGoneEnv(v: string | undefined): ParseGoneEnvResult {
+  if (v === undefined || v === '') return { state: 'unset' };
+  if (Buffer.byteLength(v, 'utf8') > GONE_ENV_MAX_BYTES || !GONE_ENV_RE.test(v)) {
+    throw new Error('TV_GONE_PAGES: malformed');
   }
-  if (g.capped !== g.total > GONE_SLUG_CAP) {
-    throw new Error(`list_gone_pages: capped flag mismatch (capped=${g.capped}, total=${g.total})`);
-  }
+  const parts = v.trim().split(/\s+/);
+  if (parts[0] !== 'v1') throw new Error('TV_GONE_PAGES: malformed');
+  const raw = parts.slice(1);
+  if (raw.length > GONE_SLUG_CAP) throw new Error('TV_GONE_PAGES: malformed');
+  const slugs = validateGoneSlugList(raw, 'TV_GONE_PAGES');
+  return { state: 'ok', slugs };
 }
 
 /** Strict parse for the `gone` field in `.build/event-pages.json`. */
@@ -225,31 +220,35 @@ export function parseGoneFileList(gone: unknown): string[] {
 export function validateGoneSlugList(items: readonly unknown[], label: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
+  const strict = label === 'TV_GONE_PAGES';
   for (const s of items) {
-    if (typeof s !== 'string') throw new Error(`${label}: bad gone element`);
-    if (!EVENT_SLUG_RE.test(s)) throw new Error(`${label}: bad gone slug ${s}`);
-    if (seen.has(s)) throw new Error(`${label}: duplicate gone slug ${s}`);
+    if (typeof s !== 'string') throw new Error(strict ? `${label}: malformed` : `${label}: bad gone element`);
+    if (!EVENT_SLUG_RE.test(s)) throw new Error(strict ? `${label}: malformed` : `${label}: bad gone slug ${s}`);
+    if (seen.has(s)) throw new Error(strict ? `${label}: malformed` : `${label}: duplicate gone slug ${s}`);
     seen.add(s);
     out.push(s);
   }
   return out;
 }
 
-export async function fetchGonePages(url: string, key: string, fetchImpl: typeof fetch = fetch): Promise<string[]> {
-  const res = await fetchImpl(`${url.replace(/\/+$/, '')}/rest/v1/rpc/list_gone_pages`, {
-    method: 'POST',
-    headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-    body: '{}',
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!res.ok) throw new Error(`list_gone_pages HTTP ${res.status}`);
-  const data: unknown = await res.json();
-  const parsed = parseGoneEnvelope(data);
-  checkGoneCaps(parsed);
-  if (parsed.capped) {
-    console.warn(`list_gone_pages: capped at ${GONE_SLUG_CAP} (${parsed.total} taken-down slugs; oldest redirects omitted)`);
+export function dropOverlaps(
+  gone: readonly string[],
+  manifest: Manifest,
+  eventSlugs?: Iterable<string>,
+): { gone: string[]; dropped: number } {
+  const pageSlugs = new Set(manifest.pages.map((p) => p.slug));
+  const redirectSlugs = new Set(manifest.redirects.map((r) => r.slug));
+  const events = eventSlugs ? new Set(eventSlugs) : null;
+  const kept: string[] = [];
+  let dropped = 0;
+  for (const slug of gone) {
+    if (pageSlugs.has(slug) || redirectSlugs.has(slug) || events?.has(slug)) {
+      dropped++;
+    } else {
+      kept.push(slug);
+    }
   }
-  return parsed.slugs;
+  return { gone: kept, dropped };
 }
 
 export function validateGoneSlugs(gone: readonly string[], manifest: Manifest, eventSlugs?: Iterable<string>): void {

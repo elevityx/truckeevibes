@@ -123,9 +123,9 @@ create function pg_temp.ing(p_n int) returns void language sql as $$
 create function pg_temp.slug(p_name text) returns text language sql as $$ select e.slug from public.events e where e.id = pg_temp.id(p_name) $$;
 create function pg_temp.gone_slugs() returns text language sql as $$
   select coalesce(string_agg(elem, ',' order by elem), '')
-    from jsonb_array_elements_text(public.list_gone_pages() -> 'slugs') elem $$;
+    from jsonb_array_elements_text(private.list_gone_pages() -> 'slugs') elem $$;
 create function pg_temp.has_gone(p_slug text) returns boolean language sql as $$
-  select (public.list_gone_pages() -> 'slugs') @> to_jsonb(p_slug::text) $$;
+  select (private.list_gone_pages() -> 'slugs') @> to_jsonb(p_slug::text) $$;
 create function pg_temp.in_pages(p_slug text) returns boolean language sql as $$
   select exists (select 1 from jsonb_array_elements(public.list_event_pages() -> 'pages') p where p ->> 'slug' = p_slug) $$;
 create function pg_temp.domerge() returns void language plpgsql as $$
@@ -137,13 +137,16 @@ end $$;
 create function pg_temp.merged_loser_slug() returns text language sql as $$
   select e.slug from public.events e where e.id in (pg_temp.id('surv'), pg_temp.id('loser')) and e.merged_into is not null limit 1 $$;
 
-select ok(to_regprocedure('public.list_gone_pages()') is not null, '#216 list_gone_pages exists');
-select pg_temp.eq($$has_function_privilege('anon', 'public.list_gone_pages()', 'EXECUTE')$$, 'true', '#216 anon can execute list_gone_pages()');
-select pg_temp.eq($$has_function_privilege('authenticated', 'public.list_gone_pages()', 'EXECUTE')$$, 'true', '#216 authenticated can execute list_gone_pages()');
-select pg_temp.eq($$has_function_privilege('service_role', 'public.list_gone_pages()', 'EXECUTE')$$, 'false', '#216 service_role cannot execute list_gone_pages()');
-select pg_temp.eq($$has_function_privilege('public', 'public.list_gone_pages()', 'EXECUTE')$$, 'false', '#216 PUBLIC cannot execute list_gone_pages()');
-select pg_temp.eq($$(select prosecdef::text || '|' || (proconfig = array['search_path=""'])::text from pg_proc where oid = 'public.list_gone_pages()'::regprocedure)$$, 'true|true',
-  '#216 list_gone_pages is security definer with search_path=""');
+select ok(to_regprocedure('public.list_gone_pages()') is null, '#216 A12 public.list_gone_pages() is dropped');
+select ok(to_regprocedure('private.list_gone_pages()') is not null, '#216 A12 private.list_gone_pages() exists');
+select pg_temp.eq($$has_function_privilege('anon', 'private.list_gone_pages()', 'EXECUTE')$$, 'false', '#216 A12 anon cannot execute private.list_gone_pages()');
+select pg_temp.eq($$has_function_privilege('authenticated', 'private.list_gone_pages()', 'EXECUTE')$$, 'false', '#216 A12 authenticated cannot execute private.list_gone_pages()');
+select pg_temp.eq($$has_function_privilege('service_role', 'private.list_gone_pages()', 'EXECUTE')$$, 'false', '#216 A12 service_role cannot execute private.list_gone_pages()');
+select pg_temp.eq($$has_function_privilege('public', 'private.list_gone_pages()', 'EXECUTE')$$, 'false', '#216 A12 PUBLIC cannot execute private.list_gone_pages()');
+select ok(not exists (select 1 from pg_proc p, lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+   where p.oid = 'private.list_gone_pages()'::regprocedure and a.grantee = 0), '#216 A12 aclexplode has no PUBLIC grantee');
+select pg_temp.eq($$(select prosecdef::text || '|' || (proconfig = array['search_path=""'])::text from pg_proc where oid = 'private.list_gone_pages()'::regprocedure)$$, 'false|true',
+  '#216 A12 private.list_gone_pages() is not security definer, search_path=""');
 
 select pg_temp.mksrc('td-53-gone');
 
@@ -234,17 +237,20 @@ select is(pg_temp.has_gone(pg_temp.slug('stop_ev')), true, '#216 rule:takedown_s
 select is(pg_temp.v('postgres', format('private.takedown_undo(%s, ''owner'')', pg_temp.rid(9004))) like '%"reverted": 1%', true, 'fixture: undo merge survivor hide');
 select is(pg_temp.has_gone(pg_temp.merged_loser_slug()), false, '#216 merged loser not listed after survivor undo');
 
-select is(pg_temp.v('anon', $$public.list_gone_pages() ->> 'total'$$), '5', '#216 anon envelope total (gone_ok, gone_undo, stop_ev, sup_root+sup_loser; merge undone)');
-select is(pg_temp.v('anon', $$(jsonb_array_length(public.list_gone_pages() -> 'slugs'))::text$$), '5', '#216 anon slugs length equals min(total, 400)');
-select is(pg_temp.v('anon', $$(public.list_gone_pages() ->> 'capped')$$), 'false', '#216 anon capped false when total <= 400');
+select is(pg_temp.v('postgres', $$private.list_gone_pages() ->> 'total'$$), '5', '#216 postgres envelope total (gone_ok, gone_undo, stop_ev, sup_root+sup_loser; merge undone)');
+select is(pg_temp.v('postgres', $$(jsonb_array_length(private.list_gone_pages() -> 'slugs'))::text$$), '5', '#216 postgres slugs length equals min(total, 400)');
+select is(pg_temp.v('postgres', $$(private.list_gone_pages() ->> 'capped')$$), 'false', '#216 postgres capped false when total <= 400');
 
 -- re-run: whole migration body (Learnings: paste entire migration)
-create temp table _tg_mig as select $mig$-- Takedown #216: public.list_gone_pages() for build-time /removed/ redirects (Amendment 8.1, 10, 11).
--- Idempotent: create or replace function + cumulative grant block from 20261209000200_regular_nights.sql plus list_gone_pages().
+create temp table _tg_mig as select $mig$
+-- Takedown #216: private.list_gone_pages() for staff-only gone list (Amendment 12; build reads TV_GONE_PAGES).
+-- Idempotent: drop public RPC if present, create private function + cumulative grant block from 20261209000200 (no list_gone_pages grant).
 
-create or replace function public.list_gone_pages()
+drop function if exists public.list_gone_pages();
+
+create or replace function private.list_gone_pages()
 returns jsonb
-language sql stable security definer set search_path = '' as $$
+language sql stable set search_path = '' as $$
   with recursive latest_status as (
     select distinct on (c.event_id) c.event_id, c.decided_by, c.at
       from public.event_changes c
@@ -305,6 +311,8 @@ language sql stable security definer set search_path = '' as $$
   )
 $$;
 
+revoke all on function private.list_gone_pages() from public, anon, authenticated, service_role;
+
 revoke all on all tables    in schema public, private from service_role;
 revoke all on all sequences in schema public, private from service_role;
 revoke execute on all functions in schema public  from public, anon, authenticated, service_role;
@@ -334,7 +342,6 @@ grant execute on function public.svc_cluster_and_publish(integer) to service_rol
 grant execute on function public.svc_weekly_report() to service_role;
 grant execute on function public.admin_owner_minutes_7d() to authenticated;
 grant execute on function public.list_event_pages() to anon, authenticated;
-grant execute on function public.list_gone_pages() to anon, authenticated;
 grant execute on function public.api_events_v1(text, text, integer, date, date, text[], text[], integer, text) to anon, authenticated;
 grant execute on function public.svc_manual_grant(text) to service_role;
 grant execute on function public.admin_set_force_due(text, boolean) to authenticated;
@@ -385,11 +392,11 @@ select ok(position('RERUN-BODY' in (select body from _tg_mig)) = 0, '#216 whole 
 create temp table _tg_snap as select
   pg_temp.gone_slugs() as slugs,
   (select md5(string_agg(pg_get_functiondef(p.oid), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname = 'list_gone_pages') as def;
+    where n.nspname = 'private' and p.proname = 'list_gone_pages') as def;
 select is(case when position('RERUN-BODY' in (select body from _tg_mig)) = 0 then pg_temp.x('postgres', (select body from _tg_mig)) else 'placeholder not replaced' end,
   'OK', '#216 migration re-runs without error');
 select is((select slugs from _tg_snap), pg_temp.gone_slugs(), '#216 re-run leaves gone slugs unchanged');
-select is((select def from _tg_snap) = (select md5(pg_get_functiondef('public.list_gone_pages()'::regprocedure))), true, '#216 re-run leaves list_gone_pages() definition byte-identical');
+select is((select def from _tg_snap) = (select md5(pg_get_functiondef('private.list_gone_pages()'::regprocedure))), true, '#216 re-run leaves list_gone_pages() definition byte-identical');
 
 select * from finish();
 rollback;
