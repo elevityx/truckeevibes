@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REPO_ROOT } from './_testlib.mjs';
+import { mkTmp } from './_tmp.mjs';
 
 const TSX = join(REPO_ROOT, 'node_modules/.bin/tsx');
 const SCRIPT = join(REPO_ROOT, 'scripts/build-snapshot.ts');
@@ -21,7 +21,7 @@ function run(env, cwd) {
 
 describe('AC-SEO-S2-06 build-snapshot executable boundary', () => {
   it('CF_PAGES=1, refused Supabase → exit 1, sentinel unchanged', () => {
-    const cwd = mkdtempSync(join(tmpdir(), 'snap-exec-'));
+    const cwd = mkTmp('snap-exec-');
   mkdirSync(join(cwd, 'public/data'), { recursive: true });
     writeFileSync(join(cwd, 'public/data/events.json'), '{"sentinel":true}\n');
     const r = run(
@@ -38,7 +38,7 @@ describe('AC-SEO-S2-06 build-snapshot executable boundary', () => {
   });
 
   it('fixtures → exit 0 and build-info.json matches', () => {
-    const cwd = mkdtempSync(join(tmpdir(), 'snap-exec-ok-'));
+    const cwd = mkTmp('snap-exec-ok-');
     const r = run(
       {
         CF_PAGES: '1',

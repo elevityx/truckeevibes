@@ -1,13 +1,13 @@
 // AC-R1c-13: the shipped picks file passes readPicks, and the owner veto path (PICKS_PATH -> { picks: [] }) renders no "Our picks".
 // The page is a server component, so it is rendered here against a temp working directory that holds the fixture snapshot; a real
 // `build:fixture` is the end-to-end check (test:visual).
-import { mkdirSync, mkdtempSync, copyFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REPO_ROOT } from './_testlib.mjs';
+import { mkTmp } from './_tmp.mjs';
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }) => createElement('a', { href, ...rest }, children),
@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 function workdir() {
-  const dir = mkdtempSync(join(tmpdir(), 'picks-build-'));
+  const dir = mkTmp('picks-build-');
   mkdirSync(join(dir, 'public', 'data'), { recursive: true });
   copyFileSync(join(REPO_ROOT, 'scripts/fixtures/snapshot-visual.json'), join(dir, 'public/data/events.json'));
   return dir;

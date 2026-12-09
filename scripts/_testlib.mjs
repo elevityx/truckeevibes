@@ -1,12 +1,12 @@
 // Test helpers shared by the scripts/*.test.mjs files. Not a test file itself.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { mkTmp } from './_tmp.mjs';
 
 /** Create a temp git repo from { relativePath: content } and `git add` every file. */
 export function makeRepo(files) {
-  const dir = mkdtempSync(join(tmpdir(), 'tv-test-'));
+  const dir = mkTmp('tv-test-');
   execFileSync('git', ['init', '-q'], { cwd: dir });
   for (const [rel, content] of Object.entries(files)) {
     const full = join(dir, rel);
@@ -42,7 +42,7 @@ export function git(dir, args, env = {}) {
 
 /** Empty temp repo with a no-reply identity configured. */
 export function initRepo() {
-  const dir = mkdtempSync(join(tmpdir(), 'tv-hist-'));
+  const dir = mkTmp('tv-hist-');
   execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
   git(dir, ['config', 'user.email', NOREPLY]);
   git(dir, ['config', 'user.name', 'someone']);

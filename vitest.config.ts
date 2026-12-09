@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   test: {
     environment: 'node',
+    setupFiles: ['scripts/_tmp-setup.mjs'],
     include: [
       'src/**/*.test.ts',
       'src/**/*.dom.test.tsx',

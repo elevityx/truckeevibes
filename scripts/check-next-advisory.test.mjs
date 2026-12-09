@@ -3,10 +3,10 @@
 // fake `npm` first on PATH to exercise the real spawn path.
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { REPO_ROOT } from './_testlib.mjs';
+import { mkTmp } from './_tmp.mjs';
 
 const SCRIPT = join(REPO_ROOT, 'scripts', 'check-next-advisory.mjs');
 const FIX = join(REPO_ROOT, 'scripts', 'fixtures', 'next-advisory');
@@ -16,7 +16,7 @@ const ADV_PATH = join(FIX, 'audit-next-16.4.3.json');
 const OK_LINE = 'check-next-advisory: ok (no Next.js advisories in npm audit)';
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
-const tmp = mkdtempSync(join(tmpdir(), 'tv-adv-'));
+const tmp = mkTmp('tv-adv-');
 let seq = 0;
 const writeJson = (v) => {
   const f = join(tmp, `v${seq++}.json`);
@@ -106,7 +106,7 @@ describe('check-next-advisory --from-json (AC-12..AC-17)', () => {
 describe('check-next-advisory fake npm (AC-18, AC-19, AC-27)', () => {
   /** A fake `npm`: records argv one per line, prints a file, exits with a status or kills itself. */
   function fakeNpm({ print, status = 0, selfTerm = false }) {
-    const dir = mkdtempSync(join(tmpdir(), 'tv-fakenpm-'));
+    const dir = mkTmp('tv-fakenpm-');
     const bin = join(dir, 'bin');
     mkdirSync(bin);
     const argsFile = join(dir, 'args.txt');

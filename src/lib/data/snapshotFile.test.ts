@@ -1,12 +1,13 @@
 // AC-M1-75 (d), as amended by SEO A2-5 (fail closed): a missing snapshot is empty; a file that exists but does not parse throws.
 // readBuildSnapshot whitelists VibeEvent keys.
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { readBuildSnapshot } from './snapshotFile';
 
 const dir = mkdtempSync(join(tmpdir(), 'snapfile-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const full = {
   id: 'a', slug: 's', title: 'T', summary: 'x', startsAt: '2026-11-06T02:00:00Z', endsAt: null, allDay: false, startDate: null, endDate: null,
   timeKnown: true, venue: null, address: null, town: null, area: null, lat: null, lng: null, categories: [], priceKind: 'free', priceMin: null,
