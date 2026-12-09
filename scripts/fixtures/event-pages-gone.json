@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "pageTotal": 1,
+  "redirectTotal": 1,
+  "pageCapHit": false,
+  "redirectCapHit": false,
+  "pages": [
+    { "slug": "example-free-show-aa0001", "pageState": "upcoming" }
+  ],
+  "redirects": [
+    { "slug": "fixture-merge-loser-aa0002", "redirectSlug": "example-free-show-aa0001" }
+  ],
+  "gone": ["example-takedown-gone-aa0999"]
+}

@@ -34,6 +34,8 @@ export interface Manifest {
   redirectTotal: number;
   pageCapHit: boolean;
   redirectCapHit: boolean;
+  /** Takedown-hidden slugs from TV_GONE_PAGES or fixture (build file only). */
+  gone?: string[];
 }
 
 export const EMPTY_MANIFEST: Manifest = {
@@ -43,7 +45,14 @@ export const EMPTY_MANIFEST: Manifest = {
   redirectTotal: 0,
   pageCapHit: false,
   redirectCapHit: false,
+  gone: [],
 };
+
+export const EVENT_SLUG_RE = /^[a-z0-9-]{3,60}-[a-z0-9]{6}$/;
+export const GONE_SLUG_CAP = 400;
+export const GONE_ENV = 'TV_GONE_PAGES';
+export const GONE_ENV_MAX_BYTES = 16_000;
+const GONE_ENV_RE = /^v1( [a-z0-9-]{3,60}-[a-z0-9]{6})*$/;
 
 const ENVELOPE_KEYS = ['v', 'pageTotal', 'redirectTotal', 'pageCapHit', 'redirectCapHit', 'pages', 'redirects'] as const;
 const FACT_KEYS = [
@@ -184,4 +193,79 @@ export async function fetchManifest(url: string, key: string, fetchImpl: typeof 
   if (!res.ok) throw new Error(`list_event_pages HTTP ${res.status}`);
   const data: unknown = await res.json();
   return parseManifest(data);
+}
+
+export type ParseGoneEnvResult = { state: 'unset' } | { state: 'ok'; slugs: string[] };
+
+export function parseGoneEnv(v: string | undefined): ParseGoneEnvResult {
+  if (v === undefined || v === '') return { state: 'unset' };
+  if (Buffer.byteLength(v, 'utf8') > GONE_ENV_MAX_BYTES || !GONE_ENV_RE.test(v)) {
+    throw new Error('TV_GONE_PAGES: malformed');
+  }
+  const parts = v.trim().split(/\s+/);
+  if (parts[0] !== 'v1') throw new Error('TV_GONE_PAGES: malformed');
+  const raw = parts.slice(1);
+  if (raw.length > GONE_SLUG_CAP) throw new Error('TV_GONE_PAGES: malformed');
+  const slugs = validateGoneSlugList(raw, 'TV_GONE_PAGES');
+  return { state: 'ok', slugs };
+}
+
+/** Strict parse for the `gone` field in `.build/event-pages.json`. */
+export function parseGoneFileList(gone: unknown): string[] {
+  if (gone === undefined) return [];
+  if (!Array.isArray(gone)) throw new Error('manifest: bad gone array');
+  return validateGoneSlugList(gone, 'manifest');
+}
+
+export function validateGoneSlugList(items: readonly unknown[], label: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const strict = label === 'TV_GONE_PAGES';
+  for (let i = 0; i < items.length; i++) {
+    const s = items[i];
+    if (typeof s !== 'string') throw new Error(strict ? `${label}: malformed` : `${label}: bad gone element at index ${i}`);
+    if (!EVENT_SLUG_RE.test(s)) throw new Error(strict ? `${label}: malformed` : `${label}: bad gone slug at index ${i}`);
+    if (seen.has(s)) throw new Error(strict ? `${label}: malformed` : `${label}: duplicate gone slug at index ${i}`);
+    seen.add(s);
+    out.push(s);
+  }
+  return out;
+}
+
+export function dropOverlaps(
+  gone: readonly string[],
+  manifest: Manifest,
+  eventSlugs?: Iterable<string>,
+): { gone: string[]; dropped: number } {
+  const pageSlugs = new Set(manifest.pages.map((p) => p.slug));
+  const redirectSlugs = new Set(manifest.redirects.map((r) => r.slug));
+  const events = eventSlugs ? new Set(eventSlugs) : null;
+  const kept: string[] = [];
+  let dropped = 0;
+  for (const slug of gone) {
+    if (pageSlugs.has(slug) || redirectSlugs.has(slug) || events?.has(slug)) {
+      dropped++;
+    } else {
+      kept.push(slug);
+    }
+  }
+  return { gone: kept, dropped };
+}
+
+export function validateGoneSlugs(gone: readonly string[], manifest: Manifest, eventSlugs?: Iterable<string>): void {
+  validateGoneSlugList(gone, 'manifest');
+  const pageSlugs = new Set(manifest.pages.map((p) => p.slug));
+  const redirectSlugs = new Set(manifest.redirects.map((r) => r.slug));
+  const events = eventSlugs ? new Set(eventSlugs) : null;
+  for (const slug of gone) {
+    if (pageSlugs.has(slug)) {
+      throw new Error(`manifest: gone slug ${slug} is also in list_event_pages`);
+    }
+    if (redirectSlugs.has(slug)) {
+      throw new Error(`manifest: gone slug ${slug} is also in manifest redirects`);
+    }
+    if (events?.has(slug)) {
+      throw new Error(`manifest: gone slug ${slug} is also in events.json`);
+    }
+  }
 }

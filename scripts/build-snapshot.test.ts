@@ -41,6 +41,7 @@ function toRows(events: Array<Record<string, unknown>>) {
 
 function liveFetch(events: Array<Record<string, unknown>>, manifest: unknown) {
   return vi.fn(async (url: string) => {
+    if (url.includes('list_gone_pages')) throw new Error('list_gone_pages must not be fetched');
     if (url.includes('list_events')) return new Response(JSON.stringify(toRows(events)), { status: 200 });
     if (url.includes('list_event_pages')) return new Response(JSON.stringify(manifest), { status: 200 });
     if (url.includes('list_sources_public')) return new Response(JSON.stringify([]), { status: 200 });
@@ -53,6 +54,7 @@ function makeDeps(env: Record<string, string | undefined>, extra: Partial<BuildD
   const logs: string[] = [];
   const ow = console.warn;
   const oe = console.error;
+  const ol = console.log;
   console.warn = (...a: unknown[]) => {
     logs.push(a.join(' '));
     ow(...a);
@@ -60,6 +62,10 @@ function makeDeps(env: Record<string, string | undefined>, extra: Partial<BuildD
   console.error = (...a: unknown[]) => {
     logs.push(a.join(' '));
     oe(...a);
+  };
+  console.log = (...a: unknown[]) => {
+    logs.push(a.join(' '));
+    ol(...a);
   };
   const deps: BuildDeps = {
     fetch: vi.fn().mockRejectedValue(new Error('list_events HTTP 500')),
@@ -86,13 +92,17 @@ function makeDeps(env: Record<string, string | undefined>, extra: Partial<BuildD
     restore: () => {
       console.warn = ow;
       console.error = oe;
+      console.log = ol;
       rmSync(root, { recursive: true, force: true });
     },
   };
 }
 
 function nManifest(n: number) {
-  const pages = Array.from({ length: n }, (_, i) => ({ slug: `example-n-${String(i).padStart(3, '0')}`, pageState: 'upcoming' }));
+  const pages = Array.from({ length: n }, (_, i) => ({
+    slug: `example-n-${String(i).padStart(3, '0')}-aa0001`,
+    pageState: 'upcoming' as const,
+  }));
   const events = pages.map((p, i) => ({
     id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
     slug: p.slug,
@@ -272,4 +282,71 @@ describe('manifest round trip (S2 fix: written file must parse back)', () => {
     expect(m.pages.length).toBeGreaterThan(0);
     restore();
   });
+
+  it('gone survives the manifest round trip in the written file', async () => {
+    const manPath = mkdtempSync(join(tmpdir(), 'man-gone-'));
+    writeFileSync(
+      join(manPath, 'gone.json'),
+      JSON.stringify({ ...JSON.parse(readFileSync(MAN, 'utf8')), gone: ['example-takedown-gone-aa0999'] }),
+    );
+    const { deps, root, restore } = makeDeps({
+      SNAPSHOT_FIXTURE: SNAP,
+      MANIFEST_FIXTURE: join(manPath, 'gone.json'),
+    });
+    expect(await main(deps)).toBe(0);
+    const m = readManifest(join(root, '.build/event-pages.json'));
+    expect(m.gone).toEqual(['example-takedown-gone-aa0999']);
+    rmSync(manPath, { recursive: true, force: true });
+    restore();
+  });
 });
+
+describe('Takedown #216 build-snapshot TV_GONE_PAGES (CF_PAGES=1)', () => {
+  const FIXTURE_GONE = 'example-takedown-gone-aa0999';
+  const prevOk = vi.fn().mockResolvedValue({ ok: true, info: { builtAt: '2026-01-01T00:00:00.000Z', eventPages: 5, redirects: 0 } });
+
+  it('gated + env unset → exit 0, unset log, empty gone, no RPC', async () => {
+    const { events, manifest } = nManifest(5);
+    const { deps, root, logs, restore } = makeDeps(liveEnv, {
+      fetch: liveFetch(events, manifest),
+      prevDeploy: prevOk,
+    });
+    expect(await main(deps)).toBe(0);
+    const man = JSON.parse(readFileSync(join(root, '.build/event-pages.json'), 'utf8'));
+    expect(man.gone).toEqual([]);
+    expect(logs.some((l) => l.includes('TV_GONE_PAGES unset'))).toBe(true);
+    expect(logs.some((l) => l.includes('takedown redirects 0'))).toBe(true);
+    expect(logs.join('\n')).not.toContain(FIXTURE_GONE);
+    restore();
+  });
+
+  it('gated + malformed env → exit 1', async () => {
+    const { events, manifest } = nManifest(5);
+    const { deps, restore } = makeDeps(
+      { ...liveEnv, TV_GONE_PAGES: 'not-v1' },
+      { fetch: liveFetch(events, manifest), prevDeploy: prevOk },
+    );
+    expect(await main(deps)).toBe(1);
+    restore();
+  });
+
+  it('gated + env lists a live page slug → exit 0, page kept, dropped warning', async () => {
+    const { events, manifest } = nManifest(5);
+    const pageSlug = events[0]!.slug as string;
+    const { deps, root, logs, restore } = makeDeps(
+      { ...liveEnv, TV_GONE_PAGES: `v1 ${pageSlug}` },
+      { fetch: liveFetch(events, manifest), prevDeploy: prevOk },
+    );
+    expect(await main(deps)).toBe(0);
+    const man = JSON.parse(readFileSync(join(root, '.build/event-pages.json'), 'utf8'));
+    expect(man.gone).toEqual([]);
+    expect(man.pages.some((p: { slug: string }) => p.slug === pageSlug)).toBe(true);
+    expect(logs.some((l) => l.includes('dropped 1 takedown redirect'))).toBe(true);
+    expect(logs.join('\n')).not.toContain(pageSlug);
+    restore();
+  });
+});
+
+function EMPTY_MANIFEST_BODY() {
+  return { v: 1, pageTotal: 0, redirectTotal: 0, pageCapHit: false, redirectCapHit: false, pages: [], redirects: [] };
+}

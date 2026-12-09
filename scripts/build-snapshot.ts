@@ -9,7 +9,16 @@ import { parseSnapshot } from '../src/components/list/snapshot';
 import { mapEvent, type EventRow } from '../src/lib/data/mapEvent';
 import { SITE } from '../src/lib/seo/meta';
 import { eventRoutes } from '../src/lib/seo/routes';
-import { checkCaps, EMPTY_MANIFEST, fetchManifest, parseManifest } from './lib/manifest';
+import {
+  checkCaps,
+  dropOverlaps,
+  EMPTY_MANIFEST,
+  fetchManifest,
+  parseGoneEnv,
+  parseGoneFileList,
+  parseManifest,
+  validateGoneSlugs,
+} from './lib/manifest';
 import { prevDeploy } from './lib/prevDeploy';
 import { lastKnownSources, type SnapshotSource } from './snapshot-sources';
 
@@ -135,10 +144,18 @@ export async function main(deps: BuildDeps = REAL): Promise<number> {
   const snapshot = { builtAt, events, sources };
 
   let m = EMPTY_MANIFEST;
+  let gone: string[] = [];
   if (manFixture) {
     try {
-      m = parseManifest(JSON.parse(deps.readFile(manFixture)) as unknown);
+      const raw = JSON.parse(deps.readFile(manFixture)) as Record<string, unknown>;
+      const fixtureGone = raw.gone;
+      if (fixtureGone !== undefined) {
+        gone = parseGoneFileList(fixtureGone);
+        delete raw.gone;
+      }
+      m = parseManifest(raw);
       checkCaps(m);
+      validateGoneSlugs(gone, m, events.map((e) => e.slug));
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'error';
       return fail(msg);
@@ -153,7 +170,27 @@ export async function main(deps: BuildDeps = REAL): Promise<number> {
       console.warn(`snapshot: manifest ${msg}, using empty manifest`);
       m = EMPTY_MANIFEST;
     }
+    try {
+      const envGone = parseGoneEnv(env.TV_GONE_PAGES);
+      if (envGone.state === 'unset') {
+        console.warn('snapshot: TV_GONE_PAGES unset, no takedown redirects');
+        gone = [];
+      } else {
+        const dropped = dropOverlaps(envGone.slugs, m, events.map((e) => e.slug));
+        gone = dropped.gone;
+        if (dropped.dropped > 0) {
+          console.warn(`snapshot: dropped ${dropped.dropped} takedown redirect(s) that are live pages again`);
+        }
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'error';
+      if (gate) return fail(msg === 'TV_GONE_PAGES: malformed' ? 'TV_GONE_PAGES malformed' : msg);
+      console.warn(`snapshot: ${msg}, no takedown redirects`);
+      gone = [];
+    }
+    console.log(`snapshot: takedown redirects ${gone.length}`);
   }
+  m = { ...m, gone };
 
   const builtAtMs = Date.parse(snapshot.builtAt ?? deps.now());
   const { routes, redirects, warnings } = eventRoutes(snapshot, m, builtAtMs);

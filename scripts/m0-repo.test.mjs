@@ -1,10 +1,20 @@
 // AC-M0-01 (layout/scripts/CI wiring), AC-M0-11 and AC-M0-12.
 // AC-M0-11 reads the static export, so it is a BUILD-TIME check: run `npm run build` first (CI `web` job does).
 import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { REPO_ROOT } from './_testlib.mjs';
+
+function gitGrep(args) {
+  try {
+    return execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
+  } catch (e) {
+    if (e && typeof e === 'object' && 'status' in e && e.status === 1) return '';
+    throw e;
+  }
+}
 
 const p = (...s) => join(REPO_ROOT, ...s);
 const read = (...s) => readFileSync(p(...s), 'utf8');
@@ -23,6 +33,9 @@ describe('AC-M0-01 repo wiring', () => {
     const v1 = read('AGENTS.md').split('\n').find((l) => l.startsWith('- V1 '));
     expect(v1).toBeTruthy();
     expect(v1).toContain('`list_event_pages`');
+    expect(v1).not.toContain('`list_gone_pages`');
+    expect(read('AGENTS.md')).toContain('TV_GONE_PAGES');
+    expect(read('AGENTS.md')).toContain('private.list_gone_pages()');
     expect(v1).toContain('`list_events`');
     expect(v1).toContain('`list_sources_public`');
   });
@@ -35,6 +48,21 @@ describe('AC-M0-01 repo wiring', () => {
   it('supabase config uses the vibes project id', () =>
     expect(read('supabase', 'config.toml')).toContain('project_id = "truckeevibes"'));
   it('fixture rule README exists', () => expect(existsSync(p('ingest', 'fixtures', 'README.md'))).toBe(true));
+  it('Amendment 13 #216: TV_GONE_PAGES stays out of src/ and functions/, no NEXT_PUBLIC_*GONE* env name', () => {
+    expect(gitGrep(['grep', '-l', 'TV_GONE_PAGES', '--', 'src', 'functions'])).toBe('');
+    for (const path of ['src', 'functions', 'public', 'src/app', 'src/lib', 'src/config']) {
+      expect(gitGrep(['grep', '-l', 'NEXT_PUBLIC_TV_GONE', '--', path])).toBe('');
+      expect(gitGrep(['grep', '-l', '-E', 'NEXT_PUBLIC_[A-Z0-9_]*GONE', '--', path])).toBe('');
+    }
+    const readers = gitGrep(['grep', '-l', 'TV_GONE_PAGES', '--', 'scripts']).split('\n').filter(Boolean);
+    expect(readers).toEqual([
+      'scripts/build-snapshot.test.ts',
+      'scripts/build-snapshot.ts',
+      'scripts/lib/manifest.test.ts',
+      'scripts/lib/manifest.ts',
+      'scripts/m0-repo.test.mjs',
+    ]);
+  });
 });
 
 describe('AC-M0-01 build output [build-time: needs `npm run build`]', () => {
