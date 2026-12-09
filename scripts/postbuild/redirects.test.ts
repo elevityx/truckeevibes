@@ -49,7 +49,7 @@ describe('Takedown #216 gone redirects in writeRedirects', () => {
     root = mkdtempSync(join(tmpdir(), 'redir-'));
     mkdirSync(join(root, 'removed'), { recursive: true });
     writeFileSync(join(root, 'removed', 'index.html'), '<!doctype html>');
-    expect(() => writeRedirects({ merge: [], gone: ['bad\nslug'] }, root)).toThrow(/bad gone slug/);
+    expect(() => writeRedirects({ merge: [], gone: ['bad\nslug'] }, root)).toThrow(/bad gone slug at index 0/);
   });
 
   it('exits when redirect rules exceed the 2000 cap', () => {

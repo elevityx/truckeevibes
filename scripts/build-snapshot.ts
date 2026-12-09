@@ -173,7 +173,7 @@ export async function main(deps: BuildDeps = REAL): Promise<number> {
     try {
       const envGone = parseGoneEnv(env.TV_GONE_PAGES);
       if (envGone.state === 'unset') {
-        console.log('snapshot: TV_GONE_PAGES unset, no takedown redirects');
+        console.warn('snapshot: TV_GONE_PAGES unset, no takedown redirects');
         gone = [];
       } else {
         const dropped = dropOverlaps(envGone.slugs, m, events.map((e) => e.slug));

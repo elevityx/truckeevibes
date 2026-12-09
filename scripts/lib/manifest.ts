@@ -221,10 +221,11 @@ export function validateGoneSlugList(items: readonly unknown[], label: string): 
   const seen = new Set<string>();
   const out: string[] = [];
   const strict = label === 'TV_GONE_PAGES';
-  for (const s of items) {
-    if (typeof s !== 'string') throw new Error(strict ? `${label}: malformed` : `${label}: bad gone element`);
-    if (!EVENT_SLUG_RE.test(s)) throw new Error(strict ? `${label}: malformed` : `${label}: bad gone slug ${s}`);
-    if (seen.has(s)) throw new Error(strict ? `${label}: malformed` : `${label}: duplicate gone slug ${s}`);
+  for (let i = 0; i < items.length; i++) {
+    const s = items[i];
+    if (typeof s !== 'string') throw new Error(strict ? `${label}: malformed` : `${label}: bad gone element at index ${i}`);
+    if (!EVENT_SLUG_RE.test(s)) throw new Error(strict ? `${label}: malformed` : `${label}: bad gone slug at index ${i}`);
+    if (seen.has(s)) throw new Error(strict ? `${label}: malformed` : `${label}: duplicate gone slug at index ${i}`);
     seen.add(s);
     out.push(s);
   }

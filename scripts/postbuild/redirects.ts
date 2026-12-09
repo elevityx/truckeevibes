@@ -24,12 +24,16 @@ export function writeRedirects(input: WriteRedirectsInput, outDir: string): void
   }
   const gone = validateGoneSlugList(input.gone, 'post:export');
   const lines: string[] = [];
-  for (const slug of [...gone].sort()) {
-    const page = join(outDir, 'e', slug, 'index.html');
-    if (existsSync(page)) {
-      console.error(`post:export: gone slug still has a static page at ${page}`);
-      process.exit(1);
-    }
+  const sorted = [...gone].sort();
+  let stalePages = 0;
+  for (const slug of sorted) {
+    if (existsSync(join(outDir, 'e', slug, 'index.html'))) stalePages++;
+  }
+  if (stalePages > 0) {
+    console.error(`post:export: gone slug still has a static page (count ${stalePages})`);
+    process.exit(1);
+  }
+  for (const slug of sorted) {
     lines.push(`/e/${slug}/ /removed/ 302`);
     lines.push(`/e/${slug} /removed/ 302`);
   }

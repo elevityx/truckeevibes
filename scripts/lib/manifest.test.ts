@@ -108,11 +108,50 @@ describe('Takedown #216 TV_GONE_PAGES (Amendment 12)', () => {
     expect(() => parseGoneEnv(value)).toThrow('TV_GONE_PAGES: malformed');
   });
 
-  it('parseGoneEnv rejects over 16000 bytes', () => {
-    const slug = 'a'.repeat(50) + '-aa0001';
+  function longGoneSlug(i: number): string {
+    const n = String(i).padStart(55, '0');
+    return `g-${n}-aa0001`;
+  }
+
+  function buildGoneEnvUnder(byteCap: number): string {
     let v = 'v1';
-    while (Buffer.byteLength(`${v} ${slug}`, 'utf8') <= GONE_ENV_MAX_BYTES) v += ` ${slug}`;
-    expect(() => parseGoneEnv(v)).toThrow('TV_GONE_PAGES: malformed');
+    let i = 0;
+    while (i < 400) {
+      const next = `${v} ${longGoneSlug(i)}`;
+      if (Buffer.byteLength(next, 'utf8') > byteCap) break;
+      v = next;
+      i++;
+    }
+    return v;
+  }
+
+  it('parseGoneEnv rejects over 16000 bytes (not via duplicate slugs)', () => {
+    const v = buildGoneEnvUnder(GONE_ENV_MAX_BYTES);
+    expect(Buffer.byteLength(v, 'utf8')).toBeLessThanOrEqual(GONE_ENV_MAX_BYTES);
+    const over = `${v} ${longGoneSlug(400)}`;
+    expect(Buffer.byteLength(over, 'utf8')).toBeGreaterThan(GONE_ENV_MAX_BYTES);
+    expect(() => parseGoneEnv(over)).toThrow('TV_GONE_PAGES: malformed');
+  });
+
+  it('parseGoneEnv accepts a value whose UTF-8 length is exactly 16000 bytes', () => {
+    const basePad = 50;
+    const pads: number[] = [];
+    let v = 'v1';
+    for (let j = 0; j < 400; j++) {
+      const next = `${v} g-${String(j).padStart(basePad, '0')}-aa0001`;
+      if (Buffer.byteLength(next, 'utf8') > GONE_ENV_MAX_BYTES) break;
+      v = next;
+      pads.push(basePad);
+    }
+    let deficit = GONE_ENV_MAX_BYTES - Buffer.byteLength(v, 'utf8');
+    for (let i = 0; i < pads.length && deficit > 0; i++) {
+      const add = Math.min(8, deficit, 58 - pads[i]!);
+      pads[i]! += add;
+      deficit -= add;
+    }
+    v = `v1 ${pads.map((pad, j) => `g-${String(j).padStart(pad, '0')}-aa0001`).join(' ')}`;
+    expect(Buffer.byteLength(v, 'utf8')).toBe(GONE_ENV_MAX_BYTES);
+    expect(parseGoneEnv(v)).toMatchObject({ state: 'ok' });
   });
 
   it('dropOverlaps removes page, redirect, and event overlaps', () => {
@@ -132,8 +171,8 @@ describe('Takedown #216 TV_GONE_PAGES (Amendment 12)', () => {
     expect(gone).toEqual(['only-gone-slug-aa0004']);
   });
 
-  it('parseGoneFileList rejects junk slugs', () => {
-    expect(() => parseGoneFileList([''])).toThrow(/bad gone slug/);
+  it('parseGoneFileList rejects junk slugs without printing the value', () => {
+    expect(() => parseGoneFileList([''])).toThrow(/bad gone slug at index 0/);
   });
 
   it('validateGoneSlugs fails closed on overlap (fixture path)', () => {
