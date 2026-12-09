@@ -122,10 +122,12 @@ export default function EventPage({
   route,
   allRoutes,
   builtAtMs,
+  sourceHomes,
 }: {
   route: EventRoute;
   allRoutes: Map<string, EventRoute>;
   builtAtMs: number;
+  sourceHomes?: ReadonlyMap<string, string>;
 }) {
   const { state, event: e } = route;
   const tz = REGION_TZ;
@@ -141,7 +143,7 @@ export default function EventPage({
   const relatedHeading =
     state === 'upcoming' || state === 'cancelled' ? 'More like this' : 'Coming up instead';
 
-  const ld = eventJsonLd(route);
+  const ld = eventJsonLd(route, { sourceHomes });
 
   return (
     <div className="ep-page">

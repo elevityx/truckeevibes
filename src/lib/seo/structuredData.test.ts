@@ -8,11 +8,14 @@ import {
   breadcrumbJsonLd,
   eventJsonLd,
   jsonLdDates,
+  offersJsonLd,
   organizationJsonLd,
+  organizerJsonLd,
   placeJsonLd,
   serializeJsonLd,
 } from './structuredData';
 import { eventRoutes, type EventRoute } from './routes';
+import { HOST_SOURCES, LISTING_SOURCES } from './organizers';
 
 const ROOT = join(import.meta.dirname, '../../..');
 const snap = parseSnapshot(JSON.parse(readFileSync(join(ROOT, 'scripts/fixtures/snapshot-seo.json'), 'utf8')));
@@ -144,7 +147,8 @@ describe('AC-SEO-S3-03 eventEligible', () => {
 });
 
 describe('AC-SEO-S3-04 eventJsonLd properties', () => {
-  const banned = ['image', 'organizer', 'eventAttendanceMode', 'performer', 'previousStartDate', 'availability'];
+  // Spec_SEO A5 lifts image, organizer and paid offers; these stay banned (facts we never hold).
+  const banned = ['eventAttendanceMode', 'performer', 'previousStartDate', 'availability', 'validFrom'];
 
   it('F2 NV region and F1 CA', () => {
     const f2 = eventJsonLd(route('example-paid-night-aa0002')) as {
@@ -175,17 +179,23 @@ describe('AC-SEO-S3-04 eventJsonLd properties', () => {
     expect(o.offers?.price).toBe(0);
   });
 
-  it('paid has no offers', () => {
-    expect((eventJsonLd(route('example-paid-night-aa0002')) as { offers?: unknown }).offers).toBeUndefined();
+  it('A5-3 F2 paid 15–20 with tickets: lowest price, USD, ticket url', () => {
+    expect((eventJsonLd(route('example-paid-night-aa0002')) as { offers?: unknown }).offers).toEqual({
+      '@type': 'Offer',
+      price: 15,
+      priceCurrency: 'USD',
+      url: 'https://example.org/tickets/2',
+    });
   });
 
-  it('donation and unknown price have no offers (A2-8)', () => {
+  it('A5-3 donation and unknown price: url-only offer with a ticket link, none without (supersedes A2-8)', () => {
     const f1 = route('example-free-show-aa0001');
     for (const priceKind of ['donation', 'unknown'] as const) {
-      const r: EventRoute = { ...f1, event: { ...f1.event, priceKind } };
-      const o = eventJsonLd(r) as { offers?: unknown } | null;
-      expect(o).not.toBeNull();
-      expect(o!.offers).toBeUndefined();
+      const withTicket = eventJsonLd({ ...f1, event: { ...f1.event, priceKind } }) as { offers?: unknown } | null;
+      expect(withTicket!.offers).toEqual({ '@type': 'Offer', url: 'https://example.org/tickets/1' });
+      const none = eventJsonLd({ ...f1, event: { ...f1.event, priceKind, ticketUrl: null } }) as { offers?: unknown } | null;
+      expect(none).not.toBeNull();
+      expect(none!.offers).toBeUndefined();
     }
   });
 
@@ -221,5 +231,87 @@ describe('AC-SEO-S3-04 eventJsonLd properties', () => {
     expect(noCoords.geo).toBeUndefined();
     const withCoords = placeJsonLd(route('example-free-show-aa0001').event) as { geo?: { latitude: number } };
     expect(withCoords.geo?.latitude).toBeDefined();
+  });
+});
+describe('AC-SEO-A5-02 offersJsonLd', () => {
+  const base = { priceKind: 'unknown' as const, priceMin: null, ticketUrl: null };
+  it('free without a ticket link → price 0 only', () => {
+    expect(offersJsonLd({ ...base, priceKind: 'free' })).toEqual({ '@type': 'Offer', price: 0, priceCurrency: 'USD' });
+  });
+  it('paid with a price but no ticket link → price only', () => {
+    expect(offersJsonLd({ ...base, priceKind: 'paid', priceMin: 25 })).toEqual({ '@type': 'Offer', price: 25, priceCurrency: 'USD' });
+  });
+  it('paid with no price and no ticket link → none (never a made-up price)', () => {
+    expect(offersJsonLd({ ...base, priceKind: 'paid' })).toBeNull();
+    expect(offersJsonLd({ ...base, priceKind: 'paid', priceMin: 0 })).toBeNull();
+  });
+  it('paid with no price but a ticket link → url only', () => {
+    expect(offersJsonLd({ ...base, priceKind: 'paid', ticketUrl: 'https://example.org/t' })).toEqual({
+      '@type': 'Offer',
+      url: 'https://example.org/t',
+    });
+  });
+  it('unsafe ticket link is dropped', () => {
+    expect(offersJsonLd({ ...base, ticketUrl: 'javascript:alert(1)' })).toBeNull();
+  });
+  it('unknown price, no ticket → none', () => {
+    expect(offersJsonLd(base)).toBeNull();
+  });
+});
+
+describe('AC-SEO-A5-01 organizerJsonLd', () => {
+  const homes = new Map([
+    ['Host A', 'https://host-a.example/events'],
+    ['Lister', 'https://lister.example/'],
+    ['Host B', 'javascript:alert(1)'],
+  ]);
+  const hosts = { 'Host A': 'Host A Org', 'Host B': 'Host B Org' };
+  it('host source → name and its own page', () => {
+    expect(organizerJsonLd({ sources: ['Host A'] }, homes, hosts)).toEqual({
+      '@type': 'Organization',
+      name: 'Host A Org',
+      url: 'https://host-a.example/events',
+    });
+  });
+  it('a listing source is skipped; the first host source in order wins', () => {
+    expect(organizerJsonLd({ sources: ['Lister', 'Host A', 'Host B'] }, homes, hosts)).toMatchObject({ name: 'Host A Org' });
+    expect(organizerJsonLd({ sources: ['Host B', 'Host A'] }, homes, hosts)).toMatchObject({ name: 'Host B Org' });
+  });
+  it('no host source, or no sources → null (fail closed)', () => {
+    expect(organizerJsonLd({ sources: ['Lister'] }, homes, hosts)).toBeNull();
+    expect(organizerJsonLd({ sources: [] }, homes, hosts)).toBeNull();
+    expect(organizerJsonLd({ sources: ['toString'] }, homes, hosts)).toBeNull();
+  });
+  it('url left out when the home is missing or unsafe', () => {
+    expect(organizerJsonLd({ sources: ['Host B'] }, homes, hosts)).toEqual({ '@type': 'Organization', name: 'Host B Org' });
+    expect(organizerJsonLd({ sources: ['Host A'] }, new Map(), hosts)).toEqual({ '@type': 'Organization', name: 'Host A Org' });
+  });
+  it('the real map: Alibi and an RMU curated night; listing sources never in it', () => {
+    expect(organizerJsonLd({ sources: ['Alibi Ale Works (Truckee)'] })).toMatchObject({ name: 'Alibi Ale Works' });
+    expect(organizerJsonLd({ sources: ['RMU Truckee: Trivia Night'] })).toMatchObject({ name: 'RMU Truckee' });
+    expect(organizerJsonLd({ sources: ['Truckee Chamber of Commerce'] })).toBeNull();
+    for (const s of LISTING_SOURCES) expect(Object.hasOwn(HOST_SOURCES, s)).toBe(false);
+  });
+  it('eventJsonLd: fixture source is not a host → no organizer; injected host → organizer with url', () => {
+    const f1 = route('example-free-show-aa0001');
+    expect(eventJsonLd(f1)).not.toHaveProperty('organizer');
+    const o = eventJsonLd(f1, {
+      sourceHomes: new Map([['Example Source A', 'https://example.org/calendars/a/']]),
+      hosts: { 'Example Source A': 'Example Org' },
+    }) as { organizer?: unknown };
+    expect(o.organizer).toEqual({ '@type': 'Organization', name: 'Example Org', url: 'https://example.org/calendars/a/' });
+  });
+});
+
+describe('AC-SEO-A5-03 image on every Event block', () => {
+  it('site share card, absolute', () => {
+    let n = 0;
+    for (const r of routes().values()) {
+      const o = eventJsonLd(r) as { image?: string[] } | null;
+      if (!o) continue;
+      n++;
+      expect(o.image).toEqual(['https://truckeevibes.com/og/site.png']);
+    }
+    expect(n).toBeGreaterThanOrEqual(20);
   });
 });

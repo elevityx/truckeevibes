@@ -189,6 +189,25 @@ test('AC-SEO-S3-10 visible match on Event JSON-LD pages', () => {
   }
 });
 
+test('AC-SEO-A5-04 recommended Event fields from facts we hold', () => {
+  for (const slug of FIXTURE_SLUGS) {
+    if (!WITH_EVENT.has(slug)) continue;
+    const ev = eventBlock(html(slug));
+    assert.deepEqual(ev.image, ['https://truckeevibes.com/og/site.png'], slug);
+    // The fixture's only source ("Example Source A") is not a host source: no organizer (fail closed).
+    assert.equal(ev.organizer, undefined, slug);
+    for (const k of ['performer', 'availability', 'eventAttendanceMode', 'previousStartDate']) {
+      assert.equal(ev[k], undefined, `${slug} ${k}`);
+      assert.equal(ev.offers?.[k], undefined, `${slug} offers.${k}`);
+    }
+  }
+  const h2 = html('example-paid-night-aa0002');
+  const f2 = eventBlock(h2);
+  assert.deepEqual(f2.offers, { '@type': 'Offer', price: 15, priceCurrency: 'USD', url: 'https://example.org/tickets/2' });
+  assert.match(h2, /href="https:\/\/example\.org\/tickets\/2"/);
+  assert.equal(f2.endDate, undefined, 'F2 start time only: no endDate');
+});
+
 test('AC-SEO-S3-11 facts and actions matrix', () => {
   const h7 = html('example-online-talk-aa0007');
   assert.ok(!hasFact(h7, 'Where'), 'F7 Where');
