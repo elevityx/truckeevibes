@@ -2,11 +2,11 @@
 // post:export exits 1 when out/e has fewer event pages than public/build-info.json `eventPages`, when the placeholder page was
 // emitted although eventPages > 0, or when build-info.json is missing.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REPO_ROOT } from './_testlib.mjs';
+import { mkTmp } from './_tmp.mjs';
 
 const TSX = join(REPO_ROOT, 'node_modules/.bin/tsx');
 const SCRIPT = join(REPO_ROOT, 'scripts/postbuild/index.ts');
@@ -16,7 +16,7 @@ const EMPTY_SNAP = join(REPO_ROOT, 'scripts/fixtures/snapshot-empty.json');
 const EMPTY_MAN = JSON.stringify({ v: 1, pageTotal: 0, redirectTotal: 0, pageCapHit: false, redirectCapHit: false, pages: [], redirects: [] });
 
 function setup({ pages, eventPages, empty = false, buildInfo = true }) {
-  const cwd = mkdtempSync(join(tmpdir(), 'postexport-'));
+  const cwd = mkTmp('postexport-');
   mkdirSync(join(cwd, 'public/data'), { recursive: true });
   mkdirSync(join(cwd, '.build'), { recursive: true });
   copyFileSync(empty ? EMPTY_SNAP : SNAP, join(cwd, 'public/data/events.json'));

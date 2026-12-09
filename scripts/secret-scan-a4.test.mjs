@@ -3,10 +3,10 @@
 // (scanCommits) and historical-blob scan (scanRangeBlobs), `--no-files`, `range_unresolved`.
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, unlinkSync, writeFileSync, symlinkSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync, unlinkSync, writeFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { commitStep, git, initRepo, makeRepo, runScript, NOREPLY, WEB_FLOW, REPO_ROOT } from './_testlib.mjs';
+import { mkTmp } from './_tmp.mjs';
 
 const SCAN = join(REPO_ROOT, 'scripts', 'secret-scan.mjs');
 const x = (n) => 'x'.repeat(n);
@@ -91,7 +91,7 @@ describe('secret-scan index scan (AC-M0-15 a-d)', () => {
   });
 
   it('fails closed with exit 2 and "secret-scan: error" outside a git repo (no silent catch)', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'tv-nogit-'));
+    const dir = mkTmp('tv-nogit-');
     const { status, out } = runScript(SCAN, dir);
     expect(status).toBe(2);
     expect(out).toMatch(/secret-scan: error/);

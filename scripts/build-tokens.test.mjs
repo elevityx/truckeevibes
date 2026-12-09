@@ -1,10 +1,10 @@
 // AC-R1a-01, AC-R1a-02
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from './_testlib.mjs';
+import { mkTmp } from './_tmp.mjs';
 
 const script = join(REPO_ROOT, 'scripts/build-tokens.mjs');
 const run = (...args) => {
@@ -21,7 +21,7 @@ describe('AC-R1a-01 build-tokens --check', () => {
   it('fails and names --ground when ground changes in a temp copy of tokens.json', () => {
     const t = structuredClone(tokens);
     t.color.tokens.find((c) => c.name === 'ground').value.daylight = '#010203';
-    const dir = mkdtempSync(join(tmpdir(), 'tv-tok-'));
+    const dir = mkTmp('tv-tok-');
     const p = join(dir, 'tokens.json');
     writeFileSync(p, JSON.stringify(t));
     const r = run('--check', '--tokens', p);

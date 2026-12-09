@@ -1,13 +1,14 @@
 // A2-5 (AC-SEO-S3 fail closed): a missing manifest is the empty manifest; a manifest file that exists but does not parse throws,
 // so `next build` stops instead of exporting zero event pages.
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { EMPTY_MANIFEST } from '../../../scripts/lib/manifest';
 import { readManifest } from './manifestFile';
 
 const dir = mkdtempSync(join(tmpdir(), 'manfile-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('readManifest (A2-5)', () => {
   it('a missing file is the empty manifest', () => {

@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { main, type BuildDeps } from './build-snapshot';
 import { readManifest } from '../src/lib/data/manifestFile';
 
@@ -122,6 +122,9 @@ const liveEnv = {
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'k',
 };
 
+const rmDirs: string[] = [];
+afterAll(() => { for (const d of rmDirs) rmSync(d, { recursive: true, force: true }); });
+
 describe('AC-SEO-S2-05 build-snapshot main()', () => {
   it('CF_PAGES=1, no fixtures, list_events 500 → 1, FAIL, no file written', async () => {
     const { deps, root, logs, restore } = makeDeps(liveEnv);
@@ -133,6 +136,7 @@ describe('AC-SEO-S2-05 build-snapshot main()', () => {
 
   it('manifest bad envelope with MANIFEST_FIXTURE → 1', async () => {
     const bad = mkdtempSync(join(tmpdir(), 'bad-'));
+    rmDirs.push(bad);
     writeFileSync(join(bad, 'bad.json'), '{"v":2}');
     const { deps, restore } = makeDeps({
       CF_PAGES: '1',

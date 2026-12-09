@@ -1,11 +1,11 @@
 // Amendment N1d-2 #2: the fixture build points NEXT_PUBLIC_SUPABASE_URL at serve-out's local stub (`/__sb/`), so the real
 // enroll RPC call stays in the bundle and Playwright mocks it with page.route; unmocked, the stub answers like a quiet backend.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { REPO_ROOT } from './_testlib.mjs';
 import { createOutServer } from './serve-out.mjs';
+import { mkTmp } from './_tmp.mjs';
 
 const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'));
 let server;
@@ -17,7 +17,7 @@ const snap = {
 };
 
 beforeAll(async () => {
-  const root = mkdtempSync(join(tmpdir(), 'sb-stub-'));
+  const root = mkTmp('sb-stub-');
   mkdirSync(join(root, 'data'));
   writeFileSync(join(root, 'data', 'events.json'), JSON.stringify(snap));
   writeFileSync(join(root, 'index.html'), '<!doctype html><title>x</title>');

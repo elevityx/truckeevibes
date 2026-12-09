@@ -4,10 +4,10 @@
 // chunk, trapTerm. Importing the wrapper happens only inside tests, so a missing module fails each test, not collection.
 import { describe, expect, it } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from './_testlib.mjs';
+import { mkTmp } from './_tmp.mjs';
 
 const WRAPPER = join(REPO_ROOT, 'scripts', 'next-build.mjs');
 const FIX = join(REPO_ROOT, 'scripts', 'fixtures', 'next-advisory');
@@ -59,7 +59,7 @@ if (step.trapTerm) {
 
 /** Temp dir with a fake Next and a plan. Plan steps may carry stderr: <string|Buffer>, which is written to a file. */
 function makeFakeNext(plan, { withNext = true } = {}) {
-  const tmp = mkdtempSync(join(tmpdir(), 'tv-nb-'));
+  const tmp = mkTmp('tv-nb-');
   if (withNext) {
     const dir = join(tmp, 'node_modules', 'next');
     mkdirSync(join(dir, 'dist', 'bin'), { recursive: true });

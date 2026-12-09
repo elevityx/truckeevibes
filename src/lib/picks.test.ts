@@ -1,8 +1,8 @@
 // AC-R1c-06: the picks schema, the line lint and the loader.
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import type { VibeEvent } from '@/lib/data/types';
 import { lintLine, loadPicks, parsePicksFile } from './picks';
 import { readPicks } from './picksFile';
@@ -19,6 +19,9 @@ const EVENTS = [
 const file = (picks: unknown[], weekOf = '2026-10-15') => ({ weekOf, picks });
 const long = (n: number) => `A${'a'.repeat(n - 1)}`;
 const pick = (n: number, line = 'A short line.') => ({ eventId: ID(n), line });
+
+const dirs: string[] = [];
+afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 
 describe('lintLine', () => {
   it('accepts a normal line and the limits', () => {
@@ -96,6 +99,7 @@ describe('AC-R1c-06 schema failures throw a code', () => {
   });
   it('readPicks throws the code from a file on disk (a bad pick fails the build)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'picks-'));
+    dirs.push(dir);
     const bad = join(dir, 'bad.json');
     writeFileSync(bad, JSON.stringify(file([pick(1, 'ALL CAPS')])));
     expect(() => readPicks(bad)).toThrow('picks: pick_0_line_case');
