@@ -5,7 +5,8 @@ import { INSTAGRAM_URL } from '@/lib/social';
 import { interval, REGION_TZ } from '@/lib/filters/predicates';
 import { addDays, isoWithOffset, localDate } from '@/lib/time/pacific';
 import { isIndexableState } from './liveness';
-import { absolute, SITE } from './meta';
+import { absolute, SHARE_IMAGE, SITE } from './meta';
+import { HOME_NOT_HOST_DOMAIN, HOST_SOURCES } from './organizers';
 import type { EventRoute } from './routes';
 
 const DAY_MS = 86_400_000;
@@ -60,7 +61,48 @@ export function eventEligible(r: EventRoute): boolean {
   return end - s <= 3 * DAY_MS;
 }
 
-export function eventJsonLd(r: EventRoute): object | null {
+/** Build-time facts the Event block may use beyond the route (A5). `sourceHomes`: snapshot source name → homepageUrl. */
+export interface EventJsonLdContext {
+  sourceHomes?: ReadonlyMap<string, string>;
+  hosts?: Readonly<Record<string, string>>;
+}
+
+/** A5-1: the first of the event's sources that hosts its own events; none → null (fail closed). */
+export function organizerJsonLd(
+  e: Pick<VibeEvent, 'sources'>,
+  homes: ReadonlyMap<string, string> = new Map(),
+  hosts: Readonly<Record<string, string>> = HOST_SOURCES,
+): object | null {
+  for (const src of e.sources) {
+    if (!Object.hasOwn(hosts, src)) continue;
+    const org: Record<string, unknown> = { '@type': 'Organization', name: hosts[src] };
+    const home = HOME_NOT_HOST_DOMAIN.includes(src) ? undefined : homes.get(src);
+    const url = home ? safeWebsite(home) : null;
+    if (url) org.url = url;
+    return org;
+  }
+  return null;
+}
+
+/** A5-3: a price we hold (free = 0, paid = lowest price) and/or a ticket URL; nothing invented. */
+export function offersJsonLd(
+  e: Pick<VibeEvent, 'priceKind' | 'priceMin' | 'ticketUrl'>,
+  withUrl = true,
+): object | null {
+  const offer: Record<string, unknown> = { '@type': 'Offer' };
+  let price: number | null = null;
+  if (e.priceKind === 'free') price = 0;
+  else if (e.priceKind === 'paid' && e.priceMin !== null && e.priceMin > 0) price = e.priceMin;
+  if (price !== null) {
+    offer.price = price;
+    offer.priceCurrency = 'USD';
+  }
+  const ticket = withUrl ? safeWebsite(e.ticketUrl) : null;
+  if (ticket) offer.url = ticket;
+  return price !== null || ticket ? offer : null;
+}
+
+export function eventJsonLd(r: EventRoute, ctx: EventJsonLdContext = {}): object | null {
   if (!eventEligible(r)) return null;
   const e = r.event;
   const dates = jsonLdDates(e);
@@ -75,13 +117,14 @@ export function eventJsonLd(r: EventRoute): object | null {
         : `${SCHEMA}/EventScheduled`,
     location: placeJsonLd(e),
     description: e.summary,
+    // A5-2: no per-event image is held; the site share card (1200×630).
+    image: [absolute(SHARE_IMAGE.url)],
   };
-  if (e.priceKind === 'free') {
-    const offer: Record<string, unknown> = { '@type': 'Offer', price: 0, priceCurrency: 'USD' };
-    const ticket = safeWebsite(e.ticketUrl);
-    if (ticket) offer.url = ticket;
-    body.offers = offer;
-  }
+  // A cancelled page shows no Tickets link (SD5), so its offer carries no url.
+  const offers = offersJsonLd(e, r.state !== 'cancelled');
+  if (offers) body.offers = offers;
+  const organizer = organizerJsonLd(e, ctx.sourceHomes, ctx.hosts);
+  if (organizer) body.organizer = organizer;
   return body;
 }
 

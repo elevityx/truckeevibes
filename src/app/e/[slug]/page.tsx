@@ -56,7 +56,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
       <Header />
       <main className="wrap">
         {route ? (
-          <EventPage route={route} allRoutes={build.routes} builtAtMs={build.builtAtMs} />
+          <EventPage route={route} allRoutes={build.routes} builtAtMs={build.builtAtMs} sourceHomes={build.sourceHomes} />
         ) : (
           <div className="pg">
             <MessageCard title="This event is not on the list.">

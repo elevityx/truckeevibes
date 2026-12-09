@@ -46,3 +46,21 @@ describe('AC17 the breadcrumb uses the main list', () => {
     expect(crumb(h)).toContain('<a href="/music/">Music</a>');
   });
 });
+
+describe('AC-SEO-A5-01 the page passes source homepages into the Event JSON-LD', () => {
+  it('Alibi source → organizer name and its homepage', () => {
+    const event = { ...base, sources: ['Alibi Ale Works (Truckee)'] } as VibeEvent;
+    const route: EventRoute = { slug: event.slug, state: 'upcoming', event, fromList: true };
+    const h = renderToStaticMarkup(
+      createElement(EventPage, {
+        route,
+        allRoutes: new Map([[event.slug, route]]),
+        builtAtMs: BUILT,
+        sourceHomes: new Map([['Alibi Ale Works (Truckee)', 'https://www.alibialeworks.com/truckee']]),
+      }),
+    );
+    const blocks = [...h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+    const ev = blocks.find((b) => b['@type'] === 'Event');
+    expect(ev.organizer).toEqual({ '@type': 'Organization', name: 'Alibi Ale Works', url: 'https://www.alibialeworks.com/truckee' });
+  });
+});
