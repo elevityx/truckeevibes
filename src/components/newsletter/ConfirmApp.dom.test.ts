@@ -50,8 +50,10 @@ describe('AC-N1-44 Confirm page', () => {
     await mount();
     expect(peek).toHaveBeenCalledOnce();
     expect(confirm).not.toHaveBeenCalled();
-    expect(box.textContent).toContain('Confirm a•••@example.test');
-    expect(box.textContent).toContain('Weekly + monthly picks');
+    expect(box.textContent).toContain('Confirm your picks');
+    expect(box.textContent).toContain('a•••@example.test');
+    expect(box.textContent).toContain('Weekly picks');
+    expect(box.textContent).toContain('Monthly picks');
   });
 
   it('posts confirm only when Confirm is clicked', async () => {
@@ -60,7 +62,16 @@ describe('AC-N1-44 Confirm page', () => {
     await act(async () => { await Promise.resolve(); });
     expect(confirm).toHaveBeenCalledOnce();
     expect(box.textContent).toContain("You're in");
-    expect(box.textContent).toContain('Your first picks arrive this Sunday evening.');
+    expect(box.textContent).toMatch(/will go to.*a•••@example\.test/s);
+  });
+
+  it('done view shows date chip only when nlNextSends returns a weekly date', async () => {
+    nextSends.mockResolvedValue({ weekly: '2026-12-14T02:00:00.000Z', monthly: null });
+    await mount();
+    await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.querySelector('.nl-date-chip')).not.toBeNull();
+    expect(box.textContent).toContain("You're in");
   });
 
   it('links to plain /newsletter/manage/ without a token in the URL', async () => {

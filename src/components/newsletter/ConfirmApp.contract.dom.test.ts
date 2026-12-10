@@ -39,12 +39,12 @@ async function settle() {
   });
 }
 
-for (const [prefs, label] of [
-  [{ weekly: false, monthly: true }, 'Monthly picks'],
-  [{ weekly: true, monthly: false }, 'Weekly picks'],
-  [{ weekly: true, monthly: true }, 'Weekly + monthly picks'],
+for (const [prefs, labels] of [
+  [{ weekly: false, monthly: true }, ['Monthly picks']],
+  [{ weekly: true, monthly: false }, ['Weekly picks']],
+  [{ weekly: true, monthly: true }, ['Weekly picks', 'Monthly picks']],
 ] as const) {
-  it(`peek intent {"kind":"subscribe","prefs":${JSON.stringify(prefs)}} reads "${label}"`, async () => {
+  it(`peek intent {"kind":"subscribe","prefs":${JSON.stringify(prefs)}} lists rule-7 rows`, async () => {
     sessionStorage.setItem('nl:cred', 'c=abc');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ ok: true, masked: 'a•••@example.test', intent: { kind: 'subscribe', prefs } })));
     box = document.createElement('div');
@@ -52,7 +52,7 @@ for (const [prefs, label] of [
     root = createRoot(box);
     await act(async () => { root!.render(createElement(ConfirmApp)); });
     await settle();
-    expect(box.textContent).toContain(label);
+    for (const label of labels) expect(box.textContent).toContain(label);
     expect(box.textContent).not.toContain('No picks selected');
   });
 }

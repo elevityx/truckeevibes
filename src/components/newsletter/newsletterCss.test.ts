@@ -28,3 +28,24 @@ describe('Sheet styles travel with the Sheet component', () => {
     expect(list).not.toMatch(/(^|})\.sheet\{/);
   });
 });
+
+describe('AC-UB-07 newsletter static guards', () => {
+  it('newsletter.css and parts contain no aspen token', () => {
+    const blob = read('./newsletter.css') + read('./parts.tsx');
+    expect(blob).not.toMatch(/var\(--aspen\)|--aspen/);
+  });
+
+  it('newsletter.css uses no raw hex colors', () => {
+    expect(read('./newsletter.css')).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+
+  it('parts.tsx has no emoji glyphs', () => {
+    expect(read('./parts.tsx')).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
+  });
+
+  it('samplePicks exports seven picks used by the sample page', async () => {
+    const { SAMPLE_PICKS } = await import('./samplePicks');
+    expect(SAMPLE_PICKS).toHaveLength(7);
+    expect(read('../../../src/app/newsletter/sample/page.tsx')).toContain('SAMPLE_PICKS');
+  });
+});
