@@ -39,6 +39,23 @@ async function stubTurnstile(page: Page) {
   });
 }
 
+/** Challenge UI with a focusable iframe (keyboard reachability for interaction-only Turnstile). */
+async function stubTurnstileChallengeIframe(page: Page) {
+  await page.addInitScript(() => {
+    (window as unknown as { turnstile?: unknown }).turnstile = {
+      render: (container: HTMLElement) => {
+        const iframe = document.createElement('iframe');
+        iframe.title = 'Cloudflare challenge';
+        iframe.setAttribute('tabindex', '0');
+        iframe.setAttribute('data-turnstile-challenge-iframe', '');
+        container.appendChild(iframe);
+        return 'w';
+      },
+      remove: () => {},
+    };
+  });
+}
+
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth);
 
 const forbiddenInPopup = ['A taste of the email', 'Weekly:', 'Monthly:', "We'll email once", 'Three of'];
@@ -297,6 +314,47 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 
       .toMatch(openerExpect);
   });
 }
+
+for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 }] as const) {
+  test(`AC-UB4-02 Tab reaches Turnstile challenge iframe ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await mockEnroll(page, 'true');
+    await stubTurnstileChallengeIframe(page);
+    await page.goto(`${BASE}/`);
+    await openSignupPopup(page);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const iframe = dialog.locator('[data-turnstile-challenge-iframe]');
+    await expect(iframe).toBeVisible();
+    let hit = false;
+    for (let i = 0; i < 16; i += 1) {
+      await page.keyboard.press('Tab');
+      if (await iframe.evaluate((el) => el === document.activeElement)) {
+        hit = true;
+        break;
+      }
+    }
+    expect(hit).toBe(true);
+  });
+}
+
+test('AC-UB4-02 panel text drag to backdrop does not close', async ({ page }) => {
+  await mockEnroll(page, 'true');
+  await page.goto(`${BASE}/`);
+  await openSignupPopup(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const title = dialog.getByRole('heading', { name: 'Get our picks' });
+  const box = await dialog.boundingBox();
+  expect(box).toBeTruthy();
+  const titleBox = await title.boundingBox();
+  expect(titleBox).toBeTruthy();
+  await page.mouse.move(titleBox!.x + titleBox!.width / 2, titleBox!.y + titleBox!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + 4, box!.y + box!.height - 4);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+});
 
 test('AC-UB4-02 Tab cycle never focuses body (WebKit)', async ({ page, browserName }) => {
   test.skip(browserName !== 'webkit', 'WebKit-specific tab behavior');

@@ -46,6 +46,7 @@ vi.mock('@/components/ui/Turnstile', () => ({
       createElement('button', { type: 'button', onClick: () => p.onExpire?.(), 'data-turnstile-expire': true }, 'ts-expire'),
       createElement('button', { type: 'button', onClick: () => p.onTimeout?.(), 'data-turnstile-timeout': true }, 'ts-timeout'),
       createElement('button', { type: 'button', onClick: () => p.onUnsupported?.(), 'data-turnstile-unsupported': true }, 'ts-unsupported'),
+      createElement('iframe', { title: 'challenge', tabIndex: 0, 'data-turnstile-iframe': true }),
     );
   },
 }));
@@ -173,6 +174,37 @@ describe('AC-UB4-02 dialog a11y and close', () => {
       d.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     });
     expect(focusable[0].contains(document.activeElement) || document.activeElement === focusable[0]).toBe(true);
+  });
+
+  it('Tab reaches the Turnstile challenge iframe', async () => {
+    const d = dialogRoot();
+    const iframe = d.querySelector<HTMLIFrameElement>('[data-turnstile-iframe]')!;
+    const focusable = [
+      ...d.querySelectorAll<HTMLElement>(
+        'a[href],button:not([disabled]),input:not([disabled]),iframe,[tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((el) => el.tabIndex >= 0);
+    const i = focusable.indexOf(iframe);
+    expect(i).toBeGreaterThan(0);
+    focusable[i - 1].focus();
+    await act(async () => {
+      d.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    });
+    expect(document.activeElement).toBe(iframe);
+  });
+
+  it('does not close when pointer down starts on the panel and click lands on the backdrop', async () => {
+    const d = dialogRoot();
+    const inner = d.querySelector('.nl-signup-panel h2')!;
+    await act(async () => {
+      const down = new PointerEvent('pointerdown', { bubbles: true });
+      Object.defineProperty(down, 'target', { value: inner });
+      d.dispatchEvent(down);
+      const up = new MouseEvent('click', { bubbles: true });
+      Object.defineProperty(up, 'target', { value: d });
+      d.dispatchEvent(up);
+    });
+    expect(document.querySelector('[role=dialog]')).not.toBeNull();
   });
 
   it('traps Shift+Tab from first focusable to last', async () => {
