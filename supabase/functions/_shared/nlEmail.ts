@@ -235,8 +235,8 @@ export function assertContentGate(r: Rendered, g: { view: IssueView; site: strin
   if (picks.some((p) => p.content_class !== 'editorial') || g.commercial) {
     const footAt = r.html.lastIndexOf('data-nl="foot"');
     const foot = footAt >= 0 ? r.html.slice(footAt) : '';
-    const htmlOk = !!g.postal && footAt >= 0 && foot.includes(escA(FOOT_LAST)) && foot.includes(escA(g.postal))
-      && foot.includes('foot-postal') && foot.indexOf('foot-postal') > foot.indexOf('foot-last');
+    // the footer must carry the brand line immediately followed by the filled postal paragraph (Amendment E1 item 5)
+    const htmlOk = !!g.postal && footAt >= 0 && foot.includes(`${fill('plain-foot', {})}\n${fill('foot-postal', { postal: g.postal })}`);
     const textOk = !!g.postal && r.text.endsWith(`${FOOT_LAST}\n${g.postal}\n`);
     if (!htmlOk || !textOk) fail('sponsored_needs_postal');
   }

@@ -227,6 +227,11 @@ Deno.test('AC-E1-07 Top pick and Free tags', () => {
   assertFalse(r2.html.includes('Top pick'));
   assertFalse(r2.html.includes('>Free<'));
   assertFalse(r2.text!.includes('(free)'));
+  const v3 = structuredClone(WEEKLY);
+  v3.picks = v3.picks.map((p) => { const q = { ...p }; delete (q as { free?: boolean }).free; return q; });
+  const r3 = issueRender(v3);
+  assertFalse(r3.html.includes('>Free<'), 'a missing free key shows no Free tag');
+  assertFalse(r3.text!.includes('(free)'));
 });
 
 // ---- AC-E1-08 size -----------------------------------------------------------------------
@@ -257,4 +262,17 @@ Deno.test('AC-E1-09 gate: sponsored footer needs foot-postal after foot-last ins
   try { assertContentGate(withBodyPostal, { view: s, site: SITE, fnHost: FN, postal: POSTAL, commercial: false }); }
   catch (e) { err = (e as Error).message; }
   assertStringIncludes(err, 'sponsored_needs_postal');
+  // the postal text moved into the subscribe sentence, with the postal paragraph emptied
+  const gate = (html: string, postal: string, base: Rendered = bad) => {
+    try { assertContentGate({ ...base, html }, { view: s, site: SITE, fnHost: FN, postal, commercial: false }); return 'pass'; }
+    catch (e) { return (e as Error).message; }
+  };
+  const emptied = bad.html.replace(`>${POSTAL}</p>`, '></p>').replace('You get this because', `${POSTAL} You get this because`);
+  assertEquals(gate(emptied, POSTAL), 'content_gate:sponsored_needs_postal');
+  // a postal string that already sits inside the brand line, with the postal paragraph emptied
+  const r4 = issueRender(s, 'truckeevibes.com');
+  assertEquals(gate(r4.html, 'truckeevibes.com', r4), 'pass');
+  assertEquals(gate(r4.html.replace('>truckeevibes.com</p>', '></p>'), 'truckeevibes.com', r4), 'content_gate:sponsored_needs_postal');
+  // foot-last class removed
+  assertEquals(gate(bad.html.replace('class="fp foot-last"', 'class="fp"'), POSTAL), 'content_gate:sponsored_needs_postal');
 });
