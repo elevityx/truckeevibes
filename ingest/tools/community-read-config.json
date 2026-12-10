@@ -1,0 +1,76 @@
+[
+  {
+    "allowed_hosts": [
+      "kidzonemuseum.org"
+    ],
+    "allowed_methods": [
+      "api"
+    ],
+    "automation_restricted": false,
+    "config": {
+      "base": "https://kidzonemuseum.org",
+      "defaultCategories": [
+        "family",
+        "kids",
+        "learning"
+      ],
+      "tz": "America/Los_Angeles",
+      "venue": {
+        "address": "11711 Donner Pass Road, Truckee, CA 96161",
+        "lat": 39.326015771165,
+        "lng": -120.214278336622,
+        "name": "KidZone Museum",
+        "town": "Truckee"
+      },
+      "venueEventPaths": [
+        "/event/bilingual-singalong-with-music-together-teacher-brooke-chabot-2/",
+        "/event/collage-creations/",
+        "/event/family-room-4-2/",
+        "/event/headwaters-after-school-ecology-program/",
+        "/event/headwaters-snow-science-field-camp-grades-3-5/",
+        "/event/headwaters-snow-science-field-camp-grades-6-9/",
+        "/event/messy-art-and-science-camp-colors-and-chemistry/",
+        "/event/puppets-song-and-fingerplay-with-chris-arth/"
+      ]
+    },
+    "enabled": true,
+    "family": "tribe",
+    "ingest_disposition": "permitted",
+    "last_calendar_sweep_failed": false,
+    "last_month_sweep_at": null,
+    "last_quarter_sweep_at": null,
+    "manual_only": false,
+    "page_cap": 3,
+    "slug": "kidzone-museum",
+    "terms_recheck_at": "2027-12-10 00:00:00+00"
+  },
+  {
+    "allowed_hosts": [
+      "nevadacountyca.libcal.com"
+    ],
+    "allowed_methods": [
+      "feed"
+    ],
+    "automation_restricted": false,
+    "config": {
+      "address": "10031 Levon Ave, Truckee, CA 96161",
+      "campus": "Truckee Library",
+      "feedUrl": "https://nevadacountyca.libcal.com/rss.php?cid=20247&m=month&cam=8465",
+      "lat": 39.325158,
+      "lng": -120.200003,
+      "town": "Truckee",
+      "tz": "America/Los_Angeles",
+      "venueName": "Truckee Library"
+    },
+    "enabled": true,
+    "family": "rss_libcal",
+    "ingest_disposition": "permitted",
+    "last_calendar_sweep_failed": false,
+    "last_month_sweep_at": null,
+    "last_quarter_sweep_at": null,
+    "manual_only": false,
+    "page_cap": 1,
+    "slug": "libcal-truckee",
+    "terms_recheck_at": "2027-10-30 00:00:00+00"
+  }
+]
