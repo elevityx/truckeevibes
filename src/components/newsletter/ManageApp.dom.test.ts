@@ -9,6 +9,7 @@ const setPrefs = vi.fn();
 const pause = vi.fn();
 const freshLink = vi.fn();
 const del = vi.fn();
+const nextSends = vi.fn();
 
 vi.mock('@/lib/data/newsletter', () => ({
   nlManagePeek: (...a: unknown[]) => peek(...a),
@@ -16,6 +17,7 @@ vi.mock('@/lib/data/newsletter', () => ({
   nlManagePause: (...a: unknown[]) => pause(...a),
   nlManageFreshLink: (...a: unknown[]) => freshLink(...a),
   nlManageDelete: (...a: unknown[]) => del(...a),
+  nlNextSends: (...a: unknown[]) => nextSends(...a),
 }));
 vi.mock('@/components/newsletter/parts', async () => {
   const actual = await vi.importActual<typeof import('@/components/newsletter/parts')>('@/components/newsletter/parts');
@@ -42,7 +44,9 @@ afterEach(async () => {
   pause.mockReset();
   freshLink.mockReset();
   del.mockReset();
+  nextSends.mockReset();
   sessionStorage.setItem('nl:cred', 't=prefs');
+  sessionStorage.removeItem('nl:just-confirmed');
 });
 
 async function mountWith(cred: string | null, peekResult?: unknown) {
@@ -73,6 +77,26 @@ async function renderManage() {
   await act(async () => { root!.render(createElement(ManageApp)); });
   await act(async () => { await Promise.resolve(); });
 }
+
+describe('AC-UB5-03 just-confirmed welcome', () => {
+  it('shows the You are in status once and clears the flag', async () => {
+    sessionStorage.setItem('nl:just-confirmed', '1');
+    nextSends.mockResolvedValue({ weekly: null, monthly: null });
+    await renderManage();
+    expect(sessionStorage.getItem('nl:just-confirmed')).toBeNull();
+    const status = box.querySelector('.nl-account-card [role=status]');
+    expect(status?.textContent).toMatch(/^You're in\./);
+    expect(status?.textContent).toContain('Your first picks arrive');
+  });
+
+  it('without the flag shows no welcome status', async () => {
+    nextSends.mockResolvedValue({ weekly: null, monthly: null });
+    await renderManage();
+    const lines = [...box.querySelectorAll('.nl-account-card [role=status]')].map((n) => n.textContent ?? '');
+    expect(lines.some((t) => t.startsWith("You're in."))).toBe(false);
+    expect(nextSends).not.toHaveBeenCalled();
+  });
+});
 
 describe('AC-UB-06 Manage page', () => {
   it('prefs {false,false}: no radio checked, first tab stop, save shows alert', async () => {

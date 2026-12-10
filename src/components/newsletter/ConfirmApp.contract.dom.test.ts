@@ -44,20 +44,25 @@ for (const [prefs, labels] of [
   [{ weekly: true, monthly: false }, ['Weekly picks']],
   [{ weekly: true, monthly: true }, ['Weekly picks', 'Monthly picks']],
 ] as const) {
-  it(`peek intent {"kind":"subscribe","prefs":${JSON.stringify(prefs)}} lists rule-7 rows`, async () => {
+  it(`peek intent {"kind":"subscribe","prefs":${JSON.stringify(prefs)}} auto-confirms without ready rows`, async () => {
     sessionStorage.setItem('nl:cred', 'c=abc');
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ ok: true, masked: 'a•••@example.test', intent: { kind: 'subscribe', prefs } })));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json({ ok: true, masked: 'a•••@example.test', intent: { kind: 'subscribe', prefs } }))
+      .mockResolvedValueOnce(json({ ok: true, prefs_token: 'prefs-tok' }));
+    vi.stubGlobal('fetch', fetchMock);
+    rpc.mockResolvedValue({ data: { weekly: null, monthly: null }, error: null });
     box = document.createElement('div');
     document.body.appendChild(box);
     root = createRoot(box);
     await act(async () => { root!.render(createElement(ConfirmApp)); });
     await settle();
-    for (const label of labels) expect(box.textContent).toContain(label);
-    expect(box.textContent).not.toContain('No picks selected');
+    for (const label of labels) expect(box.textContent).not.toContain(label);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 }
 
-it('monthly-only with a null monthly send: "Your first picks arrive with the next monthly email."', async () => {
+it('monthly-only challenge auto-confirms and stores the prefs token', async () => {
   sessionStorage.setItem('nl:cred', 'c=abc');
   const fetchMock = vi
     .fn()
@@ -70,10 +75,7 @@ it('monthly-only with a null monthly send: "Your first picks arrive with the nex
   root = createRoot(box);
   await act(async () => { root!.render(createElement(ConfirmApp)); });
   await settle();
-  const btn = [...box.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Confirm')!;
-  await act(async () => { btn.click(); });
-  await settle();
-  expect(box.textContent).toContain("You're in");
-  expect(box.textContent).toContain('Your first picks arrive with the next monthly email.');
+  expect(box.textContent).not.toContain('Confirm your picks');
   expect(sessionStorage.getItem('nl:cred')).toBe('t=prefs-tok');
+  expect(sessionStorage.getItem('nl:just-confirmed')).toBe('1');
 });
