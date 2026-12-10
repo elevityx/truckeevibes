@@ -5,9 +5,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const subscribe = vi.fn();
+const enrollOpen = vi.fn().mockResolvedValue(true);
 vi.mock('@/lib/data/newsletter', () => ({
   nlSubscribe: (...args: unknown[]) => subscribe(...args),
   nlLatestPicks: vi.fn().mockResolvedValue(null),
+  nlEnrollOpen: () => enrollOpen(),
 }));
 const turnstileProps = vi.fn();
 let tokenSeq = 0;
@@ -494,5 +496,43 @@ describe('AC-UB-01 fold Escape and narrow preview', () => {
     expect(box.textContent).toContain('From a recent email');
     expect(box.querySelectorAll('.nl-pick')).toHaveLength(1);
     vi.unstubAllGlobals();
+  });
+});
+
+const PREVIEW_NOTE = "Preview: sign-up isn't open yet. Only test addresses get an email.";
+
+describe('AC-UB3-01 preview note in fold', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    enrollOpen.mockResolvedValue(true);
+  });
+
+  it('shows the preview note when enroll is closed and ?nl=preview', async () => {
+    window.history.replaceState(null, '', '/?nl=preview');
+    enrollOpen.mockResolvedValue(false);
+    await mount();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(box.textContent).toContain(PREVIEW_NOTE);
+  });
+
+  it('hides the preview note when enroll is open with ?nl=preview', async () => {
+    window.history.replaceState(null, '', '/?nl=preview');
+    enrollOpen.mockResolvedValue(true);
+    await mount();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(box.textContent).not.toContain(PREVIEW_NOTE);
+  });
+
+  it('hides the preview note without preview param', async () => {
+    enrollOpen.mockResolvedValue(false);
+    await mount();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(box.textContent).not.toContain(PREVIEW_NOTE);
   });
 });
