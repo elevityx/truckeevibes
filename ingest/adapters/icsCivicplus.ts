@@ -12,7 +12,7 @@ export const adapter: Adapter = {
     if (typeof base !== 'string' || !base) throw new Error('config_base_required');
     if (!Array.isArray(catIds) || catIds.length === 0 || catIds.some((n) => !Number.isInteger(n))) throw new Error('config_catIds_required');
     const from = localDate(ctx.now, tzOf(ctx.source.config));
-    const parsed = { truncated: 0, hasRule: false, dropped: {} };
+    const parsed = { truncated: 0, ruleUids: new Set<string>(), dropped: {} };
     const items: SourceEvent[] = [];
     const hashes: string[] = [];
     let failure: PageFailure | undefined;
@@ -26,7 +26,7 @@ export const adapter: Adapter = {
           break;
         }
         items.push(...r.parsed.items);
-        parsed.hasRule ||= r.parsed.hasRule;
+        for (const uid of r.parsed.ruleUids) parsed.ruleUids.add(uid);
         parsed.truncated += r.parsed.truncated;
         Object.assign(parsed.dropped, r.parsed.dropped);
         hashes.push(r.hash);

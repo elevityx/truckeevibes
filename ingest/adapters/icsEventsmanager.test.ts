@@ -1,6 +1,7 @@
 // AC-M1-57 (A2): Alibi's site-wide Events Manager export.
 import { describe, expect, it } from 'vitest';
 import { adapter } from './icsEventsmanager';
+import { sha256Hex } from './common';
 import { DESC_SENTINEL, fakePolite, fixture, source } from '../testing/fakes';
 
 const NOW = new Date('2026-10-15T12:00:00Z');
@@ -10,6 +11,45 @@ const ctx = (net: ReturnType<typeof fakePolite>, over = {}) =>
 const net200 = () => fakePolite(() => ({ body: fixture('ics/eventsmanager_sitewide.ics'), headers: { etag: 'W/"em1"', 'last-modified': 'Wed, 14 Oct 2026 10:00:00 GMT' } }));
 
 describe('icsEventsmanager', () => {
+  it('distinguishes a withdrawn RDATE series from a moved occurrence reverting to its RRULE', async () => {
+    const uid = 'weekly@example.test';
+    const raceKey = 'race#20270616T180000Z';
+    const moved = ['BEGIN:VEVENT', `UID:${uid}`, 'SUMMARY:Moved race', 'RECURRENCE-ID:20270615T180000Z',
+      'DTSTART:20270617T180000Z', 'END:VEVENT'];
+    async function read(announced: boolean, now: Date) {
+      const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', `UID:${uid}`, 'SUMMARY:Regular race',
+        'DTSTART:20261020T180000Z', 'RRULE:FREQ=WEEKLY', 'END:VEVENT',
+        'BEGIN:VEVENT', 'UID:race', 'SUMMARY:Race', 'DTSTART:20261018T180000Z', 'RDATE:20261101T180000Z',
+        ...(announced ? ['RDATE:20270616T180000Z'] : []), 'END:VEVENT',
+        ...(announced ? moved : []), 'END:VCALENDAR'].join('\r\n');
+      const net = fakePolite(() => ({ body }));
+      const result = await adapter.fetch({ ...ctx(net), now });
+      expect(net.calls).toHaveLength(1);
+      expect(result.inventoryRuleHashes).toEqual([sha256Hex(uid)]);
+      return result.items;
+    }
+    const key = `${uid}#20270615T180000Z`;
+    const before = await read(true, NOW);
+    expect(before.find(i => i.externalKey === key)?.startsAt).toBe('2027-06-17T18:00:00Z');
+    expect(before.find(i => i.externalKey === raceKey)?.seriesUid).toBe('race');
+    const after = await read(false, NOW);
+    expect(after.some(i => i.seriesUid === 'race')).toBe(true);
+    expect(after.some(i => i.externalKey === key || i.externalKey === raceKey)).toBe(false);
+    const nearer = await read(false, new Date('2027-05-01T00:00:00Z'));
+    expect(nearer.find(i => i.externalKey === key)?.startsAt).toBe('2027-06-15T18:00:00Z');
+    expect(nearer.some(i => i.externalKey === raceKey)).toBe(false);
+  });
+
+  it('omits the entire list of rule identities if more than 256 are present', async () => {
+    const events = Array.from({ length: 257 }, (_, i) => ['BEGIN:VEVENT', `UID:series-${i}`,
+      'SUMMARY:Sample Race', 'DTSTART:20281020T180000Z', 'RRULE:FREQ=YEARLY', 'END:VEVENT'].join('\r\n'));
+    const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', ...events, 'END:VCALENDAR'].join('\r\n');
+    const result = await adapter.fetch(ctx(fakePolite(() => ({ body }))));
+    expect(result.inventoryComplete).toBe(true);
+    expect(result.inventoryRuleHashes).toBeUndefined();
+    expect(result.inventorySeriesComplete).toBeUndefined();
+  });
+
   it('makes exactly one conditional feed request to config.icsUrl (no list page, no /ical/ per event)', async () => {
     const net = net200();
     await adapter.fetch(ctx(net));

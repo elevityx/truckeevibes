@@ -147,6 +147,21 @@ describe('manual_elfsight (AC-M1-02)', () => {
     expect(r.items.filter(i => i.title.startsWith('Probe')).map(i => i.startsAt)).toEqual(['2027-03-01T04:00:00Z']);
     expect(r.dropped.past).toBe(1);
   });
+  it('certifies a complete or explicitly empty widget through the final local evening and preserves good rows on an incomplete widget', () => {
+    const read = (events: Record<string, unknown>[]) => {
+      const j = structuredClone(base);
+      j.data.widgets[FF_WIDGET].data.settings.events = events;
+      return mapElfsight(JSON.stringify(j), FF, NOW);
+    };
+    const far = ev('late', { start: { type: 'datetime', date: '2027-11-01', time: '22:00' }, end: { type: 'datetime', date: '2027-11-01', time: '23:00' } });
+    const expected = { inventoryComplete: true, coveredFrom: '2026-10-31', coveredUntil: '2027-11-02' };
+    expect(read([])).toMatchObject(expected);
+    expect(read([far])).toMatchObject({ ...expected, items: [{ externalKey: `elfsight:${FF_WIDGET}#late` }] });
+    const incomplete = read([far, { id: 'unreadable' }]);
+    expect(incomplete).toMatchObject({ errorCode: 'partial_calendar', errorDetail: 'invalid', coveredFrom: '2026-10-31',
+      coveredUntil: '2026-10-31', items: [{ externalKey: `elfsight:${FF_WIDGET}#late` }] });
+    expect(incomplete.inventoryComplete).toBeUndefined();
+  });
   it('a wrong widget id or no settings.events = layout_changed', () => {
     expect(() => mapElfsight(fx('fiftyfifty-elfsight.json'), { ...FF, widget: '00000000-0000-0000-0000-000000000000' }, NOW)).toThrow('layout_changed');
     const j = structuredClone(base) as { data: { widgets: Record<string, { data: { settings: Record<string, unknown> } }> } };

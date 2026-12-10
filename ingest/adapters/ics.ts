@@ -5,7 +5,7 @@ import type { SourceEvent } from '../types';
 import { ANNOUNCEMENT_DAYS, addDays, localDate, DEFAULT_TZ, makeEvent } from './common';
 
 export interface IcsOptions { now: Date; family?: string; tz?: string; eventUrl?: string; allowedHosts?: string[] }
-export interface IcsResult { items: SourceEvent[]; dropped: Record<string, number>; truncated: number; hasRule: boolean }
+export interface IcsResult { items: SourceEvent[]; dropped: Record<string, number>; truncated: number; ruleUids: Set<string> }
 
 const DAY = 86_400_000;
 const MAX_PER_UID = 60;
@@ -67,7 +67,7 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
   const lastDay = addDays(localDate(opts.now, defaultTz), ANNOUNCEMENT_DAYS);
   // Fast outer bound for recurrence iteration. Final acceptance uses the entire publisher-local date.
   const announcementEnd = opts.now.getTime() + (ANNOUNCEMENT_DAYS + 2) * DAY;
-  let hasRule = false;
+  const ruleUids = new Set<string>();
   const dropped: Record<string, number> = {};
   const drop = (r: string) => { dropped[r] = (dropped[r] ?? 0) + 1; };
   let truncated = 0;
@@ -78,7 +78,7 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
   for (const vevent of root.getAllSubcomponents('vevent')) {
     const uid = txt(vevent.getFirstPropertyValue('uid'));
     if (!uid || !vevent.hasProperty('dtstart')) { drop('invalid_event'); continue; }
-    if (vevent.hasProperty('rrule')) hasRule = true;
+    if (vevent.hasProperty('rrule')) ruleUids.add(uid);
     const g = groups.get(uid) ?? { masters: [], overrides: [] };
     (vevent.hasProperty('recurrence-id') ? g.overrides : g.masters).push({ vevent, ev: new ICAL.Event(vevent) });
     groups.set(uid, g);
@@ -243,8 +243,8 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
     // overrides whose original slot was never produced by the expansion (moved into the window, or no master)
     for (const [rid, o] of overrides) {
       if (emitted.has(rid)) continue;
-      emit(o, uid, rid, o.ev.startDate, o.vevent.hasProperty('dtend') || o.vevent.hasProperty('duration') ? o.ev.endDate : null, g.masters.length > 0);
+      emit(o, uid, rid, o.ev.startDate, o.vevent.hasProperty('dtend') || o.vevent.hasProperty('duration') ? o.ev.endDate : null, true);
     }
   }
-  return { items, dropped, truncated, hasRule };
+  return { items, dropped, truncated, ruleUids };
 }

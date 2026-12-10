@@ -62,6 +62,7 @@ export interface RunMeta {
   parser_version?: string;
   error_code?: string;
   error_detail?: string;
+  inventory_rule_hashes?: string[];
   inventory_complete?: boolean;
   inventory_series_complete?: boolean;
   covered_from?: string;
@@ -81,6 +82,7 @@ export interface AdapterResult {
   contentHash?: string;
   errorCode?: string;
   errorDetail?: string;
+  inventoryRuleHashes?: string[];
   inventoryComplete?: boolean;
   inventorySeriesComplete?: boolean;
   coveredFrom?: string;

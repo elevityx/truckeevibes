@@ -24,8 +24,12 @@ export async function fetchIcsFeed(ctx: AdapterCtx, url: string, o: { conditiona
   return { ok: true, res, parsed, hash: sha256Hex(res.body) };
 }
 
-export function icsCoverage(today: string, parsed: Pick<IcsResult, 'truncated' | 'dropped' | 'hasRule'>) {
+export function icsCoverage(today: string, parsed: Pick<IcsResult, 'truncated' | 'dropped' | 'ruleUids'>) {
   const reason = parsed.truncated ? 'recurrence_cap' : Object.keys(parsed.dropped)[0];
   const coverage = inventoryCoverage(today, reason);
-  return { ...coverage, ...(!reason && !parsed.hasRule ? { inventorySeriesComplete: true } : {}) };
+  if (reason) return coverage;
+  if (!parsed.ruleUids.size) return { ...coverage, inventorySeriesComplete: true };
+  // Only complete sets are evidence of a missing series. Hash publisher UIDs, which can contain an email address.
+  if (parsed.ruleUids.size > 256) return coverage;
+  return { ...coverage, inventoryRuleHashes: [...parsed.ruleUids].map(sha256Hex).sort() };
 }

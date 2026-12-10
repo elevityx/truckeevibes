@@ -78,6 +78,13 @@ describe('recurrence', () => {
     ]);
   });
 
+  it('retains the series identity of an explicit override without a master', () => {
+    const source = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'SUMMARY:Rescheduled Race', 'UID:orphan',
+      'RECURRENCE-ID;VALUE=DATE:20270610', 'DTSTART;VALUE=DATE:20270611', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const { items } = parseIcs(source, { now: NOW });
+    expect(items.map(i => [i.seriesUid, i.externalKey, i.startDate])).toEqual([['orphan', 'orphan#20270610', '2027-06-11']]);
+  });
+
   it('override_moved: same key as the original slot, the new start time', () => {
     const { items } = run('override_moved');
     expect(items).toHaveLength(3);

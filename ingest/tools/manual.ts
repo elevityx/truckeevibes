@@ -144,8 +144,10 @@ export function mapElfsight(text: string, cfg: Record<string, unknown>, now: Dat
   if (!/^[0-9a-z-]{1,64}$/i.test(wid)) throw new Error('config_widget');
   let events: unknown;
   try {
-    const j = JSON.parse(text) as { data?: { widgets?: Record<string, { data?: { settings?: { events?: unknown } } }> } };
-    events = j.data?.widgets?.[wid]?.data?.settings?.events;
+    const j = JSON.parse(text) as { status?: unknown; data?: { widgets?: Record<string, { data?: { app?: unknown; settings?: { events?: unknown } } }> } };
+    const widget = j.data?.widgets?.[wid]?.data;
+    if ((j.status !== undefined && j.status !== 1) || (widget?.app !== undefined && widget.app !== 'event-calendar')) throw new ManualLayout();
+    events = widget?.settings?.events;
   } catch { throw new ManualLayout(); }
   if (!Array.isArray(events)) throw new ManualLayout();
   const honest = cfg.readMode === 'honest';
@@ -158,7 +160,6 @@ export function mapElfsight(text: string, cfg: Record<string, unknown>, now: Dat
   if (!link) throw new Error('config_link');
   const today = localDate(now, tz0);
   const last = addDays(today, ANNOUNCEMENT_DAYS);
-  const winEnd = now.getTime() + ANNOUNCEMENT_DAYS * 86_400_000;
   const vName = venueOf(cfg.venue).name;
   const dropped: Record<string, number> = {};
   const drop = (c: string) => { dropped[c] = (dropped[c] ?? 0) + 1; };
@@ -174,9 +175,11 @@ export function mapElfsight(text: string, cfg: Record<string, unknown>, now: Dat
     const id = str(e.id), name = str(e.name).trim();
     if (!/^[0-9a-z-]{1,64}$/i.test(id) || !name) { drop('invalid'); continue; }
 
+    if (typeof e.repeatPeriod !== 'string' || !e.repeatPeriod) { drop('invalid'); continue; }
     if (e.repeatPeriod !== 'noRepeat') { drop('repeating'); continue; }
     if (honest) {
-      const locs = Array.isArray(e.location) ? e.location.map((x) => String(x)) : [];
+      if (!Array.isArray(e.location)) { drop('invalid'); continue; }
+      const locs = e.location.map((x) => String(x));
       if (!locs.some((x) => locIds.includes(x))) { drop('other_venue'); continue; }
     }
     const startType = e.start?.type, endType = e.end?.type;
@@ -184,7 +187,7 @@ export function mapElfsight(text: string, cfg: Record<string, unknown>, now: Dat
     const tz = honest ? tz0 : (isValidZone(str(e.timeZone)) ? str(e.timeZone) : tz0);
     const sd = str(e.start?.date), ed = str(e.end?.date);
     if (!D.test(sd) || !validDate(sd) || !D.test(ed) || !validDate(ed) || ed < sd) { drop('date_unparsed'); continue; }
-    if (ed < today || sd > last) { drop('out_of_window'); continue; }
+    if ((startType === 'date' || tz === tz0) && (ed < today || sd > last)) { drop('out_of_window'); continue; }
     const key = `elfsight:${wid}#${id}`;
     if (startType === 'date') {
       if (sd < today) { drop('past'); continue; } // the database refuses a start more than a day back (PR review P2-1)
@@ -192,7 +195,6 @@ export function mapElfsight(text: string, cfg: Record<string, unknown>, now: Dat
       if (ed > addDays(sd, 14)) { drop('long_range'); continue; }
       const mid = toUtcFromLocal(sd, '00:00', tz);
       if (mid === 'dst_gap') { drop('dst_gap'); continue; }
-      if (Date.parse(mid) > winEnd) { drop('out_of_window'); continue; }
       items.push(makeEvent({ externalKey: key, title: name, startsAt: mid, allDay: true, startDate: sd, endDate: addDays(ed, 1), tz, url: link, venueName: vName, family: 'elfsight', hints: hintsOf(cfg) }));
       continue;
     }
@@ -202,8 +204,8 @@ export function mapElfsight(text: string, cfg: Record<string, unknown>, now: Dat
     const en = toUtcFromLocal(ed, str(e.end?.time), tz);
     if (s === 'dst_gap' || en === 'dst_gap') { drop('dst_gap'); continue; }
     const span = Date.parse(en) - Date.parse(s);
+    if (tz !== tz0 && (localDate(new Date(en), tz0) < today || localDate(new Date(s), tz0) > last)) { drop('out_of_window'); continue; }
     if (Date.parse(s) < now.getTime()) { drop('past'); continue; }
-    if (Date.parse(s) > winEnd) { drop('out_of_window'); continue; }
     if (honest && span === 0) {
       items.push(makeEvent({ externalKey: key, title: name, startsAt: s, allDay: false, tz, url: link, venueName: vName, family: 'elfsight', hints: hintsOf(cfg) }));
       continue;
@@ -211,7 +213,8 @@ export function mapElfsight(text: string, cfg: Record<string, unknown>, now: Dat
     if (!(span > 0 && span <= 12 * 3_600_000)) { drop('implausible_time'); continue; }
     items.push(makeEvent({ externalKey: key, title: name, startsAt: s, endsAt: en, allDay: false, tz, url: link, venueName: vName, family: 'elfsight', hints: hintsOf(cfg) }));
   }
-  return finish(items, dropped, text);
+  const incomplete = ['invalid', 'type_unsupported', 'date_unparsed', 'time_unparsed', 'dst_gap', 'implausible_time'].find(code => dropped[code]);
+  return { ...finish(items, dropped, text), ...inventoryCoverage(today, incomplete) };
 }
 
 /** DR-M4 manual_squarespace: an events collection's `?format=json`; `upcoming[]` with ms times; links stay on the site's host. */
@@ -280,6 +283,8 @@ export function manualAdapter(source: GrantOut['source']): Adapter {
         const items: SourceEvent[] = [];
         const hashes: string[] = [];
         const dropped: Record<string, number> = {};
+        let readUntil = window.from;
+        let unreadableCards = false;
         let failure: PageFailure | undefined;
         for (const url of urls) {
           let res;
@@ -299,10 +304,9 @@ export function manualAdapter(source: GrantOut['source']): Adapter {
             const page = mapMindbody([{ url, text: decodeUtf8(res.body) }], source.config, ctx.now, weekStart);
             items.push(...page.items);
             for (const [reason, n] of Object.entries(page.dropped)) dropped[reason] = (dropped[reason] ?? 0) + n;
-            if (['card_unparsed', 'date_unparsed', 'bad_range', 'no_title', 'price_in_title'].some(code => page.dropped[code])) {
-              failure = { status: 'parse_error', errorCode: 'invalid_event', httpStatus: 200 };
-              break;
-            }
+            unreadableCards ||= ['card_unparsed', 'date_unparsed', 'bad_range', 'no_title', 'price_in_title'].some(code => page.dropped[code]);
+            // A partially parsed week ends the contiguous absence interval. Later successful pages still contribute observations.
+            if (!unreadableCards) readUntil = addDays(weekStart, 7);
             hashes.push(page.contentHash!);
           } catch (e) {
             if (!(e instanceof ManualLayout)) throw e;
@@ -310,7 +314,7 @@ export function manualAdapter(source: GrantOut['source']): Adapter {
             break;
           }
         }
-        const readUntil = addDays(window.from, hashes.length * 7);
+        if (!failure && unreadableCards) failure = { status: 'parse_error', errorCode: 'invalid_event', httpStatus: 200 };
         return {
           ...pageResult(failure, hashes.length > 0 || items.length > 0),
           ...coverage(window, readUntil < window.until ? readUntil : window.until),

@@ -21,6 +21,7 @@ describe('AC-B3B-05 Webflow asc.html', () => {
     const html = fixture('webflow/asc-empty.html');
     const read = (body: string) => parseWebflowList(body, cfg, new Date(NOW));
     expect(read(html)).toMatchObject({ inventoryComplete: true, coveredFrom: '2026-11-30', coveredUntil: '2027-12-02' });
+    expect(read(html.replace('<body>', '<head><link rel="next" href="?page=2"></head><body>'))).toMatchObject({ errorCode: 'partial_calendar', coveredUntil: '2026-11-30' });
     expect(read(html.replace('</body>', '<a class="w-pagination-next" href="?page=2">Next</a></body>'))).toMatchObject({
       errorCode: 'partial_calendar', coveredFrom: '2026-11-30', coveredUntil: '2026-11-30',
     });

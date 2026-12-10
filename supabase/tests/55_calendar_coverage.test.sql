@@ -224,9 +224,59 @@ select is(pg_temp.validators(),'["abc","Mon, 02 Nov 2026 17:00:00 GMT"]'::jsonb,
 update public.sources set last_inventory_at=now()-interval '8 days' where slug='calendar-proof';
 select is(pg_temp.validators(),'[null,null]'::jsonb,'periodic full response refreshes events entering the rolling horizon');
 
+-- A complete mixed ICS feed certifies distant withdrawals for UIDs without
+-- an active rule. A removed override of an active rule can revert to that slot.
+create function pg_temp.rules() returns jsonb language sql as $$
+ select pg_temp.inventory() || jsonb_build_object('inventory_rule_hashes',
+   jsonb_build_array(encode(extensions.digest('concert#west','sha256'),'hex')))
+$$;
+create function pg_temp.rid(day int) returns text language sql as $$
+ select to_char(pg_temp.localday(day),'YYYYMMDD') || 'T170000Z'
+$$;
+select throws_ok($$select pg_temp.batch('[]',pg_temp.inventory()||'{"inventory_rule_hashes":["raw-calendar-uid"]}')$$,
+ '22023','invalid_input','rule evidence accepts only digests');
+select throws_ok($$select pg_temp.batch('[]',pg_temp.rules()||'{"inventory_series_complete":true}')$$,
+ '22023','invalid_input','rule-bearing and rule-free markers cannot be combined');
+select throws_ok($$select pg_temp.batch('[]',pg_temp.inventory()||jsonb_build_object('inventory_rule_hashes',
+ (select jsonb_agg(encode(extensions.digest(i::text,'sha256'),'hex')) from generate_series(1,257)i)))$$,
+ '22023','invalid_input','rule evidence is bounded');
+select pg_temp.conditional_batch(pg_temp.known() || jsonb_build_array(
+  pg_temp.item('ended#'||pg_temp.rid(241),241)||'{"seriesUid":"ended"}',
+  pg_temp.item('concert#west#'||pg_temp.rid(242),242)||'{"seriesUid":"concert#west"}',
+  pg_temp.item('concert#west#'||pg_temp.rid(243),6)||'{"seriesUid":"concert#west"}',
+  pg_temp.item('concert#west#'||pg_temp.rid(244),244)));
+select pg_temp.batch(pg_temp.known(),pg_temp.rules()) from generate_series(1,3);
+select is((select source_status from pg_temp.event('ended#'||pg_temp.rid(241))),'gone','unrelated live rule cannot mask withdrawn distant series date');
+select is((select missing_runs from pg_temp.event('concert#west#'||pg_temp.rid(242))),0::smallint,'possible rule-generated replacement for distant RDATE stays protected');
+select is((select missing_runs from pg_temp.event('concert#west#'||pg_temp.rid(243))),0::smallint,'override moved into this week retains its distant original slot protection');
+select is((select missing_runs from pg_temp.event('concert#west#'||pg_temp.rid(244))),0::smallint,'previously detached override without series ID retains its own rule protection');
+select pg_temp.batch(pg_temp.known() || (select jsonb_agg(pg_temp.item('extra'||i,260+i)) from generate_series(1,4)i),pg_temp.rules());
+insert into results values ('rule-hashes-hold',pg_temp.batch(pg_temp.known(),pg_temp.rules()));
+select ok((select h.summary->>'gone_candidates'='4' and cardinality(r.calendar_rule_hashes)=1 from public.held_runs h join public.source_runs r on r.id=h.run_id
+ where h.run_id=(select (r->>'run_id')::uuid from results where label='rule-hashes-hold')),'held run stores the same bounded rule evidence used to count candidates');
+select private.apply_items(s,h.run_id,'mixed-rules',h.items) from public.sources s join public.held_runs h on h.source_id=s.id
+ where h.run_id=(select (r->>'run_id')::uuid from results where label='rule-hashes-hold');
+select is((select missing_runs from pg_temp.event('concert#west#'||pg_temp.rid(243))),0::smallint,'held replay respects original recurrence slot');
+
+-- Elfsight can certify only the known complete boot-data mapper.
+update public.sources set slug='previous-conditional-proof' where slug='calendar-proof';
+insert into public.sources(slug,name,homepage_url,allowed_hosts,family,class,trust,enabled,cadence,
+  ingest_disposition,allowed_methods,terms_url,terms_hash,terms_reviewed_by,terms_reviewed_at,terms_recheck_at,config)
+select 'calendar-proof',name,homepage_url,allowed_hosts,'elfsight',class,trust,enabled,cadence,
+  ingest_disposition,allowed_methods,terms_url,terms_hash,terms_reviewed_by,terms_reviewed_at,terms_recheck_at,config
+from public.sources where slug='previous-conditional-proof';
+select throws_ok($$select pg_temp.batch('[]',pg_temp.inventory())$$,'22023','invalid_input','Elfsight requires the complete boot-data mapper');
+update public.sources set config=config||'{"mapper":"manual_elfsight"}' where slug='calendar-proof';
+select is(pg_temp.batch(pg_temp.known()||jsonb_build_array(pg_temp.item('widget-announcement',240)),pg_temp.inventory())->>'new','2','complete widget stores distant one-off');
+select pg_temp.batch(pg_temp.known(),pg_temp.scope(0,0)||'{"error_code":"partial_calendar"}');
+select pg_temp.batch(pg_temp.known());
+select is((select missing_runs from pg_temp.event('widget-announcement')),0::smallint,'partial and legacy widget readers never age distant announcement');
+select pg_temp.batch(pg_temp.known(),pg_temp.inventory()) from generate_series(1,3);
+select is((select source_status from pg_temp.event('widget-announcement')),'gone','three verified complete widget inventories retire withdrawn distant announcement');
+
 -- Pick a real timezone where midnight occurred within the last 90 minutes, so
 -- a valid (<2 hour old) run can start on yesterday's date regardless of test time.
-update public.sources set config=jsonb_build_object('tz',(select name from pg_timezone_names
+update public.sources set config=config || jsonb_build_object('tz',(select name from pg_timezone_names
   where (now() at time zone name)::time < time '01:30' order by name limit 1)) where slug='calendar-proof';
 select lives_ok($$
   select pg_temp.batch(pg_temp.known(),jsonb_build_object('started_at',now()-interval '100 minutes',

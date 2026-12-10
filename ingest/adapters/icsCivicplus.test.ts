@@ -1,6 +1,7 @@
 // S1.9 icsCivicplus (AC-M1-23's "empty calendars are valid" is a DB rule; here: ok with 0 items).
 import { describe, expect, it } from 'vitest';
 import { adapter } from './icsCivicplus';
+import { sha256Hex } from './common';
 import { fakePolite, fixture, source } from '../testing/fakes';
 
 const NOW = new Date('2026-10-15T12:00:00Z');
@@ -27,9 +28,11 @@ describe('icsCivicplus', () => {
     expect(r.items).toHaveLength(1);
     expect(net.calls).toHaveLength(2);
   });
-  it('a recurring category does not declare distant generated series complete', async () => {
-    const net = fakePolite(u => ({ body: fixture(u.searchParams.get('catID') === '14' ? 'ics/rrule_weekly.ics' : 'civicplus/empty.ics') }));
-    const r = await adapter.fetch(ctx(net, [14, 23]));
+  it('combines all categories before certifying which series can have unexpanded rules', async () => {
+    const net = fakePolite(u => ({ body: fixture('ics/rrule_weekly.ics').replace('rrule-weekly@example.test',
+      u.searchParams.get('catID') === '23' ? 'b@example.test' : 'a@example.test') }));
+    const r = await adapter.fetch(ctx(net, [14, 23, 24]));
+    expect(r.inventoryRuleHashes).toEqual([sha256Hex('a@example.test'), sha256Hex('b@example.test')].sort());
     expect(r.inventoryComplete).toBe(true);
     expect(r.inventorySeriesComplete).toBeUndefined();
   });
@@ -39,6 +42,7 @@ describe('icsCivicplus', () => {
     expect(r.items).toHaveLength(1);
     expect(r).toMatchObject({ errorCode: 'partial_calendar', coveredFrom: '2026-10-15', coveredUntil: '2026-10-15' });
     expect(r.inventoryComplete).toBeUndefined();
+    expect(r.inventoryRuleHashes).toBeUndefined();
   });
   it('zero configured categories cannot certify an empty source-wide inventory', async () => {
     await expect(adapter.fetch(ctx(fakePolite(() => ({ body: '' })), []))).rejects.toThrow('config_catIds_required');

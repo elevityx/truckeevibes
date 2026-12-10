@@ -228,6 +228,19 @@ it.each([true, false])('submits complete fixed feed coverage only to a capable g
     : { error_code: 'calendar_schema_pending' });
 });
 
+it('manual Google Calendar sends only hashed identifiers for bounded recurrence rules', async () => {
+  const { createHash } = await import('node:crypto');
+  const { fixture, source } = await import('../testing/fakes');
+  const src = source({ family: 'ics', allowed_hosts: ['feed.example.test'], allowed_methods: ['feed'],
+    config: { mapper: 'manual_gcal', feedUrl: 'https://feed.example.test/events.ics', link: 'https://feed.example.test/events' } });
+  const { deps, rec } = fakeDeps({ grant: async () => ({ grant: 'g-test', source: src }),
+    curlHttp: () => async () => ({ status: 200, exit: 0, complete: true, truncated: false, body: fixture('ics/rrule_weekly.ics') }) });
+  expect(await mainOf(manualRead)(['bar-of-america'], deps)).toBe(0);
+  expect(rec.submit[0][4]).toMatchObject({ inventory_complete: true,
+    inventory_rule_hashes: [createHash('sha256').update('rrule-weekly@example.test').digest('hex')] });
+  expect(JSON.stringify(rec.submit[0][4])).not.toContain('example.test');
+});
+
 const ROUND_CFG = {
   mapper: 'manual_mindbody',
   readMode: 'honest',
@@ -389,6 +402,36 @@ describe('AC-B4-07 block and stops on truckee-roundhouse', () => {
     expect(rec.submit[0][4]).toMatchObject({ error_code: 'partial_calendar', error_detail: 'transport_incomplete',
       calendar_sweep: 'month', covered_from: '2026-12-01', covered_until: '2026-12-15' });
     expect(n).toBe(3);
+  });
+  it.each([1, 2])('continues collecting later weeks after one unreadable card in week %s', async (badWeek) => {
+    const { fixture } = await import('../testing/fakes');
+    vi.useFakeTimers({ now: Date.parse('2026-12-01T20:00:00Z') });
+    try {
+      const weeks: string[] = [];
+      const { deps, rec } = fakeDeps({
+        grant: async () => ({ grant: 'g-rh', source: ROUND_SOURCE }),
+        now: () => Date.now(), sleep: async ms => { vi.advanceTimersByTime(ms); },
+        curlHttp: () => async req => {
+          let body = fixture('honest/allow.txt');
+          if (!req.url.endsWith('/robots.txt')) {
+            const start = new URL(req.url).searchParams.get('options[start_date]')!;
+            weeks.push(start);
+            const page = JSON.parse(fixture('mindbody/week-b.json'));
+            page.class_sessions = page.class_sessions.replaceAll('date-2026-12-08', 'date-' + start)
+              .replaceAll(/datetime="2026-12-\d{2}/g, 'datetime="' + start)
+              .replaceAll('88801', '88' + String(weeks.length));
+            if (weeks.length === badWeek) page.class_sessions = page.class_sessions.replace('Wood Shop 101 - 2 Days - $145', 'Wood Shop $145 course');
+            body = JSON.stringify(page);
+          }
+          return { status: 200, body, complete: true, truncated: false, exit: 0 };
+        },
+      });
+      expect(await mainOf(manualRead)(['truckee-roundhouse'], deps)).toBe(1);
+      expect(weeks).toEqual(['2026-12-01', '2026-12-08', '2026-12-15', '2026-12-22']);
+      expect(rec.submit[0][4]).toMatchObject({ error_code: 'partial_calendar', error_detail: 'invalid_event',
+        covered_from: '2026-12-01', covered_until: weeks[badWeek - 1] });
+      expect(rec.submit[0][3]).toEqual(expect.arrayContaining([expect.objectContaining({ externalKey: 'mindbody:d2521324707#884' })]));
+    } finally { vi.useRealTimers(); }
   });
   it('a repeated week does not age any events in the requested second week', async () => {
     const { fixture } = await import('../testing/fakes');

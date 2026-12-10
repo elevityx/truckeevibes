@@ -310,7 +310,7 @@ describe('AC-B3A-09 sentinel-free pipeline output (real main, fake deps)', () =>
   for (const slug of ['palisades-tahoe', 'donner-memorial-sp', 'clair-tappaan', 'tcpud-rec1']) {
     it(`${slug}: verified items reach the batch and views without contact sentinels`, async () => {
       const r = await runRealMain(slug);
-      expect(r.code, r.logs.join('\n')).toBe(slug === 'palisades-tahoe' ? 1 : 0);
+      expect(r.code, r.logs.join('\n')).toBe(slug === 'palisades-tahoe' || slug === 'clair-tappaan' ? 1 : 0);
       expect(r.http.filter((u) => u.endsWith('/robots.txt')).length).toBeGreaterThanOrEqual(1);
       expect(r.submits).toHaveLength(1);
       expect(r.submits[0].status).toBe('ok');
@@ -332,6 +332,10 @@ describe('AC-B3A-09 sentinel-free pipeline output (real main, fake deps)', () =>
           expect(row.toLowerCase()).not.toContain(s.toLowerCase());
           expect(sheet.toLowerCase()).not.toContain(s.toLowerCase());
         }
+      }
+      if (slug === 'clair-tappaan') {
+        expect(r.submits[0].meta).toMatchObject({ error_code: 'partial_calendar', error_detail: 'date_unparsed',
+          covered_from: '2026-11-30', covered_until: '2026-11-30' });
       }
       if (slug === 'palisades-tahoe') {
         expect(r.submits[0].meta).toMatchObject({ error_code: 'partial_calendar', covered_from: '2027-01-04', covered_until: '2027-01-04' });

@@ -26,7 +26,8 @@ it('only a complete upcoming inventory certifies far-ahead Squarespace dates', (
   const html = '<div class="eventlist eventlist--upcoming"></div>';
   const read = (body: string) => parseSquarespaceList(body, cfg(), new Date(NOW));
   expect(read(html)).toMatchObject({ inventoryComplete: true, coveredFrom: '2027-01-04', coveredUntil: '2028-01-06' });
-  for (const markup of [html + '<a rel="next" href="?page=2">Next</a>', fixture('squarespace/eventlist-past-only.html')]) {
+  for (const markup of ['<head><link rel="next" href="?page=2"></head><body>' + html + '</body>',
+    html + '<a rel="next" href="?page=2">Next</a>', fixture('squarespace/eventlist-past-only.html')]) {
     expect(read(markup)).toMatchObject({ errorCode: 'partial_calendar', coveredFrom: '2027-01-04', coveredUntil: '2027-01-04' });
   }
 });

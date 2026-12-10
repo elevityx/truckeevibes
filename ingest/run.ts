@@ -3,7 +3,7 @@
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { localDate, tzOf } from './adapters/common';
-import { unreadableRows } from './adapters/calendarWindow';
+import { inventoryMetadata, unreadableRows } from './adapters/calendarWindow';
 import { adapters as defaultAdapters } from './adapters/index';
 import { callIngest, IngestHttpError } from './core/hmacClient';
 import { createPoliteFetch, FetchError, spacingKey, START_WAIT_MS } from './core/politeFetch';
@@ -123,10 +123,7 @@ export async function main(deps: RunDeps): Promise<number> {
     const detail = o.errorDetail ?? r.errorDetail;
     if (detail) run.error_detail = detail;
     if (r.calendarSweep) run.calendar_sweep = r.calendarSweep;
-    if (r.inventoryComplete && o.status === 'ok' && !o.invalid && code !== 'partial_calendar') {
-      run.inventory_complete = true;
-      if (r.inventorySeriesComplete) run.inventory_series_complete = true;
-    }
+    if (o.status === 'ok' && !o.invalid && !code) Object.assign(run, inventoryMetadata(r));
     if (r.coveredFrom && r.coveredUntil) {
       run.covered_from = r.coveredFrom;
       run.covered_until = o.invalid || o.status !== r.status ? r.coveredFrom : r.coveredUntil;
@@ -140,6 +137,7 @@ export async function main(deps: RunDeps): Promise<number> {
       run.status = 'parse_error';
       delete run.inventory_complete;
       delete run.inventory_series_complete;
+      delete run.inventory_rule_hashes;
       if (run.covered_from) run.covered_until = run.covered_from;
       run.error_code = 'too_large';
       o.status = 'parse_error';

@@ -244,6 +244,18 @@ describe('request signing and run metadata', () => {
       }
     }
   });
+  it('carries only hashed recurring rule identifiers on complete snapshots', async () => {
+    const hashes = ['b'.repeat(64)];
+    const r = { inventoryComplete: true, inventoryRuleHashes: hashes, coveredFrom: '2026-10-15', coveredUntil: '2027-10-17' };
+    const h = harness({ grants: [grant('a'), grant('b')], adapters: {
+      a: fake('a', async () => okResult(0, r)),
+      b: fake('b', async () => okResult(1, { ...r, items: [{ ...ev(1), title: '' }] })),
+    } });
+    await h.run();
+    const submissions = h.submits().map(s => s.body);
+    expect(submissions.find(s => s.grant === 'grant-a')?.run.inventory_rule_hashes).toEqual(hashes);
+    expect(submissions.find(s => s.grant === 'grant-b')?.run.inventory_rule_hashes).toBeUndefined();
+  });
   it('carries a partial category feed scope even when no date sweep was requested', async () => {
     const h = harness({ grants: [grant('a')], adapters: { a: fake('a', async () => okResult(1, {
       errorCode: 'partial_calendar', errorDetail: 'category_http', httpStatus: 403,
