@@ -28,6 +28,13 @@ export default function SubscribeSheet({ source, onClose }: Props) {
   // The choices are frozen at submit: a toggle flipped while Turnstile or the POST runs never sends a second request.
   const [submittedPrefs, setSubmittedPrefs] = useState<NlEmailPrefs>(DEFAULT_PREFS);
   const tokenRef = useRef('');
+  const stepRef = useRef<Step>('form');
+  useEffect(() => {
+    stepRef.current = step;
+  }, [step]);
+  // A Turnstile failure is shown and the form re-enabled (spec §862 option 1). It never shows "Check your email",
+  // because no request was sent (owner rehearsal 2026-12-09). The server's uniform 202 answer is unchanged.
+  const [botFailed, setBotFailed] = useState(false);
 
   const curated = prefs.weekly && prefs.monthly;
   const setCurated = (on: boolean) => setPrefs({ weekly: on, monthly: on });
@@ -37,6 +44,7 @@ export default function SubscribeSheet({ source, onClose }: Props) {
     if (!email.trim() || step !== 'form') return;
     setSubmittedEmail(email.trim());
     setSubmittedPrefs(prefs);
+    setBotFailed(false);
     setStep('bot');
   };
 
@@ -46,10 +54,13 @@ export default function SubscribeSheet({ source, onClose }: Props) {
   }, []);
 
   const onTurnstileFail = useCallback(() => {
+    // Only while waiting for the check: an expiry after the token was used must not undo a sent request.
+    if (stepRef.current !== 'bot') return;
     tokenRef.current = '';
-    setSubmittedEmail((cur) => email.trim() || cur);
-    setStep('done');
-  }, [email]);
+    setBotFailed(true);
+    setReset((n) => n + 1);
+    setStep('form');
+  }, []);
 
   useEffect(() => {
     if (step !== 'sending') return;
@@ -133,13 +144,21 @@ export default function SubscribeSheet({ source, onClose }: Props) {
                   onToken={onToken}
                   onExpire={onTurnstileFail}
                   onError={onTurnstileFail}
+                  onTimeout={onTurnstileFail}
+                  onUnsupported={onTurnstileFail}
                   resetKey={reset}
                   action="subscribe"
+                  appearance="interaction-only"
                 />
               </div>
             ) : null}
+            {botFailed && step === 'form' ? (
+              <p className="danger" role="alert">
+                We couldn&apos;t check that you&apos;re human. Please press Subscribe to try again.
+              </p>
+            ) : null}
             <button type="submit" className="btn primary" disabled={!email.trim() || step !== 'form'}>
-              {step === 'sending' ? 'Subscribing…' : 'Subscribe'}
+              {step === 'form' ? 'Subscribe' : 'Subscribing…'}
             </button>
             <PrivacyFine />
           </>
