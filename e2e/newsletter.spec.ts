@@ -97,7 +97,7 @@ for (const status of [202, 403, 413, 500, 'network'] as const) {
     await stubTurnstile(page);
     await page.goto(`${BASE}/`);
     await openSignupPopup(page);
-  const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Your email').fill('you@example.test');
     await dialog.getByRole('button', { name: /Send my confirmation link/ }).click();
     if (status === 'network') {
@@ -245,6 +245,75 @@ test('AC-UB4-04 fold open hides Filters on phone', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(fab).toBeVisible();
+});
+
+/** §16.24 / AC-UB4-02: click outside the card (backdrop) closes the dialog. */
+for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 }] as const) {
+  test(`AC-UB4-02 backdrop click closes signup popup ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await mockEnroll(page, 'true');
+    await page.goto(`${BASE}/`);
+    await openSignupPopup(page);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const vp = page.viewportSize()!;
+    await page.mouse.click(5, vp.height - 10);
+    await expect(dialog).toHaveCount(0);
+  });
+}
+
+async function focusedAccessibleName(page: Page) {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return '';
+    const label = el.getAttribute('aria-label');
+    if (label) return label;
+    if (el instanceof HTMLInputElement && el.labels?.[0]) return el.labels[0].textContent?.trim() ?? '';
+    return (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+  });
+}
+
+for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 }] as const) {
+  test(`AC-UB4-02 focus returns to opener after Esc and Close ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await mockEnroll(page, 'true');
+    await page.goto(`${BASE}/`);
+    await openSignupPopup(page);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const openerExpect = viewport.width < 760 ? /^(Menu|Get our picks)$/ : /^Get our picks$/;
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    const afterEsc = await focusedAccessibleName(page);
+    expect(afterEsc).toMatch(openerExpect);
+
+    await openSignupPopup(page);
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toHaveCount(0);
+    const afterClose = await focusedAccessibleName(page);
+    expect(afterClose).toMatch(openerExpect);
+  });
+}
+
+test('AC-UB4-02 Tab cycle never focuses body (WebKit)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'webkit', 'WebKit-specific tab behavior');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockEnroll(page, 'true');
+  await page.goto(`${BASE}/`);
+  await openSignupPopup(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  for (let i = 0; i < 12; i += 1) {
+    await page.keyboard.press('Tab');
+    const inside = await page.evaluate(() => {
+      const d = document.querySelector('[role=dialog]');
+      const active = document.activeElement;
+      if (!active || active === document.body) return false;
+      return Boolean(d?.contains(active));
+    });
+    expect(inside).toBe(true);
+  }
 });
 
 test('AC-UB2-07 Both frequency pill has check/label separation', async ({ page }) => {

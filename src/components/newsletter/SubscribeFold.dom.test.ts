@@ -170,9 +170,21 @@ describe('AC-UB4-02 dialog a11y and close', () => {
     const last = focusable.at(-1)!;
     last.focus();
     await act(async () => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      d.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     });
     expect(focusable[0].contains(document.activeElement) || document.activeElement === focusable[0]).toBe(true);
+  });
+
+  it('traps Shift+Tab from first focusable to last', async () => {
+    const d = dialogRoot();
+    const focusable = [...d.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),[tabindex]:not([tabindex="-1"])')];
+    const first = focusable[0];
+    first.focus();
+    await act(async () => {
+      d.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+    });
+    const last = focusable.at(-1)!;
+    expect(last.contains(document.activeElement) || document.activeElement === last).toBe(true);
   });
 
   it('Esc, close button, and backdrop click close and restore html overflow', async () => {
