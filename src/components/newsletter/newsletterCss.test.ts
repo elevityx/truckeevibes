@@ -30,6 +30,13 @@ describe('Sheet styles travel with the Sheet component', () => {
   });
 });
 
+describe('AC-UB2-07 fold open layout nits', () => {
+  it('list.css hides the floating Filters button while body.nl-fold-open', () => {
+    const list = read('../list/list.css');
+    expect(list).toMatch(/body\.nl-fold-open[^}]*\.fbtn/);
+  });
+});
+
 describe('AC-UB-07 newsletter static guards', () => {
   it('newsletter.css (non-sample rules) and parts contain no aspen token', () => {
     const cssNoSample = read('./newsletter.css')
