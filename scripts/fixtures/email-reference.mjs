@@ -115,7 +115,7 @@ export function renderAlready({ prefsToken, unsubToken, site, fresh }) {
   site = site.replace(/\/+$/, '');
   const prefs = `${site}/newsletter/manage/#t=${encodeURIComponent(prefsToken)}`;
   const unsub = `${site}/newsletter/unsubscribed/#t=${encodeURIComponent(unsubToken)}`;
-  const heading = fresh ? 'Your new settings link' : "You're already on the list";
+  const heading = fresh ? 'Your new settings link' : "You're already getting TruckeeVibes picks";
   const intro = fresh ? 'Here is a fresh link to change what you get or to unsubscribe.'
     : 'Someone asked to sign this address up for TruckeeVibes picks. It already gets them, so nothing changed. To change what you get, use the button.';
   const body = fill('already', { hero: hero('Your email settings', heading), intro, buttons: row([btn('primary', prefs, 'Change what I get', 220), btn('ghost', unsub, 'Unsubscribe', 170)]) });
