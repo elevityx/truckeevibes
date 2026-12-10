@@ -59,5 +59,5 @@ export default function SubscribeFoldHost() {
     setOpen(null);
   };
 
-  return createPortal(<SubscribeFold key={openGen} source={open.source} onClose={close} />, target);
+  return createPortal(<SubscribeFold source={open.source} onClose={close} openPulse={openGen} />, target);
 }

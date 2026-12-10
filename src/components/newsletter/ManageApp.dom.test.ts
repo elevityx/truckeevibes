@@ -176,7 +176,8 @@ describe('AC-UB-06 Manage page', () => {
     await act(async () => {
       btn('Keep my email')!.click();
     });
-    expect(document.activeElement).toBe(del);
+    const delAfter = btn('Delete my email')!;
+    expect(document.activeElement).toBe(delAfter);
   });
 
   it('delete opens inline box; Keep closes without request; Yes sends delete once', async () => {

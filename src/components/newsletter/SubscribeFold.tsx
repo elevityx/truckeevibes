@@ -21,9 +21,11 @@ function successFreqPhrase(prefs: NlEmailPrefs): string {
 interface Props {
   source: NlSource;
   onClose(): void;
+  /** Bumped on every openFold while the fold stays mounted (§16.21 rule 2). */
+  openPulse?: number;
 }
 
-export default function SubscribeFold({ source, onClose }: Props) {
+export default function SubscribeFold({ source, onClose, openPulse }: Props) {
   const headingId = useId();
   const errId = useId();
   const foldRef = useRef<HTMLDivElement>(null);
@@ -63,6 +65,13 @@ export default function SubscribeFold({ source, onClose }: Props) {
   }, []);
 
   useEffect(() => {
+    if (openPulse === undefined || openPulse < 2) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    barRef.current?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    headingRef.current?.focus();
+  }, [openPulse]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       const root = foldRef.current;
@@ -77,12 +86,20 @@ export default function SubscribeFold({ source, onClose }: Props) {
 
   const doPost = useCallback(async () => {
     if (postStarted.current) return;
+    const trimmed = email.trim();
+    if (!EMAIL_RE.test(trimmed)) {
+      setEmailErr(true);
+      setWaiting(false);
+      setSending(false);
+      document.getElementById('nl-email')?.focus();
+      return;
+    }
     postStarted.current = true;
     setSending(true);
     setNetworkErr(false);
     const prefs = frequencyToPrefs(frequency);
     const token = tokenRef.current;
-    const r = await nlSubscribe(email.trim(), token, source, prefs);
+    const r = await nlSubscribe(trimmed, token, source, prefs);
     tokenRef.current = '';
     setReset((n) => n + 1);
     setSending(false);
@@ -93,7 +110,7 @@ export default function SubscribeFold({ source, onClose }: Props) {
       setNetworkErr(true);
       return;
     }
-    setSubmittedEmail(email.trim());
+    setSubmittedEmail(trimmed);
     setSubmittedPrefs(prefs);
     setStep('done');
     requestAnimationFrame(() => {
@@ -120,7 +137,10 @@ export default function SubscribeFold({ source, onClose }: Props) {
     tokenRef.current = '';
     setBotFailed(true);
     setWaiting(false);
-    if (waiting) bumpRemount();
+    if (waiting) {
+      remountBudget.current = 1;
+      bumpRemount();
+    }
   }, [step, waiting, bumpRemount]);
 
   const onExpire = useCallback(() => {
@@ -146,9 +166,12 @@ export default function SubscribeFold({ source, onClose }: Props) {
     if (tokenRef.current) {
       void doPost();
     } else {
-      remountBudget.current = 1;
-      setReset((n) => n + 1);
       setWaiting(true);
+      if (botFailed) {
+        remountBudget.current = 1;
+        setReset((n) => n + 1);
+        setBotFailed(false);
+      }
     }
   };
 

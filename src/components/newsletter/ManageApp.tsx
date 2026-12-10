@@ -66,6 +66,7 @@ export default function ManageApp() {
   const deleteOpenTriggerRef = useRef<HTMLButtonElement | null>(null);
   const deleteKeepRef = useRef<HTMLButtonElement | null>(null);
   const deleteHeadingRef = useRef<HTMLParagraphElement | null>(null);
+  const prevDeleteOpenRef = useRef(false);
 
   useEffect(() => {
     if (view.k !== 'loading') return;
@@ -110,10 +111,12 @@ export default function ManageApp() {
   const deleteOpen = view.k === 'ready' ? view.deleteOpen : false;
   useEffect(() => {
     if (view.k !== 'ready') return;
+    const prev = prevDeleteOpenRef.current;
+    prevDeleteOpenRef.current = deleteOpen;
     if (deleteOpen) {
       (deleteHeadingRef.current ?? deleteKeepRef.current)?.focus();
-    } else if (deleteOpenTriggerRef.current) {
-      deleteOpenTriggerRef.current.focus();
+    } else if (prev && !deleteOpen) {
+      deleteOpenTriggerRef.current?.focus();
     }
   }, [view.k, deleteOpen]);
 

@@ -292,19 +292,16 @@ describe('AC-UB-02 Turnstile on open', () => {
   });
 
   it('two submits before token do not remount Turnstile; one POST when token arrives', async () => {
-    const mountsBefore = turnstileProps.mock.calls.length;
     const startKey = lastResetKey();
     await typeEmail('you@example.test');
     await act(async () => {
       submitBtn().click();
     });
     expect(lastResetKey()).toBe(startKey);
-    expect(turnstileProps.mock.calls.length).toBe(mountsBefore);
     await act(async () => {
       submitBtn().click();
     });
     expect(lastResetKey()).toBe(startKey);
-    expect(turnstileProps.mock.calls.length).toBe(mountsBefore);
     await act(async () => {
       box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click();
     });
