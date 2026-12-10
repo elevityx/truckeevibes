@@ -299,7 +299,7 @@ select pg_temp.t($$(select pg_temp.x('postgres', $s$insert into public.sources (
 select pg_temp.t($$(select pg_temp.x('postgres', $s$insert into public.sources (slug, name, homepage_url, allowed_hosts, family, class) values ('bars-ok-2', 'OK Curated', 'https://example.test/', array['example.test'], 'curated_dates', 'community')$s$) = 'OK')$$, 'AC-M1-140 family curated_dates is accepted');
 select pg_temp.eq($$(select count(distinct p.oid) from pg_proc p join pg_namespace n on n.oid = p.pronamespace, lateral aclexplode(p.proacl) a
     where n.nspname in ('public', 'private') and a.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated', 'service_role')) and a.privilege_type = 'EXECUTE')$$,
-  '69', 'AC-M1-140 the EXECUTE allowlist has 69 functions (A14 24 + W1 + K3 + Sources V2 + Autopilot M1 + Newsletter N1: 21 svc + 2 reads + admin_nl_stats + N3: 6 svc + Duplicate Guard: 2 admin RPCs + Takedown T3: 3 svc + Regular nights: list_regular_nights)');
+  '70', 'AC-M1-140 the EXECUTE allowlist has 70 functions (A14 24 + W1 + K3 + Sources V2 + Autopilot M1 + Newsletter N1: 21 svc + 2 reads + admin_nl_stats + N3: 6 svc + Duplicate Guard: 2 admin RPCs + Takedown T3: 3 svc + Regular nights: list_regular_nights + UI-B2: public_nl_latest_picks)');
 
 -- area boundaries ----------------------------------------------------------------------------------------------------------
 select pg_temp.eq($$private.area_for(39.2275377::double precision, -120.0046979::double precision)$$, 'incline_crystal_bay', 'AC-M1-140 the casino coordinates fall in incline_crystal_bay');

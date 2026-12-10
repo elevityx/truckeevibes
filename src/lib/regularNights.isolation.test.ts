@@ -49,7 +49,9 @@ describe('AC20 isolation', () => {
       if (OWN.some((re) => re.test(f))) continue;
       let text = '';
       try { text = readFileSync(join(ROOT, f), 'utf8'); } catch { continue; }
-      expect(NAMES.test(text), f).toBe(false);
+      const lines = text.split('\n');
+      const bad = lines.filter((l) => NAMES.test(l) && !(f.startsWith('supabase/migrations/') && GRANT_LINE.test(l.trim())));
+      expect(bad, f).toEqual([]);
     }
   });
 

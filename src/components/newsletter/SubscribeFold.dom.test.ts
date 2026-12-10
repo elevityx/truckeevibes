@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const subscribe = vi.fn();
 vi.mock('@/lib/data/newsletter', () => ({
   nlSubscribe: (...args: unknown[]) => subscribe(...args),
+  nlLatestPicks: vi.fn().mockResolvedValue(null),
 }));
 const turnstileProps = vi.fn();
 let tokenSeq = 0;

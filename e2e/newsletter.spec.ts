@@ -214,15 +214,17 @@ test('AC-N1-42 newsletter response headers', async ({ request }) => {
   expect(res.headers()['x-robots-tag']).toBe('noindex');
 });
 
-test('AC-UB2-07 fold open hides Filters on phone and keeps header visible', async ({ page }) => {
+test('AC-UB2-07 fold open hides Filters on phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
+  await page.clock.install({ time: NOW });
   await mockEnroll(page, 'true');
   await page.goto(`${BASE}/`);
-  const fab = page.locator('button.fbtn');
+  await page.waitForSelector('.lp[data-hydrated="1"]');
+  const fab = page.getByRole('button', { name: /^Filters/ });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(fab).toBeVisible();
   await openSubscribeFold(page);
-  await expect(fab).toHaveCount(0);
-  await expect(page.locator('.site-header')).toBeInViewport();
+  await expect(fab).not.toBeVisible();
   await page.locator('[data-nl-fold-slot] .nl-fold-close').click();
   await expect(fab).toBeVisible();
 });

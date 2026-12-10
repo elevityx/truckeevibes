@@ -9,7 +9,10 @@ set local check_function_bodies = off;
 
 create function pg_temp.ctx(p_ctx text) returns void language plpgsql as $$
 begin
-  if p_ctx in ('anon', 'service_role') then
+  if p_ctx = 'authenticated' then
+    perform set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'is_anonymous', false)::text, true);
+    perform set_config('role', 'authenticated', true);
+  elsif p_ctx in ('anon', 'service_role') then
     perform set_config('request.jwt.claims', jsonb_build_object('role', p_ctx)::text, true);
     perform set_config('role', p_ctx, true);
   end if;
@@ -65,6 +68,10 @@ begin
   if p_locked and p_picks is not null then
     insert into private.nl_lock_snapshots (issue_id, revision, picks, locked_at)
     values (v_id, 1, p_picks, '2026-12-01 12:00:00+00');
+  elsif not p_locked and p_picks is not null then
+    insert into private.nl_picks (issue_id, event_id, letter, rank, line, chosen_by, content_class, line_by, headline, score, reason)
+    select v_id, (sp.p ->> 'event_id')::uuid, sp.p ->> 'letter', 1, 'draft only', 'owner', 'editorial', 'owner', false, 1, 'test'
+      from jsonb_array_elements(p_picks) sp(p);
   end if;
   return v_id;
 end $$;
@@ -125,7 +132,15 @@ select is(jsonb_array_length(public.public_nl_latest_picks() -> 'picks'), 5, 'AC
 select is(
   (select jsonb_agg(k order by k) from jsonb_object_keys((public.public_nl_latest_picks() -> 'picks' -> 0)) k),
   '["all_day","ends_at","free","slug","starts_at","time_known","title","town","venue"]'::jsonb,
-  'AC-UB2-02 each pick has exactly the 10 public keys');
+  'AC-UB2-02 each pick has exactly the 9 public keys');
+select ok(
+  (select bool_and(cardinality(array(SELECT jsonb_object_keys(p))) = 9)
+     from jsonb_array_elements(public.public_nl_latest_picks() -> 'picks') p),
+  'AC-UB2-02 every pick object has exactly 9 keys');
+select is(
+  (select jsonb_agg(k order by k) from jsonb_object_keys(public.public_nl_latest_picks()) k),
+  '["period_end","period_start","picks"]'::jsonb,
+  'AC-UB2-02 response envelope has exactly period_start, period_end, picks');
 select is(
   (select jsonb_agg(p ->> 'slug') from jsonb_array_elements(public.public_nl_latest_picks() -> 'picks') p),
   (select jsonb_agg(e.slug order by sp.p ->> 'letter')
@@ -135,11 +150,26 @@ select is(
      join public.events e on e.id = (sp.p ->> 'event_id')::uuid
     where i.code = 'W-2026-12-07'),
   'AC-UB2-02 picks follow snapshot letter order');
+create temp table _ub2_before as select public.public_nl_latest_picks() as body;
 insert into private.nl_picks (issue_id, event_id, letter, rank, line, chosen_by, content_class, line_by, headline, score, reason)
 select i.id, pg_temp.ev(8), 'L', 8, 'Changed line text.', 'owner', 'editorial', 'owner', false, 1, 'test'
   from private.nl_issues i where i.code = 'W-2026-12-07';
-select is(jsonb_array_length(public.public_nl_latest_picks() -> 'picks'), 5, 'AC-UB2-02 editing nl_picks after lock does not change count');
+select is(public.public_nl_latest_picks(), (select body from _ub2_before),
+  'AC-UB2-02 editing nl_picks after lock does not change the response');
 
+delete from private.nl_issues;
+select pg_temp.seed_issue('W-2026-12-21', 'weekly', '2026-12-21', '2026-12-28', 'locked', null, true, false,
+  jsonb_build_array(pg_temp.pick_row(1,'C'), pg_temp.pick_row(2,'A'), pg_temp.pick_row(10,'B')));
+select is(
+  (select jsonb_agg(p ->> 'slug') from jsonb_array_elements(public.public_nl_latest_picks() -> 'picks') p),
+  (select jsonb_agg(slug order by letter) from (
+     select e.slug, sp.p ->> 'letter' as letter
+       from private.nl_lock_snapshots s
+       join private.nl_issues i on i.id = s.issue_id
+       cross join lateral jsonb_array_elements(s.picks) sp(p)
+       join public.events e on e.id = (sp.p ->> 'event_id')::uuid
+      where i.code = 'W-2026-12-21') x),
+  'AC-UB2-02 snapshot letters returned in letter order');
 delete from private.nl_issues;
 select pg_temp.seed_issue('W-2026-12-07', 'weekly', '2026-12-07', '2026-12-14', 'skipped', 'send_off', true, false,
   jsonb_build_array(pg_temp.pick_row(1,'A'), pg_temp.pick_row(2,'B'), pg_temp.pick_row(10,'C')));
@@ -158,15 +188,45 @@ select pg_temp.seed_issue('W-2026-11-30', 'weekly', '2026-11-30', '2026-12-07', 
   jsonb_build_array(pg_temp.pick_row(1,'A'), pg_temp.pick_row(2,'B'), pg_temp.pick_row(10,'C')));
 select pg_temp.eq('public.public_nl_latest_picks()', '<null>', 'AC-UB2-02 after week end (period_end not after today Pacific) → null');
 
+delete from private.nl_issues;
+select pg_temp.seed_issue('W-2026-12-07', 'weekly', '2026-12-07', '2026-12-14', 'locked', null, true, false,
+  jsonb_build_array(pg_temp.pick_row(1,'A'), pg_temp.pick_row(2,'B'), pg_temp.pick_row(10,'C')));
+select pg_temp.clock('2026-12-14 07:59:00+00');
+select ok(public.public_nl_latest_picks() is not null, 'AC-UB2-02 Pacific day before period_end still returns picks');
+select pg_temp.clock('2026-12-14 08:00:00+00');
+select pg_temp.eq('public.public_nl_latest_picks()', '<null>', 'AC-UB2-02 period_end equals today Pacific → null');
+select pg_temp.clock('2026-12-10 20:00:00+00');
+
+delete from private.nl_issues;
+select pg_temp.seed_issue('W-2026-12-14', 'weekly', '2026-12-14', '2026-12-21', 'locked', null, true, false,
+  jsonb_build_array(pg_temp.pick_row(1,'A'), pg_temp.pick_row(2,'B'), pg_temp.pick_row(10,'C')));
+select ok(public.public_nl_latest_picks() is not null, 'AC-UB2-02 locked_at set baseline');
+update private.nl_issues set locked_at = null where code = 'W-2026-12-14';
+select pg_temp.eq('public.public_nl_latest_picks()', '<null>', 'AC-UB2-02 locked_at null → null');
+
+insert into public.events (id, region_id, slug, title, normalized_title, summary, starts_at, time_known, start_day, venue_id, area,
+  status, published_at, featured, price_kind, series_id)
+select pg_temp.ev(20), r.id, 'nl-ev-000020', 'Unstamped show',
+  private.normalize_title('Unstamped show'),
+  'Nl fixture.', '2026-12-12 18:00:00+00', true, '2026-12-12',
+  'a1500000-0000-4000-8000-000000000010', 'truckee', 'published', null, false, 'paid', null
+  from public.regions r where r.slug = 'truckee'
+on conflict (id) do nothing;
+delete from private.nl_issues;
+select pg_temp.seed_issue('W-2026-12-14', 'weekly', '2026-12-14', '2026-12-21', 'locked', null, true, false,
+  jsonb_build_array(
+    pg_temp.pick_row(1,'A'), pg_temp.pick_row(2,'B'), pg_temp.pick_row(10,'C'), pg_temp.pick_row(20,'D')));
+select is(jsonb_array_length(public.public_nl_latest_picks() -> 'picks'), 3, 'AC-UB2-02 published_at null in snapshot is excluded');
+
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-UB2-03: hidden/cancelled/merged drop out; < 3 → null; no forbidden keys in JSON text
 -- ---------------------------------------------------------------------------------------------------------------------
-delete from private.nl_issues;
 delete from private.nl_issues;
 select pg_temp.seed_issue('W-2026-12-14', 'weekly', '2026-12-14', '2026-12-21', 'locked', null, true, false,
   jsonb_build_array(
     pg_temp.pick_row(1,'A'), pg_temp.pick_row(2,'B'), pg_temp.pick_row(10,'C'),
     pg_temp.pick_row(11,'D'), pg_temp.pick_row(12,'E')));
+select is(jsonb_array_length(public.public_nl_latest_picks() -> 'picks'), 5, 'AC-UB2-03 baseline five picks');
 update public.events set status = 'hidden' where id = pg_temp.ev(11);
 update public.events set status = 'cancelled' where id = pg_temp.ev(12);
 select is(jsonb_array_length(public.public_nl_latest_picks() -> 'picks'), 3, 'AC-UB2-03 hidden and cancelled drop out; three remain');
@@ -174,10 +234,15 @@ update public.events set status = 'hidden' where id = pg_temp.ev(10);
 select pg_temp.eq('public.public_nl_latest_picks()', '<null>', 'AC-UB2-03 fewer than 3 published picks → null');
 
 delete from private.nl_issues;
+update public.events set status = 'published', merged_into = null
+ where id in (pg_temp.ev(2), pg_temp.ev(10), pg_temp.ev(11), pg_temp.ev(12));
 select pg_temp.seed_issue('W-2026-12-21', 'weekly', '2026-12-21', '2026-12-28', 'locked', null, true, false,
-  jsonb_build_array(pg_temp.pick_row(1,'A'), pg_temp.pick_row(2,'B'), pg_temp.pick_row(10,'C')));
+  jsonb_build_array(
+    pg_temp.pick_row(1,'A'), pg_temp.pick_row(2,'B'), pg_temp.pick_row(10,'C'),
+    pg_temp.pick_row(11,'D'), pg_temp.pick_row(12,'E')));
+select is(jsonb_array_length(public.public_nl_latest_picks() -> 'picks'), 5, 'AC-UB2-03 baseline five picks before merge');
 update public.events set merged_into = pg_temp.ev(1) where id = pg_temp.ev(2);
-select pg_temp.eq('public.public_nl_latest_picks()', '<null>', 'AC-UB2-03 merged contributor dropped → null');
+select is(jsonb_array_length(public.public_nl_latest_picks() -> 'picks'), 4, 'AC-UB2-03 merged contributor dropped');
 
 delete from private.nl_issues;
 update public.events set merged_into = null, status = 'published', published_at = '2026-12-01 12:00:00+00'

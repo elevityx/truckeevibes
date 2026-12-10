@@ -39,7 +39,7 @@ describe('AC-UB2-07 fold open layout nits', () => {
   it('checked frequency pill separates the check from the label', () => {
     const css = read('./newsletter.css');
     expect(css).toContain('gap:.35em');
-    expect(css).toContain('margin-right:.35em');
+    expect(css).not.toMatch(/nl-freq-pill::before\{[^}]*margin-right/);
   });
 });
 

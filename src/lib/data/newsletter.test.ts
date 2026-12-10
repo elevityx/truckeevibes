@@ -178,6 +178,41 @@ describe('nlLatestPicks (§16.22 AC-UB2-06)', () => {
     await Promise.all([nlLatestPicks(), nlLatestPicks()]);
     expect(rpc).toHaveBeenCalledTimes(1);
   });
+
+  it('returns null when period dates are not real calendar days', async () => {
+    rpc.mockResolvedValue({ data: { ...good, period_end: '2026-02-30' }, error: null });
+    await expect(nlLatestPicks()).resolves.toBeNull();
+  });
+
+  it('returns null when period_end is not after period_start', async () => {
+    rpc.mockResolvedValue({ data: { ...good, period_end: good.period_start }, error: null });
+    await expect(nlLatestPicks()).resolves.toBeNull();
+  });
+
+  it('drops picks with invalid timestamps and returns null below three valid', async () => {
+    rpc.mockResolvedValue({
+      data: {
+        ...good,
+        picks: [
+          good.picks[0],
+          { ...good.picks[1], starts_at: 'not-a-date' },
+          { ...good.picks[2], ends_at: 'also-bad' },
+        ],
+      },
+      error: null,
+    });
+    await expect(nlLatestPicks()).resolves.toBeNull();
+  });
+
+  it('rejects picks missing required boolean fields', async () => {
+    const broken = { ...(good.picks[0] as Record<string, unknown>) };
+    delete broken.free;
+    rpc.mockResolvedValue({
+      data: { ...good, picks: [broken, good.picks[1], good.picks[2]] },
+      error: null,
+    });
+    await expect(nlLatestPicks()).resolves.toBeNull();
+  });
 });
 
 describe('nlSubscribe (§16.21 AC-UB-03)', () => {
