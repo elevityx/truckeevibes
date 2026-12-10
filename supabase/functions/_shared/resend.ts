@@ -2,6 +2,8 @@
 // (weekly:<Pacific date> or heartbeat:<UTC date>), so a retry after a crash between "Resend accepted" and the response is
 // deduplicated by Resend (24 h). Errors become short codes; provider text is dropped. An outcome where Resend MAY have
 // accepted the email (timeout, network error, 5xx) is `ambiguous`.
+import { logProviderError, providerErrorOf } from './resendError.ts';
+
 export interface OutgoingEmail {
   from: string;
   to: string;
@@ -53,9 +55,10 @@ export async function sendEmail(
       await sleep(wait * 1000);
       continue; // same idempotency key
     }
-    await res.body?.cancel();
-    if (res.status >= 500) return { ok: false, code: `http_${res.status}`, ambiguous: true };
-    return { ok: false, code: `http_${res.status}` };
+    const pe = await providerErrorOf(res);
+    logProviderError(res.status, pe.name, pe.message);
+    if (res.status >= 500) return { ok: false, code: pe.code, ambiguous: true };
+    return { ok: false, code: pe.code };
   }
   return { ok: false, code: 'http_429' };
 }

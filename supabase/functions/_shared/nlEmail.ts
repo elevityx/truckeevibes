@@ -35,6 +35,12 @@ export function renderAlready(i: { prefsToken: string; unsubToken: string; site:
   return { subject, html, text, headers: {} };
 }
 
+/** Resend tag values allow only ASCII letters, digits, `_` and `-`: the database ref `ob:<uuid>` / `nl:<uuid>` is tagged
+ *  `ob_<uuid>` / `nl_<uuid>` (the Idempotency-Key keeps the colon form). `validNlRef` maps it back for webhooks. */
+export function nlRefTag(nlRef: string): string {
+  return nlRef.replace(/^(ob|nl):/, '$1_');
+}
+
 export function buildNlEmail(
   rendered: Rendered,
   to: string,
@@ -44,7 +50,7 @@ export function buildNlEmail(
 ): import('./nlSend.ts').NlEmail {
   return {
     from, to, reply_to: replyTo, subject: rendered.subject, html: rendered.html, text: rendered.text,
-    headers: rendered.headers, tags: [{ name: 'nl_ref', value: nlRef }],
+    headers: rendered.headers, tags: [{ name: 'nl_ref', value: nlRefTag(nlRef) }],
   };
 }
 // ---- N3 issue templates and the content gate (Spec §6.4, §7.4, §7.5) -------------------------------------------------

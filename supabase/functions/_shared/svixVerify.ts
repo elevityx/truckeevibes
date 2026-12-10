@@ -53,7 +53,9 @@ export async function verifySvix(
 
 export function validNlRef(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  return /^(ob|nl):[0-9a-f-]{36}$/.test(raw) ? raw : null;
+  // Tag form `ob_<uuid>` (Resend-valid, current) or the old `ob:<uuid>`; always returned as the database ref `ob:<uuid>`.
+  const m = /^(ob|nl)[:_]([0-9a-f-]{36})$/.exec(raw);
+  return m ? `${m[1]}:${m[2]}` : null;
 }
 /** A takedown note's `td_ref` tag value: a lower-case uuid string, nothing else. */
 export function validTdRef(raw: unknown): string | null {

@@ -1,4 +1,5 @@
 // Newsletter Resend delivery: one attempt, exact payload bytes (Spec §4.1, §6.4).
+import { logProviderError, providerErrorOf } from './resendError.ts';
 
 export interface NlEmail {
   from: string; to: string; reply_to: string; subject: string; html: string; text: string;
@@ -52,11 +53,13 @@ export async function sendOnce(
     } catch { /* ignore */ }
     return { ok: true, id };
   }
-  try { await res.body?.cancel(); } catch { /* locked */ }
   if (res.status === 429) {
+    try { await res.body?.cancel(); } catch { /* locked */ }
     const ra = Math.min(Math.max(Number(res.headers.get('retry-after')) || 2, 2), 60);
     return { ok: false, kind: 'rate_limited', code: 'http_429', retryAfterS: ra };
   }
-  if (res.status >= 500) return { ok: false, kind: 'ambiguous', code: `http_${res.status}` };
-  return { ok: false, kind: 'definite', code: `http_${res.status}` };
+  const pe = await providerErrorOf(res);
+  logProviderError(res.status, pe.name, pe.message);
+  if (res.status >= 500) return { ok: false, kind: 'ambiguous', code: pe.code };
+  return { ok: false, kind: 'definite', code: pe.code };
 }
