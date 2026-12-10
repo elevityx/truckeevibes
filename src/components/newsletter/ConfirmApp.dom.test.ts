@@ -8,18 +8,25 @@ const peek = vi.fn();
 const confirm = vi.fn();
 const nextSends = vi.fn();
 const latestPicks = vi.fn();
-vi.mock('@/lib/data/newsletter', () => ({
-  nlManagePeek: (...a: unknown[]) => peek(...a),
-  nlManageConfirm: (...a: unknown[]) => confirm(...a),
-  nlNextSends: (...a: unknown[]) => nextSends(...a),
-  nlLatestPicks: (...a: unknown[]) => latestPicks(...a),
-}));
+vi.mock('@/lib/data/newsletter', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/data/newsletter')>();
+  return {
+    ...actual,
+    nlManagePeek: (...a: unknown[]) => peek(...a),
+    nlManageConfirm: (...a: unknown[]) => confirm(...a),
+    nlNextSends: (...a: unknown[]) => nextSends(...a),
+    nlLatestPicks: (...a: unknown[]) => latestPicks(...a),
+  };
+});
+latestPicks.mockResolvedValue(null);
 vi.mock('@/components/newsletter/parts', async () => {
   const actual = await vi.importActual<typeof import('@/components/newsletter/parts')>('@/components/newsletter/parts');
   return { ...actual, NewsletterShell: ({ children }: { children: React.ReactNode }) => createElement('div', null, children) };
 });
 vi.mock('next/link', () => ({ default: (p: { href: string; children?: unknown }) => createElement('a', { href: p.href }, p.children as never) }));
 
+import { resetNlLatestPicksCache } from '@/lib/data/newsletter';
+import * as picksHook from './useLatestPicks';
 import ConfirmApp from './ConfirmApp';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -47,6 +54,7 @@ afterEach(async () => {
   peek.mockReset();
   confirm.mockReset();
   latestPicks.mockReset();
+  resetNlLatestPicksCache();
 });
 
 describe('AC-N1-44 Confirm page', () => {
@@ -91,6 +99,7 @@ describe('AC-N1-44 Confirm page', () => {
     peek.mockResolvedValue({ ok: true, kind: 'challenge', masked: 'a•••@example.test', intent: { weekly: true, monthly: false } });
     confirm.mockResolvedValue({ ok: true, prefsToken: 'prefs-tok' });
     nextSends.mockResolvedValue({ weekly: null, monthly: null });
+    latestPicks.mockResolvedValue(null);
     box = document.createElement('div');
     document.body.appendChild(box);
     root = createRoot(box);
@@ -110,7 +119,8 @@ describe('AC-N1-44 Confirm page', () => {
   });
 
   it('AC-UB2-06 done view shows two live picks with From this week email when nlLatestPicks returns data', async () => {
-    latestPicks.mockResolvedValue({
+    resetNlLatestPicksCache();
+    const live = {
       periodStart: '2026-12-07',
       periodEnd: '2026-12-14',
       picks: [
@@ -148,7 +158,8 @@ describe('AC-N1-44 Confirm page', () => {
           free: false,
         },
       ],
-    });
+    };
+    vi.spyOn(picksHook, 'useLatestPicks').mockReturnValue(live);
     await mount();
     await act(async () => {
       box.querySelector<HTMLButtonElement>('.btn.primary')!.click();
@@ -158,6 +169,7 @@ describe('AC-N1-44 Confirm page', () => {
     });
     expect(box.textContent).toContain('From this week');
     expect(box.querySelectorAll('.nl-confirmed-picks .nl-pick')).toHaveLength(2);
+    vi.mocked(picksHook.useLatestPicks).mockRestore();
   });
 
   it('links to plain /newsletter/manage/ without a token in the URL', async () => {

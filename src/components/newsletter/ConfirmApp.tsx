@@ -11,9 +11,10 @@ import {
   nlNextSends,
   type NlEmailPrefs,
 } from '@/lib/data/newsletter';
-import { NewsletterShell, PrivacyFine, SamplePickRows, UnsubscribeFine, prefsSummaryLabel } from './parts';
+import { NewsletterShell, LivePickRows, PrivacyFine, SamplePickRows, UnsubscribeFine, prefsSummaryLabel } from './parts';
 import { formatFirstSend } from './formatSends';
 import { SAMPLE_PICKS } from './samplePicks';
+import { useLatestPicks } from './useLatestPicks';
 import './newsletter.css';
 
 type View =
@@ -46,6 +47,7 @@ function chipParts(iso: string): { mon: string; day: string } | null {
 
 export default function ConfirmApp() {
   const [view, setView] = useState<View>(initialView);
+  const livePicks = useLatestPicks();
 
   useEffect(() => {
     if (view.k !== 'loading') return;
@@ -149,8 +151,17 @@ export default function ConfirmApp() {
           </Link>
         </div>
         <div className="nl-confirmed-picks">
-          <p className="eyebrow">From a recent email</p>
-          <SamplePickRows picks={SAMPLE_PICKS.slice(0, 2)} />
+          {livePicks ? (
+            <>
+              <p className="eyebrow">From this week&apos;s email</p>
+              <LivePickRows picks={livePicks.picks.slice(0, 2)} linkTitles />
+            </>
+          ) : (
+            <>
+              <p className="eyebrow">From a recent email</p>
+              <SamplePickRows picks={SAMPLE_PICKS.slice(0, 2)} />
+            </>
+          )}
         </div>
         <UnsubscribeFine />
       </NewsletterShell>

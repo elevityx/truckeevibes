@@ -6,6 +6,26 @@ export type NlEmailPrefs = { weekly: boolean; monthly: boolean };
 
 export type NlNextSends = { weekly: string | null; monthly: string | null };
 
+export type NlLatestPick = {
+  slug: string;
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+  allDay: boolean;
+  timeKnown: boolean;
+  venue: string | null;
+  town: string | null;
+  free: boolean;
+};
+
+export type NlLatestPicks = {
+  periodStart: string;
+  periodEnd: string;
+  picks: NlLatestPick[];
+};
+
+const SLUG_RE = /^[a-z0-9-]{3,60}-[a-z0-9]{6}$/;
+
 type Intent = { weekly: boolean; monthly: boolean };
 
 export type NlPeekResult =
@@ -104,6 +124,64 @@ async function loadEnrollOpen(): Promise<boolean> {
 export async function nlEnrollOpen(): Promise<boolean> {
   if (!enrollOpenOnce) enrollOpenOnce = loadEnrollOpen();
   return enrollOpenOnce;
+}
+
+let latestPicksOnce: Promise<NlLatestPicks | null> | null = null;
+
+/** Test-only: clears the per-page-load latest-picks cache. */
+export function resetNlLatestPicksCache(): void {
+  latestPicksOnce = null;
+}
+
+function parseLatestPick(raw: unknown): NlLatestPick | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const slug = typeof o.slug === 'string' ? o.slug : '';
+  const title = typeof o.title === 'string' ? o.title : '';
+  const startsAt = typeof o.starts_at === 'string' ? o.starts_at : '';
+  if (!SLUG_RE.test(slug) || !title || !startsAt) return null;
+  return {
+    slug,
+    title,
+    startsAt,
+    endsAt: typeof o.ends_at === 'string' ? o.ends_at : null,
+    allDay: o.all_day === true,
+    timeKnown: o.time_known !== false,
+    venue: typeof o.venue === 'string' ? o.venue : null,
+    town: typeof o.town === 'string' ? o.town : null,
+    free: o.free === true,
+  };
+}
+
+function parseLatestPicks(data: unknown): NlLatestPicks | null {
+  if (data == null) return null;
+  if (typeof data !== 'object') return null;
+  const o = data as Record<string, unknown>;
+  const periodStart = typeof o.period_start === 'string' ? o.period_start : '';
+  const periodEnd = typeof o.period_end === 'string' ? o.period_end : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(periodStart) || !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd)) return null;
+  const picks = Array.isArray(o.picks)
+    ? o.picks.map(parseLatestPick).filter((p): p is NlLatestPick => p != null)
+    : [];
+  if (picks.length < 3) return null;
+  return { periodStart, periodEnd, picks };
+}
+
+async function loadLatestPicks(): Promise<NlLatestPicks | null> {
+  if (!supabaseConfigured()) return null;
+  try {
+    const { data, error } = await getSupabase().rpc('public_nl_latest_picks');
+    if (error) throw error;
+    return parseLatestPicks(data);
+  } catch {
+    return null;
+  }
+}
+
+/** Latest locked weekly picks for the signup card (null when unavailable or invalid). */
+export async function nlLatestPicks(): Promise<NlLatestPicks | null> {
+  if (!latestPicksOnce) latestPicksOnce = loadLatestPicks();
+  return latestPicksOnce;
 }
 
 /** Next ordinary weekly and monthly send instants (N1: both often null). */

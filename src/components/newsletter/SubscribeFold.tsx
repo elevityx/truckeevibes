@@ -5,9 +5,11 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Turnstile from '@/components/ui/Turnstile';
 import type { NlEmailPrefs, NlSource } from '@/lib/data/newsletter';
 import { nlSubscribe } from '@/lib/data/newsletter';
+import { nlPicksHeadline } from '@/lib/newsletter/livePicksFormat';
 import FrequencyChoice, { frequencyToPrefs, type NlFrequency } from './FrequencyChoice';
-import { CheckGlyph, SamplePickRows } from './parts';
+import { CheckGlyph, LivePickRows, LivePicksPeriodMeta, SamplePickRows } from './parts';
 import { SAMPLE_PICKS } from './samplePicks';
+import { useLatestPicks } from './useLatestPicks';
 import './newsletter.css';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -49,6 +51,7 @@ export default function SubscribeFold({ source, onClose, openPulse }: Props) {
   const [narrow, setNarrow] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
   );
+  const livePicks = useLatestPicks();
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 1023px)');
@@ -60,7 +63,13 @@ export default function SubscribeFold({ source, onClose, openPulse }: Props) {
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    barRef.current?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    const header = document.querySelector('.site-header');
+    const bar = barRef.current;
+    if (bar) {
+      const headerH = header instanceof HTMLElement ? header.offsetHeight : 0;
+      const top = bar.getBoundingClientRect().top + window.scrollY - headerH;
+      window.scrollTo({ top: Math.max(0, top), behavior: reduced ? 'auto' : 'smooth' });
+    }
     const id = requestAnimationFrame(() => {
       headingRef.current?.focus();
     });
@@ -181,8 +190,11 @@ export default function SubscribeFold({ source, onClose, openPulse }: Props) {
 
   const formFieldsDisabled = sending;
 
-  const previewPicks =
-    step === 'done' ? SAMPLE_PICKS.slice(3, 6) : SAMPLE_PICKS.slice(0, narrow ? 1 : 3);
+  const useLive = livePicks != null;
+  const liveFormCount = narrow ? 1 : 3;
+  const liveDoneSlice = livePicks && livePicks.picks.length >= 6 ? livePicks.picks.slice(3, 6) : null;
+  const sampleFormPicks = SAMPLE_PICKS.slice(0, narrow ? 1 : 3);
+  const sampleDonePicks = SAMPLE_PICKS.slice(3, 6);
 
   return (
     <div className="nl-fold" ref={foldRef}>
@@ -317,24 +329,48 @@ export default function SubscribeFold({ source, onClose, openPulse }: Props) {
             </div>
           )}
         </div>
-        <aside className="nl-fold-sample" aria-label="Sample email">
+        <aside className="nl-fold-sample" aria-label="Sample email" aria-live="off">
           {step === 'form' ? (
+            useLive ? (
+              <>
+                <p className="eyebrow">A taste of the email</p>
+                <h3>{nlPicksHeadline(livePicks.periodStart)}</h3>
+                <LivePicksPeriodMeta periodStart={livePicks.periodStart} periodEnd={livePicks.periodEnd} />
+                <LivePickRows picks={livePicks.picks.slice(0, liveFormCount)} linkTitles />
+                <p className="preview-foot">
+                  Three of this week&apos;s {livePicks.picks.length} picks.{' '}
+                  <Link href="/newsletter/sample/">See the whole sample email</Link>
+                </p>
+                <p className="preview-foot mobile-teaser">From this week&apos;s email</p>
+              </>
+            ) : (
+              <>
+                <p className="eyebrow">A taste of the email</p>
+                <h3>A recent week, around here.</h3>
+                <p className="meta preview-range">Mon Dec 7 – Sun Dec 13 · Truckee &amp; North Lake Tahoe</p>
+                <SamplePickRows picks={sampleFormPicks} />
+                <p className="preview-foot">
+                  Three of that week&apos;s seven picks. <Link href="/newsletter/sample/">See the whole sample email</Link>
+                </p>
+                <p className="preview-foot mobile-teaser">From a recent email</p>
+              </>
+            )
+          ) : liveDoneSlice && livePicks ? (
             <>
-              <p className="eyebrow">A taste of the email</p>
-              <h3>A recent week, around here.</h3>
-              <p className="meta preview-range">Mon Dec 7 – Sun Dec 13 · Truckee &amp; North Lake Tahoe</p>
-              <SamplePickRows picks={previewPicks} />
+              <p className="eyebrow">More from that week</p>
+              <h3>A good reason to get out.</h3>
+              <LivePicksPeriodMeta periodStart={livePicks.periodStart} periodEnd={livePicks.periodEnd} />
+              <LivePickRows picks={liveDoneSlice} linkTitles />
               <p className="preview-foot">
-                Three of that week&apos;s seven picks. <Link href="/newsletter/sample/">See the whole sample email</Link>
+                Your weekly email arrives <strong>Sunday at 6 pm</strong>, with 5–7 picks for the week ahead.
               </p>
-              <p className="preview-foot mobile-teaser">From a recent email</p>
             </>
           ) : (
             <>
               <p className="eyebrow">More from that week</p>
               <h3>A good reason to get out.</h3>
               <p className="meta preview-range">Mon Dec 7 – Sun Dec 13 · All times Pacific</p>
-              <SamplePickRows picks={previewPicks} />
+              <SamplePickRows picks={sampleDonePicks} />
               <p className="preview-foot">
                 Your weekly email arrives <strong>Sunday at 6 pm</strong>, with 5–7 picks for the week ahead.
               </p>

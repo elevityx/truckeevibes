@@ -61,9 +61,9 @@
 .nl-freq{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:var(--ground)}
 .nl-freq label{position:relative;display:flex;min-width:0}
 .nl-freq input{position:absolute;opacity:0;width:1px;height:1px}
-.nl-freq-pill{width:100%;min-height:44px;display:flex;align-items:center;justify-content:center;border:1.5px solid transparent;border-radius:var(--radius-pill);font-size:var(--fs-control);font-weight:700}
+.nl-freq-pill{width:100%;min-height:44px;display:flex;align-items:center;justify-content:center;gap:.35em;border:1.5px solid transparent;border-radius:var(--radius-pill);font-size:var(--fs-control);font-weight:700}
 .nl-freq input:checked+.nl-freq-pill{background:var(--wash);border-color:var(--river);color:var(--river)}
-.nl-freq input:checked+.nl-freq-pill::before{content:"✓ ";font-size:var(--fs-control)}
+.nl-freq input:checked+.nl-freq-pill::before{content:"✓";font-size:var(--fs-control);margin-right:.35em}
 .nl-freq input:focus-visible+.nl-freq-pill{outline:3px solid var(--river);outline-offset:2px}
 .nl-freq-schedule{margin-top:var(--space-3);font-size:var(--fs-small);line-height:var(--lh-small);color:var(--ink-muted)}
 .nl-freq-schedule p+p{margin-top:var(--space-1)}

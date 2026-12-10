@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import type { NlEmailPrefs } from '@/lib/data/newsletter';
+import type { NlEmailPrefs, NlLatestPick } from '@/lib/data/newsletter';
+import { nlPeriodRangeLabel, nlPickWhenCaps, nlPickWhere } from '@/lib/newsletter/livePicksFormat';
 import type { SamplePick } from './samplePicks';
 import './newsletter.css';
 
@@ -51,6 +52,33 @@ export function SamplePickRows({ picks }: { picks: SamplePick[] }) {
       ))}
     </div>
   );
+}
+
+export function LivePickRows({ picks, linkTitles = false }: { picks: NlLatestPick[]; linkTitles?: boolean }) {
+  return (
+    <div className="nl-pick-list">
+      {picks.map((p) => (
+        <section className="nl-pick" key={p.slug}>
+          <p className="nl-pick-when">{nlPickWhenCaps(p)}</p>
+          <h4 className="nl-pick-title">
+            {linkTitles ? (
+              <Link href={`/?e=${encodeURIComponent(p.slug)}`} prefetch={false}>
+                {p.title}
+              </Link>
+            ) : (
+              p.title
+            )}
+            {p.free ? <span className="nl-pick-free">Free</span> : null}
+          </h4>
+          <p className="nl-pick-where">{nlPickWhere(p)}</p>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function LivePicksPeriodMeta({ periodStart, periodEnd }: { periodStart: string; periodEnd: string }) {
+  return <p className="meta preview-range">{nlPeriodRangeLabel(periodStart, periodEnd)}</p>;
 }
 
 /** The page body only; the server page.tsx renders the Header and Footer around it (R1a: the shell is server-only). */

@@ -131,6 +131,9 @@ describe('AC-UB2-06 live picks in signup card', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-10T20:00:00Z'));
     await mount();
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(box.textContent).toContain("This week's picks.");
     expect(box.textContent).not.toContain('A recent week, around here.');
     const links = [...box.querySelectorAll('.nl-fold-sample a[href^="/?e="]')];
@@ -139,19 +142,5 @@ describe('AC-UB2-06 live picks in signup card', () => {
     const freeMarks = box.querySelectorAll('.nl-pick-free');
     expect(freeMarks.length).toBe(2);
     vi.useRealTimers();
-  });
-});
-
-describe('AC-UB2-07 frequency pill spacing', () => {
-  beforeEach(async () => {
-    latestPicks.mockResolvedValue(null);
-    await mount();
-  });
-
-  it('checked Both pill has gap between check and label', () => {
-    const pill = box.querySelector<HTMLElement>('.nl-freq input:checked + .nl-freq-pill');
-    expect(pill).not.toBeNull();
-    const gap = pill ? parseFloat(getComputedStyle(pill).columnGap || getComputedStyle(pill).gap || '0') : 0;
-    expect(gap > 0 || (pill?.textContent?.includes('Both') && /\s/.test(pill.innerText))).toBe(true);
   });
 });

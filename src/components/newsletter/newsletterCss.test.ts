@@ -35,6 +35,12 @@ describe('AC-UB2-07 fold open layout nits', () => {
     const list = read('../list/list.css');
     expect(list).toMatch(/body\.nl-fold-open[^}]*\.fbtn/);
   });
+
+  it('checked frequency pill separates the check from the label', () => {
+    const css = read('./newsletter.css');
+    expect(css).toContain('gap:.35em');
+    expect(css).toContain('margin-right:.35em');
+  });
 });
 
 describe('AC-UB-07 newsletter static guards', () => {
