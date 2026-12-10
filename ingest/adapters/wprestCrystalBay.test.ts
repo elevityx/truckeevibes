@@ -15,7 +15,7 @@ const T = (html: string) => cbcText(html);
 describe('identity', () => {
   it('is the wprest_crystalbay family', () => {
     expect(adapter.family).toBe('wprest_crystalbay');
-    expect(adapter.version).toBe('wprest_crystalbay.2');
+    expect(adapter.version).toBe('wprest_crystalbay.3');
   });
 });
 
@@ -157,13 +157,13 @@ describe('AC-M1-136 config and fail closed', () => {
     const a = await setup({ status: 503, body: 'down' }).run();
     expect(a).toMatchObject({ status: 'http_error', httpStatus: 503, items: [] });
     const b = await setup({ body: '{}' }).run();
-    expect(b).toMatchObject({ status: 'parse_error', errorCode: 'layout_changed', items: [] });
+    expect(b).toMatchObject({ status: 'parse_error', errorCode: 'layout_changed', errorDetail: 'response_not_array', httpStatus: 200, items: [] });
     const c = await setup({ body: JSON.stringify([...entries(), { ...entry(2000, GOOD), link: 'https://evil.example/x/' }]) }).run();
-    expect(c).toMatchObject({ status: 'parse_error', errorCode: 'layout_changed', items: [] });
+    expect(c).toMatchObject({ status: 'parse_error', errorCode: 'layout_changed', errorDetail: 'invalid_entry_link', httpStatus: 200, items: [] });
     const d = await setup({ body: JSON.stringify([{ ...entry(2001, GOOD), id: 'x' }]) }).run();
-    expect(d).toMatchObject({ status: 'parse_error', errorCode: 'layout_changed', items: [] });
+    expect(d).toMatchObject({ status: 'parse_error', errorCode: 'layout_changed', errorDetail: 'invalid_entry_id', httpStatus: 200, items: [] });
     const e = await setup({ body: 'not json' }).run();
-    expect(e).toMatchObject({ status: 'parse_error', errorCode: 'layout_changed', items: [] });
+    expect(e).toMatchObject({ status: 'parse_error', errorCode: 'layout_changed', errorDetail: 'response_not_json', httpStatus: 200, items: [] });
   });
   it('rejects an oversized response and retains observations from a capped first page', async () => {
     const many = Array.from({ length: 101 }, (_, i) => entry(3000 + i, GOOD));
@@ -178,6 +178,24 @@ describe('AC-M1-136 config and fail closed', () => {
         coveredFrom: '2026-10-19', coveredUntil: '2026-10-19', filteredBy: { [reason]: 1 } });
       expect(r.items.map(i => i.externalKey)).toEqual(['cbc:1']);
     });
+  it('uses a matching organizer card to confirm a labeled show date alongside an album-release date', async () => {
+    const bio = '<p>Their sophomore album, “Sample Tracks,” arrives on July 18.</p>';
+    const content = bio + GOOD;
+    const card = (date: string) => '<article class="ae-post-item"><h3 class="elementor-heading-title">'
+      + '<a href="/event/e1/">' + date + '</a></h3></article>';
+    const read = (list: string, html = content) => setup({ list, body: JSON.stringify([entry(1, html)]) }).run();
+    const recovered = await read(card('Oct 23'));
+    expect(recovered.items.map(i => [i.externalKey, i.startsAt])).toEqual([['cbc:1', '2026-10-24T03:00:00Z']]);
+    for (const r of [
+      await read(card('Oct 24')), await read(''), await read(card('Oct 23') + card('Oct 24')),
+      await read(card('Oct 23'), content + '<p>Next show October 24.</p>'),
+      await read(card('Oct 23'), content.replace('Fri.', 'Sat.')),
+      await read(card('Oct 23'), content.replace('Show: 8PM', '8PM')),
+    ]) {
+      expect(r.items).toHaveLength(0);
+      expect(r.errorCode).toBe('partial_calendar');
+    }
+  });
   it('certifies the near-term range when only an out-of-window show lacks a time', async () => {
     const r = await setup({ body: JSON.stringify([entry(1, GOOD), entry(2, '<p>September 18, 2026</p>')]) }).run();
     expect(r.coveredUntil).toBe('2027-01-17');
@@ -197,7 +215,7 @@ describe('AC-M1-136 config and fail closed', () => {
   it('a partial layout miss (missing content) never yields a partial batch', async () => {
     const bad = { id: 9, link: 'https://www.crystalbaycasino.com/event/x/', title: { rendered: 'x' } };
     const r = await setup({ body: JSON.stringify([entry(1, GOOD), bad]) }).run();
-    expect(r).toMatchObject({ status: 'parse_error', errorCode: 'layout_changed', items: [] });
+    expect(r).toMatchObject({ status: 'parse_error', errorCode: 'layout_changed', errorDetail: 'missing_entry_fields', items: [] });
   });
 });
 

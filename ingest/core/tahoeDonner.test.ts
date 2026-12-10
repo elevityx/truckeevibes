@@ -84,6 +84,19 @@ describe('AC-M1-126 parseTdTime', () => {
     expect(t.start).toBe(start);
     expect(t.end).toBe(end);
   });
+  it('uses the ski lift opening for Downhill Ski Resort Opening Day, separately from rental hours', () => {
+    const schedule = 'Tickets and rentals open at 7:45AM; lifts open at 8:15AM';
+    expect(parseTdTime(schedule, 'Downhill Ski Resort Opening Day')).toEqual({ start: '08:15' });
+    expect(parseTdTime(schedule, 'Ski with Santa')).toBeUndefined();
+  });
+  it.each([
+    'Tickets and rentals open at 7:45AM; lifts open when ready',
+    'Tickets and rentals open at 7:45AM; lifts open at 13:15AM',
+    'Tickets and rentals open at 9:45AM; lifts open at 8:15AM',
+    'Tickets and rentals open at 7:45AM; lifts open at 8:15AM if conditions allow',
+  ])('keeps unverified ski opening schedules untimed: %s', schedule => {
+    expect(parseTdTime(schedule, 'Downhill Ski Resort Opening Day')).toBeUndefined();
+  });
   it('an end that is not after the start is dropped', () => expect(parseTdTime('8PM-8PM')).toEqual({ start: '20:00' }));
   it.each(['Evening', '', '13PM', '0PM', `${'a'.repeat(70)} at 5PM`, '5:75PM'])('no_time: %s', (s) => expect(parseTdTime(s)).toBeUndefined());
 });

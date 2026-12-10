@@ -26,6 +26,21 @@ describe('AC-B3B-05 Webflow asc.html', () => {
       errorCode: 'partial_calendar', coveredFrom: '2026-11-30', coveredUntil: '2026-11-30',
     });
   });
+  it('counts race cards independently of nested category chips and the separate program directory', () => {
+    const card = '<div class="w-dyn-item"><div data-rc="item"><div data-rc="name">Sample Sprint</div>'
+      + '<div data-rc="date">December 20, 2026</div><div class="w-dyn-list"><div class="w-dyn-items">'
+      + '<div class="w-dyn-item"><div data-rc="cat-multi">Nordic</div></div></div></div></div></div>';
+    const directory = '<div class="at-event_collection w-dyn-list"><div class="at-event_grid w-dyn-items">'
+      + '<div class="at-event_holder w-dyn-item"><a class="at-event-card" href="https://example.org/">Race circuit</a></div></div></div>';
+    const read = (extra: string) => parseWebflowList('<section class="race-calendar_wrap"><div class="w-dyn-list">'
+      + '<div class="w-dyn-items">' + card + extra + '</div></div></section>' + directory, cfg, new Date(NOW));
+    const complete = read('');
+    expect(complete.items.map(i => i.title)).toEqual(['Sample Sprint']);
+    expect(complete.inventoryComplete).toBe(true);
+    expect(read('<div class="w-dyn-item"><div>Unrecognized race</div></div>')).toMatchObject({
+      errorCode: 'partial_calendar', errorDetail: 'layout_changed', coveredUntil: '2026-11-30',
+    });
+  });
   it('parses all-day items with keys, links and coded drops', () => {
     const r = run('asc.html');
     expect(r.status).toBe('ok');
@@ -88,9 +103,9 @@ describe('AC-B3B-06 contact guard (Webflow)', () => {
 });
 
 describe('identity', () => {
-  it('is html_webflow.1', () => {
+  it('is html_webflow.2', () => {
     expect(adapter.family).toBe('html_webflow');
-    expect(adapter.version).toBe('html_webflow.1');
+    expect(adapter.version).toBe('html_webflow.2');
   });
 });
 describe('Amendment R4 (Bugbot on #86): page link in either attribute order', () => {

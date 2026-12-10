@@ -8,7 +8,7 @@ import * as cheerio from 'cheerio';
 import { decodeEntities, plainText, toUtcFromLocal } from '../core/normalize';
 
 const API_URL = 'https://www.crystalbaycasino.com/wp-json/wp/v2/event?per_page=100';
-/** Spec_21Plus_Coverage: the casino's events list page. Read only for each card's age label (the `fa-id-card` post-info item). */
+/** Spec_21Plus_Coverage: the casino's events list page. Read for the card’s age label and to corroborate a dated show schedule. */
 export const LIST_URL = 'https://www.crystalbaycasino.com/entertainment/events/';
 const LINK = /^https:\/\/www\.crystalbaycasino\.com\/[a-z0-9/-]{1,120}\/$/;
 const MAX_BODY = 1_048_576;
@@ -24,7 +24,7 @@ export type CbcDrop =
   | 'oversize' | 'date_unparsed' | 'date_mixed' | 'date_multiple' | 'date_mismatch'
   | 'no_time' | 'time_multiple' | 'doors_only' | 'dst_gap' | 'out_of_window';
 
-class Fail extends Error { constructor(readonly code: string) { super(code); } }
+class Fail extends Error { constructor(readonly code: string, readonly detail?: string) { super(code); } }
 
 /** Plain text that keeps block and `<br>` boundaries as line breaks (the shared `plainText` joins blocks without a separator). */
 export function cbcText(html: string): string {
@@ -105,6 +105,26 @@ export function parseCbcTime(text: string): { time: string } | { drop: CbcDrop }
   return { time: [...any][0] };
 }
 
+const DATE_LINE = new RegExp(`^(?:${MDT.source})$`, 'i');
+// Only a yearless date in a sentence explicitly announcing a named album's release qualifies.
+const ALBUM_RELEASE = /(\balbum,\s*["“][^"”\n]{1,120}["”],?\s+arrives on )(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}(?:st|nd|rd|th)?\.(?=\s|$)/gi;
+
+function showDate(text: string, cardMonthDay?: string): ReturnType<typeof parseCbcDate> {
+  const parsed = parseCbcDate(text);
+  if (!cardMonthDay || !('drop' in parsed) || parsed.drop !== 'date_mixed') return parsed;
+  const scheduleText = text.replace(ALBUM_RELEASE, '$1.');
+  if (scheduleText === text) return parsed;
+  const schedule = parseCbcDate(scheduleText);
+  if (!('date' in schedule) || schedule.date.slice(5) !== cardMonthDay) return parsed;
+  const lines = scheduleText.split('\n');
+  const corroborated = lines.some((line, i) => {
+    if (!DATE_LINE.test(line) || !times(SHOW, lines[i + 1] ?? '').set.size) return false;
+    const explicit = parseCbcDate(line);
+    return 'date' in explicit && explicit.date === schedule.date;
+  });
+  return corroborated ? schedule : parsed;
+}
+
 const ROOM_NAME: Record<string, 'Crown Room' | 'Red Room'> = { crown: 'Crown Room', red: 'Red Room' };
 
 /** The room from a title suffix (stripped), else the single room named in the text. A venue label only; it never implies an age. */
@@ -128,15 +148,16 @@ const ORIGIN = 'https://www.crystalbaycasino.com';
  * - it holds exactly one element with the `fa-id-card` class, whose list item's `.elementor-post-info__item` text is a known label.
  * Anything else gives that card nothing; a link whose cards disagree gets nothing. A missed label leaves the age to the REST text.
  */
-export function parseCbcAgeLabels(html: string): Map<string, string> {
+function parseCbcCards(html: string) {
   const seen = new Map<string, string | null>();
+  const monthDays = new Map<string, string>();
   const $ = cheerio.load(html);
   // Recheck 5 (P2): resolve hrefs against the document's own base; a base off the casino's origin means no labels at all.
   let base = `${ORIGIN}/`;
   const baseHref = $('base[href]').first().attr('href');
   if (baseHref !== undefined) {
-    try { base = new URL(baseHref, `${ORIGIN}/`).href; } catch { return new Map(); }
-    if (new URL(base).origin !== ORIGIN) return new Map();
+    try { base = new URL(baseHref, `${ORIGIN}/`).href; } catch { return { ages: new Map<string, string>(), monthDays }; }
+    if (new URL(base).origin !== ORIGIN) return { ages: new Map<string, string>(), monthDays };
   }
   $('article.ae-post-item').each((_, el) => {
     const card = $(el);
@@ -153,6 +174,19 @@ export function parseCbcAgeLabels(html: string): Map<string, string> {
     });
     if (foreign || slugs.size !== 1) return;
     const link = `${ORIGIN}/event/${[...slugs][0]}/`;
+    const dates: string[] = [];
+    card.find('h3.elementor-heading-title > a[href]').each((__, el) => {
+      const match = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})$/i.exec($(el).text().trim());
+      if (!match) return;
+      let headingUrl: URL;
+      try { headingUrl = new URL($(el).attr('href')!, base); } catch { return; }
+      if (headingUrl.href !== link) return;
+      const month = MONTHS.indexOf(match[1].toLowerCase()) + 1;
+      dates.push(`${String(month).padStart(2, '0')}-${match[2].padStart(2, '0')}`);
+    });
+    const date = dates.length === 1 ? dates[0] : '';
+    // Missing or disagreeing cards cannot serve as independent date corroboration.
+    monthDays.set(link, monthDays.has(link) && monthDays.get(link) !== date ? '' : date);
     const ids = card.find('.fa-id-card');
     let label: string | null = null;
     if (ids.length === 1) {
@@ -164,27 +198,32 @@ export function parseCbcAgeLabels(html: string): Map<string, string> {
   });
   const out = new Map<string, string>();
   for (const [k, v] of seen) if (typeof v === 'string') out.set(k, v);
-  return out;
+  return { ages: out, monthDays };
+}
+
+export function parseCbcAgeLabels(html: string): Map<string, string> {
+  return parseCbcCards(html).ages;
 }
 
 interface Entry { id: number; link: string; title: string; content: string }
 
 function entriesOf(body: Uint8Array): Entry[] {
   let json: unknown;
-  try { json = JSON.parse(decodeUtf8(body)); } catch { throw new Fail('layout_changed'); }
-  if (!Array.isArray(json)) throw new Fail('layout_changed');
+  try { json = JSON.parse(decodeUtf8(body)); } catch { throw new Fail('layout_changed', 'response_not_json'); }
+  if (!Array.isArray(json)) throw new Fail('layout_changed', 'response_not_array');
   if (json.length > MAX_EVENTS) throw new Fail('too_many_events');
   return json.map((raw: unknown) => {
     const e = raw as { id?: unknown; link?: unknown; title?: { rendered?: unknown }; content?: { rendered?: unknown } } | null;
-    if (!e || typeof e !== 'object' || typeof e.id !== 'number' || !Number.isInteger(e.id) || typeof e.link !== 'string' || !LINK.test(e.link)
-      || typeof e.title?.rendered !== 'string' || typeof e.content?.rendered !== 'string') throw new Fail('layout_changed');
+    if (!e || typeof e !== 'object' || typeof e.id !== 'number' || !Number.isInteger(e.id)) throw new Fail('layout_changed', 'invalid_entry_id');
+    if (typeof e.link !== 'string' || !LINK.test(e.link)) throw new Fail('layout_changed', 'invalid_entry_link');
+    if (typeof e.title?.rendered !== 'string' || typeof e.content?.rendered !== 'string') throw new Fail('layout_changed', 'missing_entry_fields');
     return { id: e.id, link: e.link, title: e.title.rendered, content: e.content.rendered };
   });
 }
 
 export const adapter: Adapter = {
   family: 'wprest_crystalbay',
-  version: 'wprest_crystalbay.2',
+  version: 'wprest_crystalbay.3',
   async fetch(ctx: AdapterCtx): Promise<AdapterResult> {
     const { source, now } = ctx;
     for (const k of Object.keys(source.config)) if (!CONFIG_KEYS.has(k)) throw new Error('config_key_unknown');
@@ -198,12 +237,12 @@ export const adapter: Adapter = {
       const entries = entriesOf(res.body);
       const pages = res.headers.get('x-wp-totalpages');
       const capped = pages === null ? entries.length === MAX_EVENTS : pages !== '1' && !(pages === '0' && !entries.length);
-      // The list page is best effort: any failure leaves every age to the event's own text (unknown), never to a guess.
-      let ageLabels = new Map<string, string>();
+      // Optional corroboration and age labels from the same single list read.
+      let cards = { ages: new Map<string, string>(), monthDays: new Map<string, string>() };
       try {
         const list = await ctx.fetch(LIST_URL, { kind: 'html' });
-        if (list.status === 200 && list.body.byteLength <= 2 * MAX_BODY) ageLabels = parseCbcAgeLabels(decodeUtf8(list.body));
-      } catch { /* ageLabels stays empty */ }
+        if (list.status === 200 && list.body.byteLength <= 2 * MAX_BODY) cards = parseCbcCards(decodeUtf8(list.body));
+      } catch { /* absent card facts */ }
 
       const items: SourceEvent[] = [];
       const filteredBy: Record<string, number> = {};
@@ -219,7 +258,7 @@ export const adapter: Adapter = {
       for (const entry of entries) {
         const text = cbcText(entry.content);
         if (text.length > MAX_TEXT) { drop('oversize', true); continue; }
-        const date = parseCbcDate(text);
+        const date = showDate(text, cards.monthDays.get(entry.link));
         if ('drop' in date) { drop(date.drop, true); continue; }
         const inCoverage = date.date >= from && date.date < until;
         const time = parseCbcTime(text);
@@ -233,7 +272,7 @@ export const adapter: Adapter = {
         items.push(makeEvent({
           externalKey: `cbc:${entry.id}`, title, startsAt, allDay: false, tz,
           venueName: room ? `Crystal Bay Casino ${room}` : 'Crystal Bay Casino', ...VENUE,
-          url: entry.link, ticketUrl: entry.link, family: 'wprest_crystalbay', ageText: ageLabels.get(entry.link),
+          url: entry.link, ticketUrl: entry.link, family: 'wprest_crystalbay', ageText: cards.ages.get(entry.link),
         }, text.replace(/https?:\/\/\S+/g, '').slice(0, CLASSIFIER_CAP)));
       }
 
@@ -246,7 +285,7 @@ export const adapter: Adapter = {
         ...(!capped ? { contentHash: sha256Hex(res.body) } : {}),
       };
     } catch (e) {
-      if (e instanceof Fail) return { items: [], status: 'parse_error', errorCode: e.code };
+      if (e instanceof Fail) return { items: [], status: 'parse_error', errorCode: e.code, httpStatus: 200, errorDetail: e.detail };
       throw e;
     }
   },

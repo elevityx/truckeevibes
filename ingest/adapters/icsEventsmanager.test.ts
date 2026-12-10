@@ -11,6 +11,51 @@ const ctx = (net: ReturnType<typeof fakePolite>, over = {}) =>
 const net200 = () => fakePolite(() => ({ body: fixture('ics/eventsmanager_sitewide.ics'), headers: { etag: 'W/"em1"', 'last-modified': 'Wed, 14 Oct 2026 10:00:00 GMT' } }));
 
 describe('icsEventsmanager', () => {
+  it('retains moved events from a Tribe list export under one occurrence key and observes only the returned facts', async () => {
+    const run = (utc: string, epoch: string) => {
+      const raw = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Test//EN','BEGIN:VEVENT',
+        'UID:723-' + epoch + '-1797116400@venue-one.example.test','DTSTART:' + utc,
+        'SUMMARY:Training day','URL:https://venue-one.example.test/event/training-day/',
+        'END:VEVENT','END:VCALENDAR'].join('\r\n');
+      const net = fakePolite(() => ({ body: raw }));
+      return adapter.fetch(ctx(net, { config: { icsUrl: ICS_URL, icsFormat: 'tribe_list' } }));
+    };
+    const before = await run('20261212T180000Z', '1797098400');
+    const after = await run('20261212T190000Z', '1797102000');
+    expect(before.items[0].externalKey).toBe('723');
+    expect(after.items[0].externalKey).toBe(before.items[0].externalKey);
+    expect(after.items[0].startsAt).not.toBe(before.items[0].startsAt);
+    expect(after.coveredUntil).toBe(after.coveredFrom);
+    expect(after.inventoryComplete).toBeUndefined();
+  });
+  it('preserves separate dated slots and other UIDs; ambiguous post IDs cannot replace an observation', async () => {
+    const row = (uid: string, path: string) => ['BEGIN:VEVENT', 'UID:' + uid, 'SUMMARY:Sample',
+      'DTSTART:20261212T180000Z', 'URL:https://venue-one.example.test/' + path, 'END:VEVENT'];
+    const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Test//EN',
+      ...row('5-10-20@venue-one.example.test', 'event/practice/2026-12-12/'),
+      ...row('5-30-40@venue-one.example.test', 'event/practice/2026-12-12/2/'),
+      ...row('6-10-20@venue-one.example.test', 'event/race/'),
+      ...row('6-30-40@venue-one.example.test', 'event/race/'),
+      ...row('other@example.test', 'event/other/'), 'END:VCALENDAR'].join('\r\n');
+    const r = await adapter.fetch(ctx(fakePolite(() => ({ body })), { config: { icsUrl: ICS_URL, icsFormat: 'tribe_list' } }));
+    expect(r.items.map(i => i.externalKey).sort()).toEqual(['5/2026-12-12', '5/2026-12-12/2', 'other@example.test#']);
+    expect(r.errorCode).toBe('partial_calendar');
+    expect(r.errorDetail).toBe('ambiguous_id');
+    expect(r.coveredUntil).toBe(r.coveredFrom);
+  });
+  it('keeps ongoing events but skips a finished event from the list and treats a broken row as partial', async () => {
+    const row = (uid: string, start: string, end: string) => ['BEGIN:VEVENT', 'UID:' + uid, 'SUMMARY:Training',
+      'DTSTART:' + start, 'DTEND:' + end, 'END:VEVENT'];
+    const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Test//EN',
+      ...row('past', '20261015T080000Z', '20261015T110000Z'),
+      ...row('ongoing', '20261015T100000Z', '20261015T130000Z'),
+      'BEGIN:VEVENT', 'UID:broken', 'SUMMARY:Missing time', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const r = await adapter.fetch(ctx(fakePolite(() => ({ body })), { config: { icsUrl: ICS_URL, icsFormat: 'tribe_list' } }));
+    expect(r.items.map(i => i.externalKey)).toEqual(['ongoing#']);
+    expect(r.errorCode).toBe('partial_calendar');
+    expect(r.errorDetail).toBe('invalid_event');
+    expect(r.coveredUntil).toBe(r.coveredFrom);
+  });
   it('distinguishes a withdrawn RDATE series from a moved occurrence reverting to its RRULE', async () => {
     const uid = 'weekly@example.test';
     const raceKey = 'race#20270616T180000Z';
@@ -92,7 +137,7 @@ describe('icsEventsmanager', () => {
 
 // AC-M1-81 (j): fetchIcsFeed hands the grant's allowed_hosts to the parser; the parser version is bumped.
 describe('icsEventsmanager non-place LOCATION (AC-M1-81 j)', () => {
-  it('np-1 items carry the allowed-host LOCATION as url and have no venue; version is ics_eventsmanager.2', async () => {
+  it('np-1 items carry the allowed-host LOCATION as url and have no venue; version is ics_eventsmanager.3', async () => {
     const net = fakePolite(() => ({ body: fixture('ics/location_nonplace.ics') }));
     const r = await adapter.fetch({ ...ctx(net), now: new Date('2026-11-01T12:00:00Z') } as never);
     const np1 = r.items.filter((i) => i.externalKey.startsWith('np-1@example.test#'));
@@ -101,6 +146,6 @@ describe('icsEventsmanager non-place LOCATION (AC-M1-81 j)', () => {
       expect(i.url).toBe('https://venue-one.example.test/events/');
       expect(i.venueName).toBeUndefined();
     }
-    expect(adapter.version).toBe('ics_eventsmanager.2');
+    expect(adapter.version).toBe('ics_eventsmanager.3');
   });
 });
