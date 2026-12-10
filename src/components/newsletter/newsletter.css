@@ -52,6 +52,7 @@
 .nl-fold-grid{display:grid;grid-template-columns:1fr}
 .nl-fold-form{padding:var(--space-6) var(--space-4)}
 .nl-fold-lede{margin-top:var(--space-2);max-width:24rem}
+.nl-preview-note{margin-top:var(--space-2);font-size:var(--fs-small);line-height:var(--lh-small);color:var(--ink-muted)}
 .nl-fold-sample{padding:var(--space-6) var(--space-4);background:var(--ground);border-top:1px solid var(--line)}
 .nl-fold-grid .nl-pick-list{margin-top:var(--space-4);border-top:2px solid var(--ink)}
 .field-label{display:block;margin:var(--space-4) 0 var(--space-2);font-size:var(--fs-control);font-weight:700}

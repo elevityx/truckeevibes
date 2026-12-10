@@ -137,6 +137,26 @@ test('AC-N1-46 control: entry points show when enroll is true', async ({ page })
   await expect(page.locator('footer .nl-entry')).toHaveCount(1);
 });
 
+// AC-UB3-02: rehearsal preview link with enroll closed.
+test('AC-UB3-02 ?nl=preview opens fold with preview note when enroll is false', async ({ page }) => {
+  await page.clock.install({ time: NOW });
+  await mockEnroll(page, 'false');
+  await stubTurnstile(page);
+  await page.goto(`${BASE}/?nl=preview`);
+  const slot = page.locator('[data-nl-fold-slot] .nl-fold');
+  await expect(slot).toBeVisible();
+  await expect(slot.getByText("Preview: sign-up isn't open yet. Only test addresses get an email.")).toBeVisible();
+});
+
+test('AC-UB3-02 home without preview hides entries when enroll is false', async ({ page }) => {
+  await page.clock.install({ time: NOW });
+  await mockEnroll(page, 'false');
+  await page.goto(`${BASE}/`);
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('.nl-banner, footer .nl-entry, header .nl-entry')).toHaveCount(0);
+  await expect(page.locator('[data-nl-fold-slot] .nl-fold')).toHaveCount(0);
+});
+
 test('AC-UB-06 Manage frequency radiogroup', async ({ page }) => {
   await page.route(MANAGE, (route) =>
     route.fulfill({
