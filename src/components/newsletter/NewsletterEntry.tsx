@@ -46,7 +46,7 @@ function Trigger({ kind, onOpen }: { kind: EntryKind; onOpen(el: HTMLButtonEleme
 }
 
 /** Entry points hidden when enroll is closed or the RPC errors (AC-N1-46); §16.23 `?nl=preview` reveals. */
-function subscribeNlPreview(_onStoreChange: () => void) {
+function subscribeNlPreview() {
   return () => {};
 }
 
