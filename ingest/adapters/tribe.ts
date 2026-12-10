@@ -43,11 +43,28 @@ function ageTextByCategoryOf(config: Record<string, unknown>): Record<string, st
   return Object.keys(out).length ? out : undefined;
 }
 
-function toEvent(e: TribeEvent, tz: string, ageByCat?: Record<string, string>, localTimes?: boolean): { item: SourceEvent; city: string; slugs: string[]; cats: Set<string>; startMs: number; endMs: number } | null {
+// Some organizer calendars publish the venue in program information but omit it from the REST row.
+function eventVenue(e: TribeEvent, config: Record<string, unknown>): TribeVenue | undefined {
+  if (e.venue != null && (typeof e.venue !== 'object' || Object.keys(e.venue).length > 0)) {
+    return typeof e.venue === 'object' && !Array.isArray(e.venue) ? e.venue : undefined;
+  }
+  const paths = config.venueEventPaths;
+  if (!Array.isArray(paths) || typeof config.base !== 'string' || !e.url || !config.venue || typeof config.venue !== 'object') return undefined;
+  const link = URL.parse(e.url);
+  if (!link || link.protocol !== 'https:' || link.origin !== URL.parse(config.base)?.origin || link.username || link.password) return undefined;
+  const program = link.pathname.replace(/\/\d{4}-\d{2}-\d{2}(?:\/[1-9]\d*)?\/?$/, '/').replace(/\/?$/, '/');
+  if (!paths.includes(program)) return undefined;
+  const v = config.venue as Record<string, unknown>;
+  const lat = num(v.lat), lng = num(v.lng);
+  if (typeof v.name !== 'string' || typeof v.address !== 'string' || typeof v.town !== 'string' ||
+      lat === undefined || Math.abs(lat) > 90 || lng === undefined || Math.abs(lng) > 180) return undefined;
+  return { venue: v.name, address: v.address, city: v.town, geo_lat: lat, geo_lng: lng };
+}
+
+function toEvent(e: TribeEvent, tz: string, venue: TribeVenue | undefined, ageByCat?: Record<string, string>, localTimes?: boolean): { item: SourceEvent; city: string; slugs: string[]; cats: Set<string>; startMs: number; endMs: number } | null {
   if ((typeof e.id !== 'number' && typeof e.id !== 'string') || typeof e.start_date !== 'string') return null;
   if (e.categories != null && (!Array.isArray(e.categories) || !e.categories.every(c => c && typeof c === 'object'))) return null;
   for (const st of [e.start_date, e.end_date, e.utc_start_date, e.utc_end_date]) if (st !== undefined && st !== null && !validTribeStamp(String(st))) return null;
-  const venue = e.venue && !Array.isArray(e.venue) && typeof e.venue === 'object' ? (e.venue as TribeVenue) : undefined;
   const slugs = (e.categories ?? []).map((c) => String(c.slug ?? '')).filter(Boolean);
   const cats = new Set((e.categories ?? []).map((c) => String(c?.slug ?? '').trim().toLowerCase()).filter(Boolean));
   const allDay = e.all_day === true;
@@ -142,7 +159,7 @@ export const adapter: Adapter = {
     const towns = filter?.towns ? new Set(filter.towns.map((t) => String(t).trim().toLowerCase())) : undefined;
     const exclude = filter?.excludeCategorySlugs ? new Set(filter.excludeCategorySlugs.map((x) => String(x).trim().toLowerCase()).filter(Boolean)) : undefined;
     for (const e of events) {
-      const m = toEvent(e, tz, ageByCat, localTimes);
+      const m = toEvent(e, tz, eventVenue(e, config), ageByCat, localTimes);
       if (!m) {
         // An unreadable row might be a previously known event. Keep the other observations
         // without using this response as evidence that any event disappeared.

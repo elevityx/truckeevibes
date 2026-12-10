@@ -48,6 +48,25 @@ describe('tribe: two-page fixture (AC-M1-13)', () => {
     expect(a.priceText).toBe('$15');
     expect(a.categoriesHint).toContain('music');
   });
+  it('assigns the reviewed program venue only to exact organizer links when venue facts are missing', async () => {
+    const program = { name: 'Museum', address: '1 Sample Way', town: 'Truckee', lat: 39.33, lng: -120.18 };
+    const make = (id: number, url: string, venue: unknown) => ({
+      id, url, title: 'Sample Show', start_date: '2026-10-19 10:00:00', end_date: '2026-10-19 12:00:00', venue,
+    });
+    const known = BASE + '/event/family-room/';
+    const events = [make(1, known + '2026-10-19/', []), make(2, known, {}), make(3, BASE + '/event/family-room-special/', []),
+      make(4, 'https://another.example.test/event/family-room/', []), make(5, known, { venue: 'Offsite Hall' }),
+      make(6, known, { address: '101 Elsewhere Rd' }), make(7, known + 'extra/', []), make(8, known + '2026-10-19/2/', []),
+      make(9, known + '2026-10-19/extra/', [])];
+    const r = await adapter.fetch(ctx(fakePolite(() => ({ body: JSON.stringify({ events }) })), cfg({
+      venue: program, venueEventPaths: ['/event/family-room/'],
+    })));
+    expect(r.items.map(i => i.externalKey)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
+    expect(r.items.slice(0, 2).every(i => i.venueName === 'Museum' && i.town === 'Truckee' && i.lat === 39.33)).toBe(true);
+    expect(r.items.slice(2).map(i => i.lat)).toEqual([undefined, undefined, undefined, undefined, undefined, 39.33, undefined]);
+    expect(r.items[4].venueName).toBe('Offsite Hall');
+    expect(r.items[5].address).toBe('101 Elsewhere Rd');
+  });
   it('all-day rows: startDate local date, endDate = local end date + 1 day (exclusive), timeKnown false', async () => {
     const r = await adapter.fetch(ctx(twoPages(), cfg()));
     const d = r.items.find((i) => i.externalKey === '102')!;
