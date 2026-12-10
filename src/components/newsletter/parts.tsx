@@ -3,36 +3,53 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { NlEmailPrefs } from '@/lib/data/newsletter';
+import type { SamplePick } from './samplePicks';
 import './newsletter.css';
 
-export function intentLabel(intent: NlEmailPrefs): string {
-  if (intent.weekly && intent.monthly) return 'Weekly + monthly picks';
-  if (intent.weekly) return 'Weekly picks';
-  if (intent.monthly) return 'Monthly picks';
+export function prefsSummaryLabel(prefs: NlEmailPrefs): string {
+  if (prefs.weekly && prefs.monthly) return 'Weekly and monthly picks';
+  if (prefs.weekly) return 'Weekly picks';
+  if (prefs.monthly) return 'Monthly picks';
   return 'No picks selected';
 }
 
-export function MailGlyph() {
-  return (
-    <span className="big" aria-hidden="true">
-      ✉️
-    </span>
-  );
-}
-
-export function PartyGlyph() {
-  return (
-    <span className="big" aria-hidden="true">
-      🎉
-    </span>
-  );
+export function intentLabel(intent: NlEmailPrefs): string {
+  return prefsSummaryLabel(intent);
 }
 
 export function WaveGlyph() {
   return (
     <span className="big" aria-hidden="true">
-      👋
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+        <path d="M4 12c2-3 4-3 6 0s4 3 6 0 4-3 6 0" strokeLinecap="round" />
+      </svg>
     </span>
+  );
+}
+
+export function CheckGlyph({ className }: { className?: string }) {
+  return (
+    <svg className={className ?? 'nl-icon-check'} width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
+      <circle cx="10" cy="10" r="9" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M6 10.2 8.8 13 14 7.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function SamplePickRows({ picks }: { picks: SamplePick[] }) {
+  return (
+    <div className="nl-pick-list">
+      {picks.map((p) => (
+        <section className="nl-pick" key={`${p.whenCaps}-${p.title}`}>
+          <p className="nl-pick-when">{p.whenCaps}</p>
+          <h4 className="nl-pick-title">
+            {p.title}
+            {p.free ? <span className="nl-pick-free">Free</span> : null}
+          </h4>
+          <p className="nl-pick-where">{p.where}</p>
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -40,48 +57,15 @@ export function WaveGlyph() {
 export function NewsletterShell({ children }: { children: ReactNode }) {
   return (
     <main className="nl-page wrap">
-      <div className="pg nl-sb">{children}</div>
+      <div className="pg nl-sb nl-account">{children}</div>
     </main>
-  );
-}
-
-export function SwitchToggle({
-  label,
-  hint,
-  on,
-  onToggle,
-}: {
-  label: string;
-  hint: string;
-  on: boolean;
-  onToggle(): void;
-}) {
-  return (
-    <div className="tog">
-      <span>
-        <b>{label}</b>
-        <br />
-        <span className="lede">{hint}</span>
-      </span>
-      <button
-        type="button"
-        className="sw"
-        role="switch"
-        aria-checked={on}
-        aria-label={label}
-        onClick={onToggle}
-      >
-        <span className="tr" aria-hidden="true" />
-      </button>
-    </div>
   );
 }
 
 export function PrivacyFine() {
   return (
     <p className="lede" style={{ marginTop: 10 }}>
-      We&apos;ll email you once to confirm. Unsubscribe anytime, in one click.{' '}
-      <Link href="/privacy/">Privacy</Link>
+      Free. No account, no password. <Link href="/privacy/">Privacy</Link>
     </p>
   );
 }

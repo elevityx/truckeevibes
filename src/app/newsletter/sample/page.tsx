@@ -1,6 +1,7 @@
 import Lockup from '@/components/brand/Lockup';
 import Footer from '@/components/layout/Footer';
 import Header from '@/components/layout/Header';
+import { SAMPLE_PICKS } from '@/components/newsletter/samplePicks';
 import Link from 'next/link';
 import '@/components/newsletter/newsletter.css';
 
@@ -9,6 +10,16 @@ export const metadata = {
   description: 'A static sample of our weekly picks email.',
   robots: { index: false, follow: false },
 };
+
+const LINES = [
+  'Kids build a cardboard reindeer at the library.',
+  'The touring backcountry film night stops in Incline.',
+  'Music and readings from locals. Free.',
+  'The sledding hill opens for the season.',
+  'Bass legend Victor Wooten with his brothers.',
+  'Pancakes next to the planes, a family favorite.',
+  'An early-season skate-ski clinic.',
+];
 
 /** Static sample of screen 5 (no “More for you” block). */
 export default function SamplePage() {
@@ -38,20 +49,9 @@ function SampleMail() {
       <h2 className="hero">7 picks for the week</h2>
       <p className="lede">Snowplay opens, a bass legend plays the Red Room, and the airport flips pancakes. Here&apos;s the week.</p>
 
-      <Pick w="Wed" d="9" title="Craft at the Library: Create a Reindeer with Cardboard" meta="4 pm · Truckee Library, Truckee" line="Kids build a cardboard reindeer at the library." />
-      <Pick w="Thu" d="10" title="Backcountry Film Festival" meta="6 pm · Alibi Ale Works Incline Public House, Incline Village" line="The touring backcountry film night stops in Incline." />
-      <Pick w="Thu" d="10" title="Tangled Roots Open Mic & Reading Series" meta="6 pm · Alibi Ale Works Truckee Public House, Truckee" line="Music and readings from locals. Free." free />
-      <Pick w="Fri" d="11" title="Snowplay Opening Day" meta="12:15 pm · Snowplay, Truckee" line="The sledding hill opens for the season." />
-      <Pick
-        w="Fri"
-        d="11"
-        title="Victor Wooten & The Wooten Brothers"
-        meta="8 pm · Crystal Bay Casino Red Room, Crystal Bay · seated show"
-        line="Bass legend Victor Wooten with his brothers."
-        top
-      />
-      <Pick w="Sat" d="12" title="EAA Chapter 1073 Pancake Breakfast" meta="8 am · Truckee Tahoe Airport, Truckee" line="Pancakes next to the planes, a family favorite." />
-      <Pick w="Sun" d="13" title='XC Skill Clinic – Skate Skiing: "Happy Feet"' meta="9 am · Alder Creek Adventure Center, Truckee" line="An early-season skate-ski clinic." />
+      {SAMPLE_PICKS.map((p, i) => (
+        <SamplePick key={p.title} pick={p} line={LINES[i] ?? ''} top={i === 4} />
+      ))}
 
       <p style={{ textAlign: 'center', marginTop: 16 }}>
         <Link className="btn primary" href="/">
@@ -63,33 +63,23 @@ function SampleMail() {
   );
 }
 
-function Pick({
-  w,
-  d,
-  title,
-  meta,
-  line,
-  free,
-  top,
-}: {
-  w: string;
-  d: string;
-  title: string;
-  meta: string;
-  line: string;
-  free?: boolean;
-  top?: boolean;
-}) {
+function SamplePick({ pick, line, top }: { pick: (typeof SAMPLE_PICKS)[number]; line: string; top?: boolean }) {
+  const dayParts = pick.whenCaps.split(' ');
+  const w = dayParts[0] ?? 'WED';
+  const d = dayParts[2] ?? '9';
+  const clock = pick.whenCaps.split(' · ')[1] ?? '';
+  const meta = clock ? `${clock.toLowerCase()} · ${pick.where}` : pick.where;
+
   return (
     <div className="pick">
       <div className="date">
-        <div className="w">{w}</div>
+        <div className="w">{w.charAt(0) + w.slice(1, 3).toLowerCase()}</div>
         <div className="d">{d}</div>
       </div>
       <div>
         <div className="t">
-          {title}
-          {free ? <span className="tag">FREE</span> : null}
+          {pick.title}
+          {pick.free ? <span className="tag">FREE</span> : null}
           {top ? <span className="tag mark">TOP PICK</span> : null}
         </div>
         <div className="m">{meta}</div>

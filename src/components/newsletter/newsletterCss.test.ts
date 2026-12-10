@@ -46,6 +46,6 @@ describe('AC-UB-07 newsletter static guards', () => {
   it('samplePicks exports seven picks used by the sample page', async () => {
     const { SAMPLE_PICKS } = await import('./samplePicks');
     expect(SAMPLE_PICKS).toHaveLength(7);
-    expect(read('../../../src/app/newsletter/sample/page.tsx')).toContain('SAMPLE_PICKS');
+    expect(read('../../app/newsletter/sample/page.tsx')).toContain('SAMPLE_PICKS');
   });
 });

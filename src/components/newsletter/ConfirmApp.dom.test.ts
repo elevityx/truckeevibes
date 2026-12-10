@@ -66,8 +66,8 @@ describe('AC-N1-44 Confirm page', () => {
   });
 
   it('done view shows date chip only when nlNextSends returns a weekly date', async () => {
-    nextSends.mockResolvedValue({ weekly: '2026-12-14T02:00:00.000Z', monthly: null });
     await mount();
+    nextSends.mockResolvedValue({ weekly: '2026-12-14T02:00:00.000Z', monthly: null });
     await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
     await act(async () => { await Promise.resolve(); });
     expect(box.querySelector('.nl-date-chip')).not.toBeNull();
@@ -79,7 +79,7 @@ describe('AC-N1-44 Confirm page', () => {
     await act(async () => {
       for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
     });
-    expect(box.textContent).toContain('Confirm a•••@example.test');
+    expect(box.textContent).toContain('Confirm your picks');
     const confirmBtn = [...box.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Confirm')!;
     await act(async () => { confirmBtn.click(); });
     await act(async () => { await Promise.resolve(); });

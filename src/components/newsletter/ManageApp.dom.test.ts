@@ -143,14 +143,15 @@ describe('AC-UB-06 Manage page', () => {
   });
 
   it('delete opens inline box; Keep closes without request; Yes sends delete once', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockImplementation(() => true);
+    const confirmFn = vi.fn();
+    Object.defineProperty(window, 'confirm', { configurable: true, value: confirmFn });
     del.mockResolvedValue({ ok: true });
     await renderManage();
     await act(async () => {
       btn('Delete my email')!.click();
     });
     expect(box.textContent).toContain('Delete y•••@example.test?');
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(confirmFn).not.toHaveBeenCalled();
     await act(async () => {
       btn('Keep my email')!.click();
     });
@@ -165,7 +166,7 @@ describe('AC-UB-06 Manage page', () => {
       await Promise.resolve();
     });
     expect(del).toHaveBeenCalledOnce();
-    confirmSpy.mockRestore();
+    Reflect.deleteProperty(window, 'confirm');
   });
 
   it('shows an error when pause fails', async () => {

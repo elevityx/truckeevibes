@@ -368,6 +368,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
           ghosts={mode === 'home'}
           head={heroHead}
         />
+        <div data-nl-fold-slot />
         <div ref={finderRef}>
           <FinderBar
             filters={filters}
