@@ -1,5 +1,6 @@
 // Amendment N1d-2 #4, #5, #7: newsletter and sheet stylesheets use only defined tokens; the sheet carries its own styles.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -43,9 +44,30 @@ describe('AC-UB-07 newsletter static guards', () => {
     expect(read('./parts.tsx')).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
   });
 
-  it('samplePicks exports seven picks used by the sample page', async () => {
+  it('samplePicks exports seven picks and Wooten sample meta tail', async () => {
     const { SAMPLE_PICKS } = await import('./samplePicks');
     expect(SAMPLE_PICKS).toHaveLength(7);
-    expect(read('../../app/newsletter/sample/page.tsx')).toContain('SAMPLE_PICKS');
+    const wooten = SAMPLE_PICKS.find((p) => p.title.includes('Wooten'));
+    expect(wooten?.sampleMeta).toContain('seated show');
+  });
+
+  it('UB-07: no one-word TruckeeVibes in signup-b components (excludes Unsub and sample page)', () => {
+    const dir = join(import.meta.dirname);
+    const skip = new Set(['UnsubApp.tsx']);
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith('.tsx') || skip.has(name)) continue;
+      expect(readFileSync(join(dir, name), 'utf8')).not.toContain('TruckeeVibes');
+    }
+    expect(read('../../app/newsletter/confirm/page.tsx')).not.toContain('TruckeeVibes');
+    expect(read('../../app/newsletter/manage/page.tsx')).not.toContain('TruckeeVibes');
+  });
+
+  it('UB-07: no Our pick string in signup-b newsletter components', () => {
+    const dir = join(import.meta.dirname);
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith('.tsx') && name !== 'newsletter.css') continue;
+      if (name === 'UnsubApp.tsx') continue;
+      expect(readFileSync(join(dir, name), 'utf8')).not.toContain('Our pick');
+    }
   });
 });

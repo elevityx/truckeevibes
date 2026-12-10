@@ -9,6 +9,7 @@ vi.mock('@/lib/data/newsletter', () => ({
   nlSubscribe: (...args: unknown[]) => subscribe(...args),
 }));
 const turnstileProps = vi.fn();
+let tokenSeq = 0;
 vi.mock('@/components/ui/Turnstile', () => ({
   default: (p: {
     onToken(t: string): void;
@@ -21,12 +22,21 @@ vi.mock('@/components/ui/Turnstile', () => ({
     theme?: string;
     appearance?: string;
     action?: string;
+    resetKey?: number;
   }) => {
     turnstileProps(p);
     return createElement(
       'div',
-      null,
-      createElement('button', { type: 'button', onClick: () => p.onToken('tok'), 'data-turnstile': true }, 'turnstile'),
+      { 'data-reset-key': String(p.resetKey ?? 0) },
+      createElement(
+        'button',
+        {
+          type: 'button',
+          onClick: () => p.onToken(`tok-${++tokenSeq}`),
+          'data-turnstile': true,
+        },
+        'turnstile',
+      ),
       createElement('button', { type: 'button', onClick: () => p.onBeforeInteractive?.(), 'data-turnstile-before': true }, 'ts-before'),
       createElement('button', { type: 'button', onClick: () => p.onError?.(), 'data-turnstile-error': true }, 'ts-error'),
       createElement('button', { type: 'button', onClick: () => p.onExpire?.(), 'data-turnstile-expire': true }, 'ts-expire'),
@@ -79,8 +89,14 @@ afterEach(async () => {
   slot?.remove();
   subscribe.mockReset();
   turnstileProps.mockReset();
+  tokenSeq = 0;
   subscribe.mockResolvedValue({ kind: 'sent' });
 });
+
+function lastResetKey() {
+  const el = box.querySelector('[data-reset-key]');
+  return el?.getAttribute('data-reset-key');
+}
 
 describe('AC-UB-01 fold copy and frequency', () => {
   beforeEach(() => mount());
@@ -133,7 +149,7 @@ describe('AC-UB-02 Turnstile on open', () => {
       await Promise.resolve();
     });
     expect(subscribe).toHaveBeenCalledOnce();
-    expect(subscribe).toHaveBeenCalledWith('you@example.test', 'tok', 'sheet', { weekly: true, monthly: true });
+    expect(subscribe).toHaveBeenCalledWith('you@example.test', 'tok-1', 'sheet', { weekly: true, monthly: true });
   });
 
   it('submit before token waits and POSTs exactly once when token arrives', async () => {
@@ -168,7 +184,7 @@ describe('AC-UB-02 Turnstile on open', () => {
       expect(subscribe).not.toHaveBeenCalled();
       expect(box.textContent).not.toContain('Check your email');
       expect(box.querySelector('[role=alert]')?.textContent).toContain("couldn't check that you're human");
-      expect(turnstileProps.mock.calls.length).toBeGreaterThan(callsBefore);
+      expect(Number(lastResetKey())).toBeGreaterThan(Number(turnstileProps.mock.calls[callsBefore - 1]?.[0]?.resetKey ?? 0));
       await act(async () => {
         submitBtn().click();
       });
@@ -192,6 +208,76 @@ describe('AC-UB-02 Turnstile on open', () => {
       submitBtn().click();
     });
     expect(subscribe).not.toHaveBeenCalled();
+    await act(async () => {
+      box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(subscribe).toHaveBeenCalledOnce();
+  });
+
+  it('idle unsupported twice does not bump resetKey; submit bumps once', async () => {
+    const start = lastResetKey();
+    await act(async () => {
+      box.querySelector<HTMLButtonElement>('[data-turnstile-unsupported]')!.click();
+    });
+    await act(async () => {
+      box.querySelector<HTMLButtonElement>('[data-turnstile-unsupported]')!.click();
+    });
+    expect(lastResetKey()).toBe(start);
+    expect(box.querySelector('[role=alert]')?.textContent).toContain("couldn't check that you're human");
+    await typeEmail('you@example.test');
+    await act(async () => {
+      submitBtn().click();
+    });
+    expect(Number(lastResetKey())).toBeGreaterThan(Number(start ?? 0));
+  });
+
+  it('each later POST uses a new Turnstile token', async () => {
+    subscribe.mockResolvedValue({ kind: 'network' });
+    await typeEmail('you@example.test');
+    await act(async () => {
+      box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click();
+    });
+    await act(async () => {
+      submitBtn().click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    subscribe.mockResolvedValue({ kind: 'sent' });
+    await act(async () => {
+      submitBtn().click();
+    });
+    await act(async () => {
+      box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(subscribe.mock.calls[0]?.[1]).toBe('tok-1');
+    expect(subscribe.mock.calls[1]?.[1]).toBe('tok-2');
+  });
+
+  it('email and frequency stay editable while waiting for a token', async () => {
+    await typeEmail('you@example.test');
+    await act(async () => {
+      submitBtn().click();
+    });
+    const email = box.querySelector<HTMLInputElement>('#nl-email')!;
+    expect(email.disabled).toBe(false);
+    expect(box.querySelector<HTMLInputElement>('input[value=monthly]')!.disabled).toBe(false);
+  });
+
+  it('a second submit while waiting does not double POST', async () => {
+    await typeEmail('you@example.test');
+    await act(async () => {
+      submitBtn().click();
+    });
+    await act(async () => {
+      submitBtn().click();
+    });
     await act(async () => {
       box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click();
     });
@@ -244,6 +330,14 @@ describe('AC-UB-03 errors', () => {
     });
   }
 
+  it('invalid email focuses the email field', async () => {
+    await typeEmail('sam@');
+    await act(async () => {
+      submitBtn().click();
+    });
+    expect(document.activeElement).toBe(box.querySelector('#nl-email'));
+  });
+
   it('fetch throwing shows network alert and keeps form', async () => {
     subscribe.mockResolvedValueOnce({ kind: 'network' });
     await act(async () => {
@@ -258,6 +352,8 @@ describe('AC-UB-03 errors', () => {
     });
     expect(box.textContent).toContain("We couldn't reach our server");
     expect(box.textContent).not.toContain('Check your email');
+    expect(box.querySelector<HTMLInputElement>('#nl-email')!.value).toBe('you@example.test');
+    expect(box.querySelector<HTMLInputElement>('input[value=both]')!.checked).toBe(true);
   });
 
   for (const status of [202, 403, 413, 429, 500] as const) {
@@ -298,6 +394,7 @@ describe('AC-UB-04 success', () => {
     expect(box.textContent).toContain('you@example.test');
     expect(box.textContent).toContain('weekly picks');
     expect(box.textContent).toContain('The link works for 7 days.');
+    expect(document.activeElement?.id).toBe('nl-fold-success-h');
   });
 
   it('Use a different email clears email but keeps frequency', async () => {
@@ -320,5 +417,41 @@ describe('AC-UB-04 success', () => {
     });
     expect(box.querySelector<HTMLInputElement>('#nl-email')!.value).toBe('');
     expect(box.querySelector<HTMLInputElement>('input[value=monthly]')!.checked).toBe(true);
+  });
+});
+
+describe('AC-UB-01 fold Escape and narrow preview', () => {
+  it('Escape outside the fold does not call onClose', async () => {
+    const onClose = vi.fn();
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => {
+      root!.render(createElement(SubscribeFold, { source: 'sheet', onClose }));
+    });
+    const outside = document.createElement('input');
+    document.body.appendChild(outside);
+    outside.focus();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    outside.remove();
+  });
+
+  it('below 1024px shows only From a recent email teaser, not three-of-seven copy', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((q: string) => ({
+        matches: q.includes('1023'),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    );
+    await mount();
+    const t = box.textContent ?? '';
+    expect(t).toContain('From a recent email');
+    expect(t).not.toContain("Three of that week's seven picks");
+    vi.unstubAllGlobals();
   });
 });

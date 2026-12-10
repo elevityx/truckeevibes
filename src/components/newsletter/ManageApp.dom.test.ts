@@ -75,6 +75,30 @@ async function renderManage() {
 }
 
 describe('AC-UB-06 Manage page', () => {
+  it('prefs {false,false}: no radio checked, first tab stop, save shows alert', async () => {
+    peek.mockResolvedValue({
+      ok: true,
+      kind: 'prefs',
+      masked: 'y•••@example.test',
+      status: 'active',
+      prefs: { weekly: false, monthly: false },
+      pausedUntil: null,
+    });
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => { root!.render(createElement(ManageApp)); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.querySelector<HTMLInputElement>('input[value=both]')?.checked).toBe(false);
+    expect(box.querySelector<HTMLInputElement>('input[value=weekly]')?.checked).toBe(false);
+    const weekly = box.querySelector<HTMLInputElement>('input[value=weekly]')!;
+    expect(weekly.tabIndex).toBe(0);
+    await act(async () => { btn('Save choices')!.click(); });
+    const alert = box.querySelector('[role=alert]');
+    expect(alert?.textContent).toContain('Pick weekly, monthly or both');
+    expect(setPrefs).not.toHaveBeenCalled();
+  });
+
   it('shows FrequencyChoice radiogroup reflecting prefs', async () => {
     await renderManage();
     const t = box.textContent ?? '';
@@ -176,7 +200,45 @@ describe('AC-UB-06 Manage page', () => {
     await act(async () => { pauseBtn.click(); });
     await act(async () => { await Promise.resolve(); });
     expect(box.textContent).not.toContain('Paused for 4 weeks.');
-    expect(box.textContent).toMatch(/could not|try again/i);
+    const pauseSection = pauseBtn.closest('.nl-manage-section');
+    expect(pauseSection?.querySelector('[role=alert]')?.textContent).toMatch(/could not pause/i);
+    expect(box.querySelector('.nl-account-card [role=alert]')).toBeNull();
+  });
+
+  it('failed delete keeps the delete box open with the error inside', async () => {
+    del.mockResolvedValue({ ok: false, code: 'forbidden' });
+    await renderManage();
+    await act(async () => { btn('Delete my email')!.click(); });
+    await act(async () => { btn('Yes, delete')!.click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.querySelector('.nl-delete-box')).not.toBeNull();
+    expect(box.querySelector('.nl-delete-box [role=alert]')?.textContent).toMatch(/could not delete/i);
+  });
+
+  it('failed save shows error in the frequency card only', async () => {
+    await renderManage();
+    setPrefs.mockResolvedValue({ ok: false, code: 'forbidden' });
+    await act(async () => { btn('Save choices')!.click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.querySelector('.nl-account-card [role=alert]')?.textContent).toMatch(/could not save/i);
+    expect(box.querySelector('.nl-manage-section [role=alert]')).toBeNull();
+  });
+
+  it('formats pausedUntil in Pacific month-day', async () => {
+    peek.mockResolvedValue({
+      ok: true,
+      kind: 'prefs',
+      masked: 'y•••@example.test',
+      status: 'paused',
+      prefs: { weekly: true, monthly: true },
+      pausedUntil: '2026-12-15T08:00:00.000Z',
+    });
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => { root!.render(createElement(ManageApp)); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.textContent).toMatch(/Paused until Mon Dec 1[45]/);
   });
 
   it('network failure on peek shows a retry message, not expired (Amendment N1d-2 #7)', async () => {

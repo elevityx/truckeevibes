@@ -74,6 +74,37 @@ describe('AC-N1-44 Confirm page', () => {
     expect(box.textContent).toContain("You're in");
   });
 
+  it('done view uses rule-7 unsubscribe fine print', async () => {
+    await mount();
+    await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.textContent).toContain('Unsubscribe in one click, in every email');
+    expect(box.textContent).not.toContain('No account, no password');
+  });
+
+  it('weekly-only intent shows only the weekly receipt row', async () => {
+    sessionStorage.setItem('nl:cred', 'c=abc');
+    peek.mockResolvedValue({ ok: true, kind: 'challenge', masked: 'a•••@example.test', intent: { weekly: true, monthly: false } });
+    confirm.mockResolvedValue({ ok: true, prefsToken: 'prefs-tok' });
+    nextSends.mockResolvedValue({ weekly: null, monthly: null });
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => { root!.render(createElement(ConfirmApp)); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.textContent).toContain('Weekly picks');
+    expect(box.textContent).not.toContain('Monthly picks');
+  });
+
+  it('done view omits the date chip when nlNextSends is all null', async () => {
+    await mount();
+    nextSends.mockResolvedValue({ weekly: null, monthly: null });
+    await act(async () => { box.querySelector<HTMLButtonElement>('.btn.primary')!.click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.querySelector('.nl-date-chip')).toBeNull();
+    expect(box.textContent).toContain("You're in");
+  });
+
   it('links to plain /newsletter/manage/ without a token in the URL', async () => {
     await mount();
     await act(async () => {
