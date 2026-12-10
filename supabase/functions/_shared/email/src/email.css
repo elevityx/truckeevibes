@@ -1,0 +1,68 @@
+/* Inlined into every element by scripts/build-email.mjs (juice). Colors are [[token]] (Daylight) from src/styles/tokens.json.
+   Dark-mode and phone overrides live in email-head.css (kept in <style>, not inlined). No new hex. */
+body { margin: 0; padding: 0; width: 100%; background-color: [[ground]]; color: [[ink]]; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+table { border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; display: block; }
+p { margin: 0; }
+
+.outer { background-color: [[ground]]; }
+.outer-cell { padding: 20px 12px 32px 12px; }
+.container { width: 100%; max-width: 600px; }
+
+.head-cell { padding: 4px 4px 16px 4px; }
+.badge { width: 36px; height: 36px; }
+.wm { font-family: 'TV Wordmark', 'Bricolage Grotesque', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 25px; line-height: 36px; font-weight: 800; letter-spacing: -0.02em; color: [[ink]]; padding-left: 10px; white-space: nowrap; }
+.wm-v { color: [[alpenglow-ink]]; }
+.kicker { font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: [[ink-muted]]; text-align: right; }
+
+.card { background-color: [[surface]]; border: 1px solid [[line]]; border-radius: 16px; padding: 28px 28px 30px 28px; }
+.eyebrow { font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13px; line-height: 16px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: [[ink-muted]]; }
+.rule-cell { padding: 10px 0 14px 0; }
+.rule { width: 48px; height: 4px; line-height: 4px; font-size: 4px; background-color: [[alpenglow]]; border-radius: 2px; }
+.h1 { font-family: 'Bricolage Grotesque', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 32px; line-height: 36px; font-weight: 800; letter-spacing: -0.02em; color: [[ink]]; margin: 0; }
+.lead { font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 24px; color: [[ink]]; padding-top: 10px; }
+.body { font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 24px; color: [[ink]]; padding-top: 14px; }
+.small { font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; line-height: 20px; color: [[ink-muted]]; padding-top: 14px; }
+.link { color: [[river]]; text-decoration: underline; }
+.url { color: [[river]]; text-decoration: underline; word-break: break-all; }
+.strong { font-weight: 700; color: [[ink]]; }
+
+/* What you signed up for (confirm) */
+.kinds { background-color: [[ground]]; border: 1px solid [[line]]; border-radius: 10px; margin-top: 18px; }
+.kind { font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 15px; line-height: 22px; color: [[ink]]; padding: 12px 16px; }
+.kind-sep { border-top: 1px solid [[line]]; }
+.kind-name { font-weight: 700; color: [[ink]]; }
+.kind-when { color: [[ink-muted]]; }
+
+/* Buttons (the <a>; Outlook gets the VML twin) */
+.btn-cell { padding: 22px 10px 0 0; }
+.btn { display: inline-block; font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 20px; font-weight: 700; text-decoration: none; text-align: center; padding: 14px 28px; border-radius: 999px; mso-padding-alt: 0; }
+.btn-primary { background-color: [[river]]; color: [[on-river]]; border: 1.5px solid [[river]]; }
+.btn-ghost { background-color: [[surface]]; color: [[ink]]; border: 1.5px solid [[line-strong]]; }
+
+/* Picks */
+.week { font-family: 'Bricolage Grotesque', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 18px; line-height: 22px; font-weight: 700; color: [[ink]]; padding: 22px 0 8px 0; margin: 0 0 10px 0; border-bottom: 2px solid [[ink]]; }
+.picks { padding-top: 18px; }
+.pick { background-color: [[surface]]; border: 1px solid [[line]]; border-radius: 10px; }
+.pick-gap { height: 8px; line-height: 8px; font-size: 8px; }
+.chip-cell { padding: 14px 0 14px 14px; width: 56px; }
+.chip { background-color: [[surface-raised]]; border-radius: 10px; width: 56px; }
+.chip-in { padding: 7px 2px 8px 2px; text-align: center; }
+.chip-dow { font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: [[river]]; }
+.chip-day { font-family: 'Bricolage Grotesque', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 24px; line-height: 26px; font-weight: 800; color: [[ink]]; font-variant-numeric: tabular-nums; }
+.chip-time { font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 11px; line-height: 14px; font-weight: 700; color: [[ink-muted]]; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pick-main { padding: 13px 16px 14px 14px; }
+.pick-title { font-family: 'Bricolage Grotesque', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 18px; line-height: 23px; font-weight: 700; color: [[ink]]; text-decoration: none; }
+.pick-meta { font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13.5px; line-height: 18px; color: [[ink-muted]]; padding-top: 3px; }
+.pick-line { font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 15px; line-height: 22px; color: [[ink]]; padding-top: 6px; }
+.tag { display: inline-block; font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 11.5px; line-height: 15px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: 2px; white-space: nowrap; }
+.tag-top { background-color: [[aspen]]; color: [[on-aspen]]; border: 1px solid [[aspen]]; }
+.tag-free { background-color: [[surface]]; color: [[pine]]; border: 1px solid [[pine]]; }
+
+/* Footer (on ground, under the card) */
+.foot { padding: 18px 8px 0 8px; font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13px; line-height: 19px; color: [[ink-muted]]; }
+.fp { padding-top: 6px; margin: 0; }
+.foot-links { font-weight: 700; }
+.foot-link { color: [[river]]; text-decoration: underline; }
+.foot-brand { font-weight: 700; color: [[ink]]; }
+.foot-brand-v { color: [[alpenglow-ink]]; }
