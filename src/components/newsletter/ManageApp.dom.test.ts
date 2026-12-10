@@ -83,6 +83,9 @@ describe('AC-UB5-03 just-confirmed welcome', () => {
     sessionStorage.setItem('nl:just-confirmed', '1');
     nextSends.mockResolvedValue({ weekly: null, monthly: null });
     await renderManage();
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(sessionStorage.getItem('nl:just-confirmed')).toBeNull();
     const status = box.querySelector('.nl-account-card [role=status]');
     expect(status?.textContent).toMatch(/^You're in\./);

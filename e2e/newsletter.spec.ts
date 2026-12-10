@@ -193,6 +193,21 @@ test('AC-UB5-04 one-step confirm lands on manage with welcome status', async ({ 
   await page.route(MANAGE, (route) => {
     const req = route.request();
     if (req.method() === 'GET') {
+      const auth = req.headers().authorization ?? '';
+      if (auth.includes('Nl t=')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            purpose: 'prefs',
+            masked: 'a•••@example.test',
+            status: 'active',
+            prefs: { weekly: true, monthly: true },
+            paused_until: null,
+          }),
+        });
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -221,7 +236,7 @@ test('AC-UB5-04 one-step confirm lands on manage with welcome status', async ({ 
   );
   await page.goto(`${BASE}/newsletter/confirm/#c=fake`);
   await expect(page).toHaveURL(/\/newsletter\/manage\/?$/);
-  await expect(page.getByText("You're in.")).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /^You're in\./ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Change what I get' })).toBeVisible();
   expect(posts.filter((p) => p.op === 'confirm')).toHaveLength(1);
 });

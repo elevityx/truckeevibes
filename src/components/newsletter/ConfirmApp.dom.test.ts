@@ -33,13 +33,16 @@ import ConfirmApp from './ConfirmApp';
 let root: Root | null = null;
 let box: HTMLElement;
 
-async function mount(peekResult?: unknown) {
+async function mount(
+  peekResult?: unknown,
+  confirmResult: Awaited<ReturnType<typeof confirm>> = { ok: true, prefsToken: 'prefs-tok' },
+) {
   sessionStorage.setItem('nl:cred', 'c=abc');
   sessionStorage.removeItem('nl:just-confirmed');
   peek.mockResolvedValue(
     peekResult ?? { ok: true, kind: 'challenge', masked: 'a•••@example.test', intent: { weekly: true, monthly: true } },
   );
-  confirm.mockResolvedValue({ ok: true, prefsToken: 'prefs-tok' });
+  confirm.mockResolvedValue(confirmResult);
   nextSends.mockResolvedValue({ weekly: null, monthly: null });
   replace.mockReset();
   box = document.createElement('div');
@@ -97,8 +100,10 @@ describe('AC-UB5-01 one-step confirm', () => {
 
 describe('AC-UB5-02 confirm fallback', () => {
   it('network failure shows ready view, error line, and manual Confirm retries', async () => {
-    confirm.mockResolvedValue({ ok: false, code: 'network' });
-    await mount();
+    await mount(undefined, { ok: false, code: 'network' });
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(confirm).toHaveBeenCalledOnce();
     expect(replace).not.toHaveBeenCalled();
     expect(box.textContent).toContain('Confirm your picks');
@@ -116,8 +121,10 @@ describe('AC-UB5-02 confirm fallback', () => {
   });
 
   it('expired confirm shows This link does not work without ready view', async () => {
-    confirm.mockResolvedValue({ ok: false, code: 'expired' });
-    await mount();
+    await mount(undefined, { ok: false, code: 'expired' });
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(box.textContent).toContain("This link doesn't work");
     expect(box.textContent).not.toContain('Confirm your picks');
     expect(confirmBtn()).toBeUndefined();
