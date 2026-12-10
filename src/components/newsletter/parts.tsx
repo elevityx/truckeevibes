@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { NlEmailPrefs, NlLatestPick } from '@/lib/data/newsletter';
-import { nlPeriodRangeLabel, nlPickWhenCaps, nlPickWhere } from '@/lib/newsletter/livePicksFormat';
+import { nlPickWhenCaps, nlPickWhere } from '@/lib/newsletter/livePicksFormat';
 import type { SamplePick } from './samplePicks';
 import './newsletter.css';
 
@@ -75,10 +75,6 @@ export function LivePickRows({ picks, linkTitles = false }: { picks: NlLatestPic
       ))}
     </div>
   );
-}
-
-export function LivePicksPeriodMeta({ periodStart, periodEnd }: { periodStart: string; periodEnd: string }) {
-  return <p className="meta preview-range">{nlPeriodRangeLabel(periodStart, periodEnd)}</p>;
 }
 
 /** The page body only; the server page.tsx renders the Header and Footer around it (R1a: the shell is server-only). */

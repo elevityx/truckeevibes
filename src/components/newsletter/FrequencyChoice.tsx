@@ -30,10 +30,12 @@ interface Props {
   onChange(next: NlFrequency): void;
   disabled?: boolean;
   allowNone?: boolean;
+  /** Hide Weekly/Monthly schedule lines (signup popup §16.24). */
+  hideSchedule?: boolean;
 }
 
 /** Pill radiogroup for Weekly / Monthly / Both (§16.21 rule 3). */
-export default function FrequencyChoice({ value, onChange, disabled, allowNone }: Props) {
+export default function FrequencyChoice({ value, onChange, disabled, allowNone, hideSchedule }: Props) {
   const gid = useId();
   const refs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -87,14 +89,16 @@ export default function FrequencyChoice({ value, onChange, disabled, allowNone }
           );
         })}
       </div>
-      <div className="nl-freq-schedule">
-        <p>
-          <strong>Weekly:</strong> 5–7 picks, Sundays at 6 pm.
-        </p>
-        <p>
-          <strong>Monthly:</strong> a Wednesday evening, 1–2 weeks before each month.
-        </p>
-      </div>
+      {hideSchedule ? null : (
+        <div className="nl-freq-schedule">
+          <p>
+            <strong>Weekly:</strong> 5–7 picks, Sundays at 6 pm.
+          </p>
+          <p>
+            <strong>Monthly:</strong> a Wednesday evening, 1–2 weeks before each month.
+          </p>
+        </div>
+      )}
     </fieldset>
   );
 }

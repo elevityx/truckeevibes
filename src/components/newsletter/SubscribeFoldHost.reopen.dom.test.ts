@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/data/newsletter', () => ({
   nlSubscribe: vi.fn().mockResolvedValue({ kind: 'sent' }),
-  nlLatestPicks: vi.fn().mockResolvedValue(null),
+  nlEnrollOpen: vi.fn().mockResolvedValue(true),
 }));
 vi.mock('@/components/ui/Turnstile', () => ({
   default: () => createElement('div', { 'data-turnstile-stub': true }),
@@ -17,9 +17,17 @@ import './newsletter.css';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+}
+
 let root: Root | null = null;
 let host: HTMLElement;
-let slot: HTMLElement;
 
 afterEach(async () => {
   await act(async () => {
@@ -27,14 +35,11 @@ afterEach(async () => {
   });
   root = null;
   host?.remove();
-  slot?.remove();
+  document.querySelector('[data-nl-signup-portal]')?.remove();
 });
 
 describe('SubscribeFoldHost reopen', () => {
   it('opening again while open keeps the typed email', async () => {
-    slot = document.createElement('div');
-    slot.setAttribute('data-nl-fold-slot', '');
-    document.body.appendChild(slot);
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
@@ -44,7 +49,7 @@ describe('SubscribeFoldHost reopen', () => {
     await act(async () => {
       openFold('footer');
     });
-    const email = slot.querySelector<HTMLInputElement>('#nl-email')!;
+    const email = document.querySelector<HTMLInputElement>('#nl-email')!;
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
     await act(async () => {
       setValue.call(email, 'keep@example.test');
@@ -53,6 +58,6 @@ describe('SubscribeFoldHost reopen', () => {
     await act(async () => {
       openFold('banner');
     });
-    expect(slot.querySelector<HTMLInputElement>('#nl-email')!.value).toBe('keep@example.test');
+    expect(document.querySelector<HTMLInputElement>('#nl-email')!.value).toBe('keep@example.test');
   });
 });

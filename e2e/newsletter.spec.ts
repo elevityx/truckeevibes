@@ -8,8 +8,8 @@ const NOW = new Date('2026-10-15T15:00:00Z'); // the visual fixture's week, so t
 const ENROLL = '**/rest/v1/rpc/public_nl_enroll_open';
 const MANAGE = /\/functions\/v1\/newsletter-manage(\?|$)/;
 
-/** Opens the signup fold (AC-UB-01): phone menu below 760 px, header pill above. */
-async function openSubscribeFold(page: Page) {
+/** Opens the signup popup (§16.24): phone menu below 760 px, header pill above. */
+async function openSignupPopup(page: Page) {
   const width = page.viewportSize()?.width ?? 1280;
   if (width < 760) {
     await page.locator('summary[aria-label="Menu"]').click();
@@ -39,54 +39,67 @@ async function stubTurnstile(page: Page) {
   });
 }
 
+/** Challenge UI with a focusable iframe (keyboard reachability for interaction-only Turnstile). */
+async function stubTurnstileChallengeIframe(page: Page) {
+  await page.addInitScript(() => {
+    (window as unknown as { turnstile?: unknown }).turnstile = {
+      render: (container: HTMLElement) => {
+        const iframe = document.createElement('iframe');
+        iframe.title = 'Cloudflare challenge';
+        iframe.setAttribute('tabindex', '0');
+        iframe.setAttribute('data-turnstile-challenge-iframe', '');
+        container.appendChild(iframe);
+        return 'w';
+      },
+      remove: () => {},
+    };
+  });
+}
+
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth);
+
+const forbiddenInPopup = ['A taste of the email', 'Weekly:', 'Monthly:', "We'll email once", 'Three of'];
 
 for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 }]) {
   for (const theme of ['light', 'dark'] as const) {
-    test(`AC-UB-01 newsletter fold on / ${viewport.width}px ${theme}`, async ({ page }) => {
+    test(`AC-UB4-04 signup popup on / ${viewport.width}px ${theme}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       if (theme === 'dark') await page.emulateMedia({ colorScheme: 'dark' });
       await mockEnroll(page, 'true');
       await page.goto(`${BASE}/`);
-      await openSubscribeFold(page);
-      const slot = page.locator('[data-nl-fold-slot] .nl-fold');
-      await expect(slot).toBeVisible();
-      await expect(slot.getByRole('heading', { name: 'Get our picks' })).toBeVisible();
-      await expect(slot.getByText('A recent week, around here.')).toBeVisible();
-      await expect(slot.getByRole('radiogroup', { name: 'How often?' }).getByRole('radio')).toHaveCount(3);
-      await expect(slot.getByRole('radio', { name: /Both/ })).toBeChecked();
-      await expect(slot.getByText('Our pick', { exact: true })).toHaveCount(0);
+      await openSignupPopup(page);
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      await expect(page.locator('[data-nl-fold-slot]')).toHaveCount(0);
+      await expect(dialog.getByRole('heading', { name: 'Get our picks' })).toBeVisible();
+      await expect(dialog.getByText('Our local picks by email. Free, no account.')).toBeVisible();
+      for (const text of forbiddenInPopup) {
+        await expect(dialog.getByText(text, { exact: false })).toHaveCount(0);
+      }
+      await expect(dialog.getByRole('radiogroup', { name: 'How often?' }).getByRole('radio')).toHaveCount(3);
+      await expect(dialog.getByRole('radio', { name: /Both/ })).toBeChecked();
+      await expect(dialog.getByText('Our pick', { exact: true })).toHaveCount(0);
+      if (viewport.width >= 760) {
+        const box = await dialog.boundingBox();
+        const vw = page.viewportSize()?.width ?? 1280;
+        expect(box).toBeTruthy();
+        const centerX = box!.x + box!.width / 2;
+        expect(Math.abs(centerX - vw / 2)).toBeLessThan(80);
+      }
       await page.keyboard.press('Escape');
-      await expect(slot).toHaveCount(0);
+      await expect(dialog).toHaveCount(0);
       if (viewport.width === 390) expect(await noOverflow(page)).toBe(true);
     });
   }
 }
 
-for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 }] as const) {
-  test(`AC-UB-01 fold portals to main first child on /about/ ${viewport.width}px`, async ({ page }) => {
-    await page.setViewportSize(viewport);
-    await mockEnroll(page, 'true');
-    await page.goto(`${BASE}/about/`);
-    await openSubscribeFold(page);
-    const fold = page.locator('.nl-fold');
-    await expect(fold).toBeVisible();
-    const placement = await page.evaluate(() => {
-      const main = document.querySelector('main');
-      const root = main?.firstElementChild;
-      const foldEl = document.querySelector('.nl-fold');
-      return {
-        rootIsFoldHost: root?.hasAttribute('data-nl-fold-root') === true,
-        rootContainsFold: Boolean(root && foldEl && root.contains(foldEl)),
-      };
-    });
-    expect(placement.rootIsFoldHost).toBe(true);
-    expect(placement.rootContainsFold).toBe(true);
-    if (viewport.width === 390) expect(await noOverflow(page)).toBe(true);
-    await fold.getByRole('button', { name: 'Close' }).click();
-    await expect(fold).toHaveCount(0);
-  });
-}
+test('AC-UB4-04 banner opens the signup popup', async ({ page }) => {
+  await page.clock.install({ time: NOW });
+  await mockEnroll(page, 'true');
+  await page.goto(`${BASE}/`);
+  await page.locator('.nl-banner').getByRole('button', { name: /Get our picks/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
 
 for (const status of [202, 403, 413, 500, 'network'] as const) {
   test(`AC-UB-03/04 Check your email after subscribe status ${status}`, async ({ page }) => {
@@ -100,14 +113,15 @@ for (const status of [202, 403, 413, 500, 'network'] as const) {
     });
     await stubTurnstile(page);
     await page.goto(`${BASE}/`);
-    await openSubscribeFold(page);
-    await page.getByLabel('Your email').fill('you@example.test');
-    await page.getByRole('button', { name: /Send my confirmation link/ }).click();
+    await openSignupPopup(page);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Your email').fill('you@example.test');
+    await dialog.getByRole('button', { name: /Send my confirmation link/ }).click();
     if (status === 'network') {
-      await expect(page.getByText("We couldn't reach our server")).toBeVisible({ timeout: 15000 });
+      await expect(dialog.getByText("We couldn't reach our server")).toBeVisible({ timeout: 15000 });
       expect(posts).toHaveLength(1);
     } else {
-      await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible({ timeout: 15000 });
+      await expect(dialog.getByRole('heading', { name: 'Check your email' })).toBeVisible({ timeout: 15000 });
       expect(posts).toHaveLength(1);
       expect(JSON.parse(posts[0])).toMatchObject({ email: 'you@example.test', source: 'sheet', prefs: { weekly: true, monthly: true } });
     }
@@ -138,14 +152,14 @@ test('AC-N1-46 control: entry points show when enroll is true', async ({ page })
 });
 
 // AC-UB3-02: rehearsal preview link with enroll closed.
-test('AC-UB3-02 ?nl=preview opens fold with preview note when enroll is false', async ({ page }) => {
+test('AC-UB3-02 ?nl=preview opens popup with preview note when enroll is false', async ({ page }) => {
   await page.clock.install({ time: NOW });
   await mockEnroll(page, 'false');
   await stubTurnstile(page);
   await page.goto(`${BASE}/?nl=preview`);
-  const slot = page.locator('[data-nl-fold-slot] .nl-fold');
-  await expect(slot).toBeVisible();
-  await expect(slot.getByText("Preview: sign-up isn't open yet. Only test addresses get an email.")).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Preview: sign-up isn't open yet. Only test addresses get an email.")).toBeVisible();
 });
 
 test('AC-UB3-02 home without preview hides entries when enroll is false', async ({ page }) => {
@@ -154,7 +168,7 @@ test('AC-UB3-02 home without preview hides entries when enroll is false', async 
   await page.goto(`${BASE}/`);
   await page.waitForLoadState('networkidle');
   await expect(page.locator('.nl-banner, footer .nl-entry, header .nl-entry')).toHaveCount(0);
-  await expect(page.locator('[data-nl-fold-slot] .nl-fold')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('AC-UB-06 Manage frequency radiogroup', async ({ page }) => {
@@ -234,7 +248,7 @@ test('AC-N1-42 newsletter response headers', async ({ request }) => {
   expect(res.headers()['x-robots-tag']).toBe('noindex');
 });
 
-test('AC-UB2-07 fold open hides Filters on phone', async ({ page }) => {
+test('AC-UB4-04 fold open hides Filters on phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.clock.install({ time: NOW });
   await mockEnroll(page, 'true');
@@ -243,19 +257,129 @@ test('AC-UB2-07 fold open hides Filters on phone', async ({ page }) => {
   const fab = page.getByRole('button', { name: /^Filters/ });
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(fab).toBeVisible();
-  await openSubscribeFold(page);
+  await openSignupPopup(page);
   await expect(fab).not.toBeVisible();
-  await page.locator('[data-nl-fold-slot] .nl-fold-close').click();
-  // Close returns focus to the trigger near the top, where the finder is in view and the FAB is not shown by design;
-  // scroll back to the same state as before opening.
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(fab).toBeVisible();
+});
+
+/** §16.24 / AC-UB4-02: click outside the card (backdrop) closes the dialog. */
+for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 }] as const) {
+  test(`AC-UB4-02 backdrop click closes signup popup ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await mockEnroll(page, 'true');
+    await page.goto(`${BASE}/`);
+    await openSignupPopup(page);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const vp = page.viewportSize()!;
+    await page.mouse.click(5, vp.height - 10);
+    await expect(dialog).toHaveCount(0);
+  });
+}
+
+async function focusedAccessibleName(page: Page) {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return '';
+    const label = el.getAttribute('aria-label');
+    if (label) return label;
+    if (el instanceof HTMLInputElement && el.labels?.[0]) return el.labels[0].textContent?.trim() ?? '';
+    return (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+  });
+}
+
+for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 }] as const) {
+  test(`AC-UB4-02 focus returns to opener after Esc and Close ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await mockEnroll(page, 'true');
+    await page.goto(`${BASE}/`);
+    await openSignupPopup(page);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const openerExpect = viewport.width < 760 ? /^(Menu|Get our picks)$/ : /^Get our picks$/;
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect
+      .poll(async () => focusedAccessibleName(page))
+      .toMatch(openerExpect);
+
+    await openSignupPopup(page);
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect
+      .poll(async () => focusedAccessibleName(page))
+      .toMatch(openerExpect);
+  });
+}
+
+for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 }] as const) {
+  test(`AC-UB4-02 Tab reaches Turnstile challenge iframe ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await mockEnroll(page, 'true');
+    await stubTurnstileChallengeIframe(page);
+    await page.goto(`${BASE}/`);
+    await openSignupPopup(page);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const iframe = dialog.locator('[data-turnstile-challenge-iframe]');
+    await expect(iframe).toBeVisible();
+    let hit = false;
+    for (let i = 0; i < 16; i += 1) {
+      await page.keyboard.press('Tab');
+      if (await iframe.evaluate((el) => el === document.activeElement)) {
+        hit = true;
+        break;
+      }
+    }
+    expect(hit).toBe(true);
+  });
+}
+
+test('AC-UB4-02 panel text drag to backdrop does not close', async ({ page }) => {
+  await mockEnroll(page, 'true');
+  await page.goto(`${BASE}/`);
+  await openSignupPopup(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const title = dialog.getByRole('heading', { name: 'Get our picks' });
+  const box = await dialog.boundingBox();
+  expect(box).toBeTruthy();
+  const titleBox = await title.boundingBox();
+  expect(titleBox).toBeTruthy();
+  await page.mouse.move(titleBox!.x + titleBox!.width / 2, titleBox!.y + titleBox!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + 4, box!.y + box!.height - 4);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+});
+
+test('AC-UB4-02 Tab cycle never focuses body (WebKit)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'webkit', 'WebKit-specific tab behavior');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockEnroll(page, 'true');
+  await page.goto(`${BASE}/`);
+  await openSignupPopup(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  for (let i = 0; i < 12; i += 1) {
+    await page.keyboard.press('Tab');
+    const inside = await page.evaluate(() => {
+      const d = document.querySelector('[role=dialog]');
+      const active = document.activeElement;
+      if (!active || active === document.body) return false;
+      return Boolean(d?.contains(active));
+    });
+    expect(inside).toBe(true);
+  }
 });
 
 test('AC-UB2-07 Both frequency pill has check/label separation', async ({ page }) => {
   await mockEnroll(page, 'true');
   await page.goto(`${BASE}/`);
-  await openSubscribeFold(page);
+  await openSignupPopup(page);
   const pill = page.locator('.nl-freq input:checked + .nl-freq-pill');
   await expect(pill).toBeVisible();
   const gap = await pill.evaluate((el) => parseFloat(getComputedStyle(el).gap || '0'));
