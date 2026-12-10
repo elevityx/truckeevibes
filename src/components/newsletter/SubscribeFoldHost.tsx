@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import SubscribeFold from './SubscribeFold';
 import { consumePreviewAutoOpen } from './nlPreview';
@@ -19,7 +19,23 @@ function ensurePortal(): HTMLElement {
   return el as HTMLElement;
 }
 
+function focusablesIn(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
+    if (el.tabIndex < 0) return false;
+    if (el.getAttribute('aria-hidden') === 'true') return false;
+    return true;
+  });
+}
+
 function returnFocus(trigger?: HTMLElement | null) {
+  const menu = trigger?.closest('details.menu');
+  if (menu instanceof HTMLDetailsElement) {
+    const summary = menu.querySelector<HTMLElement>('summary');
+    if (summary) {
+      summary.focus();
+      return;
+    }
+  }
   if (trigger instanceof HTMLElement && trigger.offsetParent !== null) {
     trigger.focus();
     return;
@@ -44,10 +60,13 @@ function returnFocus(trigger?: HTMLElement | null) {
 /** One signup dialog; listens for `openFold()` (§16.24). */
 export default function SubscribeFoldHost() {
   const [open, setOpen] = useState<NlFoldDetail | null>(null);
-  const portalRef = useRef<HTMLElement | null>(null);
-  if (!portalRef.current && typeof document !== 'undefined') portalRef.current = ensurePortal();
-  const portal = portalRef.current;
+  const portal = useSyncExternalStore(
+    () => () => {},
+    () => (typeof document === 'undefined' ? null : ensurePortal()),
+    () => null,
+  );
   const [openGen, setOpenGen] = useState(0);
+  const [labelId, setLabelId] = useState('nl-signup-title');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
 
@@ -57,6 +76,7 @@ export default function SubscribeFoldHost() {
       triggerRef.current = detail.trigger ?? null;
       setOpenGen((n) => n + 1);
       setOpen(detail);
+      setLabelId('nl-signup-title');
     };
     window.addEventListener(NL_FOLD_EVENT, onFold);
     if (consumePreviewAutoOpen()) openFold('sheet');
@@ -87,8 +107,14 @@ export default function SubscribeFoldHost() {
     show();
 
     const closeDialog = () => {
-      returnFocus(triggerRef.current);
+      const trigger = triggerRef.current;
+      try {
+        if (dialog.open) dialog.close();
+      } catch {
+        dialog.removeAttribute('open');
+      }
       setOpen(null);
+      returnFocus(trigger);
     };
 
     const onCancel = (e: Event) => {
@@ -97,40 +123,35 @@ export default function SubscribeFoldHost() {
     };
 
     const onDialogClick = (e: MouseEvent) => {
-      const rect = dialog.getBoundingClientRect();
-      const inPanel =
-        e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
-      if (!inPanel) closeDialog();
+      if (e.target === dialog) closeDialog();
     };
-
-    const onScrimClick = () => closeDialog();
-
-    const scrim = portalRef.current?.querySelector('.nl-signup-scrim');
-    scrim?.addEventListener('click', onScrimClick);
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeDialog();
-        return;
-      }
-      if (e.key !== 'Tab' || !dialog) return;
-      const els = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      if (e.key !== 'Tab') return;
+      const els = focusablesIn(dialog);
       if (els.length === 0) return;
-      const first = els[0];
-      const last = els[els.length - 1];
-      const heading = dialog.querySelector<HTMLElement>('h2');
-      const inside = dialog.contains(document.activeElement);
-      if (e.shiftKey && (!inside || document.activeElement === first || document.activeElement === heading)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (!inside || document.activeElement === last)) {
-        e.preventDefault();
-        first.focus();
+      const active = document.activeElement as HTMLElement | null;
+      const idx = active ? els.indexOf(active) : -1;
+      e.preventDefault();
+      if (e.shiftKey) {
+        const next = idx <= 0 ? els[els.length - 1] : els[idx - 1];
+        next.focus();
+      } else {
+        const next = idx < 0 || idx >= els.length - 1 ? els[0] : els[idx + 1];
+        next.focus();
       }
     };
 
-    document.addEventListener('keydown', onKey);
+    const onFocusIn = (e: FocusEvent) => {
+      const t = e.target;
+      if (t instanceof Node && !dialog.contains(t)) {
+        const els = focusablesIn(dialog);
+        els[0]?.focus({ preventScroll: true });
+      }
+    };
+
+    dialog.addEventListener('keydown', onKey);
+    document.addEventListener('focusin', onFocusIn);
     dialog.addEventListener('cancel', onCancel);
     dialog.addEventListener('click', onDialogClick);
 
@@ -144,10 +165,10 @@ export default function SubscribeFoldHost() {
 
     return () => {
       cancelAnimationFrame(id);
-      document.removeEventListener('keydown', onKey);
+      dialog.removeEventListener('keydown', onKey);
+      document.removeEventListener('focusin', onFocusIn);
       dialog.removeEventListener('cancel', onCancel);
       dialog.removeEventListener('click', onDialogClick);
-      scrim?.removeEventListener('click', onScrimClick);
       try {
         dialog.close();
       } catch {
@@ -159,24 +180,29 @@ export default function SubscribeFoldHost() {
   if (!portal) return null;
 
   const close = () => {
-    returnFocus(triggerRef.current);
+    const trigger = triggerRef.current;
+    const dialog = dialogRef.current;
+    try {
+      if (dialog?.open) dialog.close();
+      else dialog?.removeAttribute('open');
+    } catch {
+      dialog?.removeAttribute('open');
+    }
     setOpen(null);
+    returnFocus(trigger);
   };
 
   return createPortal(
     open ? (
-      <>
-        <div className="nl-signup-scrim" aria-hidden="true" />
-        <dialog
-          ref={dialogRef}
-          className="nl-signup-dialog"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="nl-signup-title"
-        >
-          <SubscribeFold source={open.source} onClose={close} openPulse={openGen} />
-        </dialog>
-      </>
+      <dialog
+        ref={dialogRef}
+        className="nl-signup-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelId}
+      >
+        <SubscribeFold source={open.source} onClose={close} onLabelId={setLabelId} />
+      </dialog>
     ) : null,
     portal,
   );

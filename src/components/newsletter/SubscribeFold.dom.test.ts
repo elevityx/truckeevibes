@@ -208,6 +208,11 @@ describe('AC-UB4-02 dialog a11y and close', () => {
     });
     expect(document.querySelector('[role=dialog]')).toBeNull();
     expect(document.documentElement.style.overflow).toBe('');
+    await act(async () => {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+    });
     expect(document.activeElement).toBe(trigger);
     trigger.remove();
 
@@ -215,7 +220,7 @@ describe('AC-UB4-02 dialog a11y and close', () => {
       openFold('sheet');
     });
     await act(async () => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      dialogRoot().dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true }));
     });
     expect(document.querySelector('[role=dialog]')).toBeNull();
 
@@ -223,7 +228,10 @@ describe('AC-UB4-02 dialog a11y and close', () => {
       openFold('sheet');
     });
     await act(async () => {
-      document.body.querySelector<HTMLElement>('.nl-signup-scrim')!.click();
+      const d = dialogRoot();
+      const click = new MouseEvent('click', { bubbles: true });
+      Object.defineProperty(click, 'target', { value: d });
+      d.dispatchEvent(click);
     });
     expect(document.querySelector('[role=dialog]')).toBeNull();
   });

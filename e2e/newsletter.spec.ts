@@ -284,15 +284,17 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 
     const openerExpect = viewport.width < 760 ? /^(Menu|Get our picks)$/ : /^Get our picks$/;
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    const afterEsc = await focusedAccessibleName(page);
-    expect(afterEsc).toMatch(openerExpect);
+    await expect
+      .poll(async () => focusedAccessibleName(page))
+      .toMatch(openerExpect);
 
     await openSignupPopup(page);
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Close' }).click();
     await expect(dialog).toHaveCount(0);
-    const afterClose = await focusedAccessibleName(page);
-    expect(afterClose).toMatch(openerExpect);
+    await expect
+      .poll(async () => focusedAccessibleName(page))
+      .toMatch(openerExpect);
   });
 }
 

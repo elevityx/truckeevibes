@@ -14,11 +14,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 interface Props {
   source: NlSource;
   onClose(): void;
-  /** Bumped on every openFold while the dialog stays mounted. */
-  openPulse?: number;
+  /** Keeps the dialog `aria-labelledby` on the visible h2 (form vs success). */
+  onLabelId?(id: string): void;
 }
 
-export default function SubscribeFold({ source, onClose, openPulse }: Props) {
+export default function SubscribeFold({ source, onClose, onLabelId }: Props) {
   const errId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [email, setEmail] = useState('');
@@ -49,11 +49,8 @@ export default function SubscribeFold({ source, onClose, openPulse }: Props) {
   }, []);
 
   useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      headingRef.current?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(id);
-  }, [openPulse]);
+    onLabelId?.(step === 'form' ? 'nl-signup-title' : 'nl-signup-success-h');
+  }, [step, onLabelId]);
 
   const doPost = useCallback(async () => {
     if (postStarted.current) return;

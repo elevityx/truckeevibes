@@ -75,6 +75,11 @@ describe('SubscribeFoldHost §16.24 portal', () => {
     await act(async () => {
       document.querySelector<HTMLButtonElement>('.nl-signup-close')!.click();
     });
+    await act(async () => {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+    });
     expect(document.activeElement).toBe(summary);
   });
 });
