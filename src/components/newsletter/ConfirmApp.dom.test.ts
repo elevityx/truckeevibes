@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // §16.25 AC-UB5-01…02 (+ preserved peek / failure behavior)
-import { act, createElement } from 'react';
+import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,7 +25,8 @@ vi.mock('@/components/newsletter/parts', async () => {
 vi.mock('next/link', () => ({ default: (p: { href: string; children?: unknown }) => createElement('a', { href: p.href }, p.children as never) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
 
-import { resetNlLatestPicksCache } from '@/lib/data/newsletter';
+import { JUST_CONFIRMED_KEY } from '@/lib/newsletter/cred';
+import * as credModule from '@/lib/newsletter/cred';
 import ConfirmApp from './ConfirmApp';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,7 +39,7 @@ async function mount(
   confirmResult: Awaited<ReturnType<typeof confirm>> = { ok: true, prefsToken: 'prefs-tok' },
 ) {
   sessionStorage.setItem('nl:cred', 'c=abc');
-  sessionStorage.removeItem('nl:just-confirmed');
+  sessionStorage.removeItem(JUST_CONFIRMED_KEY);
   peek.mockResolvedValue(
     peekResult ?? { ok: true, kind: 'challenge', masked: 'a•••@example.test', intent: { weekly: true, monthly: true } },
   );
@@ -70,8 +71,7 @@ afterEach(async () => {
   confirm.mockReset();
   nextSends.mockReset();
   replace.mockReset();
-  resetNlLatestPicksCache();
-  sessionStorage.removeItem('nl:just-confirmed');
+  sessionStorage.removeItem(JUST_CONFIRMED_KEY);
 });
 
 describe('AC-UB5-01 one-step confirm', () => {
@@ -81,20 +81,79 @@ describe('AC-UB5-01 one-step confirm', () => {
     expect(confirm).toHaveBeenCalledOnce();
     expect(confirm).toHaveBeenCalledWith('c=abc');
     expect(sessionStorage.getItem('nl:cred')).toBe('t=prefs-tok');
-    expect(sessionStorage.getItem('nl:just-confirmed')).toBe('1');
+    expect(sessionStorage.getItem(JUST_CONFIRMED_KEY)).toBe('1');
     expect(replace).toHaveBeenCalledWith('/newsletter/manage/');
     expect(confirmBtn()).toBeUndefined();
     expect(box.textContent).not.toContain('Confirm your picks');
   });
 
-  it('does not double POST under a second render flush', async () => {
-    await mount();
+  it('posts confirm exactly once under StrictMode double mount', async () => {
+    sessionStorage.setItem('nl:cred', 'c=abc');
+    peek.mockResolvedValue({
+      ok: true,
+      kind: 'challenge',
+      masked: 'a•••@example.test',
+      intent: { weekly: true, monthly: true },
+    });
+    confirm.mockResolvedValue({ ok: true, prefsToken: 'prefs-tok' });
+    replace.mockReset();
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => {
+      root!.render(createElement(StrictMode, null, createElement(ConfirmApp)));
+    });
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
+    });
+    expect(peek).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(replace).toHaveBeenCalledWith('/newsletter/manage/');
+  });
+});
+
+describe('AC-UB5-01 confirm without credential', () => {
+  it('shows the standard bad-link copy when there is no challenge credential', async () => {
+    sessionStorage.removeItem('nl:cred');
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => {
+      root!.render(createElement(ConfirmApp));
+    });
+    expect(peek).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(box.textContent).toContain("This link doesn't work");
+    expect(box.textContent).toContain('It may be expired or already used');
+    expect(box.textContent).toContain('Check your inbox for a newer email from us');
+  });
+
+  it('does not stay on Confirming when the credential disappears before confirm', async () => {
+    const readCred = vi.spyOn(credModule, 'readCred');
+    readCred.mockReturnValue('c=abc');
+    peek.mockResolvedValue({
+      ok: true,
+      kind: 'challenge',
+      masked: 'a•••@example.test',
+      intent: { weekly: true, monthly: true },
+    });
+    confirm.mockResolvedValue({ ok: true, prefsToken: 'prefs-tok' });
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => {
+      root!.render(createElement(ConfirmApp));
+    });
+    readCred.mockReturnValue(null);
+    await act(async () => {
+      await Promise.resolve();
       await Promise.resolve();
     });
-    expect(confirm).toHaveBeenCalledOnce();
+    expect(box.textContent).toContain("This link doesn't work");
+    expect(box.textContent).not.toContain('Confirming your picks');
+    expect(confirm).not.toHaveBeenCalled();
+    readCred.mockRestore();
   });
 });
 

@@ -26,6 +26,7 @@ vi.mock('@/components/newsletter/parts', async () => {
 vi.mock('next/link', () => ({ default: (p: { href: string; children?: unknown }) => createElement('a', { href: p.href }, p.children as never) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
+import { JUST_CONFIRMED_KEY } from '@/lib/newsletter/cred';
 import ManageApp from './ManageApp';
 
 sessionStorage.setItem('nl:cred', 't=prefs');
@@ -46,7 +47,7 @@ afterEach(async () => {
   del.mockReset();
   nextSends.mockReset();
   sessionStorage.setItem('nl:cred', 't=prefs');
-  sessionStorage.removeItem('nl:just-confirmed');
+  sessionStorage.removeItem(JUST_CONFIRMED_KEY);
 });
 
 async function mountWith(cred: string | null, peekResult?: unknown) {
@@ -80,13 +81,13 @@ async function renderManage() {
 
 describe('AC-UB5-03 just-confirmed welcome', () => {
   it('shows the You are in status once and clears the flag', async () => {
-    sessionStorage.setItem('nl:just-confirmed', '1');
+    sessionStorage.setItem(JUST_CONFIRMED_KEY, '1');
     nextSends.mockResolvedValue({ weekly: null, monthly: null });
     await renderManage();
     await act(async () => {
       await Promise.resolve();
     });
-    expect(sessionStorage.getItem('nl:just-confirmed')).toBeNull();
+    expect(sessionStorage.getItem(JUST_CONFIRMED_KEY)).toBeNull();
     const status = box.querySelector('.nl-account-card [role=status]');
     expect(status?.textContent).toMatch(/^You're in\./);
     expect(status?.textContent).toContain('Your first picks arrive');
@@ -97,6 +98,24 @@ describe('AC-UB5-03 just-confirmed welcome', () => {
     await renderManage();
     const lines = [...box.querySelectorAll('.nl-account-card [role=status]')].map((n) => n.textContent ?? '');
     expect(lines.some((t) => t.startsWith("You're in."))).toBe(false);
+    expect(nextSends).not.toHaveBeenCalled();
+  });
+
+  it('clears the flag on a failed peek and does not show the welcome line', async () => {
+    sessionStorage.setItem(JUST_CONFIRMED_KEY, '1');
+    peek.mockResolvedValue({ ok: false, code: 'expired' });
+    sessionStorage.setItem('nl:cred', 't=expired');
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => {
+      root!.render(createElement(ManageApp));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(sessionStorage.getItem(JUST_CONFIRMED_KEY)).toBeNull();
+    expect(box.textContent).not.toMatch(/^You're in\./m);
     expect(nextSends).not.toHaveBeenCalled();
   });
 });

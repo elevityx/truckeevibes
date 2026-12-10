@@ -6,10 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const subscribe = vi.fn();
 const enrollOpen = vi.fn().mockResolvedValue(true);
-const latestPicks = vi.fn().mockResolvedValue(null);
 vi.mock('@/lib/data/newsletter', () => ({
   nlSubscribe: (...args: unknown[]) => subscribe(...args),
-  nlLatestPicks: (...args: unknown[]) => latestPicks(...args),
   nlEnrollOpen: () => enrollOpen(),
 }));
 const turnstileProps = vi.fn();
@@ -120,8 +118,6 @@ afterEach(async () => {
   document.documentElement.style.overflow = '';
   subscribe.mockReset();
   turnstileProps.mockReset();
-  latestPicks.mockReset();
-  latestPicks.mockResolvedValue(null);
   tokenSeq = 0;
   subscribe.mockResolvedValue({ kind: 'sent' });
   enrollOpen.mockResolvedValue(true);
@@ -528,9 +524,8 @@ describe('AC-UB3-01 preview note in popup', () => {
 });
 
 describe('AC-UB4-01 signup popup does not load live picks', () => {
-  it('does not call nlLatestPicks when the popup opens', async () => {
+  it('does not show a live-picks block when the popup opens', async () => {
     await mountHost();
-    expect(latestPicks).not.toHaveBeenCalled();
     expect(dialogRoot().textContent ?? '').not.toMatch(/This week'?s picks/i);
   });
 });
