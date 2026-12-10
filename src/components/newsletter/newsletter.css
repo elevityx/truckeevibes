@@ -27,8 +27,7 @@
 .nl-sb .center{text-align:center}
 .nl-sb .big{font-size:44px;line-height:48px;margin:var(--space-6) 0 var(--space-2)}
 .nl-sb .row{display:flex;align-items:center;gap:var(--space-3);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-3);margin:var(--space-2) 0}
-.nl-banner{margin:var(--space-4) 0;padding:var(--space-3) var(--space-4);background:var(--wash);border:1px solid var(--line);border-radius:var(--radius-lg);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-3)}
-.nl-banner p{margin:0;font-size:var(--fs-small);line-height:var(--lh-small)}
+/* Stable selector hook for tests; invitation band chrome is .nl-invitation */
 .nl-page{min-height:60vh}
 .nl-page .pg{padding:var(--space-4) 0 var(--space-12)}
 .nl-sample .mail{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-4)}

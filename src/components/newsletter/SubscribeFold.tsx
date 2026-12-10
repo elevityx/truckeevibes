@@ -61,14 +61,10 @@ export default function SubscribeFold({ source, onClose, openPulse }: Props) {
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     barRef.current?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
-    headingRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    if (openPulse === undefined || openPulse < 2) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    barRef.current?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
-    headingRef.current?.focus();
+    const id = requestAnimationFrame(() => {
+      headingRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(id);
   }, [openPulse]);
 
   useEffect(() => {

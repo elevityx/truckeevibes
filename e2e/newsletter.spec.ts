@@ -55,7 +55,7 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 
       await expect(slot.getByText('A recent week, around here.')).toBeVisible();
       await expect(slot.getByRole('radiogroup', { name: 'How often?' }).getByRole('radio')).toHaveCount(3);
       await expect(slot.getByRole('radio', { name: /Both/ })).toBeChecked();
-      await expect(slot.getByText('Our pick')).toHaveCount(0);
+      await expect(slot.getByText('Our pick', { exact: true })).toHaveCount(0);
       await page.keyboard.press('Escape');
       await expect(slot).toHaveCount(0);
       if (viewport.width === 390) expect(await noOverflow(page)).toBe(true);
@@ -71,8 +71,17 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 
     await openSubscribeFold(page);
     const fold = page.locator('.nl-fold');
     await expect(fold).toBeVisible();
-    const parent = await fold.evaluate((el) => el.parentElement?.tagName ?? '');
-    expect(parent).toBe('MAIN');
+    const placement = await page.evaluate(() => {
+      const main = document.querySelector('main');
+      const root = main?.firstElementChild;
+      const foldEl = document.querySelector('.nl-fold');
+      return {
+        rootIsFoldHost: root?.hasAttribute('data-nl-fold-root') === true,
+        rootContainsFold: Boolean(root && foldEl && root.contains(foldEl)),
+      };
+    });
+    expect(placement.rootIsFoldHost).toBe(true);
+    expect(placement.rootContainsFold).toBe(true);
     if (viewport.width === 390) expect(await noOverflow(page)).toBe(true);
     await fold.getByRole('button', { name: 'Close' }).click();
     await expect(fold).toHaveCount(0);

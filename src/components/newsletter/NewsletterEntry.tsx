@@ -63,6 +63,8 @@ export default function NewsletterEntry({ kind }: Props) {
   const source = kind === 'menu' ? 'sheet' : kind === 'footer' ? 'footer' : 'banner';
 
   const handleOpen = (trigger: HTMLButtonElement) => {
+    const menu = trigger.closest('details');
+    if (menu instanceof HTMLDetailsElement) menu.open = false;
     openFold(source, trigger);
   };
 
@@ -76,7 +78,7 @@ export default function NewsletterEntry({ kind }: Props) {
 function BannerInvite({ onOpen }: { onOpen(el: HTMLButtonElement): void }) {
   const ref = useRef<HTMLButtonElement>(null);
   return (
-    <div className="nl-invitation">
+    <div className="nl-invitation nl-banner">
       <MailTileIcon />
       <div className="nl-invite-copy">
         <h2>A few good plans, in your inbox.</h2>
