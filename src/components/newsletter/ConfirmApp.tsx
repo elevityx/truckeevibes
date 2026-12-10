@@ -14,6 +14,7 @@ import {
 import { NewsletterShell, LivePickRows, PrivacyFine, SamplePickRows, UnsubscribeFine, prefsSummaryLabel } from './parts';
 import { formatFirstSend } from './formatSends';
 import { SAMPLE_PICKS } from './samplePicks';
+import { nlPicksEmailTeaser } from '@/lib/newsletter/livePicksFormat';
 import { useLatestPicks } from './useLatestPicks';
 import './newsletter.css';
 
@@ -153,7 +154,7 @@ export default function ConfirmApp() {
         <div className="nl-confirmed-picks">
           {livePicks ? (
             <>
-              <p className="eyebrow">From this week&apos;s email</p>
+              <p className="eyebrow">{nlPicksEmailTeaser(livePicks.periodStart)}</p>
               <LivePickRows picks={livePicks.picks.slice(0, 2)} linkTitles />
             </>
           ) : (

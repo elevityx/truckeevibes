@@ -26,6 +26,20 @@ export type NlLatestPicks = {
 
 const SLUG_RE = /^[a-z0-9-]{3,60}-[a-z0-9]{6}$/;
 
+function isCalendarDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const y = Number(s.slice(0, 4));
+  const m = Number(s.slice(5, 7));
+  const d = Number(s.slice(8, 10));
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d;
+}
+
+function isFiniteInstant(s: string): boolean {
+  return typeof s === 'string' && s.length > 0 && Number.isFinite(Date.parse(s));
+}
+
 type Intent = { weekly: boolean; monthly: boolean };
 
 export type NlPeekResult =
@@ -136,20 +150,28 @@ export function resetNlLatestPicksCache(): void {
 function parseLatestPick(raw: unknown): NlLatestPick | null {
   if (!raw || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
+  if (typeof o.all_day !== 'boolean' || typeof o.time_known !== 'boolean' || typeof o.free !== 'boolean') return null;
   const slug = typeof o.slug === 'string' ? o.slug : '';
   const title = typeof o.title === 'string' ? o.title : '';
   const startsAt = typeof o.starts_at === 'string' ? o.starts_at : '';
-  if (!SLUG_RE.test(slug) || !title || !startsAt) return null;
+  if (!SLUG_RE.test(slug) || !title || !isFiniteInstant(startsAt)) return null;
+  const endsRaw = o.ends_at;
+  const endsAt = endsRaw == null ? null : typeof endsRaw === 'string' && isFiniteInstant(endsRaw) ? endsRaw : null;
+  if (endsRaw != null && endsAt == null) return null;
+  const venue = o.venue == null ? null : typeof o.venue === 'string' ? o.venue : null;
+  const town = o.town == null ? null : typeof o.town === 'string' ? o.town : null;
+  if (o.venue != null && venue == null) return null;
+  if (o.town != null && town == null) return null;
   return {
     slug,
     title,
     startsAt,
-    endsAt: typeof o.ends_at === 'string' ? o.ends_at : null,
-    allDay: o.all_day === true,
-    timeKnown: o.time_known !== false,
-    venue: typeof o.venue === 'string' ? o.venue : null,
-    town: typeof o.town === 'string' ? o.town : null,
-    free: o.free === true,
+    endsAt,
+    allDay: o.all_day,
+    timeKnown: o.time_known,
+    venue,
+    town,
+    free: o.free,
   };
 }
 
@@ -159,7 +181,7 @@ function parseLatestPicks(data: unknown): NlLatestPicks | null {
   const o = data as Record<string, unknown>;
   const periodStart = typeof o.period_start === 'string' ? o.period_start : '';
   const periodEnd = typeof o.period_end === 'string' ? o.period_end : '';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(periodStart) || !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd)) return null;
+  if (!isCalendarDate(periodStart) || !isCalendarDate(periodEnd) || periodEnd <= periodStart) return null;
   const picks = Array.isArray(o.picks)
     ? o.picks.map(parseLatestPick).filter((p): p is NlLatestPick => p != null)
     : [];

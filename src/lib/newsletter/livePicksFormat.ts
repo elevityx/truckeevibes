@@ -9,16 +9,26 @@ export type NlPickWhenFields = {
   timeKnown: boolean;
 };
 
+function isThisWeekIssue(periodStart: string, nowMs: number): boolean {
+  const today = localDate(nowMs, TZ);
+  return periodStart <= today;
+}
+
 /** "MON DEC 14 · 6:30 PM" in Pacific; all-day or unknown time → date only. */
 export function nlPickWhenCaps(p: NlPickWhenFields): string {
-  const t = Date.parse(p.startsAt);
-  const ymd = localDate(t, TZ);
-  const wd = weekdayName(ymd).slice(0, 3).toUpperCase();
-  const md = monthDay(ymd).toUpperCase();
-  const datePart = `${wd} ${md}`;
-  if (p.allDay || !p.timeKnown) return datePart;
-  const time = formatTimes(p.startsAt, p.endsAt, TZ).toUpperCase();
-  return `${datePart} · ${time}`;
+  try {
+    const t = Date.parse(p.startsAt);
+    if (!Number.isFinite(t)) return '';
+    const ymd = localDate(t, TZ);
+    const wd = weekdayName(ymd).slice(0, 3).toUpperCase();
+    const md = monthDay(ymd).toUpperCase();
+    const datePart = `${wd} ${md}`;
+    if (p.allDay || !p.timeKnown) return datePart;
+    const time = formatTimes(p.startsAt, p.endsAt, TZ).toUpperCase();
+    return `${datePart} · ${time}`;
+  } catch {
+    return '';
+  }
 }
 
 export function nlPickWhere(p: { venue: string | null; town: string | null }): string {
@@ -28,13 +38,25 @@ export function nlPickWhere(p: { venue: string | null; town: string | null }): s
 
 /** Meta range: Mon Dec 14 – Sun Dec 20 (period_end is exclusive). */
 export function nlPeriodRangeLabel(periodStart: string, periodEnd: string): string {
-  const endInclusive = addDays(periodEnd, -1);
-  const a = `${weekdayName(periodStart).slice(0, 3)} ${monthDay(periodStart)}`;
-  const b = `${weekdayName(endInclusive).slice(0, 3)} ${monthDay(endInclusive)}`;
-  return `${a} – ${b} · Truckee & North Lake Tahoe`;
+  try {
+    const endInclusive = addDays(periodEnd, -1);
+    const a = `${weekdayName(periodStart).slice(0, 3)} ${monthDay(periodStart)}`;
+    const b = `${weekdayName(endInclusive).slice(0, 3)} ${monthDay(endInclusive)}`;
+    return `${a} – ${b} · Truckee & North Lake Tahoe`;
+  } catch {
+    return 'Truckee & North Lake Tahoe';
+  }
 }
 
 export function nlPicksHeadline(periodStart: string, nowMs: number = Date.now()): string {
-  const today = localDate(nowMs, TZ);
-  return periodStart <= today ? "This week's picks." : "Next week's picks.";
+  return isThisWeekIssue(periodStart, nowMs) ? "This week's picks." : "Next week's picks.";
+}
+
+export function nlPicksFootLine(periodStart: string, pickCount: number, nowMs: number = Date.now()): string {
+  const week = isThisWeekIssue(periodStart, nowMs) ? "this week's" : "next week's";
+  return `Three of ${week} ${pickCount} picks.`;
+}
+
+export function nlPicksEmailTeaser(periodStart: string, nowMs: number = Date.now()): string {
+  return isThisWeekIssue(periodStart, nowMs) ? "From this week's email" : "From next week's email";
 }

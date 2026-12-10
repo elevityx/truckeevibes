@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Turnstile from '@/components/ui/Turnstile';
 import type { NlEmailPrefs, NlSource } from '@/lib/data/newsletter';
 import { nlSubscribe } from '@/lib/data/newsletter';
-import { nlPicksHeadline } from '@/lib/newsletter/livePicksFormat';
+import { nlPicksEmailTeaser, nlPicksFootLine, nlPicksHeadline } from '@/lib/newsletter/livePicksFormat';
 import FrequencyChoice, { frequencyToPrefs, type NlFrequency } from './FrequencyChoice';
 import { CheckGlyph, LivePickRows, LivePicksPeriodMeta, SamplePickRows } from './parts';
 import { SAMPLE_PICKS } from './samplePicks';
@@ -63,15 +63,18 @@ export default function SubscribeFold({ source, onClose, openPulse }: Props) {
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const header = document.querySelector('.site-header');
     const bar = barRef.current;
     if (bar) {
-      const headerH = header instanceof HTMLElement ? header.offsetHeight : 0;
-      const top = bar.getBoundingClientRect().top + window.scrollY - headerH;
-      window.scrollTo({ top: Math.max(0, top), behavior: reduced ? 'auto' : 'smooth' });
+      const margin = 16;
+      const rect = bar.getBoundingClientRect();
+      const fullyVisible = rect.top >= margin && rect.bottom <= window.innerHeight;
+      if (!fullyVisible) {
+        const top = rect.top + window.scrollY - margin;
+        window.scrollTo({ top: Math.max(0, top), behavior: reduced ? 'auto' : 'smooth' });
+      }
     }
     const id = requestAnimationFrame(() => {
-      headingRef.current?.focus();
+      headingRef.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(id);
   }, [openPulse]);
@@ -192,7 +195,12 @@ export default function SubscribeFold({ source, onClose, openPulse }: Props) {
 
   const useLive = livePicks != null;
   const liveFormCount = narrow ? 1 : 3;
-  const liveDoneSlice = livePicks && livePicks.picks.length >= 6 ? livePicks.picks.slice(3, 6) : null;
+  const liveDonePicks = livePicks
+    ? (() => {
+        const rest = livePicks.picks.slice(3);
+        return rest.length > 0 ? rest : livePicks.picks.slice(0, liveFormCount);
+      })()
+    : null;
   const sampleFormPicks = SAMPLE_PICKS.slice(0, narrow ? 1 : 3);
   const sampleDonePicks = SAMPLE_PICKS.slice(3, 6);
 
@@ -338,10 +346,10 @@ export default function SubscribeFold({ source, onClose, openPulse }: Props) {
                 <LivePicksPeriodMeta periodStart={livePicks.periodStart} periodEnd={livePicks.periodEnd} />
                 <LivePickRows picks={livePicks.picks.slice(0, liveFormCount)} linkTitles />
                 <p className="preview-foot">
-                  Three of this week&apos;s {livePicks.picks.length} picks.{' '}
+                  {nlPicksFootLine(livePicks.periodStart, livePicks.picks.length)}{' '}
                   <Link href="/newsletter/sample/">See the whole sample email</Link>
                 </p>
-                <p className="preview-foot mobile-teaser">From this week&apos;s email</p>
+                <p className="preview-foot mobile-teaser">{nlPicksEmailTeaser(livePicks.periodStart)}</p>
               </>
             ) : (
               <>
@@ -355,12 +363,12 @@ export default function SubscribeFold({ source, onClose, openPulse }: Props) {
                 <p className="preview-foot mobile-teaser">From a recent email</p>
               </>
             )
-          ) : liveDoneSlice && livePicks ? (
+          ) : liveDonePicks && livePicks ? (
             <>
               <p className="eyebrow">More from that week</p>
               <h3>A good reason to get out.</h3>
               <LivePicksPeriodMeta periodStart={livePicks.periodStart} periodEnd={livePicks.periodEnd} />
-              <LivePickRows picks={liveDoneSlice} linkTitles />
+              <LivePickRows picks={liveDonePicks} linkTitles />
               <p className="preview-foot">
                 Your weekly email arrives <strong>Sunday at 6 pm</strong>, with 5–7 picks for the week ahead.
               </p>
