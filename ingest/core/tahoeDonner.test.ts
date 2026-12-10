@@ -65,11 +65,11 @@ describe('AC-M1-125 (r6) parseTdDate and expandTd', () => {
     expect(expandTd(parseTdDate('Dec 30, 2026 - Jan 02, 2027')!, NOW, TZ)).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
     expect(expandTd(parseTdDate('Oct 29, 2026 - Nov 02, 2026')!, NOW, TZ)).toBe('long_range');
   });
-  it('window = [local today - 1, local today + 120]', () => {
+  it('window = [local today - 1, local today + 366]', () => {
     expect(expandTd({ kind: 'day', date: '2026-10-17' }, NOW, TZ)).toBe('out_of_window');
     expect(expandTd({ kind: 'day', date: '2026-10-18' }, NOW, TZ)).toEqual(['2026-10-18']);
     expect(expandTd({ kind: 'day', date: '2027-02-16' }, NOW, TZ)).toEqual(['2027-02-16']);
-    expect(expandTd({ kind: 'day', date: '2027-02-17' }, NOW, TZ)).toBe('out_of_window');
+    expect(expandTd({ kind: 'day', date: '2027-10-21' }, NOW, TZ)).toBe('out_of_window');
     expect(expandTd(parseTdDate('Oct 16, 2026 - Oct 19, 2026')!, NOW, TZ)).toEqual(['2026-10-18', '2026-10-19']);
   });
 });

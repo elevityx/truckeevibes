@@ -335,8 +335,8 @@ select pg_temp.x('postgres', $$update public.sources set force_due_at = now() - 
 select pg_temp.issue('F');
 select is(pg_temp.granted('F', 'sv-ok'), 1, 'AC-SV2-08 a not-cadence-due source with a pending stamp gets exactly one grant');
 select pg_temp.eq($$(select array(select jsonb_object_keys(j -> 'source') order by 1) from pg_temp.issued where tag = 'F' and slug = 'sv-ok')$$,
-  '{allowed_hosts,allowed_methods,config,content_hash,etag,family,ingest_disposition,last_modified,page_cap,slug,terms_recheck_at}',
-  'AC-SV2-08 the grant source object keeps exactly the 10:231-233 keys');
+  '{allowed_hosts,allowed_methods,config,content_hash,etag,family,ingest_disposition,last_calendar_sweep_failed,last_modified,last_month_sweep_at,last_quarter_sweep_at,page_cap,slug,terms_recheck_at}',
+  'AC-SV2-08 the grant source object includes the calendar sweep capability and freshness markers');
 select pg_temp.t($$(select force_due_at = now() - interval '1 hour' from public.sources where slug = 'sv-ok')$$,
   'AC-SV2-08 the grant leaves force_due_at set (unchanged; grok r3 P1)');
 select pg_temp.eq($$(select force_due_served_at from public.sources where slug = 'sv-ok')$$, '<null>', 'AC-SV2-08 force_due_served_at stays null at issue');
@@ -575,12 +575,14 @@ select pg_temp.eq($$(select r -> 'request_grant' from mh, jsonb_array_elements(m
   'AC-SV2-16 request_grant is null when no request is pending');
 select is(pg_temp.v('user', $$(select count(*) from public.admin_source_health())$$), 'ERR:42501|forbidden|', 'AC-SV2-16 admin_source_health still forbidden for non-admins');
 
--- N (AC-SV2-17) re-running the whole migration changes nothing ----------------------------------------------------------
+-- N (AC-SV2-17) reapply the archived migration verbatim. Count all nine functions;
+-- compare bodies for the seven still owned by this migration. Calendar coverage supersedes both grant bodies.
+-- Reapplication preserves the original data and grants ----------------------------------------------------------
 create temp table n0 as select
   pg_temp.snap($$(select slug, force_due_at, force_due_served_at, read_requested_at, read_request_served_at, next_due_at, enabled, trust from public.sources)$$) as s1,
   pg_temp.snap($$(select run_id, force_due_gen, read_request_gen, used_at, issued_at from private.ingest_grants)$$) as s2,
   pg_temp.snap($$(select slug, force_due_gen, read_request_gen from public.sources)$$) as s3,
-  pg_temp.q($$(select count(*)::text || ':' || md5(string_agg(pg_get_functiondef(p.oid), '|' order by n.nspname, p.proname)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  pg_temp.q($$(select count(*)::text || ':' || md5(string_agg(pg_get_functiondef(p.oid), '|' order by n.nspname, p.proname) filter (where p.proname not in ('svc_issue_run_grants','svc_manual_grant'))) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where (n.nspname::text, p.proname::text) in (('public', 'admin_jobs'), ('public', 'admin_source_health'), ('public', 'admin_set_force_due'),
        ('public', 'admin_set_read_request'), ('public', 'svc_manual_grant_requested'), ('public', 'svc_issue_run_grants'), ('public', 'svc_manual_grant'),
        ('private', 'ingest_grant_used'), ('private', 'sources_gate')))$$) as fns,
@@ -886,10 +888,10 @@ select is(pg_temp.snap($$(select slug, force_due_at, force_due_served_at, read_r
 select is(pg_temp.snap($$(select run_id, force_due_gen, read_request_gen, used_at, issued_at from private.ingest_grants)$$), (select s2 from n0),
   'AC-SV2-17 ... no grant row');
 select is(pg_temp.snap($$(select slug, force_due_gen, read_request_gen from public.sources)$$), (select s3 from n0), 'AC-SV2-17 ... no generation');
-select is(pg_temp.q($$(select count(*)::text || ':' || md5(string_agg(pg_get_functiondef(p.oid), '|' order by n.nspname, p.proname)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+select is(pg_temp.q($$(select count(*)::text || ':' || md5(string_agg(pg_get_functiondef(p.oid), '|' order by n.nspname, p.proname) filter (where p.proname not in ('svc_issue_run_grants','svc_manual_grant'))) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where (n.nspname::text, p.proname::text) in (('public', 'admin_jobs'), ('public', 'admin_source_health'), ('public', 'admin_set_force_due'),
        ('public', 'admin_set_read_request'), ('public', 'svc_manual_grant_requested'), ('public', 'svc_issue_run_grants'), ('public', 'svc_manual_grant'),
-       ('private', 'ingest_grant_used'), ('private', 'sources_gate')))$$), (select fns from n0), 'AC-SV2-17 ... no function definition');
+       ('private', 'ingest_grant_used'), ('private', 'sources_gate')))$$), (select fns from n0), 'AC-SV2-17 ... all nine functions exist and the seven unsuperseded definitions still match');
 select is(pg_temp.q($$(select count(*) from pg_trigger where tgrelid = 'private.ingest_grants'::regclass and not tgisinternal)$$), (select trg from n0),
   'AC-SV2-17 ... no trigger');
 select is(pg_temp.q($$pg_temp.matrix()$$), (select mx from n0), 'AC-SV2-17 ... no privilege');

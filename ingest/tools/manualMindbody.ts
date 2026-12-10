@@ -107,6 +107,7 @@ export function mapMindbody(
   bodies: { url: string; text: string }[],
   cfg: Record<string, unknown>,
   now: Date,
+  expectedWeek?: string,
 ): AdapterResult & { dropped: Record<string, number> } {
   const widgetId = typeof cfg.widgetId === 'string' ? cfg.widgetId : '';
   if (!WIDGET_ID.test(widgetId)) throw new ConfigMindbodyInvalid();
@@ -138,6 +139,12 @@ export function mapMindbody(
     if (typeof json.class_sessions !== 'string') throw new ManualLayout();
     const $ = cheerio.load(json.class_sessions);
     if ($('.bw-widget__day').length === 0) throw new ManualLayout();
+    if (expectedWeek) {
+      const until = addDays(expectedWeek, 7);
+      const dates = $('.bw-widget__day .bw-widget__date').toArray().map(node =>
+        /(?:^|\s)date-(\d{4}-\d{2}-\d{2})(?:\s|$)/.exec($(node).attr('class') ?? '')?.[1]);
+      if (!dates.some(day => day && day >= expectedWeek && day < until)) throw new ManualLayout();
+    }
 
     $('.bw-session').each((_, node) => {
       const el = $(node);

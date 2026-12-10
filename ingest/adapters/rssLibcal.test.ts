@@ -185,10 +185,10 @@ describe('AC-K-05 shapes', () => {
     const n = await harness('<?xml version="1.0"?><html><body>maintenance</body></html>').run();
     expect(n.errorCode).toBe('layout_changed');
   });
-  it('dates outside today .. today+120 are dropped quietly (not shape failures)', async () => {
-    const r = await harness(feed(item({ id: '1', date: '2026-10-29' }), item({ id: '2', date: '2027-03-30' }), item({ id: '3' }), item({ id: '4' }))).run();
+  it('keeps explicit dates beyond 120 days and drops past dates', async () => {
+    const r = await harness(feed(item({ id: '1', date: '2026-10-29' }), item({ id: '2', date: '2027-03-30' }), item({ id: '3' }), item({ id: '4' }), item({ id: '5', date: '2028-01-01' }))).run();
     expect(r.status).toBe('ok');
-    expect(r.items.map((i) => i.externalKey.split('#')[1])).toEqual(['3', '4']);
+    expect(r.items.map((i) => i.externalKey.split('#')[1])).toEqual(['2', '3', '4']);
   });
 });
 

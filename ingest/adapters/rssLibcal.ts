@@ -5,7 +5,7 @@
 // never read. Every grammar fails closed: a malformed item is dropped and counted, and a feed that is mostly malformed fails the run.
 import * as cheerio from 'cheerio';
 import type { Adapter, AdapterCtx, AdapterResult, SourceEvent } from '../types';
-import { addDays, decodeUtf8, dedupe, localDate, makeEvent, sha256Hex } from './common';
+import { ANNOUNCEMENT_DAYS, addDays, decodeUtf8, dedupe, localDate, makeEvent, sha256Hex } from './common';
 import { isValidZone, plainText, toUtcFromLocal } from '../core/normalize';
 
 const KEYS = new Set(['feedUrl', 'campus', 'tz', 'venueName', 'address', 'town', 'lat', 'lng']);
@@ -83,7 +83,7 @@ export const adapter: Adapter = {
       if (nodes.length > MAX_ITEMS) throw new Fail('too_many_events');
 
       const today = localDate(ctx.now, cfg.tz);
-      const last = addDays(today, 120);
+      const last = addDays(today, ANNOUNCEMENT_DAYS);
       const link = new RegExp(`^https://${cfg.host.replace(/\./g, '\\.')}/event/\\d{1,12}$`);
       const items: SourceEvent[] = [];
       const filteredBy: Record<string, number> = {};
@@ -130,7 +130,9 @@ export const adapter: Adapter = {
       }
       if (nodes.length >= 4 && shapeBad * 2 > nodes.length) throw new Fail('layout_changed');
       const filtered = Object.values(filteredBy).reduce((a, b) => a + b, 0);
-      return { items: dedupe(items), status: 'ok', httpStatus: 200, contentHash: sha256Hex(res.body), filtered, filteredBy };
+      // The publisher controls this month feed; it supplies no completeness or cancellation watermark.
+      return { items: dedupe(items), status: 'ok', httpStatus: 200, coveredFrom: today, coveredUntil: today,
+        contentHash: sha256Hex(res.body), filtered, filteredBy };
     } catch (e) {
       if (e instanceof Fail) return { items: [], status: 'parse_error', errorCode: e.code };
       throw e;

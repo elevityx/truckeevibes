@@ -2,10 +2,10 @@
 import ICAL from 'ical.js';
 import { isoZ, isValidZone, toUtcFromLocal } from '../core/normalize';
 import type { SourceEvent } from '../types';
-import { addDays, DEFAULT_TZ, makeEvent } from './common';
+import { ANNOUNCEMENT_DAYS, addDays, localDate, DEFAULT_TZ, makeEvent } from './common';
 
 export interface IcsOptions { now: Date; family?: string; tz?: string; eventUrl?: string; allowedHosts?: string[] }
-export interface IcsResult { items: SourceEvent[]; dropped: Record<string, number>; truncated: number }
+export interface IcsResult { items: SourceEvent[]; dropped: Record<string, number>; truncated: number; ruleUids: Set<string> }
 
 const DAY = 86_400_000;
 const MAX_PER_UID = 60;
@@ -64,6 +64,10 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
   const defaultTz = opts.tz ?? DEFAULT_TZ;
   const winStart = opts.now.getTime() - DAY;
   const winEnd = opts.now.getTime() + 120 * DAY;
+  const lastDay = addDays(localDate(opts.now, defaultTz), ANNOUNCEMENT_DAYS);
+  // Fast outer bound for recurrence iteration. Final acceptance uses the entire publisher-local date.
+  const announcementEnd = opts.now.getTime() + (ANNOUNCEMENT_DAYS + 2) * DAY;
+  const ruleUids = new Set<string>();
   const dropped: Record<string, number> = {};
   const drop = (r: string) => { dropped[r] = (dropped[r] ?? 0) + 1; };
   let truncated = 0;
@@ -73,7 +77,8 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
   const groups = new Map<string, { masters: Frame[]; overrides: Frame[] }>();
   for (const vevent of root.getAllSubcomponents('vevent')) {
     const uid = txt(vevent.getFirstPropertyValue('uid'));
-    if (!uid || !vevent.hasProperty('dtstart')) continue;
+    if (!uid || !vevent.hasProperty('dtstart')) { drop('invalid_event'); continue; }
+    if (vevent.hasProperty('rrule')) ruleUids.add(uid);
     const g = groups.get(uid) ?? { masters: [], overrides: [] };
     (vevent.hasProperty('recurrence-id') ? g.overrides : g.masters).push({ vevent, ev: new ICAL.Event(vevent) });
     groups.set(uid, g);
@@ -111,7 +116,7 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
   }
 
   /** One occurrence -> item (or a counted drop). `start`/`end` are wall-clock times in the VEVENT's own zone. */
-  function emit(f: Frame, uid: string, rid: string, start: ICAL.Time, end: ICAL.Time | null, recurring: boolean): 'in' | 'out' | 'dropped' {
+  function emit(f: Frame, uid: string, rid: string, start: ICAL.Time, end: ICAL.Time | null, recurring: boolean, startZone = tzidOf(f, 'dtstart'), endZone = tzidOf(f, 'dtend')): 'in' | 'out' | 'dropped' {
     const x = facts(f, uid);
     const common = {
       externalKey: `${uid}#${rid}`, title: x.title, venueName: x.venueName, address: x.address, lat: x.lat, lng: x.lng, url: x.url,
@@ -123,77 +128,123 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
       const midnight = toUtcFromLocal(sd, '00:00', defaultTz);
       if (midnight === 'dst_gap') { drop('dst_gap'); return 'dropped'; }
       const ms = Date.parse(midnight);
-      if (ms < winStart || ms > winEnd) return 'out';
+      if (ms < winStart || sd > lastDay) return 'out';
       items.push(makeEvent({ ...common, startsAt: midnight, allDay: true, startDate: sd, endDate: ed > sd ? ed : addDays(sd, 1), tz: defaultTz }, x.description));
       return 'in';
     }
-    const s = instantOf(start, tzidOf(f, 'dtstart'), defaultTz);
+    const s = instantOf(start, startZone, defaultTz);
     if ('drop' in s) { drop(s.drop); return 'dropped'; }
-    if (s.ms < winStart || s.ms > winEnd) return 'out';
+    if (s.ms < winStart || localDate(new Date(s.ms), defaultTz) > lastDay) return 'out';
     let endsAt: string | undefined;
     if (end && !end.isDate) {
-      const e = instantOf(end, tzidOf(f, 'dtend'), defaultTz);
+      const e = instantOf(end, endZone, defaultTz);
       if (!('drop' in e) && e.ms > s.ms) endsAt = isoZ(e.ms);
     }
     items.push(makeEvent({ ...common, startsAt: isoZ(s.ms), endsAt, allDay: false, tz: s.tz }, x.description));
     return 'in';
   }
 
-  /** The recurrence id of an override as the same string shape the expansion uses. */
-  function ridOf(f: Frame): string | null {
-    const t = f.vevent.getFirstPropertyValue('recurrence-id');
-    if (!(t instanceof ICAL.Time)) return null;
-    if (t.isDate) return `${pad(t.year, 4)}${pad(t.month)}${pad(t.day)}`;
-    const i = instantOf(t, tzidOf(f, 'recurrence-id'), defaultTz);
-    return 'drop' in i ? null : stamp(i.ms);
+  function occurrence(t: ICAL.Time, tzid: string | undefined) {
+    if (t.isDate) {
+      const midnight = toUtcFromLocal(ymd(t), '00:00', defaultTz);
+      return midnight === 'dst_gap' ? null : { rid: ymd(t).replaceAll('-', ''), ms: Date.parse(midnight) };
+    }
+    const i = instantOf(t, tzid, defaultTz);
+    return 'drop' in i ? null : { rid: stamp(i.ms), ms: i.ms };
   }
 
   for (const [uid, g] of groups) {
     const overrides = new Map<string, Frame>();
-    for (const o of g.overrides) { const rid = ridOf(o); if (rid) overrides.set(rid, o); }
+    for (const o of g.overrides) {
+      const t = o.vevent.getFirstPropertyValue('recurrence-id');
+      const slot = t instanceof ICAL.Time && occurrence(t, tzidOf(o, 'recurrence-id'));
+      if (slot) overrides.set(slot.rid, o);
+      else drop('invalid_recurrence');
+    }
     const emitted = new Set<string>();
 
     for (const m of g.masters) {
-      const recurring = m.ev.isRecurring();
       const start = m.ev.startDate;
-      if (!recurring) {
-        emit(m, uid, '', start, m.vevent.hasProperty('dtend') || m.vevent.hasProperty('duration') ? m.ev.endDate : null, false);
+      const hasEnd = m.vevent.hasProperty('dtend') || m.vevent.hasProperty('duration');
+      if (!m.ev.isRecurring()) {
+        emit(m, uid, '', start, hasEnd ? m.ev.endDate : null, false);
         continue;
       }
-      const dur = m.vevent.hasProperty('dtend') || m.vevent.hasProperty('duration') ? m.ev.endDate.subtractDate(start) : null;
+
+      const dur = hasEnd ? m.ev.endDate.subtractDate(start) : null;
       const startTzid = tzidOf(m, 'dtstart');
-      let count = 0;
-      const it = m.ev.iterator();
-      for (let n = 0; n < ITER_CAP; n++) {
-        const t = it.next();
-        if (!t) break;
-        const inst = start.isDate ? null : instantOf(t, startTzid, defaultTz);
-        if (inst && 'drop' in inst) { drop(inst.drop); continue; }
-        const ms = inst ? inst.ms : Date.parse(toUtcFromLocal(ymd(t), '00:00', defaultTz) as string);
-        if (!Number.isNaN(ms) && ms > winEnd + DAY) break;
-        const rid = t.isDate ? `${pad(t.year, 4)}${pad(t.month)}${pad(t.day)}` : stamp((inst as { ms: number }).ms);
-        const ov = overrides.get(rid);
-        if (ov) {
-          emitted.add(rid);
-          if (count >= MAX_PER_UID) { truncated++; continue; }
-          const r = emit(ov, uid, rid, ov.ev.startDate, ov.vevent.hasProperty('dtend') || ov.vevent.hasProperty('duration') ? ov.ev.endDate : null, true);
-          if (r === 'in') count++;
-          continue;
+      const excluded = new Set<string>();
+      for (const p of m.vevent.getAllProperties('exdate')) {
+        for (const t of p.getValues()) {
+          const slot = t instanceof ICAL.Time && occurrence(t, txt(p.getParameter('tzid')) ?? startTzid);
+          if (slot) excluded.add(slot.rid);
+          else drop('invalid_recurrence');
         }
-        if (!Number.isNaN(ms) && ms < winStart) continue;
-        if (!Number.isNaN(ms) && ms > winEnd) continue;
-        if (count >= MAX_PER_UID) { truncated++; continue; }
-        let end: ICAL.Time | null = null;
-        if (dur) { end = t.clone(); end.addDuration(dur); }
-        const r = emit(m, uid, rid, t, end, true);
-        if (r === 'in') count++;
       }
+
+      type Slot = { rid: string; ms: number; explicit: boolean; time: ICAL.Time; end: ICAL.Time | null; zone: string | undefined };
+      const slots = new Map<string, Slot>();
+      function remember(t: ICAL.Time, zone: string | undefined, explicit: boolean, slot = occurrence(t, zone), periodEnd: ICAL.Time | null = null) {
+        if (!slot) { drop('invalid_recurrence'); return; }
+        if (excluded.has(slot.rid) || slot.ms < winStart || slot.ms > announcementEnd) return;
+        let end = periodEnd;
+        if (!end && dur) { end = t.clone(); end.addDuration(dur); }
+        slots.set(slot.rid, { ...slot, explicit: explicit || overrides.has(slot.rid), time: t, end, zone });
+      }
+
+      // Expand only rule-generated dates in the short window. Direct DTSTART, RDATE
+      // and explicit overrides can reach the announcement horizon in the same response.
+      if (m.vevent.hasProperty('rrule')) {
+        let rules = m.ev;
+        if (m.vevent.hasProperty('rdate')) {
+          const component = new ICAL.Component(structuredClone(m.vevent.toJSON()), m.vevent.parent);
+          component.removeAllProperties('rdate');
+          rules = new ICAL.Event(component);
+        }
+        const it = rules.iterator();
+        for (let n = 0; n < ITER_CAP; n++) {
+          const t = it.next();
+          if (!t) break;
+          const slot = occurrence(t, startTzid);
+          if (!slot) {
+            const i = instantOf(t, startTzid, defaultTz);
+            if ('drop' in i) drop(i.drop);
+            continue;
+          }
+          if (slot.ms > winEnd) break;
+          if (n === ITER_CAP - 1) truncated++;
+          remember(t, startTzid, false, slot);
+        }
+      }
+      remember(start, startTzid, true);
+      for (const p of m.vevent.getAllProperties('rdate')) {
+        const zone = txt(p.getParameter('tzid')) ?? startTzid;
+        for (const value of p.getValues()) {
+          if (value instanceof ICAL.Period) remember(value.start, zone, true, occurrence(value.start, zone), value.getEnd());
+          else if (value instanceof ICAL.Time) remember(value, zone, true);
+        }
+      }
+
+      let count = 0;
+      // Reserve room for dates the publisher explicitly supplied when a busy series hits its cap.
+      const byPriority = [...slots.values()].sort((a, b) => Number(b.explicit) - Number(a.explicit) || a.ms - b.ms);
+      const offset = items.length;
+      for (const slot of byPriority) {
+        const o = overrides.get(slot.rid);
+        if (o) emitted.add(slot.rid);
+        if (count >= MAX_PER_UID) { truncated++; continue; }
+        const result = o
+          ? emit(o, uid, slot.rid, o.ev.startDate, o.vevent.hasProperty('dtend') || o.vevent.hasProperty('duration') ? o.ev.endDate : null, true)
+          : emit(m, uid, slot.rid, slot.time, slot.end, true, slot.zone, slot.zone);
+        if (result === 'in') count++;
+      }
+      items.push(...items.splice(offset).sort((a, b) => a.startsAt!.localeCompare(b.startsAt!)));
     }
     // overrides whose original slot was never produced by the expansion (moved into the window, or no master)
     for (const [rid, o] of overrides) {
       if (emitted.has(rid)) continue;
-      emit(o, uid, rid, o.ev.startDate, o.vevent.hasProperty('dtend') || o.vevent.hasProperty('duration') ? o.ev.endDate : null, g.masters.length > 0);
+      emit(o, uid, rid, o.ev.startDate, o.vevent.hasProperty('dtend') || o.vevent.hasProperty('duration') ? o.ev.endDate : null, true);
     }
   }
-  return { items, dropped, truncated };
+  return { items, dropped, truncated, ruleUids };
 }

@@ -17,11 +17,20 @@ function run(name: string) {
 }
 
 describe('AC-B3B-05 Webflow asc.html', () => {
+  it('distinguishes a complete empty listing from one with an unvisited next page', () => {
+    const html = fixture('webflow/asc-empty.html');
+    const read = (body: string) => parseWebflowList(body, cfg, new Date(NOW));
+    expect(read(html)).toMatchObject({ inventoryComplete: true, coveredFrom: '2026-11-30', coveredUntil: '2027-12-02' });
+    expect(read(html.replace('<body>', '<head><link rel="next" href="?page=2"></head><body>'))).toMatchObject({ errorCode: 'partial_calendar', coveredUntil: '2026-11-30' });
+    expect(read(html.replace('</body>', '<a class="w-pagination-next" href="?page=2">Next</a></body>'))).toMatchObject({
+      errorCode: 'partial_calendar', coveredFrom: '2026-11-30', coveredUntil: '2026-11-30',
+    });
+  });
   it('parses all-day items with keys, links and coded drops', () => {
     const r = run('asc.html');
     expect(r.status).toBe('ok');
-    expect(r.items.length).toBe(7);
-    expect(r.filteredBy).toMatchObject({ date_unparsed: 1, card_unparsed: 1, contact_in_fact: 2, out_of_window: 1 });
+    expect(r.items.length).toBe(8);
+    expect(r.filteredBy).toMatchObject({ date_unparsed: 1, card_unparsed: 1, contact_in_fact: 2 });
     for (const i of r.items) {
       expect(i.allDay).toBe(true);
       expect(i.externalKey).toMatch(/^webflow:www\.asctrainingcenter\.org#/);

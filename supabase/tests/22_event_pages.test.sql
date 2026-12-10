@@ -425,7 +425,7 @@ select pg_temp.x('postgres', $e$select private.admin_set_status(id, 'hidden', 'r
 select pg_temp.mk_ev('R2a NM Suppressed', 'published', true, interval '24 days', null, 'https://r2s-gone.example.test/x');
 select pg_temp.x('admin', $e$select public.admin_add_suppression('host', 'r2s-gone.example.test', 'r')$e$);
 select pg_temp.mk_ev('R2a NM No Published At', 'published', false, interval '24 days');
-select pg_temp.mk_ev('R2a NM Far Future', 'published', true, interval '121 days');
+select pg_temp.mk_ev('R2a NM Far Future', 'published', true, interval '367 days');
 select pg_temp.mk_ev('R2a NM Ended 31d', 'published', true, interval '-31 days' - interval '2 hours', interval '-31 days');
 select pg_temp.mk_ev('R2a NM Ended 29d', 'published', true, interval '-29 days' - interval '2 hours', interval '-29 days');
 select pg_temp.mk_ev('R2a NM Ended 30m', 'published', true, interval '-150 minutes', interval '-30 minutes');

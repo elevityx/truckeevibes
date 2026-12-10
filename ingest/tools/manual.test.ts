@@ -81,9 +81,9 @@ describe('manual_gcal (AC-M1-01)', () => {
     const multi = fx('bar-of-america.ics').replace('DTEND;VALUE=DATE:20261129', 'DTEND;VALUE=DATE:20261130');
     expect(mapGcal(multi, BOA, NOW).items.some((i) => i.startsAt === '2026-11-29T05:00:00Z')).toBe(false);
   });
-  it('items outside the 120-day window are dropped', () => {
+  it('keeps an explicitly announced concert outside the discovery window', () => {
     const far = fx('bar-of-america.ics').replace('DTSTART;VALUE=DATE:20261128', 'DTSTART;VALUE=DATE:20270528').replace('DTEND;VALUE=DATE:20261129', 'DTEND;VALUE=DATE:20270529');
-    expect(mapGcal(far, BOA, NOW).items.some((i) => i.startsAt.startsWith('2027-05'))).toBe(false);
+    expect(mapGcal(far, BOA, NOW).items.some((i) => i.startsAt.startsWith('2027-05'))).toBe(true);
   });
   it('the venue (with coordinates) comes from config in postProcess', () => {
     const p = postProcess(r.items, src('bar-of-america', 'ics', BOA));
@@ -139,13 +139,28 @@ describe('manual_elfsight (AC-M1-02)', () => {
     expect([d.startDate, d.endDate]).toEqual(['2026-11-14', '2026-11-15']);
     expect(r.dropped.long_range).toBe(1);
   });
-  it('a date event that already started, or a start past the 120-day window, drops', () => {
+  it('drops an already-started event and keeps the later announced event', () => {
     const r = mapElfsight(withEvents([
       ev('ongoing', { start: { type: 'date', date: '2026-10-29' }, end: { type: 'date', date: '2026-11-02' } }),
       ev('far', { start: { type: 'datetime', date: '2027-02-28', time: '20:00' }, end: { type: 'datetime', date: '2027-02-28', time: '22:00' } }),
     ]), FF, NOW);
-    expect(r.items.some((i) => i.title.startsWith('Probe'))).toBe(false);
+    expect(r.items.filter(i => i.title.startsWith('Probe')).map(i => i.startsAt)).toEqual(['2027-03-01T04:00:00Z']);
     expect(r.dropped.past).toBe(1);
+  });
+  it('certifies a complete or explicitly empty widget through the final local evening and preserves good rows on an incomplete widget', () => {
+    const read = (events: Record<string, unknown>[]) => {
+      const j = structuredClone(base);
+      j.data.widgets[FF_WIDGET].data.settings.events = events;
+      return mapElfsight(JSON.stringify(j), FF, NOW);
+    };
+    const far = ev('late', { start: { type: 'datetime', date: '2027-11-01', time: '22:00' }, end: { type: 'datetime', date: '2027-11-01', time: '23:00' } });
+    const expected = { inventoryComplete: true, coveredFrom: '2026-10-31', coveredUntil: '2027-11-02' };
+    expect(read([])).toMatchObject(expected);
+    expect(read([far])).toMatchObject({ ...expected, items: [{ externalKey: `elfsight:${FF_WIDGET}#late` }] });
+    const incomplete = read([far, { id: 'unreadable' }]);
+    expect(incomplete).toMatchObject({ errorCode: 'partial_calendar', errorDetail: 'invalid', coveredFrom: '2026-10-31',
+      coveredUntil: '2026-10-31', items: [{ externalKey: `elfsight:${FF_WIDGET}#late` }] });
+    expect(incomplete.inventoryComplete).toBeUndefined();
   });
   it('a wrong widget id or no settings.events = layout_changed', () => {
     expect(() => mapElfsight(fx('fiftyfifty-elfsight.json'), { ...FF, widget: '00000000-0000-0000-0000-000000000000' }, NOW)).toThrow('layout_changed');
@@ -317,7 +332,7 @@ describe('AC-B4-02 manual_mindbody multi path', () => {
       allowed_methods: ['feed'],
       page_cap: 4,
     }));
-    expect(ad.version).toBe('manual_mindbody.1');
+    expect(ad.version).toBe('manual_mindbody.2');
     expect(ad.family).toBe('mindbody_widget');
   });
 });
@@ -325,7 +340,7 @@ describe('AC-B4-02 manual_mindbody multi path', () => {
 describe('manualAdapter and postProcess', () => {
   it('maps config.mapper or Tribe; anything else throws', () => {
     expect(manualAdapter(src('a', 'ics', BOA)).version).toBe('manual_gcal.1');
-    expect(manualAdapter(source({ family: 'tribe', config: { base: 'https://x.test' } })).version).toBe('tribe.1');
+    expect(manualAdapter(source({ family: 'tribe', config: { base: 'https://x.test' } })).version).toBe('tribe.2');
     expect(() => manualAdapter(source({ family: 'html', config: {} }))).toThrow('no_manual_adapter');
     expect(() => manualAdapter(source({ family: 'ics', config: { mapper: 'toString' } }))).toThrow('no_manual_adapter');
   });

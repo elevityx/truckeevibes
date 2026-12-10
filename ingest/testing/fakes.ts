@@ -42,6 +42,7 @@ export function source(over: Partial<GrantOut['source']> = {}): GrantOut['source
   return {
     slug: 'sample', family: 'ics', config: {}, allowed_hosts: ['a.test'], allowed_methods: ['feed', 'api', 'html'],
     page_cap: 10, etag: null, last_modified: null, content_hash: null,
+    last_calendar_sweep_failed: false, last_month_sweep_at: null, last_quarter_sweep_at: null,
     ingest_disposition: 'permitted', terms_recheck_at: '2027-10-14T00:00:00Z', ...over,
   };
 }

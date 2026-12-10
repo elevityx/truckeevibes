@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { adapter } from './tribe';
 import { classifyObserver, isCancelledTitle } from './common';
 import { DESC_SENTINEL, fakeNet, fakePolite, fixture, makeClock, SOURCE_EVENT_KEYS, source, text } from '../testing/fakes';
-import { createPoliteFetch } from '../core/politeFetch';
+import { createPoliteFetch, FetchError } from '../core/politeFetch';
 import { classify } from '../core/classify';
 import { applySourceDefaults } from '../run';
 
@@ -17,7 +17,7 @@ const ctx = (net: ReturnType<typeof fakePolite>, config: Record<string, unknown>
 const twoPages = () => fakePolite((u) => ({ body: fixture(u.searchParams.get('page') === '2' ? 'tribe/events_p2.json' : 'tribe/events_p1.json') }));
 
 describe('tribe: two-page fixture (AC-M1-13)', () => {
-  it('requests api pages with start_date today (local), end_date +120d, per_page 50, following next_rest_url', async () => {
+  it('requests api pages with start_date today (local), end_date 30-day discovery, per_page 50, following next_rest_url', async () => {
     const net = twoPages();
     const r = await adapter.fetch(ctx(net, cfg()));
     expect(r.status).toBe('ok');
@@ -26,7 +26,7 @@ describe('tribe: two-page fixture (AC-M1-13)', () => {
     const first = new URL(net.calls[0].url);
     expect(first.origin + first.pathname).toBe(`${BASE}/wp-json/tribe/events/v1/events`);
     expect(first.searchParams.get('start_date')).toBe('2026-10-15');
-    expect(first.searchParams.get('end_date')).toBe('2027-02-12');
+    expect(first.searchParams.get('end_date')).toBe('2026-11-13');
     expect(first.searchParams.get('per_page')).toBe('50');
     expect(first.searchParams.get('page')).toBe('1');
     expect(new URL(net.calls[1].url).searchParams.get('page')).toBe('2');
@@ -89,6 +89,7 @@ describe('tribe: two-page fixture (AC-M1-13)', () => {
     expect(net.calls).toHaveLength(1);
     expect(r.status).toBe('ok');
     expect(r.items).toHaveLength(3);
+    expect(r).toMatchObject({ errorCode: 'partial_calendar', errorDetail: 'page_cap', coveredFrom: '2026-10-15', coveredUntil: '2026-10-15' });
   });
   it('a non-2xx page -> http_error with the status and no items', async () => {
     const net = fakePolite(() => ({ status: 503, body: 'down' }));
@@ -97,9 +98,31 @@ describe('tribe: two-page fixture (AC-M1-13)', () => {
     expect(r.httpStatus).toBe(503);
     expect(r.items).toEqual([]);
   });
-  it('invalid JSON throws (the runner records parse_error)', async () => {
+  it('a broken second page keeps the validated first page without certifying any dates', async () => {
+    const net = fakePolite(u => ({ body: u.searchParams.get('page') === '1' ? fixture('tribe/events_p1.json') : '{' }));
+    const r = await adapter.fetch(ctx(net, cfg()));
+    expect(r).toMatchObject({ status: 'ok', errorCode: 'partial_calendar', errorDetail: 'bad_page', coveredFrom: '2026-10-15', coveredUntil: '2026-10-15' });
+    expect(r.items).toHaveLength(3);
+  });
+  it('keeps readable dates but suppresses absence evidence when another row is malformed', async () => {
+    const payload = JSON.parse(fixture('tribe/events_p2.json'));
+    payload.events.push({ id: 202, title: 'Sample event', start_date: '2026-11-32' });
+    const net = fakePolite(() => ({ body: JSON.stringify(payload) }));
+    const r = await adapter.fetch(ctx(net, cfg()));
+    expect(r.items.map(item => item.externalKey)).toEqual(['201']);
+    expect(r).toMatchObject({ status: 'ok', errorCode: 'partial_calendar', errorDetail: 'invalid_event',
+      coveredFrom: '2026-10-15', coveredUntil: '2026-10-15' });
+  });
+  it('a policy failure on a subsequent page aborts the whole read', async () => {
+    const net = fakePolite(u => {
+      if (u.searchParams.get('page') === '1') return { body: fixture('tribe/events_p1.json') };
+      throw new FetchError('robots_blocked');
+    });
+    await expect(adapter.fetch(ctx(net, cfg()))).rejects.toMatchObject({ code: 'robots_blocked' });
+  });
+  it('invalid first page returns parse_error', async () => {
     const net = fakePolite(() => ({ body: '<html>not json</html>' }));
-    await expect(adapter.fetch(ctx(net, cfg()))).rejects.toBeInstanceOf(Error);
+    await expect(adapter.fetch(ctx(net, cfg()))).resolves.toMatchObject({ status: 'parse_error', errorCode: 'bad_page', items: [] });
   });
   it('config.base is required', async () => {
     await expect(adapter.fetch(ctx(twoPages(), { tz: 'America/Los_Angeles' }))).rejects.toBeInstanceOf(Error);
@@ -110,10 +133,10 @@ describe('tribe: config.filter over vlt_filter.json (AC-M1-56)', () => {
   const FILTER = { windowDays: 45, towns: ['truckee', 'tahoe city', 'incline village'], maxDurationDays: 14, excludeCategorySlugs: ['tours'], maxItems: 10 };
   const one = () => fakePolite(() => ({ body: fixture('tribe/vlt_filter.json') }));
 
-  it('end_date = today + windowDays', async () => {
+  it('the 30-day discovery respects the configured 45-day ceiling', async () => {
     const net = one();
     await adapter.fetch(ctx(net, cfg({ filter: FILTER })));
-    expect(new URL(net.calls[0].url).searchParams.get('end_date')).toBe('2026-11-29');
+    expect(new URL(net.calls[0].url).searchParams.get('end_date')).toBe('2026-11-13');
   });
   it('keeps exactly the in-town, <= maxDurationDays, non-excluded rows with a venue; reports filtered', async () => {
     const r = await adapter.fetch(ctx(one(), cfg({ filter: FILTER })));
@@ -132,12 +155,12 @@ describe('tribe: config.filter over vlt_filter.json (AC-M1-56)', () => {
     expect(r.status).toBe('ok');
     expect(r.items).toHaveLength(3);
   });
-  it('without config.filter (Diamond Peak shape) nothing is filtered and the window is +120d', async () => {
+  it('without config.filter (Diamond Peak shape) nothing is filtered and the initial window covers 30 days', async () => {
     const net = one();
     const r = await adapter.fetch(ctx(net, cfg()));
     expect(r.items).toHaveLength(7);
     expect(r.filtered ?? 0).toBe(0);
-    expect(new URL(net.calls[0].url).searchParams.get('end_date')).toBe('2027-02-12');
+    expect(new URL(net.calls[0].url).searchParams.get('end_date')).toBe('2026-11-13');
   });
 });
 
@@ -249,7 +272,7 @@ describe('AC-CG-16 Tahoe City Downtown (tcda_events.json)', () => {
     await run();
     expect(net.urls()).toEqual([
       `${TC_BASE}/robots.txt`,
-      `${TC_BASE}/wp-json/tribe/events/v1/events?start_date=2026-11-30&end_date=2027-03-30&per_page=50&page=1`,
+      `${TC_BASE}/wp-json/tribe/events/v1/events?start_date=2026-11-30&end_date=2026-12-29&per_page=50&page=1`,
     ]);
   });
   it('robots 204 -> allowed hash e3b0c442…', async () => {

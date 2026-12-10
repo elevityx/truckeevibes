@@ -389,14 +389,17 @@ grant execute on function public.svc_takedown_ack_event(text, text, uuid, text) 
 grant execute on function public.list_regular_nights() to anon, authenticated;
 $mig$::text as body;
 select ok(position('RERUN-BODY' in (select body from _tg_mig)) = 0, '#216 whole migration body pasted (placeholder gone)');
-create temp table _tg_snap as select
-  pg_temp.gone_slugs() as slugs,
-  (select md5(string_agg(pg_get_functiondef(p.oid), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'private' and p.proname = 'list_gone_pages') as def;
+create temp table _tg_snap as select pg_temp.gone_slugs() as slugs;
 select is(case when position('RERUN-BODY' in (select body from _tg_mig)) = 0 then pg_temp.x('postgres', (select body from _tg_mig)) else 'placeholder not replaced' end,
   'OK', '#216 migration re-runs without error');
 select is((select slugs from _tg_snap), pg_temp.gone_slugs(), '#216 re-run leaves gone slugs unchanged');
-select is((select def from _tg_snap) = (select md5(pg_get_functiondef('private.list_gone_pages()'::regprocedure))), true, '#216 re-run leaves list_gone_pages() definition byte-identical');
+-- The later calendar migration intentionally replaces this definition. Compare
+-- the archived version across two complete replay attempts.
+create temp table _tg_original_def as
+  select pg_get_functiondef('private.list_gone_pages()'::regprocedure) as def;
+select is(pg_temp.x('postgres', (select body from _tg_mig)), 'OK', '#216 second full historical replay succeeds');
+select is(pg_get_functiondef('private.list_gone_pages()'::regprocedure), (select def from _tg_original_def),
+  '#216 archived list_gone_pages() definition is byte-identical across replays');
 select pg_temp.eq($$has_function_privilege('anon', 'private.list_gone_pages()', 'EXECUTE')$$, 'false', '#216 A13 re-run anon cannot execute private.list_gone_pages()');
 select pg_temp.eq($$has_function_privilege('authenticated', 'private.list_gone_pages()', 'EXECUTE')$$, 'false', '#216 A13 re-run authenticated cannot execute private.list_gone_pages()');
 select pg_temp.eq($$has_function_privilege('service_role', 'private.list_gone_pages()', 'EXECUTE')$$, 'false', '#216 A13 re-run service_role cannot execute private.list_gone_pages()');

@@ -3,7 +3,7 @@
 // Facts only: program name, first upcoming meeting, location, Rec1's own age range, and the catalog URL as the link. Prices,
 // descriptions and images are never read into an item. Every grammar fails closed and every drop is counted by reason.
 import { createHash } from 'node:crypto';
-import { makeEvent, localDate, addDays } from '../adapters/common';
+import { ANNOUNCEMENT_DAYS, makeEvent, localDate, addDays } from '../adapters/common';
 import { decodeEntities, toUtcFromLocal, validateSourceEvent } from '../core/normalize';
 import type { SourceEvent } from '../types';
 
@@ -15,7 +15,6 @@ export const REQUEST_BUDGET = 80; // K3.1 (DR-K3.1-2): four youth tabs plus thei
 export const SPACING_MS = 6_000;
 export const RETRY_WAIT_MS = 30_000;
 export const MAX_RETRIES = 3;
-const WINDOW_DAYS = 120;
 const CATALOG_URL = /^https:\/\/secure\.rec1\.com\/[A-Z]{2}\/([a-z0-9-]{2,40})\/catalog$/;
 
 export class Rec1Fail extends Error { constructor(readonly code: 'layout_changed' | 'site_block' | 'http_error') { super(code); } }
@@ -254,7 +253,7 @@ export function mapSessions(sessions: Session[], cfg: Rec1Config, now: Date): Ma
   }
   const venues = cfg.venues.map((v) => ({ ...v, re: new RegExp(v.match, 'i') }));
   const today = localDate(now, cfg.tz);
-  const last = addDays(today, WINDOW_DAYS);
+  const last = addDays(today, ANNOUNCEMENT_DAYS);
   const items: SourceEvent[] = [];
   const dropped: Record<string, number> = {};
   const drop = (c: string) => { dropped[c] = (dropped[c] ?? 0) + 1; };

@@ -350,6 +350,9 @@ select ok(pg_temp.has((select j from env_ny), pg_temp.eid('W1 NYE Night')) and p
 create temp table env_past as select pg_temp.api(pg_temp.vibes(format(', p_from => %L::date', pg_temp.today() - 3))) as j;
 select ok((select j from env_past) is not null and not pg_temp.has((select j from env_past), pg_temp.eid('W1 Yesterday')),
   'AC-W1-06 from earlier than today behaves as now(): an event that ended yesterday is not returned');
+select pg_temp.ev('Announced trail race', now() + interval '244 days');
+select ok(pg_temp.has(pg_temp.api(pg_temp.vibes(format(', p_from => %L::date', pg_temp.today() + 235))), pg_temp.eid('Announced trail race')),
+  'the events API finds the summer race when the requested start is eight months away and to is omitted');
 create temp table env_far as select pg_temp.api(pg_temp.vibes(format(', p_to => %L::date', pg_temp.today() + 200))) as j;
 select ok(pg_temp.has((select j from env_far), pg_temp.eid('W1 In 119 Days')), 'AC-W1-06 an event 119 days out is inside the clamped window');
 select ok((select j from env_far) is not null and not pg_temp.has((select j from env_far), pg_temp.eid('W1 In 121 Days')),

@@ -8,25 +8,28 @@ const NOW = Date.parse('2026-10-18T12:00:00Z');
 const ROBOTS = 'User-agent: *\nCrawl-delay: 5\nDisallow: /fs/\nAllow: /fs/pages/\nAllow: /fs/login\n';
 const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html' } });
 
-interface Setup { host: string; path: string; school: string; pages: Record<string, string>; status?: Record<string, number>; config?: Record<string, unknown> }
+interface Setup { host: string; path: string; school: string; pages: Record<string, string>; status?: Record<string, number>; quarterly?: boolean; asOf?: string; fresh?: boolean; config?: Record<string, unknown> }
 function setup(o: Setup) {
-  const clock = makeClock(NOW);
+  const asOf = o.asOf ? Date.parse(o.asOf) : NOW;
+  const clock = makeClock(asOf);
   const net = fakeNet((u) => {
     if (u.pathname === '/robots.txt') return text(ROBOTS);
     if (u.pathname === o.path) {
       const m = u.searchParams.get('cal_date')?.slice(0, 7) ?? '';
       const st = o.status?.[m];
       if (st) return html('busy', st);
-      return html(o.pages[m] ?? fixture('finalsite/empty_month.html'));
+      return html(o.pages[m] ?? fixture('finalsite/empty_month.html').replaceAll('2026-12', m));
     }
     return text('nf', 404);
   }, clock.now);
   const src = source({
     slug: `ttusd-${o.school}`, family: 'html_finalsite', allowed_hosts: [o.host], allowed_methods: ['html'], page_cap: 6,
+    ...(o.fresh ? { last_month_sweep_at: new Date(asOf).toISOString(), last_quarter_sweep_at: new Date(asOf).toISOString() } : {}),
+    ...(o.quarterly ? { last_month_sweep_at: new Date(asOf).toISOString(), last_quarter_sweep_at: null } : {}),
     config: { calendarUrl: `https://${o.host}${o.path}`, school: o.school, allowlist: 'ttusd', tz: 'America/Los_Angeles', ...o.config },
   });
   const pf = createPoliteFetch(src, { fetch: net.fetch, now: clock.now, sleep: clock.sleep });
-  const run = () => adapter.fetch({ source: src, fetch: pf, now: new Date(NOW) });
+  const run = () => adapter.fetch({ source: src, fetch: pf, now: new Date(asOf) });
   return { run, net, clock, src };
 }
 const te = (over: Partial<Setup> = {}) => setup({
@@ -37,22 +40,30 @@ const te = (over: Partial<Setup> = {}) => setup({
 describe('adapter identity', () => {
   it('is the html_finalsite family', () => {
     expect(adapter.family).toBe('html_finalsite');
-    expect(adapter.version).toBe('html_finalsite.1');
+    expect(adapter.version).toBe('html_finalsite.2');
   });
 });
 
 describe('AC-M1-111 TE', () => {
-  it('requests robots, then five month pages as kind html, never under /fs/, >= 5000 ms apart', async () => {
+  it('requests robots, then the two pages covering a 30-day discovery as kind html, never under /fs/, >= 5000 ms apart', async () => {
     const s = te();
     await s.run();
     expect(s.net.urls()).toEqual([
       'https://te.ttusd.org/robots.txt',
-      'https://te.ttusd.org/calendar?cal_date=2026-10-01', 'https://te.ttusd.org/calendar?cal_date=2026-11-01', 'https://te.ttusd.org/calendar?cal_date=2026-12-01',
-      'https://te.ttusd.org/calendar?cal_date=2027-01-01', 'https://te.ttusd.org/calendar?cal_date=2027-02-01',
+      'https://te.ttusd.org/calendar?cal_date=2026-10-01', 'https://te.ttusd.org/calendar?cal_date=2026-11-01',
     ]);
     expect(s.net.urls().some((u) => u.includes('/fs/'))).toBe(false);
     const at = s.net.calls.map((c) => c.at);
     for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThanOrEqual(5000);
+  });
+  it('checks next-week pages across New Year, and never asks for a fourth month on a deep read', async () => {
+    const args = { asOf: '2027-01-01T06:00:00Z', pages: {} };
+    const routine = te({ ...args, fresh: true });
+    expect(await routine.run()).toMatchObject({ items: [], coveredFrom: '2026-12-31', coveredUntil: '2027-01-07' });
+    expect(routine.net.urls().slice(1).map(u => new URL(u).searchParams.get('cal_date'))).toEqual(['2026-12-01','2027-01-01']);
+    const deep = te({ ...args, quarterly: true });
+    expect(await deep.run()).toMatchObject({ items: [], calendarSweep: 'quarter', coveredUntil: '2027-03-01' });
+    expect(deep.net.urls().slice(1).map(u => new URL(u).searchParams.get('cal_date'))).toEqual(['2026-12-01','2027-01-01','2027-02-01']);
   });
   it('yields the four listings (the all-day pumpkin patch is dropped for the timed one, r4) and six filtered', async () => {
     const r = await te().run();
@@ -127,12 +138,27 @@ describe('AC-M1-113 layout and config fail closed', () => {
     const s = te({ config });
     await expect(s.run()).rejects.toThrow(code);
   });
-  it('a 503 on page 3 -> http_error, 0 items', async () => {
-    const s = te({ status: { '2026-12': 503 } });
+  it('a refusal on month three preserves the first two months and stops at the refusal', async () => {
+    const s = te({ quarterly: true, status: { '2026-12': 403 } });
     const r = await s.run();
-    expect(r.status).toBe('http_error');
-    expect(r.items).toEqual([]);
-    expect(r.httpStatus).toBe(503);
+    expect(r).toMatchObject({ status: 'ok', errorCode: 'partial_calendar', errorDetail: 'month_http', httpStatus: 403,
+      calendarSweep: 'quarter', coveredFrom: '2026-10-18', coveredUntil: '2026-12-01' });
+    expect(r.items).toHaveLength(4);
+    expect(s.net.urls()).toHaveLength(4); // robots + October, November, December
+  });
+  it('a repeated October grid at the November URL cannot certify November', async () => {
+    const oct = fixture('finalsite/te_2026-10.html');
+    const r = await te({ pages: { '2026-10': oct, '2026-11': oct } }).run();
+    expect(r).toMatchObject({ status: 'ok', errorCode: 'partial_calendar', coveredUntil: '2026-11-01' });
+    expect(r.items.length).toBeGreaterThan(0);
+  });
+  it('a first-month refusal certifies no dates and yields no observations', async () => {
+    const r = await te({ status: { '2026-10': 403 } }).run();
+    expect(r).toMatchObject({ status: 'http_error', httpStatus: 403, items: [], coveredFrom: '2026-10-18', coveredUntil: '2026-10-18' });
+  });
+  it('a good empty month is covered; an unparseable later month is not', async () => {
+    const r = await te({ pages: { '2026-11': fixture('finalsite/malformed_occur.html') } }).run();
+    expect(r).toMatchObject({ status: 'ok', errorCode: 'partial_calendar', errorDetail: 'layout_changed', items: [], coveredUntil: '2026-11-01' });
   });
   it('a FetchError from the polite layer propagates (robots_blocked)', async () => {
     const clock = makeClock(NOW);

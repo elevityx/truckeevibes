@@ -7,6 +7,7 @@ import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseSnapshot } from '../src/components/list/snapshot';
 import { mapEvent, type EventRow } from '../src/lib/data/mapEvent';
+import { afterEvent, allEventRows, SITE_EVENT_DAYS, type EventCursor } from '../src/lib/data/eventWindow';
 import { SITE } from '../src/lib/seo/meta';
 import { eventRoutes } from '../src/lib/seo/routes';
 import {
@@ -25,7 +26,6 @@ import { lastKnownSources, type SnapshotSource } from './snapshot-sources';
 const OUT = 'public/data/events.json';
 const MANIFEST_OUT = '.build/event-pages.json';
 const BUILD_INFO = 'public/build-info.json';
-const CAP = 2000;
 
 export interface BuildDeps {
   fetch: typeof fetch;
@@ -49,11 +49,13 @@ const REAL: BuildDeps = {
   mkdir: (p) => mkdirSync(p, { recursive: true }),
 };
 
-async function listRows(f: typeof fetch, url: string, key: string, days: number): Promise<EventRow[]> {
-  const res = await f(`${url.replace(/\/+$/, '')}/rest/v1/rpc/list_events`, {
+async function listRows(f: typeof fetch, url: string, key: string, after?: EventCursor): Promise<EventRow[]> {
+  const query = new URLSearchParams({ order: 'starts_at.asc,id.asc' });
+  if (after) query.set('or', `(${afterEvent(after)})`);
+  const res = await f(`${url.replace(/\/+$/, '')}/rest/v1/rpc/list_events?${query}`, {
     method: 'POST',
     headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ p_days: days }),
+    body: JSON.stringify({ p_days: SITE_EVENT_DAYS }),
     signal: AbortSignal.timeout(20_000),
   });
   if (!res.ok) throw new Error(`list_events HTTP ${res.status}`);
@@ -115,15 +117,8 @@ export async function main(deps: BuildDeps = REAL): Promise<number> {
     note = `${events.length} events`;
   } else if (url && key) {
     try {
-      let r = await listRows(deps.fetch, url, key, 120);
-      if (r.length >= CAP) {
-        console.warn(`snapshot: list_events hit the ${CAP}-row cap for 120 days; retrying with 60`);
-        r = await listRows(deps.fetch, url, key, 60);
-        if (r.length >= CAP) {
-          console.warn('snapshot: WARNING 60-day fallback; events 60–120 days out get no page');
-        }
-      }
-      events = r.map(mapEvent);
+      const rows = await allEventRows(after => listRows(deps.fetch, url, key, after));
+      events = rows.map(mapEvent);
       note = `${events.length} events`;
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'error';

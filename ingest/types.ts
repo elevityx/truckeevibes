@@ -46,6 +46,7 @@ export interface GrantOut {
     slug: string; family: string; config: Record<string, unknown>; allowed_hosts: string[]; allowed_methods: string[];
     page_cap: number; etag: string | null; last_modified: string | null; content_hash: string | null;
     ingest_disposition: string; terms_recheck_at: string | null;
+    last_month_sweep_at?: string | null; last_quarter_sweep_at?: string | null; last_calendar_sweep_failed?: boolean;
   };
 }
 
@@ -61,6 +62,12 @@ export interface RunMeta {
   parser_version?: string;
   error_code?: string;
   error_detail?: string;
+  inventory_rule_hashes?: string[];
+  inventory_complete?: boolean;
+  inventory_series_complete?: boolean;
+  covered_from?: string;
+  covered_until?: string;
+  calendar_sweep?: 'week' | 'month' | 'quarter';
   robots?: { hash?: string; ai_bots_blocked?: boolean };
 }
 
@@ -74,6 +81,13 @@ export interface AdapterResult {
   lastModified?: string;
   contentHash?: string;
   errorCode?: string;
+  errorDetail?: string;
+  inventoryRuleHashes?: string[];
+  inventoryComplete?: boolean;
+  inventorySeriesComplete?: boolean;
+  coveredFrom?: string;
+  coveredUntil?: string;
+  calendarSweep?: RunMeta['calendar_sweep'];
   robots?: { hash: string; aiBotsBlocked: boolean };
   /** Items removed by `config.filter` (Tribe); logged, never submitted. */
   filtered?: number;

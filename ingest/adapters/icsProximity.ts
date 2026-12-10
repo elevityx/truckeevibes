@@ -1,8 +1,8 @@
 // Proximity platform public ICS subscribe feeds (Lift Workspace #166): one conditional GET and Lift-specific cleanup.
 import ICAL from 'ical.js';
 import type { Adapter, AdapterCtx, AdapterResult, SourceEvent } from '../types';
-import { decodeUtf8, DEFAULT_TZ } from './common';
-import { fetchIcsFeed } from './feeds';
+import { localDate, tzOf, decodeUtf8, DEFAULT_TZ } from './common';
+import { fetchIcsFeed, icsCoverage } from './feeds';
 import { isValidZone } from '../core/normalize';
 
 const MS_DAY = 86_400_000;
@@ -132,6 +132,7 @@ export const adapter: Adapter = {
       status: 'ok',
       httpStatus: res.status,
       contentHash: hash,
+      ...icsCoverage(localDate(ctx.now, tzOf(ctx.source.config)), parsed),
       etag: res.headers.get('etag') ?? undefined,
       lastModified: res.headers.get('last-modified') ?? undefined,
       ...(filtered ? { filtered, filteredBy: by } : {}),

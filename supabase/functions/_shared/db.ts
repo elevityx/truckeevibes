@@ -14,6 +14,7 @@ export interface GrantOut {
     slug: string; family: string; config: Record<string, unknown>; allowed_hosts: string[]; allowed_methods: string[];
     page_cap: number; etag: string | null; last_modified: string | null; content_hash: string | null;
     ingest_disposition: string; terms_recheck_at: string | null;
+    last_month_sweep_at?: string | null; last_quarter_sweep_at?: string | null; last_calendar_sweep_failed?: boolean;
   };
 }
 /** The run metadata the runner sends with a batch (`p_run`); the database reads only the documented keys. */

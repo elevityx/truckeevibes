@@ -205,7 +205,7 @@ select pg_temp.x('postgres', $$insert into public.suppressions (kind, value, rea
 select pg_temp.rb('clean', 'b-clean', jsonb_build_array(
   pg_temp.item('c1', 'Good Evening Concert', 5),
   pg_temp.item('c2', 'Live <b>Jazz</b>', 5),
-  pg_temp.item('c3', 'Far Future Festival', 121),
+  pg_temp.item('c3', 'Far Future Festival', 368),
   pg_temp.item('c4', 'Wrong Host Gala', 6, 18, jsonb_build_object('url', 'https://other.test/x')),
   pg_temp.item('c5', 'Suppressed Host Show', 7, 18, jsonb_build_object('url', 'https://sup.example.test/x')),
   pg_temp.item('c6', 'Ab', 8),
@@ -221,7 +221,7 @@ select pg_temp.eq($$(select items_found || '/' || items_new || '/' || items_inva
                        from public.source_runs where id = (select (res ->> 'run_id')::uuid from tres where label = 'clean'))$$,
   '11/3/7/1', 'AC-M1-17 run row counts: found 11, new 3, invalid 7, suppressed 1');
 select pg_temp.eq($$(select count(*) from public.source_events where source_id = (select id from public.sources where slug = 'b-clean'))$$, '3',
-  'AC-M1-17 only the 3 valid items were stored (markup title, 121 days, foreign host, suppressed host, short title, bad end, lone lat, empty key dropped)');
+  'AC-M1-17 only the 3 valid items were stored (markup title, 368 days, foreign host, suppressed host, short title, bad end, lone lat, empty key dropped)');
 select pg_temp.eq($$(select count(*) from public.source_events where title like '%<%' or title = 'Ab')$$, '0', 'AC-M1-17 no stored title carries markup');
 select pg_temp.t($$(select char_length(title) <= 80 and 'Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima Mike November Oscar Papa Quebec Romeo' like title || ' %'
                       from public.source_events where external_key = 'c10')$$, 'AC-M1-17 an over-long title is cut to <= 80 chars at a word boundary');

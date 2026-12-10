@@ -3,24 +3,31 @@ import { toDataError } from './errors';
 import { mapEvent, type EventRow } from './mapEvent';
 import type { VibeEvent } from './types';
 import { listSourcesPublic } from './sources';
+import { afterEvent, allEventRows, EVENT_ROW_CAP, SITE_EVENT_DAYS, type EventCursor } from './eventWindow';
 
-/** list_events() returns at most 2,000 rows. A full page means the window was cut off. */
-export const EVENT_ROW_CAP = 2000;
-const DEFAULT_DAYS = 120;
+export { EVENT_ROW_CAP } from './eventWindow';
+
 const RETRY_DAYS = 60;
 
-async function fetchRows(days: number): Promise<EventRow[]> {
-  const { data, error } = await getSupabase().rpc('list_events', { p_days: days });
+async function fetchRows(days: number, after?: EventCursor): Promise<EventRow[]> {
+  const request = getSupabase().rpc('list_events', { p_days: days });
+  const { data, error } = await (after
+    ? request.or(afterEvent(after)).order('starts_at').order('id').limit(EVENT_ROW_CAP)
+    : request);
   if (error) throw error;
   return Array.isArray(data) ? (data as EventRow[]) : [];
 }
 
 /**
- * Upcoming published events. When the 2,000-row cap is hit and the window is longer than 60 days, retry once with
+ * The full site window pages through every published row. Legacy short-window callers retain their fallback to
  * 60 days and report `truncated`. A window that is already 60 days or less is not retried.
  */
-export async function listEventsWithMeta(days: number = DEFAULT_DAYS): Promise<{ events: VibeEvent[]; truncated: boolean }> {
+export async function listEventsWithMeta(days: number = SITE_EVENT_DAYS): Promise<{ events: VibeEvent[]; truncated: boolean }> {
   try {
+    if (days > 120) {
+      const all = await allEventRows(after => fetchRows(days, after));
+      return { events: all.map(mapEvent), truncated: false };
+    }
     let rows = await fetchRows(days);
     let truncated = false;
     if (rows.length >= EVENT_ROW_CAP) {
@@ -34,7 +41,7 @@ export async function listEventsWithMeta(days: number = DEFAULT_DAYS): Promise<{
   }
 }
 
-export async function listEvents(days: number = DEFAULT_DAYS): Promise<VibeEvent[]> {
+export async function listEvents(days: number = SITE_EVENT_DAYS): Promise<VibeEvent[]> {
   return (await listEventsWithMeta(days)).events;
 }
 

@@ -1,8 +1,9 @@
 // Squarespace event list page reader (B3b). One GET of config.listUrl; facts only.
 import * as cheerio from 'cheerio';
 import type { Element } from 'domhandler';
+import { inventoryCoverage } from './calendarWindow';
 import type { Adapter, AdapterCtx, AdapterResult, SourceEvent } from '../types';
-import { decodeUtf8, makeEvent, tzOf } from './common';
+import { ANNOUNCEMENT_DAYS, localDate, decodeUtf8, makeEvent, tzOf } from './common';
 import { dropContact, hasContact, validClock, validDate } from '../core/facts';
 import { cleanTitle, plainText, toUtcFromLocal } from '../core/normalize';
 
@@ -32,12 +33,8 @@ function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 }
 
-function todayInTz(tz: string, now: Date): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-}
-
 function outWindow(today: string, d: string): boolean {
-  return daysBetween(today, d) > 120;
+  return daysBetween(today, d) > ANNOUNCEMENT_DAYS;
 }
 
 function parseClock(text: string): string | undefined {
@@ -151,7 +148,7 @@ export function parseSquarespaceList(html: string, cfg: SquarespaceConfig, now: 
   const { hostname: host, pathname } = new URL(listUrl);
   const base = pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
   const tz = tzOf(cfg as unknown as Record<string, unknown>);
-  const today = todayInTz(tz, now);
+  const today = localDate(now, tz);
   const filteredBy: Record<string, number> = {};
   const drop = (code: Drop) => { filteredBy[code] = (filteredBy[code] ?? 0) + 1; };
 
@@ -320,7 +317,11 @@ export function parseSquarespaceList(html: string, cfg: SquarespaceConfig, now: 
   const { items, dropped } = dropContact(preItems);
   if (dropped) filteredBy.contact_in_fact = (filteredBy.contact_in_fact ?? 0) + dropped;
 
-  return { items, status: 'ok', filteredBy, httpStatus: 200 };
+  const next = $('a.eventlist-pagination-link--next[href], [rel~="next"][href], .eventlist-pagination a[href]').length > 0;
+  const unknownLayout = !$('.eventlist--upcoming').length;
+  const incomplete = next ? 'list_paginated' : unknownLayout ? 'upcoming_list_missing'
+    : malformedN || filteredBy.contact_in_fact || filteredBy.no_venue ? 'invalid_event' : undefined;
+  return { items, status: 'ok', filteredBy, httpStatus: 200, ...inventoryCoverage(today, incomplete) };
 }
 
 export const adapter: Adapter = {
