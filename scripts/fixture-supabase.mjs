@@ -25,6 +25,8 @@ export function stubRpc(root, name) {
       return true;
     case 'public_nl_next_sends':
       return { weekly: null, monthly: null };
+    case 'public_nl_latest_picks':
+      return null;
     case 'list_events':
       return snapshot(root).events.map(toRow);
     case 'list_sources_public':

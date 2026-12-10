@@ -17,7 +17,7 @@ const mk = () => new pg.Client({
 });
 const dir = join(REPO_ROOT, 'supabase', 'migrations');
 const nlFiles = readdirSync(dir)
-  .filter((f) => /^20261202000[123]00_newsletter/.test(f) || f === '20261207000400_categories_main.sql')   // #192: replay it last, so nl_select/nl_sel_fits keep their main-aware bodies
+  .filter((f) => /^20261202000[123]00_newsletter/.test(f) || f === '20261207000400_categories_main.sql' || f === '20261210000100_newsletter_public_picks.sql')   // #192: categories last; UI-B2: public picks after N3
   .sort();
 const SQL = nlFiles.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n\n');
 
@@ -161,7 +161,7 @@ async function assertGrantsAndCron(c, { requireSeed = true, n2 = false } = {}) {
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname ~ '^public_nl_'
        and has_function_privilege('anon', p.oid, 'EXECUTE')`);
-  assert.deepEqual(anonNl.rows[0].v, ['public_nl_enroll_open', 'public_nl_next_sends']);
+  assert.deepEqual(anonNl.rows[0].v, ['public_nl_enroll_open', 'public_nl_latest_picks', 'public_nl_next_sends']);
 
   const svc = await c.query(`select coalesce(json_agg(p.proname order by p.proname collate "C"), '[]'::json) v
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/data/newsletter', () => ({
   nlSubscribe: vi.fn().mockResolvedValue({ kind: 'sent' }),
+  nlLatestPicks: vi.fn().mockResolvedValue(null),
 }));
 vi.mock('@/components/ui/Turnstile', () => ({
   default: () => createElement('div', { 'data-turnstile-stub': true }),

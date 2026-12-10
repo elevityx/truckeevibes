@@ -52,6 +52,11 @@ export default function SubscribeFoldHost() {
     return () => window.removeEventListener(NL_FOLD_EVENT, onFold);
   }, []);
 
+  useEffect(() => {
+    document.body.classList.toggle('nl-fold-open', open != null);
+    return () => document.body.classList.remove('nl-fold-open');
+  }, [open]);
+
   if (!open || !target) return null;
 
   const close = () => {

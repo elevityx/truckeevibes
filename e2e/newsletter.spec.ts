@@ -213,3 +213,32 @@ test('AC-N1-42 newsletter response headers', async ({ request }) => {
   expect(res.headers()['referrer-policy']).toBe('no-referrer');
   expect(res.headers()['x-robots-tag']).toBe('noindex');
 });
+
+test('AC-UB2-07 fold open hides Filters on phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.clock.install({ time: NOW });
+  await mockEnroll(page, 'true');
+  await page.goto(`${BASE}/`);
+  await page.waitForSelector('.lp[data-hydrated="1"]');
+  const fab = page.getByRole('button', { name: /^Filters/ });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(fab).toBeVisible();
+  await openSubscribeFold(page);
+  await expect(fab).not.toBeVisible();
+  await page.locator('[data-nl-fold-slot] .nl-fold-close').click();
+  // Close returns focus to the trigger near the top, where the finder is in view and the FAB is not shown by design;
+  // scroll back to the same state as before opening.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(fab).toBeVisible();
+});
+
+test('AC-UB2-07 Both frequency pill has check/label separation', async ({ page }) => {
+  await mockEnroll(page, 'true');
+  await page.goto(`${BASE}/`);
+  await openSubscribeFold(page);
+  const pill = page.locator('.nl-freq input:checked + .nl-freq-pill');
+  await expect(pill).toBeVisible();
+  const gap = await pill.evaluate((el) => parseFloat(getComputedStyle(el).gap || '0'));
+  const text = await pill.innerText();
+  expect(gap > 0 || /\s/.test(text)).toBe(true);
+});

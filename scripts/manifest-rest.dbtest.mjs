@@ -113,7 +113,7 @@ test('AC-X-03 anon OpenAPI lists exactly the two newsletter read RPCs and no svc
   const nl = rpcPaths.filter((p) => p.includes('public_nl_') || p.includes('svc_nl_'));
   assert.deepEqual(
     nl.sort(),
-  ['public_nl_enroll_open', 'public_nl_next_sends'].map((n) => `/rpc/${n}`).sort(),
-    'only public_nl_enroll_open and public_nl_next_sends appear among newsletter RPC paths');
+  ['public_nl_enroll_open', 'public_nl_latest_picks', 'public_nl_next_sends'].map((n) => `/rpc/${n}`).sort(),
+    'only the three public_nl_* read RPCs appear among newsletter RPC paths');
   assert.ok(!rpcPaths.some((p) => p.includes('svc_nl_')), 'no svc_nl_* path in anon OpenAPI');
 });
