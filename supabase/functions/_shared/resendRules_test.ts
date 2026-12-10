@@ -110,3 +110,41 @@ Deno.test('providerErrorOf: codes fit the 40-char [a-z0-9_] column; messages are
   assert(m.length <= 200);
   assertFalse(redactProviderMessage('to a.b+c@sub.example.test now').includes('@'));
 });
+
+Deno.test('review P1: the logged message never carries a URL, link secret, bearer token, API key or long token', () => {
+  const m = redactProviderMessage(
+    'Bad link https://truckeevibes.com/newsletter/confirm/#c=AbCdEf0123456789xyzXYZ_-abc and /newsletter/manage/#t=tok.part ' +
+    'key re_ABCdef1234567890 Authorization: Bearer abc.def.ghi id 0f6b2d3c-1a2b-4c3d-8e4f-5a6b7c8d9e0f blob QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=',
+  );
+  for (const bad of ['https://', '#c=', '#t=', 'AbCdEf0123456789', 're_ABC', 'abc.def.ghi', '0f6b2d3c', 'QUJDREVG', 'tok.part']) {
+    assertFalse(m.includes(bad), `"${bad}" survived: ${m}`);
+  }
+  assert(m.startsWith('Bad link'));
+});
+
+Deno.test('review P1: an unexpected error name is not echoed (only snake_case identifiers)', async () => {
+  const r = await providerErrorOf(new Response(JSON.stringify({ name: 'evil@example.test <script>', message: 'm' }), { status: 422 }));
+  assertEquals(r.code, 'http_422_unknown');
+  assertEquals(r.name, 'unknown');
+});
+
+Deno.test('review P2: an error body over 4 KiB is not buffered; status-only code', async () => {
+  let pulled = 0;
+  const big = new ReadableStream<Uint8Array>({
+    pull(c) { pulled++; if (pulled > 1000) { c.close(); return; } c.enqueue(new Uint8Array(1024).fill(97)); },
+  });
+  const r = await providerErrorOf(new Response(big, { status: 422 }));
+  assertEquals(r.code, 'http_422');
+  assert(pulled < 20, `read ${pulled} chunks`);
+});
+
+Deno.test('a sender domain in the message survives redaction (it is the #218 diagnosis)', () => {
+  assertEquals(
+    redactProviderMessage('The mail.truckeevibes.com domain is not verified. Please, add and verify your domain.'),
+    'The mail.truckeevibes.com domain is not verified. Please, add and verify your domain.',
+  );
+  assertEquals(
+    redactProviderMessage('Tags should only contain ASCII letters, numbers, underscores, or dashes.'),
+    'Tags should only contain ASCII letters, numbers, underscores, or dashes.',
+  );
+});
