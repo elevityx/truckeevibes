@@ -261,6 +261,9 @@ describe('AC-UB4-02 dialog a11y and close', () => {
     });
     await act(async () => {
       const d = dialogRoot();
+      const down = new PointerEvent('pointerdown', { bubbles: true });
+      Object.defineProperty(down, 'target', { value: d });
+      d.dispatchEvent(down);
       const click = new MouseEvent('click', { bubbles: true });
       Object.defineProperty(click, 'target', { value: d });
       d.dispatchEvent(click);

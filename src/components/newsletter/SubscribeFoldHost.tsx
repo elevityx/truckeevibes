@@ -7,7 +7,7 @@ import { consumePreviewAutoOpen } from './nlPreview';
 import { NL_FOLD_EVENT, openFold, type NlFoldDetail } from './openFold';
 
 const FOCUSABLE =
-  'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),iframe,[tabindex]:not([tabindex="-1"])';
 
 function ensurePortal(): HTMLElement {
   let el = document.querySelector('[data-nl-signup-portal]');
@@ -69,6 +69,7 @@ export default function SubscribeFoldHost() {
   const [labelId, setLabelId] = useState('nl-signup-title');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const detachTrapRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const onFold = (e: Event) => {
@@ -106,8 +107,20 @@ export default function SubscribeFoldHost() {
     };
     show();
 
+    let backdropPointerDownOnDialog = false;
+
+    const detachTrap = () => {
+      dialog.removeEventListener('keydown', onKey);
+      document.removeEventListener('focusin', onFocusIn);
+      dialog.removeEventListener('cancel', onCancel);
+      dialog.removeEventListener('click', onDialogClick);
+      dialog.removeEventListener('pointerdown', onPointerDown);
+    };
+
     const closeDialog = () => {
       const trigger = triggerRef.current;
+      detachTrap();
+      detachTrapRef.current = null;
       try {
         if (dialog.open) dialog.close();
       } catch {
@@ -122,12 +135,17 @@ export default function SubscribeFoldHost() {
       closeDialog();
     };
 
+    const onPointerDown = (e: PointerEvent) => {
+      backdropPointerDownOnDialog = e.target === dialog;
+    };
+
     const onDialogClick = (e: MouseEvent) => {
-      if (e.target === dialog) closeDialog();
+      if (e.target === dialog && backdropPointerDownOnDialog) closeDialog();
+      backdropPointerDownOnDialog = false;
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return;
+      if (!dialog.open || e.key !== 'Tab') return;
       const els = focusablesIn(dialog);
       if (els.length === 0) return;
       const active = document.activeElement as HTMLElement | null;
@@ -143,6 +161,7 @@ export default function SubscribeFoldHost() {
     };
 
     const onFocusIn = (e: FocusEvent) => {
+      if (!dialog.open) return;
       const t = e.target;
       if (t instanceof Node && !dialog.contains(t)) {
         const els = focusablesIn(dialog);
@@ -150,10 +169,12 @@ export default function SubscribeFoldHost() {
       }
     };
 
+    detachTrapRef.current = detachTrap;
     dialog.addEventListener('keydown', onKey);
     document.addEventListener('focusin', onFocusIn);
     dialog.addEventListener('cancel', onCancel);
     dialog.addEventListener('click', onDialogClick);
+    dialog.addEventListener('pointerdown', onPointerDown);
 
     const id = requestAnimationFrame(() => {
       const h = dialog.querySelector<HTMLElement>('#nl-signup-title, h2');
@@ -165,10 +186,8 @@ export default function SubscribeFoldHost() {
 
     return () => {
       cancelAnimationFrame(id);
-      dialog.removeEventListener('keydown', onKey);
-      document.removeEventListener('focusin', onFocusIn);
-      dialog.removeEventListener('cancel', onCancel);
-      dialog.removeEventListener('click', onDialogClick);
+      detachTrap();
+      detachTrapRef.current = null;
       try {
         dialog.close();
       } catch {
@@ -182,6 +201,8 @@ export default function SubscribeFoldHost() {
   const close = () => {
     const trigger = triggerRef.current;
     const dialog = dialogRef.current;
+    detachTrapRef.current?.();
+    detachTrapRef.current = null;
     try {
       if (dialog?.open) dialog.close();
       else dialog?.removeAttribute('open');
