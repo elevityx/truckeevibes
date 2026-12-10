@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// AC-UB3-01: preview auto-opens the fold once on load
+// AC-UB3-01: preview auto-opens the signup popup once on load (§16.24)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,6 @@ const enrollOpen = vi.fn().mockResolvedValue(false);
 vi.mock('@/lib/data/newsletter', () => ({
   nlEnrollOpen: () => enrollOpen(),
   nlSubscribe: vi.fn().mockResolvedValue({ kind: 'sent' }),
-  nlLatestPicks: vi.fn().mockResolvedValue(null),
 }));
 vi.mock('@/components/ui/Turnstile', () => ({
   default: () => createElement('div', { 'data-turnstile-stub': true }),
@@ -24,9 +23,17 @@ const PREVIEW_NOTE = "Preview: sign-up isn't open yet. Only test addresses get a
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+}
+
 let root: Root | null = null;
 let host: HTMLElement;
-let slot: HTMLElement;
 
 beforeEach(() => {
   resetNlPreviewSession();
@@ -41,16 +48,13 @@ afterEach(async () => {
   });
   root = null;
   host?.remove();
-  slot?.remove();
+  document.querySelector('[data-nl-signup-portal]')?.remove();
   resetNlPreviewSession();
   window.history.replaceState(null, '', '/');
 });
 
-describe('AC-UB3-01 preview opens fold on load', () => {
-  it('mounts the signup card once when enroll is closed', async () => {
-    slot = document.createElement('div');
-    slot.setAttribute('data-nl-fold-slot', '');
-    document.body.appendChild(slot);
+describe('AC-UB3-01 preview opens popup on load', () => {
+  it('mounts the signup dialog once when enroll is closed', async () => {
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
@@ -68,15 +72,13 @@ describe('AC-UB3-01 preview opens fold on load', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(slot.querySelector('.nl-fold')).not.toBeNull();
-    expect(slot.querySelectorAll('.nl-fold')).toHaveLength(1);
+    const dialogs = document.body.querySelectorAll('[role=dialog][aria-modal=true]');
+    expect(dialogs).toHaveLength(1);
+    expect(dialogs[0]?.textContent).toContain(PREVIEW_NOTE);
   });
 
-  it('mounts the signup card once when enroll is open (no preview note)', async () => {
+  it('mounts the signup dialog once when enroll is open (no preview note)', async () => {
     enrollOpen.mockResolvedValue(true);
-    slot = document.createElement('div');
-    slot.setAttribute('data-nl-fold-slot', '');
-    document.body.appendChild(slot);
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
@@ -93,15 +95,12 @@ describe('AC-UB3-01 preview opens fold on load', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(slot.querySelector('.nl-fold')).not.toBeNull();
-    expect(slot.textContent).not.toContain(PREVIEW_NOTE);
+    expect(document.body.querySelector('[role=dialog]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain(PREVIEW_NOTE);
   });
 
   it('preview auto-open dispatches at most one fold event across host remounts', async () => {
     const dispatch = vi.spyOn(window, 'dispatchEvent');
-    slot = document.createElement('div');
-    slot.setAttribute('data-nl-fold-slot', '');
-    document.body.appendChild(slot);
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
