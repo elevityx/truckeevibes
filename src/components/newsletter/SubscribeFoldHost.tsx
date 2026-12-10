@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import SubscribeFold from './SubscribeFold';
-import { NL_FOLD_EVENT, type NlFoldDetail } from './openFold';
+import { consumePreviewAutoOpen } from './nlPreview';
+import { NL_FOLD_EVENT, openFold, type NlFoldDetail } from './openFold';
 
 function portalTarget(): HTMLElement | null {
   const slot = document.querySelector('[data-nl-fold-slot]');
@@ -49,6 +50,7 @@ export default function SubscribeFoldHost() {
       setOpen((e as CustomEvent<NlFoldDetail>).detail);
     };
     window.addEventListener(NL_FOLD_EVENT, onFold);
+    if (consumePreviewAutoOpen()) openFold('sheet');
     return () => window.removeEventListener(NL_FOLD_EVENT, onFold);
   }, []);
 
