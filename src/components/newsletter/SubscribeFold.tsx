@@ -26,6 +26,8 @@ interface Props {
 export default function SubscribeFold({ source, onClose }: Props) {
   const headingId = useId();
   const errId = useId();
+  const foldRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [email, setEmail] = useState('');
   const [frequency, setFrequency] = useState<NlFrequency>('both');
@@ -40,8 +42,11 @@ export default function SubscribeFold({ source, onClose }: Props) {
   const [submittedPrefs, setSubmittedPrefs] = useState<NlEmailPrefs>({ weekly: true, monthly: true });
   const tokenRef = useRef('');
   const postStarted = useRef(false);
+  const remountBudget = useRef(0);
   const [reset, setReset] = useState(0);
-  const [narrow, setNarrow] = useState(false);
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
+  );
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 1023px)');
@@ -53,13 +58,18 @@ export default function SubscribeFold({ source, onClose }: Props) {
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    headingRef.current?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    barRef.current?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
     headingRef.current?.focus();
   }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const root = foldRef.current;
+      if (!root) return;
+      const focused = document.activeElement;
+      if (!(focused instanceof Node) || !root.contains(focused)) return;
+      onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -77,6 +87,7 @@ export default function SubscribeFold({ source, onClose }: Props) {
     setReset((n) => n + 1);
     setSending(false);
     setWaiting(false);
+    remountBudget.current = 0;
     if (r.kind === 'network') {
       postStarted.current = false;
       setNetworkErr(true);
@@ -98,23 +109,30 @@ export default function SubscribeFold({ source, onClose }: Props) {
     [waiting, doPost],
   );
 
+  const bumpRemount = useCallback(() => {
+    if (remountBudget.current <= 0) return;
+    remountBudget.current -= 1;
+    setReset((n) => n + 1);
+  }, []);
+
   const onTurnstileHardFail = useCallback(() => {
     if (postStarted.current || step === 'done') return;
     tokenRef.current = '';
     setBotFailed(true);
     setWaiting(false);
-    setReset((n) => n + 1);
-  }, [step]);
+    if (waiting) bumpRemount();
+  }, [step, waiting, bumpRemount]);
 
   const onExpire = useCallback(() => {
     if (postStarted.current || step === 'done') return;
     tokenRef.current = '';
-    setReset((n) => n + 1);
-  }, [step]);
+    if (waiting) bumpRemount();
+    else setReset((n) => n + 1);
+  }, [step, waiting, bumpRemount]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (sending || step === 'done') return;
+    if (sending || waiting || step === 'done') return;
     const trimmed = email.trim();
     if (!EMAIL_RE.test(trimmed)) {
       setEmailErr(true);
@@ -128,6 +146,8 @@ export default function SubscribeFold({ source, onClose }: Props) {
     if (tokenRef.current) {
       void doPost();
     } else {
+      remountBudget.current = 1;
+      setReset((n) => n + 1);
       setWaiting(true);
     }
   };
@@ -140,14 +160,14 @@ export default function SubscribeFold({ source, onClose }: Props) {
     setSending(false);
   };
 
-  const formDisabled = sending || waiting;
+  const formFieldsDisabled = sending;
 
   const previewPicks =
     step === 'done' ? SAMPLE_PICKS.slice(3, 6) : SAMPLE_PICKS.slice(0, narrow ? 1 : 3);
 
   return (
-    <div className="nl-fold">
-      <div className="nl-fold-bar">
+    <div className="nl-fold" ref={foldRef}>
+      <div className="nl-fold-bar" ref={barRef}>
         <p className="eyebrow">From the list to your inbox</p>
         <button type="button" className="nl-fold-close" onClick={onClose} aria-label="Close">
           Close <span aria-hidden="true">×</span>
@@ -176,14 +196,14 @@ export default function SubscribeFold({ source, onClose }: Props) {
               </label>
               <input
                 id="nl-email"
-                className={`field${emailErr ? ' is-error' : ''}`}
+                className={`field nl-fold-email${emailErr ? ' is-error' : ''}`}
                 type="email"
                 inputMode="email"
                 autoComplete="email"
                 value={email}
                 aria-invalid={emailErr || undefined}
                 aria-describedby={emailErr ? errId : undefined}
-                disabled={formDisabled}
+                disabled={formFieldsDisabled}
                 onChange={(e) => {
                   setEmail(e.target.value);
                   if (emailErr) setEmailErr(false);
@@ -194,7 +214,7 @@ export default function SubscribeFold({ source, onClose }: Props) {
                   That email address looks incomplete.
                 </p>
               ) : null}
-              <FrequencyChoice value={frequency} onChange={setFrequency} disabled={formDisabled} />
+              <FrequencyChoice value={frequency} onChange={setFrequency} disabled={formFieldsDisabled} />
               <div className={`nl-fold-challenge${challengeLine ? ' is-visible' : ''}`}>
                 {challengeLine ? <p className="challenge-line">One quick check, then we&apos;ll send your link.</p> : null}
                 <div className="turnstile-wrap">
@@ -246,7 +266,7 @@ export default function SubscribeFold({ source, onClose }: Props) {
               </h2>
               <p className="lede">Your picks are one small step away.</p>
               <div className="address-slip">
-                <span className="meta">We sent a confirmation email to</span>
+                <span className="meta">We sent a confirmation email to </span>
                 <strong style={{ overflowWrap: 'anywhere' }}>{submittedEmail}</strong>
               </div>
               <div className="instruction">

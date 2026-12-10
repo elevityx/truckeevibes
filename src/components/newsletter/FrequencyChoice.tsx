@@ -78,7 +78,7 @@ export default function FrequencyChoice({ value, onChange, disabled, allowNone }
                 name={gid}
                 value={opt.value}
                 checked={checked}
-                tabIndex={checked ? 0 : -1}
+                tabIndex={checked ? 0 : value === 'none' && allowNone && i === 0 ? 0 : -1}
                 onChange={() => pick(opt.value)}
                 onKeyDown={(e) => onKey(e, i)}
               />

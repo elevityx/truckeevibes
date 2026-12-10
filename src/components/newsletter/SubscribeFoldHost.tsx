@@ -19,14 +19,33 @@ function portalTarget(): HTMLElement | null {
   return root instanceof HTMLElement ? root : null;
 }
 
+function returnFocus(trigger?: HTMLElement | null) {
+  if (trigger instanceof HTMLElement && trigger.offsetParent !== null) {
+    trigger.focus();
+    return;
+  }
+  const summary = document.querySelector<HTMLElement>('.menu summary');
+  if (summary && summary.offsetParent !== null) {
+    summary.focus();
+    return;
+  }
+  const main = document.querySelector<HTMLElement>('main');
+  if (main) {
+    if (!main.hasAttribute('tabindex')) main.tabIndex = -1;
+    main.focus();
+  }
+}
+
 /** One fold instance; listens for `openFold()` (§16.21 rule 2). */
 export default function SubscribeFoldHost() {
   const [open, setOpen] = useState<NlFoldDetail | null>(null);
   const [target, setTarget] = useState<HTMLElement | null>(null);
+  const [openGen, setOpenGen] = useState(0);
 
   useEffect(() => {
     const onFold = (e: Event) => {
       setTarget(portalTarget());
+      setOpenGen((n) => n + 1);
       setOpen((e as CustomEvent<NlFoldDetail>).detail);
     };
     window.addEventListener(NL_FOLD_EVENT, onFold);
@@ -36,9 +55,9 @@ export default function SubscribeFoldHost() {
   if (!open || !target) return null;
 
   const close = () => {
-    open.trigger?.focus();
+    returnFocus(open.trigger);
     setOpen(null);
   };
 
-  return createPortal(<SubscribeFold source={open.source} onClose={close} />, target);
+  return createPortal(<SubscribeFold key={openGen} source={open.source} onClose={close} />, target);
 }

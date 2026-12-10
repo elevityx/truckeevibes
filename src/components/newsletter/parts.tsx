@@ -57,15 +57,25 @@ export function SamplePickRows({ picks }: { picks: SamplePick[] }) {
 export function NewsletterShell({ children }: { children: ReactNode }) {
   return (
     <main className="nl-page wrap">
-      <div className="pg nl-sb nl-account">{children}</div>
+      <div className="pg nl-sb nl-account">
+        <div className="nl-page-card">{children}</div>
+      </div>
     </main>
   );
 }
 
 export function PrivacyFine() {
   return (
-    <p className="lede" style={{ marginTop: 10 }}>
+    <p className="lede nl-fineprint">
       Free. No account, no password. <Link href="/privacy/">Privacy</Link>
+    </p>
+  );
+}
+
+export function UnsubscribeFine() {
+  return (
+    <p className="lede nl-fineprint">
+      Unsubscribe in one click, in every email. <Link href="/privacy/">Privacy</Link>
     </p>
   );
 }

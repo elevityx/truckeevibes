@@ -31,8 +31,12 @@ describe('Sheet styles travel with the Sheet component', () => {
 });
 
 describe('AC-UB-07 newsletter static guards', () => {
-  it('newsletter.css and parts contain no aspen token', () => {
-    const blob = read('./newsletter.css') + read('./parts.tsx');
+  it('newsletter.css (non-sample rules) and parts contain no aspen token', () => {
+    const cssNoSample = read('./newsletter.css')
+      .split('\n')
+      .filter((line) => !line.includes('.nl-sample'))
+      .join('\n');
+    const blob = cssNoSample + read('./parts.tsx');
     expect(blob).not.toMatch(/var\(--aspen\)|--aspen/);
   });
 

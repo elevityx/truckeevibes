@@ -4,6 +4,8 @@ export type SamplePick = {
   title: string;
   where: string;
   free?: boolean;
+  /** Tail for /newsletter/sample/ meta (fold omits this). */
+  sampleMeta?: string;
 };
 
 export const SAMPLE_PICKS: SamplePick[] = [
@@ -32,6 +34,7 @@ export const SAMPLE_PICKS: SamplePick[] = [
     whenCaps: 'FRI DEC 11 · 8 PM',
     title: 'Victor Wooten & The Wooten Brothers',
     where: 'Crystal Bay Casino Red Room, Crystal Bay',
+    sampleMeta: '8 pm · Crystal Bay Casino Red Room, Crystal Bay · seated show',
   },
   {
     whenCaps: 'SAT DEC 12 · 8 AM',

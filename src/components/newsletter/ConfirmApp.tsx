@@ -11,7 +11,7 @@ import {
   nlNextSends,
   type NlEmailPrefs,
 } from '@/lib/data/newsletter';
-import { NewsletterShell, PrivacyFine, SamplePickRows, prefsSummaryLabel } from './parts';
+import { NewsletterShell, PrivacyFine, SamplePickRows, UnsubscribeFine, prefsSummaryLabel } from './parts';
 import { formatFirstSend } from './formatSends';
 import { SAMPLE_PICKS } from './samplePicks';
 import './newsletter.css';
@@ -133,25 +133,26 @@ export default function ConfirmApp() {
         <p className="lede">
           {prefsSummaryLabel(view.prefs)} will go to <strong>{view.masked}</strong>. All times Pacific.
         </p>
-        <Link className="btn primary" href="/">
-          Back to events
-        </Link>
-        <Link
-          className="btn ghost"
-          href="/newsletter/manage/"
-          style={{ marginTop: 8 }}
-          onClick={() => {
-            const cred = readCred();
-            if (cred) writeCred(cred);
-          }}
-        >
-          Change what I get
-        </Link>
+        <div className="nl-done-actions">
+          <Link className="btn primary" href="/">
+            Back to events
+          </Link>
+          <Link
+            className="btn ghost"
+            href="/newsletter/manage/"
+            onClick={() => {
+              const cred = readCred();
+              if (cred) writeCred(cred);
+            }}
+          >
+            Change what I get
+          </Link>
+        </div>
         <div className="nl-confirmed-picks">
           <p className="eyebrow">From a recent email</p>
           <SamplePickRows picks={SAMPLE_PICKS.slice(0, 2)} />
         </div>
-        <PrivacyFine />
+        <UnsubscribeFine />
       </NewsletterShell>
     );
   }

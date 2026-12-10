@@ -238,7 +238,7 @@ describe('AC-UB-06 Manage page', () => {
     root = createRoot(box);
     await act(async () => { root!.render(createElement(ManageApp)); });
     await act(async () => { await Promise.resolve(); });
-    expect(box.textContent).toMatch(/Paused until Mon Dec 1[45]/);
+    expect(box.textContent).toContain('Paused until Tue Dec 15');
   });
 
   it('network failure on peek shows a retry message, not expired (Amendment N1d-2 #7)', async () => {

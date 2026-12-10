@@ -449,9 +449,8 @@ describe('AC-UB-01 fold Escape and narrow preview', () => {
       })),
     );
     await mount();
-    const t = box.textContent ?? '';
-    expect(t).toContain('From a recent email');
-    expect(t).not.toContain("Three of that week's seven picks");
+    expect(box.textContent).toContain('From a recent email');
+    expect(box.querySelectorAll('.nl-pick')).toHaveLength(1);
     vi.unstubAllGlobals();
   });
 });
