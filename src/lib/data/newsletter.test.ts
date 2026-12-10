@@ -17,6 +17,7 @@ import {
   nlManagePeek,
   nlManageUndo,
   nlManageUnsubscribe,
+  nlSubscribe,
   resetNlEnrollOpenCache,
 } from './newsletter';
 
@@ -99,6 +100,31 @@ describe('challenge peek intent shape (Amendment N1d-2 #3)', () => {
     vi.stubGlobal('fetch', reply({ ok: true, masked: 'a•••@example.test', intent: { kind: 'subscribe', prefs: { monthly: false } } }));
     const p = await nlManagePeek('c=abc');
     expect(p).toMatchObject({ kind: 'challenge', intent: { weekly: true, monthly: false } });
+  });
+});
+
+describe('nlSubscribe (§16.21 AC-UB-03)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('returns { kind: sent } on 202 and other HTTP responses', async () => {
+    for (const status of [202, 403, 413, 429, 500]) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({ ok: status === 202, status, headers: { get: () => null } }),
+      );
+      await expect(nlSubscribe('a@example.test', 'tok', 'sheet', { weekly: true, monthly: true })).resolves.toEqual({
+        kind: 'sent',
+      });
+    }
+  });
+
+  it('returns { kind: network } when fetch throws', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('failed')));
+    await expect(nlSubscribe('a@example.test', 'tok', 'footer', { weekly: true, monthly: false })).resolves.toEqual({
+      kind: 'network',
+    });
   });
 });
 

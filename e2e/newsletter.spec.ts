@@ -8,8 +8,8 @@ const NOW = new Date('2026-10-15T15:00:00Z'); // the visual fixture's week, so t
 const ENROLL = '**/rest/v1/rpc/public_nl_enroll_open';
 const MANAGE = /\/functions\/v1\/newsletter-manage(\?|$)/;
 
-/** Opens the sheet the way a visitor at this width can: the phone menu below 760 px, the header link above. */
-async function openSubscribeSheet(page: Page) {
+/** Opens the signup fold (AC-UB-01): phone menu below 760 px, header pill above. */
+async function openSubscribeFold(page: Page) {
   const width = page.viewportSize()?.width ?? 1280;
   if (width < 760) {
     await page.locator('summary[aria-label="Menu"]').click();
@@ -43,79 +43,53 @@ const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.
 
 for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 }]) {
   for (const theme of ['light', 'dark'] as const) {
-    test(`newsletter sheet route ${viewport.width}px ${theme}`, async ({ page }) => {
+    test(`AC-UB-01 newsletter fold on / ${viewport.width}px ${theme}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       if (theme === 'dark') await page.emulateMedia({ colorScheme: 'dark' });
       await mockEnroll(page, 'true');
       await page.goto(`${BASE}/`);
-      await openSubscribeSheet(page);
-      const dialog = page.getByRole('dialog', { name: 'Get our picks by email' });
-      await expect(dialog).toBeVisible();
-      await expect(dialog.getByText('Free · email only')).toBeVisible();
-      await expect(dialog.getByText('picked by a local')).toBeVisible();
-      await expect(dialog.locator('details input[type=checkbox]')).toHaveCount(2);
-      // Amendment N1d-2 #7: "More options" is a plain river link, not the menu pill.
-      const summary = dialog.locator('details > summary');
-      const s = await summary.evaluate((el) => {
-        const cs = getComputedStyle(el);
-        return { border: cs.borderTopWidth, bg: cs.backgroundColor, h: el.getBoundingClientRect().height };
-      });
-      expect(s.border).toBe('0px');
-      expect(['rgba(0, 0, 0, 0)', 'transparent']).toContain(s.bg);
-      expect(s.h).toBeGreaterThanOrEqual(44);
+      await openSubscribeFold(page);
+      const slot = page.locator('[data-nl-fold-slot] .nl-fold');
+      await expect(slot).toBeVisible();
+      await expect(slot.getByRole('heading', { name: 'Get our picks' })).toBeVisible();
+      await expect(slot.getByText('A recent week, around here.')).toBeVisible();
+      await expect(slot.getByRole('radiogroup', { name: 'How often?' }).getByRole('radio')).toHaveCount(3);
+      await expect(slot.getByRole('radio', { name: /Both/ })).toBeChecked();
+      await expect(slot.getByText('Our pick', { exact: true })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(slot).toHaveCount(0);
       if (viewport.width === 390) expect(await noOverflow(page)).toBe(true);
     });
   }
 }
 
-// Amendment N1d-2 #4: the sheet is the same modal sheet on pages that do not load the list stylesheet.
-for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 }]) {
-  test(`newsletter sheet on /about/ ${viewport.width}px is a fixed modal sheet with a scrim`, async ({ page }) => {
+for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 }] as const) {
+  test(`AC-UB-01 fold portals to main first child on /about/ ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await mockEnroll(page, 'true');
     await page.goto(`${BASE}/about/`);
-    await openSubscribeSheet(page);
-    const dialog = page.getByRole('dialog', { name: 'Get our picks by email' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveClass(/\bin\b/);
-    // The sheet slides in over the motion tokens: measure until it rests against the viewport's bottom-right corner.
-    // One evaluate per attempt, so the corner check and the asserted numbers come from the same frame (WebKit after a
-    // viewport resize could pass a separate poll and then read a different innerHeight; issue 138).
-    const measure = () =>
-      page.evaluate(() => {
-        const sheet = document.querySelector('.sheet') as HTMLElement;
-        const scrim = document.querySelector('.scrim') as HTMLElement;
-        const r = sheet.getBoundingClientRect();
-        return {
-          pos: getComputedStyle(sheet).position,
-          z: getComputedStyle(sheet).zIndex,
-          scrim: scrim ? getComputedStyle(scrim).position : null,
-          right: Math.round(r.right),
-          bottom: Math.round(r.bottom),
-          w: Math.round(r.width),
-          vw: window.innerWidth,
-          vh: window.innerHeight,
-        };
-      });
-    let m = await measure();
-    for (let i = 0; i < 30 && (m.right !== m.vw || m.bottom !== m.vh); i++) {
-      await page.waitForTimeout(100);
-      m = await measure();
-    }
-    expect(m.pos).toBe('fixed');
-    expect(m.z).toBe('50');
-    expect(m.scrim).toBe('fixed');
-    expect(m.right).toBe(m.vw);
-    expect(m.bottom).toBe(m.vh);
-    if (viewport.width >= 760) expect(m.w).toBe(520);
-    else expect(await noOverflow(page)).toBe(true);
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
+    await openSubscribeFold(page);
+    const fold = page.locator('.nl-fold');
+    await expect(fold).toBeVisible();
+    const placement = await page.evaluate(() => {
+      const main = document.querySelector('main');
+      const root = main?.firstElementChild;
+      const foldEl = document.querySelector('.nl-fold');
+      return {
+        rootIsFoldHost: root?.hasAttribute('data-nl-fold-root') === true,
+        rootContainsFold: Boolean(root && foldEl && root.contains(foldEl)),
+      };
+    });
+    expect(placement.rootIsFoldHost).toBe(true);
+    expect(placement.rootContainsFold).toBe(true);
+    if (viewport.width === 390) expect(await noOverflow(page)).toBe(true);
+    await fold.getByRole('button', { name: 'Close' }).click();
+    await expect(fold).toHaveCount(0);
   });
 }
 
 for (const status of [202, 403, 413, 500, 'network'] as const) {
-  test(`AC-N1-43 Check your email after subscribe status ${status}`, async ({ page }) => {
+  test(`AC-UB-03/04 Check your email after subscribe status ${status}`, async ({ page }) => {
     await mockEnroll(page, 'true');
     const posts: string[] = [];
     await page.route('**/functions/v1/newsletter-subscribe', (route) => {
@@ -126,12 +100,17 @@ for (const status of [202, 403, 413, 500, 'network'] as const) {
     });
     await stubTurnstile(page);
     await page.goto(`${BASE}/`);
-    await openSubscribeSheet(page);
+    await openSubscribeFold(page);
     await page.getByLabel('Your email').fill('you@example.test');
-    await page.getByRole('button', { name: 'Subscribe' }).click();
-    await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible({ timeout: 15000 });
-    expect(posts).toHaveLength(1);
-    expect(JSON.parse(posts[0])).toMatchObject({ email: 'you@example.test', source: 'sheet', prefs: { weekly: true, monthly: true } });
+    await page.getByRole('button', { name: /Send my confirmation link/ }).click();
+    if (status === 'network') {
+      await expect(page.getByText("We couldn't reach our server")).toBeVisible({ timeout: 15000 });
+      expect(posts).toHaveLength(1);
+    } else {
+      await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible({ timeout: 15000 });
+      expect(posts).toHaveLength(1);
+      expect(JSON.parse(posts[0])).toMatchObject({ email: 'you@example.test', source: 'sheet', prefs: { weekly: true, monthly: true } });
+    }
     if ((page.viewportSize()?.width ?? 1280) < 760) expect(await noOverflow(page)).toBe(true);
   });
 }
@@ -158,8 +137,7 @@ test('AC-N1-46 control: entry points show when enroll is true', async ({ page })
   await expect(page.locator('footer .nl-entry')).toHaveCount(1);
 });
 
-// Amendment N1d-2 #5: a 44 x 44 hit area holding the 46 x 28 track, the knob centered vertically and moving on toggle.
-test('Manage switches look like switches', async ({ page }) => {
+test('AC-UB-06 Manage frequency radiogroup', async ({ page }) => {
   await page.route(MANAGE, (route) =>
     route.fulfill({
       status: 200,
@@ -168,25 +146,11 @@ test('Manage switches look like switches', async ({ page }) => {
     }),
   );
   await page.goto(`${BASE}/newsletter/manage/#t=abc`);
-  const sws = page.getByRole('switch');
-  await expect(sws).toHaveCount(2);
-  for (const i of [0, 1]) {
-    const g = await sws.nth(i).evaluate((b) => {
-      const tr = b.querySelector('.tr') as HTMLElement;
-      const bb = b.getBoundingClientRect();
-      const tb = tr.getBoundingClientRect();
-      const knob = getComputedStyle(tr, '::after');
-      return { bw: bb.width, bh: bb.height, bbg: getComputedStyle(b).backgroundColor, tw: tb.width, th: tb.height, kt: knob.top, kh: knob.height, tf: knob.transform };
-    });
-    expect(g.bw).toBeGreaterThanOrEqual(44);
-    expect(g.bh).toBeGreaterThanOrEqual(44);
-    expect(['rgba(0, 0, 0, 0)', 'transparent']).toContain(g.bbg);
-    expect([g.tw, g.th]).toEqual([46, 28]);
-    expect([g.kt, g.kh]).toEqual(['3px', '22px']);
-    expect(g.tf === 'none').toBe(i === 1); // weekly on (moved), monthly off (rest)
-  }
-  await sws.nth(1).click();
-  await expect(sws.nth(1)).toHaveAttribute('aria-checked', 'true');
+  const rg = page.getByRole('radiogroup', { name: 'How often?' });
+  await expect(rg.getByRole('radio')).toHaveCount(3);
+  await expect(rg.getByRole('radio', { name: /Weekly/ })).toBeChecked();
+  await rg.getByRole('radio', { name: /Monthly/ }).click();
+  await expect(rg.getByRole('radio', { name: /Monthly/ })).toBeChecked();
   if ((page.viewportSize()?.width ?? 1280) < 760) expect(await noOverflow(page)).toBe(true);
 });
 

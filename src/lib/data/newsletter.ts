@@ -1,7 +1,5 @@
 import { publicEnv, supabaseConfigured } from '@/config/public-env';
 import { getSupabase } from '@/lib/supabase/client';
-import { toDataError } from './errors';
-
 export type NlSource = 'sheet' | 'footer' | 'banner';
 
 export type NlEmailPrefs = { weekly: boolean; monthly: boolean };
@@ -121,20 +119,27 @@ export async function nlNextSends(): Promise<NlNextSends> {
   }
 }
 
-/** POST newsletter-subscribe; always resolves ok on 202 (spec §4.2). */
+export type NlSubscribeResult = { kind: 'sent' } | { kind: 'network' };
+
+/** POST newsletter-subscribe; uniform success on any HTTP response (§4.2, §16.21 rule 5). */
 export async function nlSubscribe(
   email: string,
   turnstile: string,
   source: NlSource,
   prefs: NlEmailPrefs,
-): Promise<void> {
-  const res = await fetch(fnUrl('newsletter-subscribe'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ email: email.trim(), turnstile, source, prefs }),
-    cache: 'no-store',
-  });
-  if (!res.ok && res.status !== 202) throw toDataError({ message: 'network', status: res.status });
+): Promise<NlSubscribeResult> {
+  try {
+    const res = await fetch(fnUrl('newsletter-subscribe'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ email: email.trim(), turnstile, source, prefs }),
+      cache: 'no-store',
+    });
+    void res;
+    return { kind: 'sent' };
+  } catch {
+    return { kind: 'network' };
+  }
 }
 
 export async function nlManagePeek(cred: string): Promise<NlPeekResult> {

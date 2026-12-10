@@ -1,6 +1,7 @@
 import Lockup from '@/components/brand/Lockup';
 import ListsMenu from '@/components/layout/ListsMenu';
 import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
+import SubscribeFoldHost from '@/components/newsletter/SubscribeFoldHost';
 import { LIST_ROUTES_LIVE, SHOW_THURSDAY_EMAIL } from '@/config/features';
 
 export type HeaderCurrent = 'sources' | 'about' | 'privacy' | 'bot';
@@ -21,6 +22,7 @@ function Links({ current }: { current?: HeaderCurrent }) {
 export default function Header({ current }: { current?: HeaderCurrent }) {
   return (
     <div className="site-header">
+      <SubscribeFoldHost />
       <div className="wrap">
         <header className="nav">
           <Lockup />

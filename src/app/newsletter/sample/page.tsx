@@ -2,6 +2,7 @@ import Lockup from '@/components/brand/Lockup';
 import Footer from '@/components/layout/Footer';
 import Header from '@/components/layout/Header';
 import Link from 'next/link';
+import { SAMPLE_PICKS, type SamplePick } from '@/components/newsletter/samplePicks';
 import '@/components/newsletter/newsletter.css';
 
 export const metadata = {
@@ -28,6 +29,18 @@ export default function SamplePage() {
   );
 }
 
+function sampleMetaLine(p: SamplePick): string {
+  if (p.sampleMeta) return p.sampleMeta;
+  const time = p.whenCaps.split(' · ').slice(1).join(' · ').toLowerCase();
+  return `${time} · ${p.where}`;
+}
+
+function sampleDateChip(whenCaps: string): { w: string; d: string } {
+  const m = whenCaps.match(/^(\w{3}) \w{3} (\d+)/);
+  if (!m) return { w: '', d: '' };
+  return { w: m[1].charAt(0) + m[1].slice(1).toLowerCase(), d: m[2] };
+}
+
 function SampleMail() {
   return (
     <div className="mail">
@@ -38,20 +51,21 @@ function SampleMail() {
       <h2 className="hero">7 picks for the week</h2>
       <p className="lede">Snowplay opens, a bass legend plays the Red Room, and the airport flips pancakes. Here&apos;s the week.</p>
 
-      <Pick w="Wed" d="9" title="Craft at the Library: Create a Reindeer with Cardboard" meta="4 pm · Truckee Library, Truckee" line="Kids build a cardboard reindeer at the library." />
-      <Pick w="Thu" d="10" title="Backcountry Film Festival" meta="6 pm · Alibi Ale Works Incline Public House, Incline Village" line="The touring backcountry film night stops in Incline." />
-      <Pick w="Thu" d="10" title="Tangled Roots Open Mic & Reading Series" meta="6 pm · Alibi Ale Works Truckee Public House, Truckee" line="Music and readings from locals. Free." free />
-      <Pick w="Fri" d="11" title="Snowplay Opening Day" meta="12:15 pm · Snowplay, Truckee" line="The sledding hill opens for the season." />
-      <Pick
-        w="Fri"
-        d="11"
-        title="Victor Wooten & The Wooten Brothers"
-        meta="8 pm · Crystal Bay Casino Red Room, Crystal Bay · seated show"
-        line="Bass legend Victor Wooten with his brothers."
-        top
-      />
-      <Pick w="Sat" d="12" title="EAA Chapter 1073 Pancake Breakfast" meta="8 am · Truckee Tahoe Airport, Truckee" line="Pancakes next to the planes, a family favorite." />
-      <Pick w="Sun" d="13" title='XC Skill Clinic – Skate Skiing: "Happy Feet"' meta="9 am · Alder Creek Adventure Center, Truckee" line="An early-season skate-ski clinic." />
+      {SAMPLE_PICKS.map((p) => {
+        const { w, d } = sampleDateChip(p.whenCaps);
+        return (
+          <Pick
+            key={`${p.whenCaps}-${p.title}`}
+            w={w}
+            d={d}
+            title={p.title}
+            meta={sampleMetaLine(p)}
+            line={p.blurb}
+            free={p.free}
+            top={p.topPick}
+          />
+        );
+      })}
 
       <p style={{ textAlign: 'center', marginTop: 16 }}>
         <Link className="btn primary" href="/">

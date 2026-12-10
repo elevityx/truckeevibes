@@ -1,11 +1,9 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { nlEnrollOpen } from '@/lib/data/newsletter';
+import { openFold } from './openFold';
 import './newsletter.css';
-
-const SubscribeSheet = dynamic(() => import('./SubscribeSheet'));
 
 type EntryKind = 'menu' | 'footer' | 'banner';
 
@@ -13,37 +11,42 @@ interface Props {
   kind: EntryKind;
 }
 
-function Trigger({ kind, onOpen }: { kind: EntryKind; onOpen(): void }) {
+function MailTileIcon() {
+  return (
+    <span className="nl-invite-mark" aria-hidden="true">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+        <path d="m2 7 10 7 10-7" />
+      </svg>
+    </span>
+  );
+}
+
+function Trigger({ kind, onOpen }: { kind: EntryKind; onOpen(el: HTMLButtonElement): void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const click = () => {
+    if (ref.current) onOpen(ref.current);
+  };
   if (kind === 'menu') {
     return (
-      <button type="button" className="btn ghost nl-entry" onClick={onOpen}>
+      <button ref={ref} type="button" className="btn ghost nl-entry" onClick={click}>
         Get our picks
       </button>
     );
   }
   if (kind === 'footer') {
     return (
-      <button type="button" className="linkbtn nl-entry" onClick={onOpen}>
+      <button ref={ref} type="button" className="linkbtn nl-entry" onClick={click}>
         Get our picks by email
       </button>
     );
   }
-  return (
-    <div className="nl-banner">
-      <p>
-        <b>Get our picks by email</b> — Sunday evenings and a look at the month ahead. Free, no account.
-      </p>
-      <button type="button" className="btn primary" onClick={onOpen}>
-        Subscribe
-      </button>
-    </div>
-  );
+  return null;
 }
 
 /** Entry points hidden when enroll is closed or the RPC errors (AC-N1-46). */
 export default function NewsletterEntry({ kind }: Props) {
   const [open, setOpen] = useState<boolean | null>(null);
-  const [sheet, setSheet] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -59,10 +62,36 @@ export default function NewsletterEntry({ kind }: Props) {
 
   const source = kind === 'menu' ? 'sheet' : kind === 'footer' ? 'footer' : 'banner';
 
+  const handleOpen = (trigger: HTMLButtonElement) => {
+    const menu = trigger.closest('details');
+    if (menu instanceof HTMLDetailsElement) menu.open = false;
+    openFold(source, trigger);
+  };
+
+  if (kind === 'banner') {
+    return <BannerInvite onOpen={handleOpen} />;
+  }
+
+  return <Trigger kind={kind} onOpen={handleOpen} />;
+}
+
+function BannerInvite({ onOpen }: { onOpen(el: HTMLButtonElement): void }) {
+  const ref = useRef<HTMLButtonElement>(null);
   return (
-    <>
-      <Trigger kind={kind} onOpen={() => setSheet(true)} />
-      {sheet ? <SubscribeSheet source={source} onClose={() => setSheet(false)} /> : null}
-    </>
+    <div className="nl-invitation nl-banner">
+      <MailTileIcon />
+      <div className="nl-invite-copy">
+        <h2>A few good plans, in your inbox.</h2>
+        <p>Our local picks, weekly or monthly. Free. No account.</p>
+      </div>
+      <button
+        ref={ref}
+        type="button"
+        className="btn primary"
+        onClick={() => ref.current && onOpen(ref.current)}
+      >
+        Get our picks →
+      </button>
+    </div>
   );
 }

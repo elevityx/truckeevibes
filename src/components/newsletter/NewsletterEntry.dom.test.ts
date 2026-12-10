@@ -8,7 +8,7 @@ const enroll = vi.fn();
 vi.mock('@/lib/data/newsletter', () => ({
   nlEnrollOpen: () => enroll(),
 }));
-vi.mock('./SubscribeSheet', () => ({ default: () => createElement('div', { 'data-sheet': true }) }));
+vi.mock('./SubscribeFoldHost', () => ({ default: () => createElement('div', { 'data-fold-host': true }) }));
 
 import NewsletterEntry from './NewsletterEntry';
 

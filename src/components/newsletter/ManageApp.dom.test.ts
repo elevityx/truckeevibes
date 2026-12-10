@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// AC-N1-45 Manage copy
+// §16.21 AC-UB-06 (+ preserved manage behavior)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -74,16 +74,42 @@ async function renderManage() {
   await act(async () => { await Promise.resolve(); });
 }
 
-describe('AC-N1-45 Manage page', () => {
-  it('shows weekly and monthly toggles only', async () => {
+describe('AC-UB-06 Manage page', () => {
+  it('prefs {false,false}: no radio checked, first tab stop, save shows alert', async () => {
+    peek.mockResolvedValue({
+      ok: true,
+      kind: 'prefs',
+      masked: 'y•••@example.test',
+      status: 'active',
+      prefs: { weekly: false, monthly: false },
+      pausedUntil: null,
+    });
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => { root!.render(createElement(ManageApp)); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.querySelector<HTMLInputElement>('input[value=both]')?.checked).toBe(false);
+    expect(box.querySelector<HTMLInputElement>('input[value=weekly]')?.checked).toBe(false);
+    const weekly = box.querySelector<HTMLInputElement>('input[value=weekly]')!;
+    expect(weekly.tabIndex).toBe(0);
+    await act(async () => { btn('Save choices')!.click(); });
+    const alert = box.querySelector('[role=alert]');
+    expect(alert?.textContent).toContain('Pick weekly, monthly or both');
+    expect(setPrefs).not.toHaveBeenCalled();
+  });
+
+  it('shows FrequencyChoice radiogroup reflecting prefs', async () => {
     await renderManage();
     const t = box.textContent ?? '';
     expect(t).toContain('Change what I get');
-    expect(t).toContain('Sunday evenings, 6 pm');
+    expect(t).toContain('Keep the good plans coming.');
+    expect(t).toContain('5–7 picks, Sundays at 6 pm');
     expect(t).toContain('Pause for 4 weeks');
     expect(t).not.toContain('Weekend heads-up');
-    expect(t).not.toContain('Reminders');
-    expect(box.querySelectorAll('[role=switch]')).toHaveLength(2);
+    expect(box.querySelector('[role=radiogroup][aria-label="How often?"]')).not.toBeNull();
+    expect(box.querySelectorAll('[role=radiogroup] input[type=radio]')).toHaveLength(3);
+    expect(box.querySelector<HTMLInputElement>('input[value=both]')?.checked).toBe(true);
   });
 
   it('shows expired copy and fresh link when peek returns expired', async () => {
@@ -113,7 +139,72 @@ describe('AC-N1-45 Manage page', () => {
     await act(async () => { freshBtn.click(); });
     await act(async () => { await Promise.resolve(); });
     expect(box.textContent).toContain('Check your email');
-    expect(box.querySelectorAll('[role=switch]')).toHaveLength(0);
+    expect(box.querySelector('[role=radiogroup]')).toBeNull();
+  });
+
+  it('Save choices sends set_prefs with mapped prefs', async () => {
+    await renderManage();
+    setPrefs.mockResolvedValue({
+      ok: true,
+      kind: 'prefs',
+      masked: 'y•••@example.test',
+      status: 'active',
+      prefs: { weekly: true, monthly: false },
+      pausedUntil: null,
+    });
+    await act(async () => {
+      box.querySelector<HTMLInputElement>('input[value=weekly]')!.click();
+    });
+    const save = btn('Save choices')!;
+    await act(async () => {
+      save.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(setPrefs).toHaveBeenCalledWith('t=prefs', { weekly: true, monthly: false });
+    expect(box.textContent).toContain('Choices saved');
+  });
+
+  it('does not focus Delete on load; focuses Delete after Keep closes the box', async () => {
+    await renderManage();
+    const del = btn('Delete my email')!;
+    expect(document.activeElement).not.toBe(del);
+    await act(async () => {
+      del.click();
+    });
+    await act(async () => {
+      btn('Keep my email')!.click();
+    });
+    const delAfter = btn('Delete my email')!;
+    expect(document.activeElement).toBe(delAfter);
+  });
+
+  it('delete opens inline box; Keep closes without request; Yes sends delete once', async () => {
+    const confirmFn = vi.fn();
+    Object.defineProperty(window, 'confirm', { configurable: true, value: confirmFn });
+    del.mockResolvedValue({ ok: true });
+    await renderManage();
+    await act(async () => {
+      btn('Delete my email')!.click();
+    });
+    expect(box.textContent).toContain('Delete y•••@example.test?');
+    expect(confirmFn).not.toHaveBeenCalled();
+    await act(async () => {
+      btn('Keep my email')!.click();
+    });
+    expect(del).not.toHaveBeenCalled();
+    await act(async () => {
+      btn('Delete my email')!.click();
+    });
+    await act(async () => {
+      btn('Yes, delete')!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(del).toHaveBeenCalledOnce();
+    Reflect.deleteProperty(window, 'confirm');
   });
 
   it('shows an error when pause fails', async () => {
@@ -123,7 +214,45 @@ describe('AC-N1-45 Manage page', () => {
     await act(async () => { pauseBtn.click(); });
     await act(async () => { await Promise.resolve(); });
     expect(box.textContent).not.toContain('Paused for 4 weeks.');
-    expect(box.textContent).toMatch(/could not|try again/i);
+    const pauseSection = pauseBtn.closest('.nl-manage-section');
+    expect(pauseSection?.querySelector('[role=alert]')?.textContent).toMatch(/could not pause/i);
+    expect(box.querySelector('.nl-account-card [role=alert]')).toBeNull();
+  });
+
+  it('failed delete keeps the delete box open with the error inside', async () => {
+    del.mockResolvedValue({ ok: false, code: 'forbidden' });
+    await renderManage();
+    await act(async () => { btn('Delete my email')!.click(); });
+    await act(async () => { btn('Yes, delete')!.click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.querySelector('.nl-delete-box')).not.toBeNull();
+    expect(box.querySelector('.nl-delete-box [role=alert]')?.textContent).toMatch(/could not delete/i);
+  });
+
+  it('failed save shows error in the frequency card only', async () => {
+    await renderManage();
+    setPrefs.mockResolvedValue({ ok: false, code: 'forbidden' });
+    await act(async () => { btn('Save choices')!.click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.querySelector('.nl-account-card [role=alert]')?.textContent).toMatch(/could not save/i);
+    expect(box.querySelector('.nl-manage-section [role=alert]')).toBeNull();
+  });
+
+  it('formats pausedUntil in Pacific month-day', async () => {
+    peek.mockResolvedValue({
+      ok: true,
+      kind: 'prefs',
+      masked: 'y•••@example.test',
+      status: 'paused',
+      prefs: { weekly: true, monthly: true },
+      pausedUntil: '2026-12-15T08:00:00.000Z',
+    });
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => { root!.render(createElement(ManageApp)); });
+    await act(async () => { await Promise.resolve(); });
+    expect(box.textContent).toContain('Paused until Tue Dec 15');
   });
 
   it('network failure on peek shows a retry message, not expired (Amendment N1d-2 #7)', async () => {
@@ -135,7 +264,7 @@ describe('AC-N1-45 Manage page', () => {
     await act(async () => { btn('Try again')!.click(); });
     await act(async () => { await Promise.resolve(); });
     expect(peek).toHaveBeenCalledTimes(2);
-    expect(box.querySelectorAll('[role=switch]')).toHaveLength(2);
+    expect(box.querySelectorAll('[role=radiogroup] input[type=radio]')).toHaveLength(3);
   });
 
   it('an unsub token offers the fresh link with that token (§4.3 fresh_link: unsub ✓)', async () => {
@@ -168,13 +297,4 @@ describe('AC-N1-45 Manage page', () => {
     });
   }
 
-  it('each switch is a 44 px button holding a separate track (Amendment N1d-2 #5)', async () => {
-    await renderManage();
-    const sws = box.querySelectorAll<HTMLButtonElement>('button[role=switch]');
-    expect(sws).toHaveLength(2);
-    for (const sw of sws) {
-      expect(sw.querySelector('span.tr')).not.toBeNull();
-      expect(sw.getAttribute('style') ?? '').toBe('');
-    }
-  });
 });
