@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { nlEnrollOpen } from '@/lib/data/newsletter';
 import { isNlPreviewQuery } from './nlPreview';
 import { openFold } from './openFold';
@@ -46,8 +46,12 @@ function Trigger({ kind, onOpen }: { kind: EntryKind; onOpen(el: HTMLButtonEleme
 }
 
 /** Entry points hidden when enroll is closed or the RPC errors (AC-N1-46); §16.23 `?nl=preview` reveals. */
+function subscribeNlPreview(_onStoreChange: () => void) {
+  return () => {};
+}
+
 export default function NewsletterEntry({ kind }: Props) {
-  const preview = isNlPreviewQuery();
+  const preview = useSyncExternalStore(subscribeNlPreview, isNlPreviewQuery, () => false);
   const [enrollOpen, setEnrollOpen] = useState<boolean | null>(null);
 
   useEffect(() => {
