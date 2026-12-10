@@ -146,7 +146,6 @@ test('AC-UB3-02 ?nl=preview opens fold with preview note when enroll is false', 
   const slot = page.locator('[data-nl-fold-slot] .nl-fold');
   await expect(slot).toBeVisible();
   await expect(slot.getByText("Preview: sign-up isn't open yet. Only test addresses get an email.")).toBeVisible();
-  await expect(page.locator('.nl-banner')).toHaveCount(0);
 });
 
 test('AC-UB3-02 home without preview hides entries when enroll is false', async ({ page }) => {

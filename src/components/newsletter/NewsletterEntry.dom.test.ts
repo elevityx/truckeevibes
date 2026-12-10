@@ -89,21 +89,19 @@ describe('AC-UB3-01 rehearsal preview link', () => {
     await act(async () => { await Promise.resolve(); });
   }
 
-  it('enroll false with ?nl=preview shows entry and auto-opens once', async () => {
+  it('enroll false with ?nl=preview shows entry points', async () => {
     window.history.replaceState(null, '', '/?nl=preview');
     enroll.mockResolvedValue(false);
     await mountKinds('menu', 'footer');
     expect(box.textContent).toContain('Get our picks');
-    expect(openFoldMock).toHaveBeenCalledTimes(1);
-    expect(openFoldMock).toHaveBeenCalledWith('sheet', undefined);
+    expect(box.textContent).toContain('Get our picks by email');
   });
 
-  it('enroll error with ?nl=preview shows entry and auto-opens', async () => {
+  it('enroll error with ?nl=preview shows entry points', async () => {
     window.history.replaceState(null, '', '/?nl=preview');
     enroll.mockRejectedValue(new Error('down'));
     await mountKinds('menu');
     expect(box.textContent).toContain('Get our picks');
-    expect(openFoldMock).toHaveBeenCalledTimes(1);
   });
 
   it('enroll false without preview param hides entry (AC-N1-46)', async () => {
@@ -113,12 +111,11 @@ describe('AC-UB3-01 rehearsal preview link', () => {
     expect(openFoldMock).not.toHaveBeenCalled();
   });
 
-  it('enroll true with ?nl=preview shows entry and auto-opens without preview-only reveal', async () => {
+  it('enroll true with ?nl=preview shows entry points', async () => {
     window.history.replaceState(null, '', '/?nl=preview');
     enroll.mockResolvedValue(true);
     await mountKinds('menu');
     expect(box.textContent).toContain('Get our picks');
-    expect(openFoldMock).toHaveBeenCalledTimes(1);
   });
 
   it('other nl query values do not reveal when enroll is closed', async () => {

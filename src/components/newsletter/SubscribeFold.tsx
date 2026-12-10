@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Turnstile from '@/components/ui/Turnstile';
 import type { NlEmailPrefs, NlSource } from '@/lib/data/newsletter';
-import { nlSubscribe } from '@/lib/data/newsletter';
+import { nlEnrollOpen, nlSubscribe } from '@/lib/data/newsletter';
+import { isNlPreviewQuery } from './nlPreview';
 import { nlPicksEmailTeaser, nlPicksFootLine, nlPicksHeadline } from '@/lib/newsletter/livePicksFormat';
 import FrequencyChoice, { frequencyToPrefs, type NlFrequency } from './FrequencyChoice';
 import { CheckGlyph, LivePickRows, LivePicksPeriodMeta, SamplePickRows } from './parts';
@@ -52,6 +53,18 @@ export default function SubscribeFold({ source, onClose, openPulse }: Props) {
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
   );
   const livePicks = useLatestPicks();
+  const [showPreviewNote, setShowPreviewNote] = useState(false);
+
+  useEffect(() => {
+    if (!isNlPreviewQuery()) return;
+    let live = true;
+    void nlEnrollOpen()
+      .then((open) => live && setShowPreviewNote(!open))
+      .catch(() => live && setShowPreviewNote(true));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 1023px)');
@@ -230,6 +243,11 @@ export default function SubscribeFold({ source, onClose, openPulse }: Props) {
                 <br />
                 Free. No account, no password.
               </p>
+              {showPreviewNote ? (
+                <p className="nl-preview-note">
+                  Preview: sign-up isn&apos;t open yet. Only test addresses get an email.
+                </p>
+              ) : null}
               <label className="field-label" htmlFor="nl-email">
                 Your email
               </label>

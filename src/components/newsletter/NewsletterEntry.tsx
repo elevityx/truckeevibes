@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { nlEnrollOpen } from '@/lib/data/newsletter';
+import { isNlPreviewQuery } from './nlPreview';
 import { openFold } from './openFold';
 import './newsletter.css';
 
@@ -44,21 +45,22 @@ function Trigger({ kind, onOpen }: { kind: EntryKind; onOpen(el: HTMLButtonEleme
   return null;
 }
 
-/** Entry points hidden when enroll is closed or the RPC errors (AC-N1-46). */
+/** Entry points hidden when enroll is closed or the RPC errors (AC-N1-46); §16.23 `?nl=preview` reveals. */
 export default function NewsletterEntry({ kind }: Props) {
-  const [open, setOpen] = useState<boolean | null>(null);
+  const preview = isNlPreviewQuery();
+  const [enrollOpen, setEnrollOpen] = useState<boolean | null>(null);
 
   useEffect(() => {
     let live = true;
     void nlEnrollOpen()
-      .then((v) => live && setOpen(v))
-      .catch(() => live && setOpen(false));
+      .then((v) => live && setEnrollOpen(v))
+      .catch(() => live && setEnrollOpen(false));
     return () => {
       live = false;
     };
   }, []);
 
-  if (open !== true) return null;
+  if (!preview && enrollOpen !== true) return null;
 
   const source = kind === 'menu' ? 'sheet' : kind === 'footer' ? 'footer' : 'banner';
 
