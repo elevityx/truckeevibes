@@ -20,8 +20,8 @@ describe('AC-B3B-05 Webflow asc.html', () => {
   it('parses all-day items with keys, links and coded drops', () => {
     const r = run('asc.html');
     expect(r.status).toBe('ok');
-    expect(r.items.length).toBe(7);
-    expect(r.filteredBy).toMatchObject({ date_unparsed: 1, card_unparsed: 1, contact_in_fact: 2, out_of_window: 1 });
+    expect(r.items.length).toBe(8);
+    expect(r.filteredBy).toMatchObject({ date_unparsed: 1, card_unparsed: 1, contact_in_fact: 2 });
     for (const i of r.items) {
       expect(i.allDay).toBe(true);
       expect(i.externalKey).toMatch(/^webflow:www\.asctrainingcenter\.org#/);

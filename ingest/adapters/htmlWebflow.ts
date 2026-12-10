@@ -1,6 +1,6 @@
 // Webflow collection list reader with data-rc fields (B3b).
 import type { Adapter, AdapterCtx, AdapterResult, SourceEvent } from '../types';
-import { decodeUtf8, makeEvent, tzOf } from './common';
+import { ANNOUNCEMENT_DAYS, decodeUtf8, makeEvent, tzOf } from './common';
 import { dropContact, hasContact, validDate } from '../core/facts';
 import { cleanTitle, plainText, toUtcFromLocal } from '../core/normalize';
 import { ownHostUrl } from '../core/facts';
@@ -114,7 +114,7 @@ export function parseWebflowList(html: string, cfg: WebflowConfig, now: Date): A
     const ymd = parsed;
 
     if (ymd < today) { drop('past'); continue; }
-    if (daysBetween(today, ymd) > 120) { drop('out_of_window'); continue; }
+    if (daysBetween(today, ymd) > ANNOUNCEMENT_DAYS) { drop('out_of_window'); continue; }
 
     const href = pages[0];
     if (hasContact(href, title)) { drop('contact_in_fact'); continue; }

@@ -2,6 +2,8 @@
 // Logs one line per source with counts and status only: never titles, URLs, query strings, tokens or keys.
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { localDate, tzOf } from './adapters/common';
+import { unreadableRows } from './adapters/calendarWindow';
 import { adapters as defaultAdapters } from './adapters/index';
 import { callIngest, IngestHttpError } from './core/hmacClient';
 import { createPoliteFetch, FetchError, spacingKey, START_WAIT_MS } from './core/politeFetch';
@@ -118,7 +120,13 @@ export async function main(deps: RunDeps): Promise<number> {
     if (adapter) run.parser_version = `${adapter.version}-c6`;
     const code = o.errorCode ?? r.errorCode;
     if (code) run.error_code = code;
-    if (o.errorDetail) run.error_detail = o.errorDetail;
+    const detail = o.errorDetail ?? r.errorDetail;
+    if (detail) run.error_detail = detail;
+    if (r.calendarSweep) run.calendar_sweep = r.calendarSweep;
+    if (r.coveredFrom && r.coveredUntil) {
+      run.covered_from = r.coveredFrom;
+      run.covered_until = o.invalid || o.status !== r.status ? r.coveredFrom : r.coveredUntil;
+    }
     if (r.robots) run.robots = { hash: r.robots.hash, ai_bots_blocked: r.robots.aiBotsBlocked };
 
     let items = o.items;
@@ -126,13 +134,16 @@ export async function main(deps: RunDeps): Promise<number> {
     if (items.length > 0 && Buffer.byteLength(body) > MAX_BODY_BYTES) {
       items = [];
       run.status = 'parse_error';
+      if (run.covered_from) run.covered_until = run.covered_from;
       run.error_code = 'too_large';
       o.status = 'parse_error';
       body = '';
     }
-    let line = `source=${slug} status=${run.status} found=${items.length} `;
+    const wireStatus = run.error_code === 'partial_calendar' ? 'partial' : run.status;
+    let line = `source=${slug} status=${wireStatus} found=${items.length} `;
     try {
-      const out = await callIngest<{ new?: number; changed?: number }>('submit_batch', { grant: g.grant, run, items }, client);
+      const out = await callIngest<{ new?: number; changed?: number; status?: string }>('submit_batch', { grant: g.grant, run, items }, client);
+      if (out.status === 'anomaly' || out.status === 'partial') line = `source=${slug} status=${out.status} found=${items.length} `;
       line += `new=${Number(out.new ?? 0)} changed=${Number(out.changed ?? 0)} invalid=${o.invalid}`;
       if (r.filtered !== undefined) line += ` filtered=${r.filtered}`;
       log(`${line} ${tagStats({ items, dropped: o.dropped, cancelled: o.cancelled })}`);
@@ -163,6 +174,12 @@ export async function main(deps: RunDeps): Promise<number> {
     }
     const robots = result.robots ?? robotsOf(g, pf).robots;
     const base: Partial<AdapterResult> = { ...result, robots, items: [] };
+    // Older databases ignore coverage fields and would age every unseen row on an ok batch.
+    // The upgraded grant always includes this boolean, even for sources that have never run.
+    if (result.status === 'ok' && (result.coveredFrom || result.errorCode === 'partial_calendar')
+        && typeof g.source.last_calendar_sweep_failed !== 'boolean') {
+      return empty('skipped', 'calendar_schema_pending', undefined, { robots });
+    }
     if (result.status !== 'ok') return { status: result.status, items: [], result: base, invalid: 0 };
     if (result.items.length > MAX_ITEMS) return { status: 'parse_error', items: [], result: base, errorCode: 'too_many_items', invalid: 0 };
     const valid: SourceEvent[] = [];
@@ -171,6 +188,12 @@ export async function main(deps: RunDeps): Promise<number> {
       const v = validateSourceEvent(it);
       if ('invalid' in v) invalid++;
       else valid.push(v);
+    }
+    if (invalid) {
+      if (typeof g.source.last_calendar_sweep_failed !== 'boolean') {
+        return empty('skipped', 'calendar_schema_pending', undefined, { robots });
+      }
+      Object.assign(base, unreadableRows(result, localDate(nowDate(), tzOf(g.source.config))));
     }
     const noticed = applyNotices(valid);
     const items = noticed.items.map((i) => applyVenueRule(applySourceDefaults(applyFinalVenueAdult(stripMembersOnly(i, g.source.family)), g.source.config)));

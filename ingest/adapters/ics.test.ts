@@ -30,6 +30,48 @@ describe('recurrence', () => {
     expect(keys).toContain('rdate@example.test#20261105T180000Z');
     expect(keys).toHaveLength(3);
   });
+  it('keeps announced dates and moved slots eight months ahead without expanding the rule that far', () => {
+    const series = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:trail-race', 'SUMMARY:Trail Race',
+      'DTSTART:20261020T180000Z', 'DTEND:20261020T200000Z', 'RRULE:FREQ=MONTHLY',
+      'RDATE:20270615T180000Z,20270618T180000Z,20270620T180000Z,20280620T180000Z',
+      'RDATE;VALUE=PERIOD:20270625T180000Z/20270625T210000Z',
+      'EXDATE:20270618T180000Z', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:trail-race', 'SUMMARY:Moved Trail Race', 'RECURRENCE-ID:20270620T180000Z',
+      'DTSTART:20270621T180000Z', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:trail-race', 'SUMMARY:Cancelled Trail Race', 'RECURRENCE-ID:20270720T180000Z',
+      'DTSTART:20270720T180000Z', 'STATUS:CANCELLED', 'END:VEVENT', 'END:VCALENDAR',
+    ].join('\r\n');
+    const far = parseIcs(series, { now: NOW }).items.filter((item) => item.startsAt! > '2027-03');
+    expect(far.map((it) => it.externalKey)).toEqual([
+      'trail-race#20270615T180000Z', 'trail-race#20270620T180000Z',
+      'trail-race#20270625T180000Z', 'trail-race#20270720T180000Z',
+    ]);
+    expect(far[0].endsAt).toBe('2027-06-15T20:00:00Z');
+    expect(far[1].startsAt).toBe('2027-06-21T18:00:00Z');
+    expect(far[2].endsAt).toBe('2027-06-25T21:00:00Z');
+    expect(far[3].cancelled).toBe(true);
+    expect(far.every((item) => item.seriesUid === 'trail-race')).toBe(true);
+  });
+
+  it('reserves room for an explicit distant date in a daily series at the cap', () => {
+    const calendar = fixture('ics/truncation_70.ics').replace('RRULE:', 'RDATE:20270620T180000Z\r\nRRULE:');
+    const { items, truncated } = parseIcs(calendar, { now: NOW });
+    expect(items).toHaveLength(60);
+    expect(items.at(-1)?.externalKey).toBe('daily@example.test#20270620T180000Z');
+    expect(truncated).toBe(11);
+  });
+
+  it('accepts the explicit all-day first date of a far-ahead series', () => {
+    const source = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:sports-day',
+      'SUMMARY:Sports Day', 'DTSTART;VALUE=DATE:20270610', 'RRULE:FREQ=WEEKLY',
+      'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const { items } = parseIcs(source, { now: NOW });
+    expect(items.map((i) => [i.externalKey, i.startDate, i.endDate])).toEqual([
+      ['sports-day#20270610', '2027-06-10', '2027-06-11'],
+    ]);
+  });
+
   it('override_moved: same key as the original slot, the new start time', () => {
     const { items } = run('override_moved');
     expect(items).toHaveLength(3);

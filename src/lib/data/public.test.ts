@@ -25,11 +25,11 @@ beforeEach(() => {
 });
 
 describe('listEvents', () => {
-  it('calls list_events with p_days = 120 by default and maps every column to camelCase', async () => {
+  it('calls list_events with p_days = 366 by default and maps every column to camelCase', async () => {
     rpc.mockResolvedValue({ data: [row(1, { ends_at: '2026-11-06T04:00:00+00:00', price_min: 5, price_max: 10, ticket_url: 'https://t.test/' })], error: null });
     const events = await listEvents();
     expect(rpc).toHaveBeenCalledTimes(1);
-    expect(rpc).toHaveBeenCalledWith('list_events', { p_days: 120 });
+    expect(rpc).toHaveBeenCalledWith('list_events', { p_days: 366 });
     expect(events).toHaveLength(1);
     expect(events[0]).toEqual({
       id: '00000000-0000-4000-8000-000000000001', slug: 'e-1', title: 'Event 1', summary: 'S',
@@ -70,12 +70,26 @@ describe('truncation (2,000-row cap)', () => {
     expect(r.events).toHaveLength(1999);
   });
 
-  it('exactly 2,000 rows: retries once with p_days = 60, sets truncated, and logs it', async () => {
+  it('finds an announced race on page two of the one-year list', async () => {
+    const far = row(2100, { title: 'Summer Skyrace', starts_at: '2027-07-02T17:00:00+00:00' });
+    const limit = vi.fn().mockResolvedValue({ data: [far], error: null });
+    const order = vi.fn().mockReturnThis();
+    const or = vi.fn().mockReturnThis();
+    rpc.mockResolvedValueOnce({ data: Array.from({ length: 2000 }, (_, i) => row(i)), error: null })
+      .mockReturnValueOnce({ or, order, limit });
+    const result = await listEventsWithMeta();
+    expect(result.truncated).toBe(false);
+    expect(result.events).toHaveLength(2001);
+    expect(result.events.at(-1)?.title).toBe('Summer Skyrace');
+    expect(or).toHaveBeenCalledWith(expect.stringContaining('id.gt.00000000-0000-4000-8000-000000001999'));
+  });
+
+  it('an explicitly short 120-day read retains its 60-day fallback', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     rpc
       .mockResolvedValueOnce({ data: Array.from({ length: 2000 }, (_, i) => row(i)), error: null })
       .mockResolvedValueOnce({ data: Array.from({ length: 700 }, (_, i) => row(i)), error: null });
-    const r = await listEventsWithMeta();
+    const r = await listEventsWithMeta(120);
     expect(rpc).toHaveBeenCalledTimes(2);
     expect(rpc.mock.calls[0]).toEqual(['list_events', { p_days: 120 }]);
     expect(rpc.mock.calls[1]).toEqual(['list_events', { p_days: 60 }]);
@@ -89,7 +103,7 @@ describe('truncation (2,000-row cap)', () => {
     rpc
       .mockResolvedValueOnce({ data: Array.from({ length: 2000 }, (_, i) => row(i)), error: null })
       .mockResolvedValueOnce({ data: [row(1)], error: null });
-    expect(await listEvents()).toHaveLength(1);
+    expect(await listEvents(120)).toHaveLength(1);
   });
 
   it('does not retry a short window that is already 60 days or less', async () => {

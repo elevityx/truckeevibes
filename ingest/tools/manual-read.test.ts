@@ -232,6 +232,7 @@ const ROUND_CFG = {
   },
 };
 const ROUND_SOURCE = {
+  last_calendar_sweep_failed: false,
   slug: 'truckee-roundhouse',
   family: 'mindbody_widget',
   allowed_hosts: ['widgets.mindbodyonline.com', 'www.truckeeroundhouse.org'],
@@ -265,7 +266,9 @@ describe('AC-B4-06 truckee-roundhouse honest manual read', () => {
         if (seen.length) gaps.push(at - seen[seen.length - 1].at);
         seen.push({ url: req.url, ua, at });
         if (req.url.endsWith('/robots.txt')) return { status: 200, body: robots, complete: true, exit: 0, truncated: false };
-        return { status: 200, body: week, complete: true, exit: 0, truncated: false };
+        const weekStart = new URL(req.url).searchParams.get('options[start_date]');
+        const body = weekStart === '2026-12-01' ? week : loadFx('mindbody/empty-week.json').replaceAll('2026-12-15', weekStart!);
+        return { status: 200, body, complete: true, exit: 0, truncated: false };
       },
     });
     let code = 1;
@@ -339,9 +342,11 @@ describe('AC-B4-07 block and stops on truckee-roundhouse', () => {
     } finally { vi.useRealTimers(); }
     expect(code).toBe(1);
     expect(rec.logs.some((l) => /layout_changed/.test(l))).toBe(true);
-    expect(n).toBe(4);
+    expect(n).toBe(2);
+    expect(rec.submit[0][4]).toMatchObject({ error_code: 'partial_calendar', error_detail: 'layout_changed',
+      calendar_sweep: 'month', covered_from: '2026-12-01', covered_until: '2026-12-08' });
   });
-  it('AC-B4-27 incomplete transfer on week 3 -> transport_incomplete, nothing submitted from weeks 1–2', async () => {
+  it('incomplete week 3 preserves observations and coverage from the first two weeks', async () => {
     const { fixture: loadFx } = await import('../testing/fakes');
     let t = Date.parse('2026-12-01T20:00:00Z');
     let n = 0;
@@ -353,7 +358,7 @@ describe('AC-B4-07 block and stops on truckee-roundhouse', () => {
       curlHttp: () => async (req: { url: string }) => {
         if (req.url.endsWith('/robots.txt')) return { status: 200, body: loadFx('honest/allow.txt'), complete: true, exit: 0, truncated: false };
         n++;
-        if (n <= 2) return { status: 200, body: loadFx('mindbody/week-a.json'), complete: true, exit: 0, truncated: false };
+        if (n <= 2) return { status: 200, body: loadFx(n === 1 ? 'mindbody/week-a.json' : 'mindbody/week-b.json'), complete: true, exit: 0, truncated: false };
         return { status: 200, body: '', complete: false, exit: 28, truncated: true };
       },
     });
@@ -366,8 +371,28 @@ describe('AC-B4-07 block and stops on truckee-roundhouse', () => {
     expect(code).toBe(1);
     expect(rec.logs.some((l) => /transport_incomplete/.test(l))).toBe(true);
     expect(rec.submit).toHaveLength(1);
-    const items = rec.submit[0][3] as unknown[];
-    expect(items).toEqual([]);
+    expect(rec.submit[0][2]).toBe('ok');
+    expect((rec.submit[0][3] as unknown[]).length).toBeGreaterThan(0);
+    expect(rec.submit[0][4]).toMatchObject({ error_code: 'partial_calendar', error_detail: 'transport_incomplete',
+      calendar_sweep: 'month', covered_from: '2026-12-01', covered_until: '2026-12-15' });
+    expect(n).toBe(3);
+  });
+  it('a repeated week does not age any events in the requested second week', async () => {
+    const { fixture } = await import('../testing/fakes');
+    const at = Date.parse('2026-12-01T20:00:00Z');
+    vi.useFakeTimers({ now: at });
+    try {
+      const { deps, rec } = fakeDeps({
+        grant: async () => ({ grant: 'g-rh', source: ROUND_SOURCE }),
+        now: () => Date.now(),
+        sleep: async ms => { vi.advanceTimersByTime(ms); },
+        curlHttp: () => async req => ({ status: 200, complete: true, truncated: false, exit: 0,
+          body: fixture(req.url.endsWith('/robots.txt') ? 'honest/allow.txt' : 'mindbody/week-a.json') }),
+      });
+      expect(await mainOf(manualRead)(['truckee-roundhouse'], deps)).toBe(1);
+      expect(rec.submit[0][4]).toMatchObject({ error_code: 'partial_calendar', covered_from: '2026-12-01', covered_until: '2026-12-08' });
+      expect((rec.submit[0][3] as unknown[]).length).toBeGreaterThan(0);
+    } finally { vi.useRealTimers(); }
   });
   it('weeks 5 with page_cap 4 -> config_mindbody_invalid, zero source requests', async () => {
     const { deps, rec } = fakeDeps({

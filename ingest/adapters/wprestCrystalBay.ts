@@ -2,7 +2,8 @@
 // free text, so every grammar here is strict and fails closed: an event with anything ambiguous is dropped and counted, never guessed.
 // Facts only: no description text or images are kept, the link goes to the casino's own event page, and Tixr is never fetched or emitted. Trust ships at review (A14 r3-1).
 import type { Adapter, AdapterCtx, AdapterResult, SourceEvent } from '../types';
-import { decodeUtf8, dedupe, makeEvent, sha256Hex, tzOf } from './common';
+import { ANNOUNCEMENT_DAYS, addDays, localDate, decodeUtf8, dedupe, makeEvent, sha256Hex, tzOf } from './common';
+import { unreadableRows } from './calendarWindow';
 import * as cheerio from 'cheerio';
 import { decodeEntities, plainText, toUtcFromLocal } from '../core/normalize';
 
@@ -168,11 +169,11 @@ export function parseCbcAgeLabels(html: string): Map<string, string> {
 
 interface Entry { id: number; link: string; title: string; content: string }
 
-function entriesOf(body: Uint8Array, headers: Headers): Entry[] {
+function entriesOf(body: Uint8Array): Entry[] {
   let json: unknown;
   try { json = JSON.parse(decodeUtf8(body)); } catch { throw new Fail('layout_changed'); }
   if (!Array.isArray(json)) throw new Fail('layout_changed');
-  if (json.length > MAX_EVENTS || Number(headers.get('x-wp-totalpages') ?? 1) > 1) throw new Fail('too_many_events');
+  if (json.length > MAX_EVENTS) throw new Fail('too_many_events');
   return json.map((raw: unknown) => {
     const e = raw as { id?: unknown; link?: unknown; title?: { rendered?: unknown }; content?: { rendered?: unknown } } | null;
     if (!e || typeof e !== 'object' || typeof e.id !== 'number' || !Number.isInteger(e.id) || typeof e.link !== 'string' || !LINK.test(e.link)
@@ -194,7 +195,9 @@ export const adapter: Adapter = {
       const res = await ctx.fetch(API_URL, { kind: 'api' });
       if (res.status !== 200) return { items: [], status: 'http_error', httpStatus: res.status };
       if (res.body.byteLength > MAX_BODY) throw new Fail('page_too_large');
-      const entries = entriesOf(res.body, res.headers);
+      const entries = entriesOf(res.body);
+      const pages = res.headers.get('x-wp-totalpages');
+      const capped = pages === null ? entries.length === MAX_EVENTS : pages !== '1' && !(pages === '0' && !entries.length);
       // The list page is best effort: any failure leaves every age to the event's own text (unknown), never to a guess.
       let ageLabels = new Map<string, string>();
       try {
@@ -204,18 +207,25 @@ export const adapter: Adapter = {
 
       const items: SourceEvent[] = [];
       const filteredBy: Record<string, number> = {};
-      const drop = (r: CbcDrop) => { filteredBy[r] = (filteredBy[r] ?? 0) + 1; };
+      const from = localDate(now, tz);
+      const until = addDays(from, 90);
+      let unreadable: CbcDrop | undefined;
+      const drop = (r: CbcDrop, preventsCoverage = false) => {
+        filteredBy[r] = (filteredBy[r] ?? 0) + 1;
+        if (preventsCoverage) unreadable ??= r;
+      };
       const lo = now.getTime() - DAY_MS;
-      const hi = now.getTime() + 120 * DAY_MS;
+      const hi = now.getTime() + ANNOUNCEMENT_DAYS * DAY_MS;
       for (const entry of entries) {
         const text = cbcText(entry.content);
-        if (text.length > MAX_TEXT) { drop('oversize'); continue; }
+        if (text.length > MAX_TEXT) { drop('oversize', true); continue; }
         const date = parseCbcDate(text);
-        if ('drop' in date) { drop(date.drop); continue; }
+        if ('drop' in date) { drop(date.drop, true); continue; }
+        const inCoverage = date.date >= from && date.date < until;
         const time = parseCbcTime(text);
-        if ('drop' in time) { drop(time.drop); continue; }
+        if ('drop' in time) { drop(time.drop, inCoverage); continue; }
         const startsAt = toUtcFromLocal(date.date, time.time, tz);
-        if (startsAt === 'dst_gap') { drop('dst_gap'); continue; }
+        if (startsAt === 'dst_gap') { drop('dst_gap', inCoverage); continue; }
         const ms = Date.parse(startsAt);
         if (ms < lo || ms > hi) { drop('out_of_window'); continue; }
 
@@ -228,7 +238,13 @@ export const adapter: Adapter = {
       }
 
       const filtered = Object.values(filteredBy).reduce((a, b) => a + b, 0);
-      return { items: dedupe(items), status: 'ok', httpStatus: 200, contentHash: sha256Hex(res.body), filtered, filteredBy };
+      const errorDetail = capped ? 'list_cap' : unreadable;
+      return {
+        items: dedupe(items), status: 'ok', httpStatus: 200, filtered, filteredBy,
+        coveredFrom: from, coveredUntil: until,
+        ...(errorDetail ? unreadableRows({ errorDetail }, from) : {}),
+        ...(!capped ? { contentHash: sha256Hex(res.body) } : {}),
+      };
     } catch (e) {
       if (e instanceof Fail) return { items: [], status: 'parse_error', errorCode: e.code };
       throw e;

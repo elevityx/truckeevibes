@@ -165,10 +165,23 @@ describe('AC-M1-136 config and fail closed', () => {
     const e = await setup({ body: 'not json' }).run();
     expect(e).toMatchObject({ status: 'parse_error', errorCode: 'layout_changed', items: [] });
   });
-  it('101 entries or X-WP-TotalPages: 2 -> too_many_events', async () => {
+  it('rejects an oversized response and retains observations from a capped first page', async () => {
     const many = Array.from({ length: 101 }, (_, i) => entry(3000 + i, GOOD));
     expect(await setup({ body: JSON.stringify(many) }).run()).toMatchObject({ status: 'parse_error', errorCode: 'too_many_events', items: [] });
-    expect(await setup({ headers: { 'X-WP-TotalPages': '2' } }).run()).toMatchObject({ status: 'parse_error', errorCode: 'too_many_events', items: [] });
+    expect(await setup({ headers: { 'X-WP-TotalPages': '2' } }).run()).toMatchObject({ status: 'ok', errorCode: 'partial_calendar', errorDetail: 'list_cap' });
+  });
+  it.each([['<p>Date TBD</p><p>Show: 8PM</p>', 'date_unparsed'],
+    ['<p>October 23, 2026</p><p>Time TBD</p>', 'no_time']])(
+    'retains the valid show without counting absences when another show has %s', async (content, reason) => {
+      const r = await setup({ body: JSON.stringify([entry(1, GOOD), entry(2, content)]) }).run();
+      expect(r).toMatchObject({ status: 'ok', errorCode: 'partial_calendar', errorDetail: reason,
+        coveredFrom: '2026-10-19', coveredUntil: '2026-10-19', filteredBy: { [reason]: 1 } });
+      expect(r.items.map(i => i.externalKey)).toEqual(['cbc:1']);
+    });
+  it('certifies the near-term range when only an out-of-window show lacks a time', async () => {
+    const r = await setup({ body: JSON.stringify([entry(1, GOOD), entry(2, '<p>September 18, 2026</p>')]) }).run();
+    expect(r.coveredUntil).toBe('2027-01-17');
+    expect(r.errorCode).toBeUndefined();
   });
   it('a body over 1 MB -> page_too_large', async () => {
     const big = JSON.stringify([entry(1, GOOD)]) + ' '.repeat(1_200_000);

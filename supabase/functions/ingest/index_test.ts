@@ -256,6 +256,24 @@ Deno.test('S1.6 submit_batch hands the grant, run meta and items to db.batch unc
   assertEquals(body.run_id, 'r1');
 });
 
+Deno.test('a partial calendar submission preserves certified dates, failure, observations and DB outcome', async () => {
+  const handle = await load();
+  const grant = 'a1'.repeat(32);
+  const run = {
+    status: 'ok', started_at: '2026-11-05T17:59:00Z', parser_version: 'html_finalsite.2',
+    calendar_sweep: 'quarter', covered_from: '2026-11-05', covered_until: '2027-01-01',
+    error_code: 'partial_calendar', http_status: 403,
+  };
+  const items = [{ externalKey: 'one', title: 'Test concert' }];
+  const f = fake({ batch: (g, meta, observed) => {
+    assertEquals([g, meta, observed], [grant, run, items]);
+    return Promise.resolve({ run_id: 'r1', status: 'partial', new: 1, gone: 0 });
+  } });
+  const res = await handle(await signedRequest(op({ op: 'submit_batch', grant, run, items })), ENV, f.deps);
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).status, 'partial');
+});
+
 Deno.test('S1.6 a grant error from the database (SQLSTATE P0001) -> 403 grant_rejected', async () => {
   const handle = await load();
   const f = fake({ batch: () => Promise.reject(Object.assign(new Error('rpc svc_ingest_batch failed'), { code: 'P0001' })) });

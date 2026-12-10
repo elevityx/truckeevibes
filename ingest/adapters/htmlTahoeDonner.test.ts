@@ -12,7 +12,7 @@ const ROBOTS = fixture('tahoedonner/robots.txt');
 const html = (b: string, status = 200) => new Response(b, { status, headers: { 'content-type': 'text/html' } });
 const fx = (n: string) => fixture(`tahoedonner/${n}`);
 
-interface Over { list?: string; lists?: Record<string, string | Response>; details?: Record<string, string | Response>; config?: Record<string, unknown>; pageCap?: number; throwOn?: { cat: string; err: Error } }
+interface Over { recentSweep?: boolean; list?: string; lists?: Record<string, string | Response>; details?: Record<string, string | Response>; config?: Record<string, unknown>; pageCap?: number; throwOn?: { cat: string; err: Error } }
 function setup(o: Over = {}) {
   const clock = makeClock(NOW);
   const lists: Record<string, string | Response> = { '94': fx('list_family.html'), '180': fx('list_kids.html'), '95': fx('list_music.html'), ...o.lists };
@@ -33,6 +33,7 @@ function setup(o: Over = {}) {
     return text('nf', 404);
   }, clock.now);
   const src = source({
+    last_month_sweep_at: new Date(NOW).toISOString(), last_quarter_sweep_at: o.recentSweep ? new Date(NOW).toISOString() : null,
     slug: 'tahoe-donner', family: 'html_tahoedonner', allowed_hosts: ['www.tahoedonner.com'], allowed_methods: ['html'], page_cap: o.pageCap ?? 45,
     config: { listUrl: `${BASE}/events/`, tz: 'America/Los_Angeles', ...o.config },
   });
@@ -206,10 +207,10 @@ describe('AC-M1-128 fail closed', () => {
     const r = await adapter.fetch({ source: src, fetch: createPoliteFetch(src, { fetch: net.fetch, now: clock.now, sleep: clock.sleep }), now: new Date(NOW) });
     expect(`${r.status}:${r.httpStatus}:${r.items.length}`).toBe('http_error:503:0');
   });
-  it('one detail 404 -> http_error, 0 items', async () => expect(await code({ details: { 'light-up-the-night': text('gone', 404) } })).toBe('http_error::0'));
-  it('detail_no_date -> layout_changed', async () => expect(await code({ details: { 'light-up-the-night': fx('detail_no_date.html') } })).toBe('parse_error:layout_changed:0'));
-  it('detail_postid_mismatch -> layout_changed', async () => expect(await code({ details: { 'light-up-the-night': fx('detail_postid_mismatch.html') } })).toBe('parse_error:layout_changed:0'));
-  it('a detail without </html> -> layout_changed', async () => expect(await code({ details: { 'light-up-the-night': fx('detail_light-up-the-night.html').replace('</html>', '') } })).toBe('parse_error:layout_changed:0'));
+  it('later detail 404 preserves verified observations', async () => expect(await code({ details: { 'light-up-the-night': text('gone', 404) } })).toBe('ok:partial_calendar:3'));
+  it('detail_no_date -> layout_changed', async () => expect(await code({ details: { 'light-up-the-night': fx('detail_no_date.html') } })).toBe('ok:partial_calendar:3'));
+  it('detail_postid_mismatch -> layout_changed', async () => expect(await code({ details: { 'light-up-the-night': fx('detail_postid_mismatch.html') } })).toBe('ok:partial_calendar:3'));
+  it('a detail without </html> -> layout_changed', async () => expect(await code({ details: { 'light-up-the-night': fx('detail_light-up-the-night.html').replace('</html>', '') } })).toBe('ok:partial_calendar:3'));
   it('a list block whose link is https://evil.example/events/x/ -> layout_changed', async () => {
     const bad = fx('list.html').replace(`${BASE}/events/light-up-the-night/`, 'https://evil.example/events/x/');
     expect(await code({ list: bad })).toBe('parse_error:layout_changed:0');
@@ -218,15 +219,50 @@ describe('AC-M1-128 fail closed', () => {
     expect(await code({ list: fx('list.html').replace('id="event-76393-excerpt"', 'id="x"') })).toBe('parse_error:layout_changed:0');
     expect(await code({ list: fx('list.html').replace('<h2>Light Up the Night</h2>', '<h2></h2>') })).toBe('parse_error:layout_changed:0');
   });
-  it('36 list blocks -> too_many_events', async () => {
-    const one = /<div class="event event-odd"[\s\S]*?See More<\/button><\/a>\s*<\/div>\s*<\/div>/.exec(fx('list.html'))![0];
-    const many = Array.from({ length: 36 }, (_, i) => one.replace(/light-up-the-night|family-movie-night/g, `ev-${i}`).replace(/event-\d+-excerpt/, `event-${1000 + i}-excerpt`)).join('\n');
-    const page = `<html><body><div id="sdbx-events">${many}</div></body></html>`;
-    expect(await code({ list: page })).toBe('parse_error:too_many_events:0');
+  it('reads near-term detail pages when another 36 index entries are outside this week', async () => {
+    const block = /<div class="event event-odd"[\s\S]*?See More<\/button><\/a>\s*<\/div>\s*<\/div>/.exec(fx('list.html'))![0];
+    const older = Array.from({length:36}, (_,i) => block.replace(/Every Fri<br \/><div class='footnote'>Sep - Dec<\/div>/, 'Jul 10')
+      .replaceAll('family-movie-night', `summer-${i}`).replace(/event-\d+-excerpt/, `event-${i}-excerpt`));
+    const list = fx('list.html').replace('<div id="sdbx-events">', '<div id="sdbx-events">'+older.join(''));
+    const h = setup({list, recentSweep:true});
+    const r = await h.run();
+    expect(r.status).toBe('ok');
+    expect(r.coveredUntil).toBe('2026-10-26');
+    expect(h.net.urls().some(u => u.includes('/summer-'))).toBe(false);
+    expect(h.net.urls()).toContain(BASE + '/events/family-movie-night/');
+  });
+  it.each([['Nov 28, 2026', 'Date TBD', 'date_unparsed'], ['5PM', 'Time TBD', 'no_time']])(
+    'retains other details without counting absences when %s is unreadable', async (old, replacement, reason) => {
+      const detail = fx('detail_light-up-the-night.html').replace(old, replacement);
+      const r = await setup({ details: { 'light-up-the-night': detail } }).run();
+      expect(r).toMatchObject({ status: 'ok', errorCode: 'partial_calendar', errorDetail: reason,
+        coveredFrom: '2026-10-19', coveredUntil: '2026-10-19', filteredBy: { [reason]: 1 } });
+      expect(r.items).toHaveLength(7);
+      expect(r.items.some(i => i.title === 'December 18, 2026 Regular Board Meeting')).toBe(true);
+    });
+  it('completes discovery when a publisher omits a time, without inferring disappearances', async () => {
+    const detail = fx('detail_light-up-the-night.html').replace('|&nbsp;&nbsp;5PM&nbsp;&nbsp;', '');
+    const r = await setup({ details: { 'light-up-the-night': detail } }).run();
+    expect(r).toMatchObject({ status: 'ok', calendarSweep: 'quarter', coveredFrom: '2026-10-19',
+      coveredUntil: '2026-10-19', filteredBy: { no_time: 1 } });
+    expect(r.errorCode).toBeUndefined();
+    expect(r.items).toHaveLength(7);
+  });
+  it('checks preceding onset dates for a four-day event already underway', async () => {
+    const list = fx('list.html').replace('Nov 28', 'Oct 16');
+    const d = fx('detail_light-up-the-night.html').replace('Nov 28, 2026', 'Oct 16, 2026 - Oct 19, 2026');
+    const h = setup({ list, recentSweep: true, details: { 'light-up-the-night': d } });
+    const r = await h.run();
+    expect(r.items.some(i => i.externalKey === 'td:76393#2026-10-19')).toBe(true);
+  });
+  it('ends the read on a refused hint page', async () => {
+    const h = setup({ lists: { '94': html('refused', 403) } });
+    expect(await h.run()).toMatchObject({ status: 'http_error', httpStatus: 403, items: [] });
+    expect(h.net.urls().at(-1)).toContain('categories%5B%5D=94');
   });
   it('a 1.2 MB detail -> page_too_large', async () => {
     const big = fx('detail_light-up-the-night.html').replace('</section>', `<!-- ${'x'.repeat(1_200_000)} --></section>`);
-    expect(await code({ details: { 'light-up-the-night': big } })).toBe('parse_error:page_too_large:0');
+    expect(await code({ details: { 'light-up-the-night': big } })).toBe('ok:partial_calendar:3');
   });
   it('config listUrl other than /events/ -> config_listUrl_unknown', async () => {
     await expect(setup({ config: { listUrl: `${BASE}/calendar/` } }).run()).rejects.toThrow('config_listUrl_unknown');

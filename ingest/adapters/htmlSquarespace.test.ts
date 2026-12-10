@@ -33,14 +33,13 @@ describe('AC-B3B-01 Squarespace grammar on eventlist.html', () => {
   it('yields the expected kept items and drop counts for every shape rule', () => {
     const r = run('eventlist.html');
     expect(r.status).toBe('ok');
-    expect(r.items.length).toBe(12);
+    expect(r.items.length).toBe(13);
     expect(r.filteredBy).toMatchObject({
       long_range: 1,
       bad_range: 1,
       time_unparsed: 1,
       date_unparsed: 2,
       card_unparsed: 2,
-      out_of_window: 1,
       duplicate: 1,
       contact_in_fact: 2,
       past: 1,

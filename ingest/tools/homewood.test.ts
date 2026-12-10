@@ -111,7 +111,7 @@ describe('AC-H-10/11 Homewood honest read (real main, fake deps, migration row)'
 
   it('robots first, one content request >= 10 s later, honest UA; exactly the two clean items at the Homewood pin', async () => {
     const r = await runMain((u) => (isRobots(u) ? ok(ROBOTS) : isApi(u) ? ok(fixture('tribe/homewood.json')) : { status: 404, body: 'unrouted' }));
-    expect(r.code, r.logs.join('\n')).toBe(0);
+    expect(r.code, r.logs.join('\n')).toBe(1);
     expect(r.uas).toEqual([HONEST_UA]);
     expect(r.http.map((h) => new URL(h.url).hostname + new URL(h.url).pathname)).toEqual(['skihomewood.com/robots.txt', 'skihomewood.com/wp-json/tribe/events/v1/events']);
     const q = new URL(r.http[1].url).searchParams;
@@ -120,7 +120,9 @@ describe('AC-H-10/11 Homewood honest read (real main, fake deps, migration row)'
     expect(r.submits).toHaveLength(1);
     const sub = r.submits[0];
     expect(sub.status).toBe('ok');
-    expect(sub.version).toBe('tribe.1-c6-h');
+    expect(sub.version).toBe('tribe.2-c6-h');
+    expect(sub.extra).toMatchObject({ error_code: 'partial_calendar', error_detail: 'invalid_event', calendar_sweep: 'month',
+      covered_from: '2026-11-30', covered_until: '2026-11-30' });
     expect(sub.extra.robots).toEqual({ hash: createHash('sha256').update(ROBOTS, 'utf8').digest('hex'), ai_bots_blocked: false });
     expect(sub.items.map((i) => `${i.externalKey}|${i.startsAt}|${i.allDay}`)).toEqual([
       '9101|2026-12-11T00:00:00Z|true',
@@ -149,6 +151,20 @@ describe('AC-H-10/11 Homewood honest read (real main, fake deps, migration row)'
 });
 
 describe('AC-H-12 pagination stays within page_cap 2, spaced by the crawl-delay', () => {
+  it('records the attempted month when the first transfer is incomplete', async () => {
+    const r = await runMain(u => isRobots(u) ? ok(ROBOTS) : { status: 200, body: '{}', complete: false, exit: 28 });
+    expect(r.code).toBe(1);
+    expect(r.submits).toMatchObject([{ status: 'http_error', items: [], extra: { error_code: 'transport_incomplete', calendar_sweep: 'month' } }]);
+    expect(r.http).toHaveLength(2);
+  });
+  it('marks a month observation-only when validation removes an unreadable event', async () => {
+    const r = await runMain(u => isRobots(u) ? ok(ROBOTS) : ok(page([
+      tribeEvent(9401, 'Sample Show', '2026-12-12'), tribeEvent(9402, '', '2026-12-13'),
+    ])));
+    expect(r.code).toBe(1);
+    expect(r.submits).toMatchObject([{ status: 'ok', items: [{ externalKey: '9401' }],
+      extra: { error_code: 'partial_calendar', error_detail: 'invalid_event', covered_from: '2026-11-30', covered_until: '2026-11-30' } }]);
+  });
   it('page 2 follows next_rest_url; a third page is never requested', async () => {
     const r = await runMain((u) => {
       if (isRobots(u)) return ok(ROBOTS);
@@ -156,13 +172,15 @@ describe('AC-H-12 pagination stays within page_cap 2, spaced by the crawl-delay'
       const n = u.searchParams.get('page');
       return ok(page([tribeEvent(n === '1' ? 9201 : 9202, `Sample Page ${String(n)}`, n === '1' ? '2026-12-12' : '2026-12-13')], 'https://skihomewood.com/wp-json/tribe/events/v1/events?page=9'));
     });
-    expect(r.code, r.logs.join('\n')).toBe(0);
+    expect(r.code, r.logs.join('\n')).toBe(1);
     const api = r.http.filter((h) => isApi(new URL(h.url)));
     expect(api.map((h) => new URL(h.url).searchParams.get('page'))).toEqual(['1', '2']);
     expect(api[1].at - api[0].at).toBeGreaterThanOrEqual(10_000);
     expect(r.http).toHaveLength(3);
     expect(r.submits.map((s) => s.status)).toEqual(['ok']);
     expect(r.submits[0].items.map((i) => i.externalKey)).toEqual(['9201', '9202']);
+    expect(r.submits[0].extra).toMatchObject({ error_code: 'partial_calendar', error_detail: 'page_cap', calendar_sweep: 'month',
+      covered_from: '2026-11-30', covered_until: '2026-11-30' });
   }, 30_000);
 });
 
@@ -187,6 +205,7 @@ describe('AC-H-14 robots decides before any content request', () => {
     expect(r.code).toBe(1);
     expect(r.http.filter((h) => isApi(new URL(h.url)))).toHaveLength(0);
     expect(r.submits.map((s) => `${s.status}:${String(s.extra.error_code)}:${s.items.length}`)).toEqual(['parse_error:robots_disallowed:0']);
+    expect(r.submits[0].extra.calendar_sweep).toBe('month');
   }, 30_000);
   it('robots 403 -> block, zero content requests, exit 2', async () => {
     const r = await runMain((u) => (isRobots(u) ? { status: 403, body: 'no' } : ok(fixture('tribe/homewood.json'))));
@@ -209,7 +228,7 @@ describe('AC-H-16 Tribe drops impossible calendar dates and clocks (H r1)', () =
       tribeEvent(9306, 'Sample Valid Day', '2027-01-06'),
     ];
     const r = await runMain((u) => (isRobots(u) ? ok(ROBOTS) : isApi(u) ? ok(page(events)) : { status: 404, body: 'unrouted' }));
-    expect(r.code, r.logs.join('\n')).toBe(0);
+    expect(r.code, r.logs.join('\n')).toBe(1);
     expect(r.submits).toHaveLength(1);
     expect(r.submits[0].items.map((i) => `${i.externalKey}|${i.startsAt}`)).toEqual(['9306|2027-01-06T18:00:00Z']);
     expect(r.logs.some((l) => /found=1 kept=1 /.test(l))).toBe(true);

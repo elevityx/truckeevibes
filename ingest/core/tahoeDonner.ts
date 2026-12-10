@@ -1,6 +1,6 @@
 // Tahoe Donner event rules (A13 r6): pure text, date and time grammar plus the closed venue directory. No network, no database.
 // Nothing here decides who may attend: every event is listed (owner decision r4), and `membersOnly` only sets a label.
-import { addDays, localDate } from '../adapters/common';
+import { ANNOUNCEMENT_DAYS, addDays, localDate } from '../adapters/common';
 
 export type TdDrop = 'oversize' | 'date_unparsed' | 'no_time' | 'long_range' | 'series_unsupported' | 'out_of_window';
 
@@ -109,12 +109,12 @@ export function parseTdDate(input: string): TdDate | undefined {
   return undefined;
 }
 
-const MAX_RANGE_DAYS = 4;
+export const MAX_RANGE_DAYS = 4;
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
 /**
  * The local dates an event occupies, or the reason it yields none. v1 has no weekly series: the `weekly` form is `series_unsupported`
- * whatever the page body says. A range of up to four days yields every date; longer is `long_range`. Window: local today - 1 .. + 120.
+ * whatever the page body says. A range of up to four days yields every date; longer is `long_range`. Window: explicitly announced dates only.
  */
 export function expandTd(d: TdDate, now: Date, tz: string): string[] | TdDrop {
   if (d.kind === 'weekly') return 'series_unsupported';
@@ -127,7 +127,7 @@ export function expandTd(d: TdDate, now: Date, tz: string): string[] | TdDrop {
   }
   const today = localDate(now, tz);
   const lo = addDays(today, -1);
-  const hi = addDays(today, 120);
+  const hi = addDays(today, ANNOUNCEMENT_DAYS);
   const kept = dates.filter((x) => x >= lo && x <= hi);
   return kept.length > 0 ? kept : 'out_of_window';
 }

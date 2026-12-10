@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { main, type BuildDeps } from './build-snapshot';
+import { applyFilters } from '../src/lib/filters/predicates';
+import { EMPTY_FILTERS } from '../src/lib/filters/state';
+import { readBuildSnapshot } from '../src/lib/data/snapshotFile';
+import { eventRoutes } from '../src/lib/seo/routes';
 import { readManifest } from '../src/lib/data/manifestFile';
 
 const REPO = join(import.meta.dirname, '..');
@@ -136,6 +140,25 @@ const rmDirs: string[] = [];
 afterAll(() => { for (const d of rmDirs) rmSync(d, { recursive: true, force: true }); });
 
 describe('AC-SEO-S2-05 build-snapshot main()', () => {
+  it('writes an announcement eight months out into the searchable snapshot and the detail route map', async () => {
+    const { events, manifest } = nManifest(1);
+    events[0] = { ...events[0], title: 'Summer Ridge Race', startsAt: '2027-08-10T17:00:00Z' };
+    const base = liveFetch(events, manifest);
+    const measured: typeof fetch = (input, init) => {
+      if (String(input).includes('rpc/list_events?')) expect(JSON.parse(String(init?.body))).toEqual({ p_days: 366 });
+      return base(input, init);
+    };
+    const { deps, root, restore } = makeDeps(liveEnv, { fetch: measured, prevDeploy: vi.fn().mockResolvedValue({ ok: true, info: { eventPages: 1, redirects: 0 } }) });
+    try {
+      expect(await main(deps)).toBe(0);
+      const snapshot = readBuildSnapshot(join(root, 'public/data/events.json'));
+      const found = applyFilters(snapshot.events, { ...EMPTY_FILTERS, q: 'ridge race' }, Date.parse(deps.now()));
+      expect(found.map(e => e.slug)).toEqual([events[0].slug]);
+      const { routes } = eventRoutes(snapshot, readManifest(join(root, '.build/event-pages.json')), Date.parse(deps.now()));
+      expect(routes.has(events[0].slug)).toBe(true);
+    } finally { restore(); }
+  });
+
   it('CF_PAGES=1, no fixtures, list_events 500 → 1, FAIL, no file written', async () => {
     const { deps, root, logs, restore } = makeDeps(liveEnv);
     expect(await main(deps)).toBe(1);

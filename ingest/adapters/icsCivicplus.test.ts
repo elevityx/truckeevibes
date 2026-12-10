@@ -20,6 +20,13 @@ describe('icsCivicplus', () => {
     expect(r.items).toHaveLength(1);
     expect(r.items[0].startsAt).toBe('2026-10-24T17:00:00Z');
   });
+  it('keeps a previously parsed category when the next response is malformed, with no absence evidence', async () => {
+    const net = fakePolite((u) => ({ body: u.searchParams.get('catID') === '14' ? fixture('civicplus/cat_one.ics') : '<html>Unavailable</html>' }));
+    const r = await adapter.fetch(ctx(net, [14, 23, 24]));
+    expect(r).toMatchObject({ status: 'ok', errorCode: 'partial_calendar', errorDetail: 'category_parse', coveredFrom: '2026-10-15', coveredUntil: '2026-10-15' });
+    expect(r.items).toHaveLength(1);
+    expect(net.calls).toHaveLength(2);
+  });
   it('all calendars empty -> ok with 0 items', async () => {
     const net = fakePolite(() => ({ body: fixture('civicplus/empty.ics') }));
     const r = await adapter.fetch(ctx(net, [14, 23, 24]));

@@ -4,6 +4,9 @@ import { classify } from '../core/classify';
 import { cleanTitle, plainText } from '../core/normalize';
 import type { SourceEvent } from '../types';
 
+// Explicit publisher dates can be retained without requesting a longer calendar.
+export const ANNOUNCEMENT_DAYS = 366;
+
 export const DEFAULT_TZ = 'America/Los_Angeles';
 
 export const sha256Hex = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');

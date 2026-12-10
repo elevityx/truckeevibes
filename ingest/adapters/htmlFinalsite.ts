@@ -1,13 +1,17 @@
 // Finalsite (TTUSD) month-page adapter (A12). Reads the server-rendered calendar pages, never the robots-disallowed `/fs/` ICS export.
-// Every anchor must parse or the whole run fails closed with `layout_changed`; the include decision is made by `core/ttusd`.
+// Only whole, successfully parsed months are authoritative. The school privacy filter applies before any item leaves the adapter.
 import type { Adapter, AdapterCtx, AdapterResult } from '../types';
-import { decodeUtf8, localDate, sha256Hex, tzOf } from './common';
+import { addDays, decodeUtf8, localDate, sha256Hex, tzOf } from './common';
+import { calendarWindow, coverage, pageFailure, pageResult, type PageFailure } from './calendarWindow';
 import { decodeEntities, toUtcFromLocal } from '../core/normalize';
 import { filterSchoolItems, SCHOOLS, type RawOccurrence, type SchoolKey } from '../core/ttusd';
 
 const OCCUR = /^(\d+)_(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)_(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)$/;
 const ATTR = /\s([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 const DAY_MS = 86_400_000;
+function nextMonth(first: string): string {
+  return addDays(first, 32).slice(0, 7) + '-01';
+}
 
 /**
  * Every `<a ...>` start tag, in one linear pass. A tag ends at the first `>` outside quotes; a tag that never ends (or has an
@@ -49,8 +53,21 @@ function instant(s: string): number | undefined {
 }
 
 /** All event anchors of one page. Throws `Layout` on anything unexpected. */
-function parsePage(html: string, tz: string, url: string): RawOccurrence[] {
+function parsePage(html: string, tz: string, url: string, month: string): RawOccurrence[] {
   if (!html.includes('fsCalendarDaybox')) throw new Layout();
+  // Some sites serve their current grid for every URL. Adjacent months can also
+  // appear in the grid, so require the requested month to have the most day boxes.
+  const months = new Map<string, number>();
+  for (const tag of html.matchAll(/<(?:div|span)\b[^<>]{0,512}\bfsCalendarDate\b[^<>]{0,512}>/gi)) {
+    const attrs = attrsOf(tag[0]);
+    if (!(attrs.get('class') ?? '').split(/\s+/).includes('fsCalendarDate')) continue;
+    const gridMonth = attrs.get('data-date')?.slice(0, 7)
+      ?? (attrs.has('data-year') && attrs.has('data-month')
+        ? `${attrs.get('data-year')}-${String(Number(attrs.get('data-month')) + 1).padStart(2, '0')}` : '');
+    if (gridMonth) months.set(gridMonth, (months.get(gridMonth) ?? 0) + 1);
+  }
+  const requested = months.get(month.slice(0, 7)) ?? 0;
+  if (!requested || [...months].some(([key, count]) => key !== month.slice(0, 7) && count >= requested)) throw new Layout();
   const out: RawOccurrence[] = [];
   let anchors = 0;
   for (const tag of anchorTags(html)) {
@@ -85,7 +102,7 @@ function parsePage(html: string, tz: string, url: string): RawOccurrence[] {
 
 export const adapter: Adapter = {
   family: 'html_finalsite',
-  version: 'html_finalsite.1',
+  version: 'html_finalsite.2',
   async fetch(ctx: AdapterCtx): Promise<AdapterResult> {
     const { source, now } = ctx;
     const config = source.config;
@@ -96,31 +113,42 @@ export const adapter: Adapter = {
     if (config.allowlist !== 'ttusd') throw new Error('config_allowlist_unknown'); // mandatory: fail closed
     const tz = tzOf(config);
 
-    const [y, mo] = localDate(now, tz).split('-').map(Number);
-    const months = Array.from({ length: 5 }, (_, i) => {
-      const t = y * 12 + (mo - 1) + i;
-      return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}-01`;
-    });
-
+    const window = calendarWindow(now, tz, source);
+    let month = window.from.slice(0, 7) + '-01';
+    let until = window.from;
+    let failure: PageFailure | undefined;
     const bodies: string[] = [];
     const byId = new Map<string, RawOccurrence>();
-    try {
-      for (const month of months) {
+    for (let n = 0; n < 3 && month < window.until; n++) {
+      try {
         const res = await ctx.fetch(`${calendarUrl}?cal_date=${month}`, { kind: 'html' });
-        if (res.status !== 200) return { items: [], status: 'http_error', httpStatus: res.status };
+        if (res.status !== 200) {
+          failure = { status: 'http_error', errorCode: 'month_http', httpStatus: res.status };
+          break;
+        }
         const html = decodeUtf8(res.body);
+        const occurrences = parsePage(html, tz, calendarUrl, month);
+        for (const o of occurrences) if (!byId.has(o.externalKey)) byId.set(o.externalKey, o);
         bodies.push(html);
-        for (const o of parsePage(html, tz, calendarUrl)) if (!byId.has(o.externalKey)) byId.set(o.externalKey, o);
+        month = nextMonth(month);
+        until = month < window.until ? month : window.until;
+      } catch (e) {
+        failure = e instanceof Layout ? { status: 'parse_error', errorCode: 'layout_changed' } : pageFailure(e);
+        if (!failure) throw e;
+        break;
       }
-    } catch (e) {
-      if (e instanceof Layout) return { items: [], status: 'parse_error', errorCode: 'layout_changed' };
-      throw e;
     }
 
-    const from = now.getTime() - DAY_MS;
-    const to = now.getTime() + 120 * DAY_MS;
-    const inWindow = [...byId.values()].filter((o) => { const t = Date.parse(o.startsAt); return t >= from && t <= to; });
+    // A month grid can show adjacent dates. Its positive observations are useful, but only the
+    // completely read portion of the requested window may count toward a missing event.
+    const earliest = addDays(window.from, -1);
+    const latest = addDays(window.from, 90);
+    const inWindow = [...byId.values()].filter(o => {
+      const day = o.startDate ?? localDate(new Date(o.startsAt), tz);
+      return day >= earliest && day < latest;
+    });
     const { items, filtered } = filterSchoolItems(inWindow, school as SchoolKey, tz, now);
-    return { items, status: 'ok', httpStatus: 200, contentHash: sha256Hex(bodies.join('\n')), filtered };
+    return { items, filtered, ...coverage(window, until), ...pageResult(failure, bodies.length > 0),
+      contentHash: failure ? undefined : sha256Hex(bodies.join('\n')) };
   },
 };

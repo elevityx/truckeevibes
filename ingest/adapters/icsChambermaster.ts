@@ -4,10 +4,11 @@ import * as cheerio from 'cheerio';
 import { FetchError } from '../core/politeFetch';
 import type { Adapter, AdapterCtx, AdapterResult, SourceEvent } from '../types';
 import { addDays, decodeUtf8, dedupe, localDate, sha256Hex, tzOf } from './common';
+import { calendarWindow, coverage, pageFailure, pageResult, type PageFailure } from './calendarWindow';
 import { parseIcs } from './ics';
 
 const DETAIL = /^\/events\/details\/([A-Za-z0-9][A-Za-z0-9-]*-\d+)\/?$/;
-const DAY = 86_400_000;
+
 const SOFT_DETAIL_ERRORS = new Set(['timeout', 'network', 'too_large']);
 
 const squash = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
@@ -35,12 +36,24 @@ export function parseChamberDetailAddress(html: string): { address?: string; tow
 
 export const adapter: Adapter = {
   family: 'ics_chambermaster',
-  version: 'ics_chambermaster.3',
+  version: 'ics_chambermaster.4',
   async fetch(ctx: AdapterCtx): Promise<AdapterResult> {
     const listUrl = ctx.source.config.listUrl;
     if (typeof listUrl !== 'string' || !listUrl) throw new Error('config_listUrl_required');
-    const list = await ctx.fetch(listUrl, { kind: 'html' });
-    if (list.status !== 200) return { items: [], status: 'http_error', httpStatus: list.status };
+    const cfgDays = ctx.source.config.windowDays;
+    const tz = tzOf(ctx.source.config);
+    const window = calendarWindow(ctx.now, tz, ctx.source, typeof cfgDays === 'number' && Number.isInteger(cfgDays) ? Math.max(1, cfgDays) : 45);
+    // The Chamber list has its own publisher-defined horizon and page cap. A missing ID on this list
+    // cannot establish a cancellation for a stored event.
+    const scope = coverage(window, window.from);
+    let list;
+    try { list = await ctx.fetch(listUrl, { kind: 'html' }); }
+    catch (e) {
+      const failure = pageFailure(e);
+      if (!failure) throw e;
+      return { items: [], ...scope, ...pageResult(failure, false) };
+    }
+    if (list.status !== 200) return { items: [], ...scope, status: 'http_error', httpStatus: list.status };
     const base = new URL(listUrl);
     const origin = base.origin;
     const hosts = new Set(ctx.source.allowed_hosts.map((h) => h.toLowerCase()));
@@ -70,11 +83,8 @@ export const adapter: Adapter = {
     });
 
     // A9-1 step 4: window, earliest first, undated last (fail open)
-    const cfgDays = ctx.source.config.windowDays;
-    const windowDays = Math.min(Math.max(Number.isInteger(cfgDays) ? (cfgDays as number) : 45, 1), 120);
-    const today = localDate(ctx.now, tzOf(ctx.source.config));
-    const lo = addDays(today, -1);
-    const hi = addDays(today, windowDays);
+    const lo = addDays(window.from, -1);
+    const hi = addDays(window.until, -1);
     let filtered = 0;
     const kept: Array<{ id: string; d?: string; at: number }> = [];
     ids.forEach((id, at) => {
@@ -86,24 +96,37 @@ export const adapter: Adapter = {
 
     // A9-1 step 5: 1 list request; per event 1 ICS + at most 1 details page
     const budget = Math.max(0, Math.floor((ctx.source.page_cap - 1) / 2));
-    const latest = ctx.now.getTime() + (windowDays + 1) * DAY;
+    let failure: PageFailure | undefined;
     const items: SourceEvent[] = [];
     const hashes: string[] = [];
     for (const { id } of kept.slice(0, budget)) {
       const details = `${origin}/events/details/${id}`;
-      const res = await ctx.fetch(`${origin}/events/ical/${id}.ics`, { kind: 'feed' });
-      if (res.status !== 200) return { items: [], status: 'http_error', httpStatus: res.status, errorCode: 'detail_http' };
+      let res;
+      try { res = await ctx.fetch(`${origin}/events/ical/${id}.ics`, { kind: 'feed' }); }
+      catch (e) {
+        failure = pageFailure(e);
+        if (!failure) throw e;
+        break;
+      }
+      if (res.status !== 200) {
+        failure = { status: 'http_error', errorCode: 'detail_http', httpStatus: res.status };
+        break;
+      }
+      let parsed;
+      try { parsed = parseIcs(decodeUtf8(res.body), { now: ctx.now, family: ctx.source.family, tz, eventUrl: details, allowedHosts: ctx.source.allowed_hosts }); }
+      catch { failure = { status: 'parse_error', errorCode: 'detail_parse' }; break; }
       hashes.push(sha256Hex(res.body));
-      const parsed = parseIcs(decodeUtf8(res.body), { now: ctx.now, family: ctx.source.family, tz: tzOf(ctx.source.config), eventUrl: details, allowedHosts: ctx.source.allowed_hosts });
       const mine: SourceEvent[] = [];
       for (const i of parsed.items) {
-        if (Date.parse(i.startsAt) > latest) { filtered++; continue; }
+        if ((i.startDate ?? localDate(new Date(i.startsAt), tz)) >= window.until) { filtered++; continue; }
         mine.push({ ...i, url: details });
       }
       if (mine.some((i) => i.venueName && !i.address)) {
         try {
           const page = await ctx.fetch(details, { kind: 'html' });
-          if (page.status === 200) {
+          if ([401, 403, 429].includes(page.status)) {
+            failure = { status: 'http_error', errorCode: 'detail_http', httpStatus: page.status };
+          } else if (page.status === 200) {
             const a = parseChamberDetailAddress(decodeUtf8(page.body));
             if (a.address) {
               for (const i of mine) {
@@ -116,7 +139,10 @@ export const adapter: Adapter = {
         }
       }
       items.push(...mine);
+      if (failure) break;
     }
-    return { items: dedupe(items), status: 'ok', httpStatus: 200, contentHash: sha256Hex(hashes.join('\n')), filtered };
+    if (!failure && kept.length > budget) failure = { status: 'parse_error', errorCode: 'page_cap' };
+    return { items: dedupe(items), ...scope, ...pageResult(failure, hashes.length > 0 || failure?.errorCode === 'page_cap'),
+      contentHash: failure ? undefined : sha256Hex(hashes.join('\n')), filtered };
   },
 };

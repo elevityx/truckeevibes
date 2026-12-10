@@ -40,6 +40,16 @@ describe('AC-M1-139 happy path', () => {
     ]);
     expect(r.contentHash).toMatch(/^[0-9a-f]{64}$/);
   });
+  it('keeps an eight-month announced date without making a request and preserves the organizer key when moved', async () => {
+    const july = setup({ dates: [{ id: 'race-2027', date: '2027-07-12', allDay: true }] });
+    const moved = setup({ dates: [{ id: 'race-2027', date: '2027-07-19', allDay: true }] });
+    const [first] = (await july.run()).items;
+    const [revised] = (await moved.run()).items;
+    expect(first).toMatchObject({ externalKey: 'curated:eaa-1073-breakfast#id:race-2027', startDate: '2027-07-12', endDate: '2027-07-13', timeKnown: false });
+    expect(revised).toMatchObject({ externalKey: first.externalKey, startDate: '2027-07-19' });
+    expect(july.net.calls).toHaveLength(0);
+    expect(moved.net.calls).toHaveLength(0);
+  });
   it('item shape: key, no series, title, venue, categories, price, url', async () => {
     const r = await setup().run();
     for (const [n, d] of ['2026-11-14', '2026-12-12', '2027-01-09'].entries()) {
@@ -68,11 +78,11 @@ describe('AC-M1-139 happy path', () => {
     expect(late.status).toBe('ok');
     expect(late.items).toHaveLength(0);
   });
-  it('a date earlier than today is skipped; one more than 120 days out is skipped', async () => {
+  it('a date earlier than today is skipped; dated announcements more than 120 days out are included', async () => {
     const mid = await setup({}, Date.parse('2026-11-20T12:00:00Z')).run();
     expect(mid.items.map((i) => i.externalKey)).toEqual(['curated:eaa-1073-breakfast#2026-12-12', 'curated:eaa-1073-breakfast#2027-01-09']);
     const far = await setup({ dates: [{ date: '2026-10-20', start: '08:00' }, { date: '2027-03-01', start: '08:00' }] }).run();
-    expect(far.items.map((i) => i.externalKey)).toEqual(['curated:eaa-1073-breakfast#2026-10-20']);
+    expect(far.items.map((i) => i.externalKey)).toEqual(['curated:eaa-1073-breakfast#2026-10-20', 'curated:eaa-1073-breakfast#2027-03-01']);
   });
 });
 
@@ -164,7 +174,7 @@ describe('AC-M1-139 config failures -> config_dates_invalid', () => {
     ['foreign url', { url: 'https://evil.example/' }],
     ['http url', { url: 'http://www.tahoe.com/x' }],
     ['unknown category (aviation)', { categories: ['aviation'] }],
-    ['a date past today + 200 days', { dates: [{ date: '2028-01-01', start: '08:00' }] }],
+    ['a date past the announcement horizon', { dates: [{ date: '2028-01-01', start: '08:00' }] }],
     ['missing provenance', { provenance: undefined }],
     ['short provenance', { provenance: 'short' }],
     ['no dates', { dates: [] }],

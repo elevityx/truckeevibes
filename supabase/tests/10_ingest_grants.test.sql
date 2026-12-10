@@ -229,7 +229,7 @@ select pg_temp.eq($$(select j -> 'grants' -> 0 #>> '{source,slug}' from g1)$$, '
 select pg_temp.t($$(select (j -> 'grants' -> 0 ->> 'grant') ~ '^[0-9a-f]{64}$' from g1)$$, 'AC-M1-02 the grant token is 64 hex chars');
 select pg_temp.t($$(select (j -> 'grants' -> 0 ->> 'run_id')::uuid is not null from g1)$$, 'AC-M1-02 the grant carries a run_id');
 select pg_temp.eq($$(select array(select jsonb_object_keys(j -> 'grants' -> 0 -> 'source') order by 1) from g1)$$,
-  '{allowed_hosts,allowed_methods,config,content_hash,etag,family,ingest_disposition,last_modified,page_cap,slug,terms_recheck_at}',
+  '{allowed_hosts,allowed_methods,config,content_hash,etag,family,ingest_disposition,last_calendar_sweep_failed,last_modified,last_month_sweep_at,last_quarter_sweep_at,page_cap,slug,terms_recheck_at}',
   'AC-M1-02 the grant payload source object has exactly the S1.2 keys');
 select pg_temp.eq($$jsonb_array_length(public.svc_issue_run_grants() -> 'grants')$$, '0', 'AC-M1-02 an immediate second call issues zero grants');
 select pg_temp.eq($$(select count(*) from private.ingest_grants g, g1 where encode(g.token_hash, 'hex') = g1.j -> 'grants' -> 0 ->> 'grant')$$, '0',

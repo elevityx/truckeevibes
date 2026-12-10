@@ -63,10 +63,12 @@ describe('icsChambermaster', () => {
     if (m) return { body: fixture('chambermaster/event_template.ics').replaceAll('{{ID}}', m[2]) };
     return { status: 404, body: 'nope' };
   });
-  it('(a) detail 2 of 3 returns 503 -> http_error/503/detail_http, items [], detail 3 never requested', async () => {
+  it('(a) detail 2 of 3 returns 503 preserves the first item and never requests detail three', async () => {
     const net = failing('sample-art-walk-2002', () => ({ status: 503, body: 'busy' }));
     const r = await adapter.fetch(ctx(net));
-    expect(r).toMatchObject({ status: 'http_error', httpStatus: 503, errorCode: 'detail_http', items: [] });
+    expect(r).toMatchObject({ status: 'ok', httpStatus: 503, errorCode: 'partial_calendar', errorDetail: 'detail_http' });
+    expect(r.items).toHaveLength(1);
+    expect(r.coveredUntil).toBe(r.coveredFrom);
     expect(net.calls).toHaveLength(3);
     expect(net.urls().some((u) => u.includes('sample-trail-day-2003'))).toBe(false);
   });
@@ -76,13 +78,15 @@ describe('icsChambermaster', () => {
     expect(r).toMatchObject({ status: 'http_error', httpStatus: 404, errorCode: 'detail_http', items: [] });
     expect(net.calls).toHaveLength(2);
   });
-  it('(c) detail 3 throws FetchError(timeout) -> the adapter rejects with that error', async () => {
+  it('(c) detail 3 throws FetchError(timeout) -> the two preceding items survive', async () => {
     const net = fakePolite((u) => {
       if (u.pathname === '/events') return { body: fixture('chambermaster/events_list.html') };
       if (u.pathname.endsWith('-2003.ics')) throw new FetchError('timeout');
       return { body: fixture('chambermaster/event_template.ics').replaceAll('{{ID}}', /-(\d+)\.ics$/.exec(u.pathname)![1]) };
     });
-    await expect(adapter.fetch(ctx(net))).rejects.toMatchObject({ code: 'timeout' });
+    const partial = await adapter.fetch(ctx(net));
+    expect(partial).toMatchObject({ status: 'ok', errorCode: 'partial_calendar', errorDetail: 'timeout' });
+    expect(partial.items).toHaveLength(2);
   });
   it('(d) all 3 details succeed -> ok with 3 items', async () => {
     const r = await adapter.fetch(ctx(chamberNet()));
@@ -93,7 +97,7 @@ describe('icsChambermaster', () => {
 
 // A8-1: parser version bumped so source_event_versions shows which parser stored a row.
 describe('icsChambermaster parser version', () => {
-  it('is ics_chambermaster.3', () => { expect(adapter.version).toBe('ics_chambermaster.3'); });
+  it('is ics_chambermaster.4', () => { expect(adapter.version).toBe('ics_chambermaster.4'); });
 });
 
 // AC-M1-86 (A9-1): discovery from the 60-day list, direct ICS, a 45-day window, a budget that cannot hit page_cap.
@@ -108,18 +112,18 @@ describe('AC-M1-86 windowed discovery', () => {
     return { status: 404, body: 'nope' };
   });
   const O = 'https://chamber.example.test/events/ical/';
-  it('(a) page_cap 200: list, then the 5 in-window ICS in date order (undated last), all on the list host', async () => {
+  it('(a) page_cap 200: list, then the 3 in-window ICS in date order (undated last), all on the list host', async () => {
     const net = winNet();
     const r = await adapter.fetch(wctx(net));
     expect(net.calls[0]).toMatchObject({ url: LIST, kind: 'html' });
     expect(net.calls.slice(1).map((c) => c.url)).toEqual([
-      `${O}sample-soon-3001.ics`, `${O}sample-alt-host-3006.ics`, `${O}sample-later-3002.ics`, `${O}sample-edge-3003.ics`, `${O}sample-undated-3007.ics`,
+      `${O}sample-soon-3001.ics`, `${O}sample-alt-host-3006.ics`, `${O}sample-undated-3007.ics`,
     ]);
     expect(net.calls.slice(1).every((c) => c.kind === 'feed')).toBe(true);
     expect(net.urls().some((u) => /addtocalendar|\/events\/search|rendermode|other\.example\.test|business\./.test(u))).toBe(false);
     expect(r.status).toBe('ok');
-    expect(r.items).toHaveLength(5);
-    expect(r.filtered).toBe(2);
+    expect(r.items).toHaveLength(3);
+    expect(r.filtered).toBe(4);
     expect(r.items.every((i) => /^https:\/\/chamber\.example\.test\/events\/details\/sample-[a-z-]+-300\d$/.test(i.url ?? ''))).toBe(true);
   });
   it('(b) page_cap 5 -> budget 2: list + 3001 + 3006 only', async () => {
@@ -134,17 +138,17 @@ describe('AC-M1-86 windowed discovery', () => {
     expect(r.status).toBe('ok');
     expect(r.items).toHaveLength(0);
   });
-  it('(d) windowDays: absent -> 45, 7 -> only 3001/3006 (+ undated), 500 -> clamped to 120', async () => {
+  it('(d) a source cap never expands the initial 30-day discovery', async () => {
     const ids = async (config: Record<string, unknown>) => {
       const net = winNet();
       await adapter.fetch(wctx(net, {}, config));
       return net.urls().slice(1).map((u) => /ical\/sample-([a-z-]+-\d+)\.ics/.exec(u)![1]);
     };
-    expect(await ids({ listUrl: LIST })).toEqual(['soon-3001', 'alt-host-3006', 'later-3002', 'edge-3003', 'undated-3007']);
+    expect(await ids({ listUrl: LIST })).toEqual(['soon-3001', 'alt-host-3006', 'undated-3007']);
     expect(await ids({ listUrl: LIST, windowDays: 7 })).toEqual(['soon-3001', 'alt-host-3006', 'undated-3007']);
-    expect(await ids({ listUrl: LIST, windowDays: 500 })).toContain('far-3004');
+    expect(await ids({ listUrl: LIST, windowDays: 500 })).not.toContain('far-3004');
   });
-  it('(e) version', () => { expect(adapter.version).toBe('ics_chambermaster.3'); });
+  it('(e) version', () => { expect(adapter.version).toBe('ics_chambermaster.4'); });
   it('(g) an item starting past the window is dropped and counted in filtered', async () => {
     const net = fakePolite((u) => {
       if (u.pathname === '/events') return { body: fixture('chambermaster/events_list_window.html') };

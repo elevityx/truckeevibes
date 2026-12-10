@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { SITE_EVENT_DAYS } from '@/lib/data/eventWindow';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import FilterButton from '@/components/filters/FilterButton';
 import FinderBar from '@/components/home/FinderBar';
@@ -36,7 +37,7 @@ import './list.css';
 
 const TZ = REGION_TZ;
 /** The date picker reaches this many days ahead (R1c). */
-const DATE_WINDOW_DAYS = 120;
+const DATE_WINDOW_DAYS = SITE_EVENT_DAYS;
 // The sheets open on interaction only: keep them out of the first-paint bundle.
 const FilterSheet = dynamic(() => import('@/components/filters/FilterSheet'));
 const EventSheet = dynamic(() => import('./EventSheet'));

@@ -227,7 +227,7 @@ select is(pg_temp.v('anon', $$(select string_agg(title, ',' order by starts_at, 
   'AC-M1-33 anon: ended 2 h ago absent, ended 30 min ago present, open-ended recent present, pending/hidden/merged/rejected/cancelled absent, 130 days out absent; ordered by starts_at');
 select is(pg_temp.v('user', $$(select count(*) from public.list_events() where title like 'LE %')$$), '4', 'AC-M1-33 authenticated may call list_events too');
 select is(pg_temp.v('anon', $$(select count(*) from public.list_events(5) where title like 'LE %')$$), '3', 'S1.3 p_days narrows the window (5 days: the 10-day event drops out, leaving 3)');
-select is(pg_temp.v('anon', $$(select count(*) from public.list_events(500) where title like 'LE %')$$), '4', 'S1.3 p_days is clamped to 120 (the 130-day event stays out)');
+select is(pg_temp.v('anon', $$(select count(*) from public.list_events(500) where title like 'LE %')$$), '5', 'Long explicit windows include the 130-day event');
 select is(pg_temp.v('anon', $$(select array(select n from (select unnest(p.proargnames) n, unnest(p.proargmodes) m from pg_proc p
       where p.proname = 'list_events' and p.pronamespace = 'public'::regnamespace) x where x.m = 't'))$$),
   '{id,slug,title,summary,starts_at,ends_at,all_day,start_date,end_date,time_known,venue,address,town,area,lat,lng,categories,price_kind,price_min,price_max,age,featured,url,ticket_url,sources}',
@@ -251,6 +251,17 @@ select pg_temp.x('postgres', $$insert into public.events (region_id, slug, title
     from generate_series(1, 2001) n$$);
 select pg_temp.eq($$(select count(*) from public.events where status = 'published' and merged_into is null and starts_at > now())$$, '2005', 'fixture: more than 2,000 qualifying rows exist');
 select is(pg_temp.v('anon', $$(select count(*) from public.list_events())$$), '2000', 'AC-M1-33 with more than 2,000 qualifying rows -> 2,000 rows');
+
+-- An eight-month announcement flows through the signed-grant batch, clustering, site list and page manifest.
+select pg_temp.mk_source('le-far', 'organizer', 'auto');
+select pg_temp.ing('far-first', 'le-far', jsonb_build_array(pg_temp.item('summer-race', 'Summer Ridge Race', 244)));
+select pg_temp.eq($$(select count(*) from public.list_events(366) where title = 'Summer Ridge Race')$$, '1', 'eight-month announcement is searchable through the site listing even beyond row 2000');
+select pg_temp.eq($$(select count(*) from public.list_events(120) where title = 'Summer Ridge Race')$$, '0', 'short-window feeds stay short');
+select pg_temp.eq($$(select count(*) from jsonb_array_elements(public.list_event_pages() -> 'pages') p
+  join public.events e on e.slug = p->>'slug' where e.title='Summer Ridge Race' and p->>'pageState'='upcoming')$$, '1', 'announced race has an upcoming detail page');
+select pg_temp.ing('far-moved', 'le-far', jsonb_build_array(pg_temp.item('summer-race', 'Summer Ridge Race', 251)));
+select pg_temp.eq($$(select count(*) from public.list_events(366) where title='Summer Ridge Race' and starts_at=pg_temp.ts(251,18)::timestamptz)$$, '1', 'the existing far race moves to its revised day');
+select pg_temp.eq($$(select count(*) from public.list_events(366) where title='Summer Ridge Race')$$, '1', 'a moved announcement is listed once');
 
 select * from finish();
 rollback;

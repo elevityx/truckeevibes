@@ -19,6 +19,18 @@ describe('AC-B3A-10 mapAlterra', () => {
     expect(r.items.every((i) => !i.title.includes('Camps and Clinics Only') || i.externalKey)).toBe(true);
     for (const i of r.items) expect(i.allDay).toBeDefined();
   });
+  it('carries a projected opening and its revised date from the same single-page announcement', () => {
+    function read(day: string) {
+      const item = { name: 'Projected Opening Day', allDay: true, startDate: `09/${day}/2027`, endDate: `09/${day}/2027`,
+        startDateDateTime: `2027-09-${day}T00:00:00`, endDateDateTime: `2027-09-${day}T00:00:00`,
+        targetUrl: '/events-and-activities/events-calendar/projected-opening' };
+      return mapAlterra(`<var class="results hidden">${JSON.stringify([item])}</var>`, PAL, NOW).items;
+    }
+    const [old] = read('04');
+    const [updated] = read('11');
+    expect(old).toMatchObject({ title: 'Projected Opening Day', startDate: '2027-09-04', allDay: true });
+    expect(updated).toMatchObject({ externalKey: old.externalKey, startDate: '2027-09-11' });
+  });
   it('2027-02-30 and T25:00:00 count as date_unparsed', () => {
     const r = mapAlterra(fixture('alterra/palisades.html'), PAL, NOW);
     expect(r.dropped.date_unparsed).toBeGreaterThanOrEqual(2);

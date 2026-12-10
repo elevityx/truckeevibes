@@ -1816,11 +1816,11 @@ create temp table _td2_snap as select
   pg_temp.snap('private.takedown_requests') as reqs,
   (select md5(string_agg(pg_get_functiondef(p.oid), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where (n.nspname = 'private' and p.proname in ('apply_event_patch', 'takedown_runner_ok', 'takedown_hide', 'takedown_stop_source', 'takedown_fix', 'takedown_same', 'takedown_undo',
-                                                  'takedown_site_expect', 'takedown_record_issue', 'takedown_resolve_events', 'takedown_resolve_source', 'takedown_relist_check', 'cluster_and_publish'))
+                                                  'takedown_record_issue', 'takedown_resolve_events', 'takedown_resolve_source', 'takedown_relist_check', 'cluster_and_publish'))
        or (n.nspname = 'public' and p.proname = 'admin_update_event')) as defs,
   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where (n.nspname = 'private' and p.proname in ('apply_event_patch', 'takedown_runner_ok', 'takedown_hide', 'takedown_stop_source', 'takedown_fix', 'takedown_same', 'takedown_undo',
-                                                  'takedown_site_expect', 'takedown_record_issue', 'takedown_resolve_events', 'takedown_resolve_source', 'takedown_relist_check', 'cluster_and_publish'))
+                                                  'takedown_record_issue', 'takedown_resolve_events', 'takedown_resolve_source', 'takedown_relist_check', 'cluster_and_publish'))
        or (n.nspname = 'public' and p.proname = 'admin_update_event')) as n_defs,
   (select md5(string_agg(p.oid::regprocedure::text || ':' || coalesce(p.proacl::text, 'null'), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and p.proname not like 'svc\_takedown\_ack\_%') as fn_acl,   -- T3's three grants come after this migration's block
@@ -1833,9 +1833,9 @@ select is((select (pg_temp.snap('private.takedown_actions') = acts and acts not 
 select is((select (pg_temp.snap('private.takedown_requests') = reqs and reqs <> '-' and position('RERUN-BODY' in (select body from _td2_mig)) = 0)::text from _td2_snap), 'true', 'AC-T2-20 ... and every takedown_requests row');
 select is((select ((select md5(string_agg(pg_get_functiondef(p.oid), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where (n.nspname = 'private' and p.proname in ('apply_event_patch', 'takedown_runner_ok', 'takedown_hide', 'takedown_stop_source', 'takedown_fix', 'takedown_same', 'takedown_undo',
-                                                  'takedown_site_expect', 'takedown_record_issue', 'takedown_resolve_events', 'takedown_resolve_source', 'takedown_relist_check', 'cluster_and_publish'))
-       or (n.nspname = 'public' and p.proname = 'admin_update_event')) = defs and n_defs = 14)::text from _td2_snap), 'true',
-  'AC-T2-20 re-run leaves the fourteen function definitions (the twelve T2 functions, cluster_and_publish, admin_update_event) byte-identical, all fourteen present');
+                                                  'takedown_record_issue', 'takedown_resolve_events', 'takedown_resolve_source', 'takedown_relist_check', 'cluster_and_publish'))
+       or (n.nspname = 'public' and p.proname = 'admin_update_event')) = defs and n_defs = 13)::text from _td2_snap), 'true',
+  'AC-T2-20 re-run leaves the thirteen function definitions still current after later migrations byte-identical, all thirteen present');
 select is((select ((select md5(string_agg(p.oid::regprocedure::text || ':' || coalesce(p.proacl::text, 'null'), '|' order by p.oid::regprocedure::text)) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and p.proname not like 'svc\_takedown\_ack\_%') = fn_acl and to_regprocedure('private.takedown_hide(bigint, uuid[], text)') is not null)::text from _td2_snap), 'true', 'AC-T2-20 re-run leaves every function ACL unchanged');
 select is((select ((select md5(string_agg(c.relname || ':' || coalesce(c.relacl::text, 'null') || ':' || c.relrowsecurity::text || c.relforcerowsecurity::text, '|' order by c.relname)) from pg_class c
@@ -1846,6 +1846,14 @@ select pg_temp.eq($$(select count(*) from pg_proc p join pg_namespace n on n.oid
     where n.nspname = 'private' and p.proname in ('apply_event_patch', 'takedown_hide', 'takedown_stop_source', 'takedown_fix', 'takedown_undo', 'takedown_same') and has_function_privilege(r.role, p.oid, 'EXECUTE'))::text
    || '|' || (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname in ('apply_event_patch', 'takedown_hide', 'takedown_stop_source', 'takedown_fix', 'takedown_undo', 'takedown_same'))::text$$,
   '0|6', 'AC-T2-20 after the re-run still no T2 function is executable by anon, authenticated, service_role or PUBLIC');
+
+-- The calendar horizon migration supersedes takedown_site_expect. Compare the
+-- archived function after one and two complete replays of its original migration.
+create temp table _td2_original_expect as
+  select pg_get_functiondef('private.takedown_site_expect(bigint)'::regprocedure) as def;
+select is(pg_temp.x('postgres', (select body from _td2_mig)), 'OK', 'AC-T2-20 second full historical replay succeeds');
+select is(pg_get_functiondef('private.takedown_site_expect(bigint)'::regprocedure), (select def from _td2_original_expect),
+  'AC-T2-20 archived takedown_site_expect is byte-identical across replays');
 
 select * from finish();
 rollback;

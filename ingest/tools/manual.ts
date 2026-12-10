@@ -2,11 +2,12 @@
 // manual_only, so the cron grant path never returns it. A curl-backed `ctx.fetch` lets the existing Adapter interface run unchanged
 // (Tribe), and three small mappers cover the other shapes. Facts only: title, time, venue, link. None of these families is in
 // `ingest/adapters/index.ts` (the scheduled registry); this registry is the only way to read them.
+import { calendarWindow, coverage, pageFailure, pageResult, type PageFailure } from '../adapters/calendarWindow';
 import { adapter as tribe } from '../adapters/tribe';
-import { addDays, decodeUtf8, localDate, makeEvent, sha256Hex, tzOf, dedupe } from '../adapters/common';
+import { ANNOUNCEMENT_DAYS, addDays, decodeUtf8, localDate, makeEvent, sha256Hex, tzOf, dedupe } from '../adapters/common';
 import { validClock, validDate } from '../core/facts';
 import { parseIcs } from '../adapters/ics';
-import type { FetchKind, FetchOut, PoliteFetch } from '../core/politeFetch';
+import { FetchError, type FetchKind, type FetchOut, type PoliteFetch } from '../core/politeFetch';
 import { isValidZone, toUtcFromLocal, validateSourceEvent } from '../core/normalize';
 import { mapAlterra, mapParksCa } from './manualHtml';
 import { ConfigMindbodyInvalid, mapMindbody, mindbodyUrls } from './manualMindbody';
@@ -24,7 +25,7 @@ export class ManualLayout extends Error { constructor() { super('layout_changed'
 /** A guard refused a request before curl ran (`host_not_allowed`, `method_not_allowed`, `page_cap`, ...). */
 export class ManualRefused extends Error {}
 
-export interface ShimDeps { http(url: string): Promise<{ status: number; body: string }>; now(): number; sleep(ms: number): Promise<void> }
+export interface ShimDeps { http(url: string): Promise<{ status: number; body: string; complete?: boolean; truncated?: boolean }>; now(): number; sleep(ms: number): Promise<void> }
 /**
  * DR-M2: https only, no credentials or port in the URL, host in allowed_hosts, kind in allowed_methods, <= page_cap requests,
  * >= 6 s apart. 401/403/429 or a challenge page throws ManualBlock before the adapter sees the body (review P0-2).
@@ -46,6 +47,7 @@ export function curlFetch(source: GrantOut['source'], deps: ShimDeps): PoliteFet
     n++;
     const r = await deps.http(u.toString());
     if (isBlocked(r.status, r.body)) throw new ManualBlock(r.status);
+    if (r.complete === false || r.truncated) throw new FetchError('network');
     return { status: r.status, headers: new Headers(), body: new TextEncoder().encode(r.body), notModified: false, finalUrl: u.toString() };
   };
   return Object.assign(f, { robotsInfo: () => undefined, fetchRobots: async () => {}, requests: () => n });
@@ -152,8 +154,8 @@ export function mapElfsight(text: string, cfg: Record<string, unknown>, now: Dat
   const link = httpsUrl(cfg.link);
   if (!link) throw new Error('config_link');
   const today = localDate(now, tz0);
-  const last = addDays(today, 120);
-  const winEnd = now.getTime() + 120 * 86_400_000;
+  const last = addDays(today, ANNOUNCEMENT_DAYS);
+  const winEnd = now.getTime() + ANNOUNCEMENT_DAYS * 86_400_000;
   const vName = venueOf(cfg.venue).name;
   const dropped: Record<string, number> = {};
   const drop = (c: string) => { dropped[c] = (dropped[c] ?? 0) + 1; };
@@ -221,7 +223,7 @@ export function mapSquarespace(text: string, cfg: Record<string, unknown>, now: 
   const dropped: Record<string, number> = {};
   const drop = (c: string) => { dropped[c] = (dropped[c] ?? 0) + 1; };
   const items: SourceEvent[] = [];
-  const end = now.getTime() + 120 * 86_400_000;
+  const end = now.getTime() + ANNOUNCEMENT_DAYS * 86_400_000;
   for (const raw of up) {
     const e = (raw && typeof raw === 'object' ? raw : {}) as { id?: unknown; title?: unknown; startDate?: unknown; endDate?: unknown; fullUrl?: unknown; location?: { addressTitle?: unknown; addressLine1?: unknown; addressLine2?: unknown; mapLat?: unknown; mapLng?: unknown } };
     const id = str(e.id), title = str(e.title).trim();
@@ -248,11 +250,7 @@ export function mapSquarespace(text: string, cfg: Record<string, unknown>, now: 
 }
 
 type Mapper = (text: string, cfg: Record<string, unknown>, now: Date) => AdapterResult & { dropped: Record<string, number> };
-type MultiMapper = (bodies: { url: string; text: string }[], cfg: Record<string, unknown>, now: Date) => AdapterResult & { dropped: Record<string, number> };
 type FetchKindMap = 'feed' | 'html';
-const MULTI_URL: Record<string, { map: MultiMapper; urls: (cfg: Record<string, unknown>, now: Date) => string[]; kind: FetchKindMap }> = {
-  manual_mindbody: { map: mapMindbody, urls: mindbodyUrls, kind: 'feed' },
-};
 const ONE_URL: Record<string, { map: Mapper; kind: FetchKindMap }> = {
   manual_gcal: { map: mapGcal, kind: 'feed' },
   manual_elfsight: { map: mapElfsight, kind: 'feed' },
@@ -264,21 +262,54 @@ const ONE_URL: Record<string, { map: Mapper; kind: FetchKindMap }> = {
 /** The adapter for a manual source: `config.mapper` names one of the single-URL mappers, or the family is Tribe (existing adapter). */
 export function manualAdapter(source: GrantOut['source']): Adapter {
   const name = str(source.config.mapper);
-  if (Object.prototype.hasOwnProperty.call(MULTI_URL, name)) {
-    const entry = MULTI_URL[name];
+  if (name === 'manual_mindbody') {
     return {
-      family: source.family,
-      version: `${name}.1`,
+      family: source.family, version: 'manual_mindbody.2',
       async fetch(ctx: AdapterCtx) {
-        const urls = entry.urls(source.config, ctx.now);
+        const window = calendarWindow(ctx.now, tzOf(source.config), source);
+        const span = (Date.parse(window.until) - Date.parse(window.from)) / 86_400_000;
+        const urls = mindbodyUrls(source.config, ctx.now).slice(0, Math.ceil(span / 7));
         if (urls.length > source.page_cap) throw new ConfigMindbodyInvalid();
-        const bodies: { url: string; text: string }[] = [];
+        const items: SourceEvent[] = [];
+        const hashes: string[] = [];
+        const dropped: Record<string, number> = {};
+        let failure: PageFailure | undefined;
         for (const url of urls) {
-          const res = await ctx.fetch(url, { kind: entry.kind });
-          if (res.status !== 200) return { items: [], status: 'http_error', httpStatus: res.status };
-          bodies.push({ url, text: decodeUtf8(res.body) });
+          let res;
+          try {
+            res = await ctx.fetch(url, { kind: 'feed' });
+          } catch (e) {
+            failure = pageFailure(e);
+            if (!failure) throw e;
+            break;
+          }
+          if (res.status !== 200) {
+            failure = { status: 'http_error', errorCode: 'week_http', httpStatus: res.status };
+            break;
+          }
+          try {
+            const weekStart = addDays(window.from, hashes.length * 7);
+            const page = mapMindbody([{ url, text: decodeUtf8(res.body) }], source.config, ctx.now, weekStart);
+            items.push(...page.items);
+            for (const [reason, n] of Object.entries(page.dropped)) dropped[reason] = (dropped[reason] ?? 0) + n;
+            if (['card_unparsed', 'date_unparsed', 'bad_range', 'no_title', 'price_in_title'].some(code => page.dropped[code])) {
+              failure = { status: 'parse_error', errorCode: 'invalid_event', httpStatus: 200 };
+              break;
+            }
+            hashes.push(page.contentHash!);
+          } catch (e) {
+            if (!(e instanceof ManualLayout)) throw e;
+            failure = { status: 'parse_error', errorCode: 'layout_changed' };
+            break;
+          }
         }
-        return entry.map(bodies, source.config, ctx.now);
+        const readUntil = addDays(window.from, hashes.length * 7);
+        return {
+          ...pageResult(failure, hashes.length > 0 || items.length > 0),
+          ...coverage(window, readUntil < window.until ? readUntil : window.until),
+          items: dedupe(items), dropped, filteredBy: dropped,
+          ...(!failure ? { contentHash: sha256Hex(hashes.join('\n')) } : {}),
+        };
       },
     };
   }

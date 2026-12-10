@@ -1,4 +1,4 @@
-import { addDays, localDate, makeEvent, sha256Hex, tzOf } from '../adapters/common';
+import { ANNOUNCEMENT_DAYS, addDays, localDate, makeEvent, sha256Hex, tzOf } from '../adapters/common';
 import { validClock, validDate } from '../core/facts';
 import { cleanTitle, decodeEntities, plainText, toUtcFromLocal } from '../core/normalize';
 import { ManualLayout } from './manual';
@@ -57,7 +57,7 @@ export function mapAlterra(text: string, cfg: Record<string, unknown>, now: Date
 
   const tz = tzOf(cfg);
   const today = localDate(now, tz);
-  const last = addDays(today, 120);
+  const last = addDays(today, ANNOUNCEMENT_DAYS);
   const linkCfg = typeof cfg.link === 'string' ? cfg.link : '';
   const dropTypes = new Set((Array.isArray(cfg.dropTypes) ? cfg.dropTypes : []).map(String));
   const venues = (Array.isArray(cfg.venues) ? cfg.venues : []) as VenueRow[];
@@ -172,7 +172,7 @@ export function mapParksCa(text: string, cfg: Record<string, unknown>, now: Date
 
   const tz = tzOf(cfg);
   const today = localDate(now, tz);
-  const last = addDays(today, 120);
+  const last = addDays(today, ANNOUNCEMENT_DAYS);
   const link = typeof cfg.link === 'string' ? cfg.link : '';
   const venue = cfg.venue && typeof cfg.venue === 'object' ? cfg.venue as { name?: string; address?: string; lat?: number; lng?: number } : {};
   const town = typeof cfg.town === 'string' ? cfg.town : undefined;

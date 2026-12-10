@@ -1,6 +1,7 @@
 // The Events Calendar (Tribe) REST adapter (spec S1.9 tribe, A2 config.filter). Request kind `api` only.
 import type { Adapter, AdapterCtx, AdapterResult, SourceEvent } from '../types';
-import { addDays, dedupe, decodeUtf8, localDate, makeEvent, sha256Hex, tzOf } from './common';
+import { addDays, dedupe, decodeUtf8, makeEvent, sha256Hex, tzOf } from './common';
+import { calendarWindow, coverage, pageFailure, pageResult, type PageFailure } from './calendarWindow';
 import { toUtcFromLocal } from '../core/normalize';
 
 interface TribeVenue { venue?: string; address?: string; city?: string; geo_lat?: number | string; geo_lng?: number | string }
@@ -43,7 +44,8 @@ function ageTextByCategoryOf(config: Record<string, unknown>): Record<string, st
 }
 
 function toEvent(e: TribeEvent, tz: string, ageByCat?: Record<string, string>, localTimes?: boolean): { item: SourceEvent; city: string; slugs: string[]; cats: Set<string>; startMs: number; endMs: number } | null {
-  if (e.id === undefined || e.id === null || !e.start_date) return null;
+  if ((typeof e.id !== 'number' && typeof e.id !== 'string') || typeof e.start_date !== 'string') return null;
+  if (e.categories != null && (!Array.isArray(e.categories) || !e.categories.every(c => c && typeof c === 'object'))) return null;
   for (const st of [e.start_date, e.end_date, e.utc_start_date, e.utc_end_date]) if (st !== undefined && st !== null && !validTribeStamp(String(st))) return null;
   const venue = e.venue && !Array.isArray(e.venue) && typeof e.venue === 'object' ? (e.venue as TribeVenue) : undefined;
   const slugs = (e.categories ?? []).map((c) => String(c.slug ?? '')).filter(Boolean);
@@ -91,7 +93,7 @@ function toEvent(e: TribeEvent, tz: string, ageByCat?: Record<string, string>, l
 
 export const adapter: Adapter = {
   family: 'tribe',
-  version: 'tribe.1',
+  version: 'tribe.2',
   async fetch(ctx: AdapterCtx): Promise<AdapterResult> {
     const { source, now } = ctx;
     const config = source.config;
@@ -101,24 +103,38 @@ export const adapter: Adapter = {
     const filter = filterOf(config);
     const ageByCat = ageTextByCategoryOf(config);
     const localTimes = config.localTimes === true;
-    const today = localDate(now, tz);
-    const windowDays = filter?.windowDays && filter.windowDays >= 1 && filter.windowDays <= 120 ? filter.windowDays : 120;
-    const end = addDays(today, windowDays);
-
+    const cap = filter?.windowDays;
+    const window = calendarWindow(now, tz, source, typeof cap === 'number' && Number.isInteger(cap) && cap > 0 ? cap : undefined);
+    const end = addDays(window.until, -1); // Tribe takes an inclusive end date.
     const events: TribeEvent[] = [];
     const bodies: string[] = [];
-    let httpStatus = 200;
+    let failure: PageFailure | undefined;
     for (let page = 1; page <= source.page_cap; page++) {
-      const q = new URLSearchParams({ start_date: today, end_date: end, per_page: '50', page: String(page) });
-      const res = await ctx.fetch(`${base}/wp-json/tribe/events/v1/events?${q.toString()}`, { kind: 'api' });
-      if (res.status !== 200) return { items: [], status: 'http_error', httpStatus: res.status };
-      httpStatus = res.status;
-      const text = decodeUtf8(res.body);
-      bodies.push(text);
-      const json = JSON.parse(text) as { events?: unknown; next_rest_url?: unknown };
-      if (!Array.isArray(json.events)) throw new Error('bad_shape');
-      events.push(...(json.events as TribeEvent[]));
-      if (!json.next_rest_url) break;
+      const q = new URLSearchParams({ start_date: window.from, end_date: end, per_page: '50', page: String(page) });
+      let res;
+      try {
+        res = await ctx.fetch(`${base}/wp-json/tribe/events/v1/events?${q.toString()}`, { kind: 'api' });
+      } catch (e) {
+        failure = pageFailure(e);
+        if (!failure) throw e;
+        break;
+      }
+      if (res.status !== 200) {
+        failure = { status: 'http_error', errorCode: 'page_http', httpStatus: res.status };
+        break;
+      }
+      const body = decodeUtf8(res.body);
+      try {
+        const json = JSON.parse(body) as { events?: unknown; next_rest_url?: unknown };
+        if (!Array.isArray(json?.events) || !json.events.every(e => e && typeof e === 'object')) throw new Error('bad_shape');
+        events.push(...json.events);
+        bodies.push(body);
+        if (!json.next_rest_url) break;
+        if (page === source.page_cap) failure = { status: 'parse_error', errorCode: 'page_cap' };
+      } catch {
+        failure = { status: 'parse_error', errorCode: 'bad_page' };
+        break;
+      }
     }
 
     let filtered = 0;
@@ -127,7 +143,12 @@ export const adapter: Adapter = {
     const exclude = filter?.excludeCategorySlugs ? new Set(filter.excludeCategorySlugs.map((x) => String(x).trim().toLowerCase()).filter(Boolean)) : undefined;
     for (const e of events) {
       const m = toEvent(e, tz, ageByCat, localTimes);
-      if (!m) continue;
+      if (!m) {
+        // An unreadable row might be a previously known event. Keep the other observations
+        // without using this response as evidence that any event disappeared.
+        failure ??= { status: 'parse_error', errorCode: 'invalid_event', httpStatus: 200 };
+        continue;
+      }
       if (filter) {
         if (towns && (m.city === '' || !towns.has(m.city))) { filtered++; continue; }
         if (typeof filter.maxDurationDays === 'number' && m.endMs - m.startMs > filter.maxDurationDays * 86_400_000) { filtered++; continue; }
@@ -138,8 +159,9 @@ export const adapter: Adapter = {
     const items = dedupe(kept);
     const out: Partial<AdapterResult> = filter ? { filtered } : {};
     if (typeof filter?.maxItems === 'number' && items.length > filter.maxItems) {
-      return { items: [], status: 'parse_error', errorCode: 'filter_cap', httpStatus, ...out };
+      return { items: [], status: 'parse_error', errorCode: 'filter_cap', httpStatus: 200, ...coverage(window, window.from), ...out };
     }
-    return { items, status: 'ok', httpStatus, contentHash: sha256Hex(bodies.join('\n')), ...out };
+    return { items, ...pageResult(failure, bodies.length > 0), ...coverage(window, failure ? window.from : window.until),
+      contentHash: failure ? undefined : sha256Hex(bodies.join('\n')), ...out };
   },
 };

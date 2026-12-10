@@ -196,6 +196,7 @@ describe('every non-ok status is submitted with items: [] (S1.2 step 4)', () => 
     const h = harness({ grants: [grant('a')], adapters: { a: fake('a', async () => ({ items: [ev(1), bad as never], status: 'ok' as const })) } });
     await h.run();
     expect(h.submits()[0].body.items).toHaveLength(1);
+    expect(h.submits()[0].body.run).toMatchObject({ error_code: 'partial_calendar', error_detail: 'invalid_event', covered_from: '2026-10-15', covered_until: '2026-10-15' });
     expect(h.logs.find((l) => l.startsWith('source=a '))).toMatch(/ invalid=1\b/);
   });
 });
@@ -221,6 +222,21 @@ describe('request signing and run metadata', () => {
     for (const x of n) expect(x).toMatch(/^[0-9a-f]{32}$/);
     expect(h.stats()).toEqual({ badSig: 0, replay: 0 });
     for (const o of h.ops) expect(Math.abs(Number(o.headers.get('x-tv-ts')) - T0 / 1000)).toBeLessThan(120);
+  });
+  it('sends a skipped empty batch when an old grant cannot protect a scoped read', async () => {
+    const h = harness({ grants: [grant('a', { last_calendar_sweep_failed: undefined })],
+      adapters: { a: fake('a', async () => okResult(1, { coveredFrom: '2026-10-15', coveredUntil: '2026-10-22', calendarSweep: 'week' })) } });
+    expect(await h.run()).toBe(0);
+    expect(h.submits()[0].body).toMatchObject({ items: [], run: { status: 'skipped', error_code: 'calendar_schema_pending' } });
+  });
+  it('carries a partial category feed scope even when no date sweep was requested', async () => {
+    const h = harness({ grants: [grant('a')], adapters: { a: fake('a', async () => okResult(1, {
+      errorCode: 'partial_calendar', errorDetail: 'category_http', httpStatus: 403,
+      coveredFrom: '2026-10-15', coveredUntil: '2026-10-15',
+    })) } });
+    expect(await h.run()).toBe(0);
+    expect(h.submits()[0].body.run).toMatchObject({ error_code: 'partial_calendar', http_status: 403, covered_from: '2026-10-15', covered_until: '2026-10-15' });
+    expect(h.submits()[0].body.run).not.toHaveProperty('calendar_sweep');
   });
   it('submit_batch carries the grant token, a started_at within [now-2h, now] and snake_case robots/validators', async () => {
     const h = harness({ grants: [grant('a')], adapters: { a: fake('a', async () => okResult(1, {
@@ -327,7 +343,7 @@ describe('one shared spacer per run (AC-M1-73 e, A6-2)', () => {
   });
 });
 
-describe('ChamberMaster partial fetch is never submitted as ok (AC-M1-74 e, A6-4)', () => {
+describe('ChamberMaster submits verified observations from a partial read', () => {
   const CHAMBER = 'https://chamber.example.test';
   const chamberGrant = () => ({
     grant: 'grant-chamber', run_id: 'run-chamber',
@@ -342,19 +358,19 @@ describe('ChamberMaster partial fetch is never submitted as ok (AC-M1-74 e, A6-4
     return text('', 404);
   };
 
-  it('detail 2 returns 503, run 3 times -> 3 submit_batch with http_error/detail_http and items: [], never an ok', async () => {
+  it('repeated second-detail failures submit the first valid item and an empty absence interval', async () => {
     const h = harness({ grants: [chamberGrant()], adapters: { ics_chambermaster: chamberAdapter as never }, other });
     for (let i = 0; i < 3; i++) expect(await h.run()).toBe(0);
     const subs = h.submits();
     expect(subs).toHaveLength(3);
     for (const s of subs) {
-      expect(s.body.run).toMatchObject({ status: 'http_error', error_code: 'detail_http', http_status: 503 });
-      expect(s.body.items).toEqual([]);
+      expect(s.body.run).toMatchObject({ status: 'ok', error_code: 'partial_calendar', error_detail: 'detail_http', http_status: 503, calendar_sweep: 'month' });
+      expect(s.body.run.covered_from).toBe(s.body.run.covered_until);
+      expect(s.body.items).toHaveLength(1);
     }
-    expect(subs.some((s) => s.body.run.status === 'ok')).toBe(false);
   });
 
-  it('detail 3 times out through the runner -> http_error/timeout with items: []', async () => {
+  it('a timeout on the third detail keeps the two validated observations', async () => {
     const h = harness({
       grants: [chamberGrant()], adapters: { ics_chambermaster: chamberAdapter as never },
       other: (u) => {
@@ -366,8 +382,8 @@ describe('ChamberMaster partial fetch is never submitted as ok (AC-M1-74 e, A6-4
       },
     });
     expect(await h.run()).toBe(0);
-    expect(h.submits()[0].body.run).toMatchObject({ status: 'http_error', error_code: 'timeout' });
-    expect(h.submits()[0].body.items).toEqual([]);
+    expect(h.submits()[0].body.run).toMatchObject({ status: 'ok', error_code: 'partial_calendar', error_detail: 'timeout' });
+    expect(h.submits()[0].body.items).toHaveLength(2);
   });
 });
 
@@ -379,10 +395,10 @@ const at = (title: string, key: string, extra: Record<string, unknown> = {}) => 
 describe('notices and tags in the runner (AC-R4b-09, AC-R4b-16)', () => {
   const sentinelTitle = 'NO Sentinel Fx Tonight';
   const items = () => [at(sentinelTitle, 'n'), at('Sentinel Fx', 's', { tagReasons: ['age:ambiguous', 'conflict:adult'], categoriesHint: ['music'], priceKind: 'free' }), at('Other Night', 'o', { categoriesHint: ['music', 'kids'] })];
-  it('parser_version is <adapter.version>-c6 (tribe.1-c6)', async () => {
-    const h = harness({ grants: [grant('tribe')], adapters: { tribe: { family: 'tribe', version: 'tribe.1', fetch: async () => okResult(1) } } });
+  it('parser_version is <adapter.version>-c6 (tribe.2-c6)', async () => {
+    const h = harness({ grants: [grant('tribe')], adapters: { tribe: { family: 'tribe', version: 'tribe.2', fetch: async () => okResult(1) } } });
     await h.run();
-    expect(h.submits()[0].body.run.parser_version).toBe('tribe.1-c6');
+    expect(h.submits()[0].body.run.parser_version).toBe('tribe.2-c6');
     expect(h.submits()[0].body.run.parser_version).toMatch(/^[a-z0-9._-]{1,40}$/);
   });
   it('a notice is never submitted; its same-day first-ever sibling goes out cancelled; the log line ends with the counts and has no title', async () => {
@@ -489,7 +505,7 @@ describe('the Tribe fixture yields a real free event (AC-R4b-13, plan RG2)', () 
     expect(free.priceKind).toBe('free');
     expect(free.tagReasons).toContain('price:text_free');
     expect(sent.filter((i) => i.priceKind === 'free').length).toBeGreaterThanOrEqual(1);
-    expect(h.submits()[0].body.run.parser_version).toBe('tribe.1-c6');
+    expect(h.submits()[0].body.run.parser_version).toBe('tribe.2-c6');
   });
 });
 
@@ -514,7 +530,7 @@ describe('A12 TTUSD sources through the runner (AC-M1-114 c/d/h, AC-M1-120)', ()
     const line = h.logs.find((l) => l.startsWith('source=ttusd-te'))!;
     expect(line).toMatch(/^source=ttusd-te status=ok found=4 new=4 changed=0 invalid=0 filtered=6 /);
     expect(line).not.toMatch(/Pumpkin|Walk|Parade|Concert|https?:|calendar|cal_date/i);
-    expect(h.submits()[0].body.run.parser_version).toBe('html_finalsite.1-c6');
+    expect(h.submits()[0].body.run.parser_version).toBe('html_finalsite.2-c6');
     const cats = (h.submits()[0].body.items as { categoriesHint: string[] }[]).every((i) => i.categoriesHint.includes('schools'));
     expect(cats).toBe(true);
   });
@@ -561,7 +577,7 @@ describe('A13 members-only is ours alone (AC-M1-128b r4)', () => {
   it('the Tahoe Donner source runs through the runner: found=8 ... filtered=6, counts only', async () => {
     const BASE = 'https://www.tahoedonner.com';
     const h = harness({
-      grants: [{ grant: 'g-td', run_id: 'r-td', source: source({ slug: 'tahoe-donner', family: 'html_tahoedonner', allowed_hosts: ['www.tahoedonner.com'], allowed_methods: ['html'], page_cap: 45,
+      grants: [{ grant: 'g-td', run_id: 'r-td', source: source({ last_calendar_sweep_failed: false, last_month_sweep_at: new Date(T0).toISOString(), last_quarter_sweep_at: null, slug: 'tahoe-donner', family: 'html_tahoedonner', allowed_hosts: ['www.tahoedonner.com'], allowed_methods: ['html'], page_cap: 45,
         config: { listUrl: `${BASE}/events/`, tz: 'America/Los_Angeles' } }) }],
       other: (u) => {
         if (u.pathname === '/robots.txt') return text(fixture('tahoedonner/robots.txt'));
@@ -613,7 +629,7 @@ describe('A14 21+ venues and aviation through the runner (AC-M1-142)', () => {
   it('crystal-bay-casino found=7 filtered=2, eaa found=3, moodys found=0; no title or URL text in any log line', async () => {
     const h = await go();
     const line = (s: string) => h.logs.find((l) => l.startsWith(`source=${s} `))!;
-    expect(line('crystal-bay-casino')).toMatch(/^source=crystal-bay-casino status=ok found=7 new=\d+ changed=\d+ invalid=0 filtered=2 /);
+    expect(line('crystal-bay-casino')).toMatch(/^source=crystal-bay-casino status=partial found=7 new=\d+ changed=\d+ invalid=0 filtered=2 /);
     expect(line('eaa-1073-breakfast')).toMatch(/^source=eaa-1073-breakfast status=ok found=3 /);
     expect(line('moodys-bistro')).toMatch(/^source=moodys-bistro status=ok found=0 /);
     for (const s of ['crystal-bay-casino', 'eaa-1073-breakfast', 'moodys-bistro']) expect(line(s)).not.toMatch(/Steely|Easy Star|EAA Chapter|Pancake|https?:|crystalbaycasino|tahoe\.com|tixr/i);

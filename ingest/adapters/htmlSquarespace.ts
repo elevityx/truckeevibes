@@ -2,7 +2,7 @@
 import * as cheerio from 'cheerio';
 import type { Element } from 'domhandler';
 import type { Adapter, AdapterCtx, AdapterResult, SourceEvent } from '../types';
-import { decodeUtf8, makeEvent, tzOf } from './common';
+import { ANNOUNCEMENT_DAYS, decodeUtf8, makeEvent, tzOf } from './common';
 import { dropContact, hasContact, validClock, validDate } from '../core/facts';
 import { cleanTitle, plainText, toUtcFromLocal } from '../core/normalize';
 
@@ -37,7 +37,7 @@ function todayInTz(tz: string, now: Date): string {
 }
 
 function outWindow(today: string, d: string): boolean {
-  return daysBetween(today, d) > 120;
+  return daysBetween(today, d) > ANNOUNCEMENT_DAYS;
 }
 
 function parseClock(text: string): string | undefined {

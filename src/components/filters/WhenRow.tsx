@@ -19,7 +19,7 @@ interface Props {
   when: When | null;
   /** YYYY-MM-DD of today in Pacific time, the earliest pickable date. */
   minDate: string;
-  /** The latest pickable date (today + 120 days). */
+  /** The latest pickable date (the website listing horizon). */
   maxDate: string;
   tz: string;
   /** null = unknown: no counts are shown. */

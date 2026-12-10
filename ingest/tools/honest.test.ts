@@ -251,8 +251,8 @@ const ROUTES: Record<string, Array<[RegExp, string]>> = {
 };
 
 async function runRealMain(slug: string) {
-  const src = migrationSource(slug);
-  const submits: Array<{ status: string; items: SourceEvent[] }> = [];
+  const src = { ...migrationSource(slug), last_calendar_sweep_failed: false };
+  const submits: Array<{ status: string; items: SourceEvent[]; meta: Record<string, unknown> }> = [];
   const http: string[] = [];
   const logs: string[] = [];
   const curl = async (req: CurlReq): Promise<CurlResult> => {
@@ -269,9 +269,9 @@ async function runRealMain(slug: string) {
     manualGrant: (async () => ({ grant: `g-${slug}`, source: src })) as unknown as ManualReadDeps['manualGrant'],
     pendingRequests: (async () => []) as unknown as ManualReadDeps['pendingRequests'],
     curlHttp: (() => curl) as unknown as ManualReadDeps['curlHttp'],
-    submit: (async (_g: string, _s: string, status: string, items: unknown[]) => {
-      submits.push({ status, items: items as SourceEvent[] });
-      return { status, new: items.length };
+    submit: (async (_g: string, _s: string, status: string, items: unknown[], meta: Record<string, unknown>) => {
+      submits.push({ status, items: items as SourceEvent[], meta });
+      return { status: meta.error_code === 'partial_calendar' ? 'partial' : status, new: items.length };
     }) as unknown as ManualReadDeps['submit'],
     recordBlock: (async () => { throw new Error('unexpected block'); }) as unknown as ManualReadDeps['recordBlock'],
     drain: (async () => {}) as unknown as ManualReadDeps['drain'],
@@ -308,9 +308,9 @@ describe('AC-B3A-09 sentinel-free pipeline output (real main, fake deps)', () =>
   });
 
   for (const slug of ['palisades-tahoe', 'donner-memorial-sp', 'clair-tappaan', 'tcpud-rec1']) {
-    it(`${slug}: exit 0, one ok submit with items, no sentinel in any field, EventRow and EventSheet clean`, async () => {
+    it(`${slug}: verified items reach the batch and views without contact sentinels`, async () => {
       const r = await runRealMain(slug);
-      expect(r.code, r.logs.join('\n')).toBe(0);
+      expect(r.code, r.logs.join('\n')).toBe(slug === 'palisades-tahoe' ? 1 : 0);
       expect(r.http.filter((u) => u.endsWith('/robots.txt')).length).toBeGreaterThanOrEqual(1);
       expect(r.submits).toHaveLength(1);
       expect(r.submits[0].status).toBe('ok');
@@ -334,7 +334,9 @@ describe('AC-B3A-09 sentinel-free pipeline output (real main, fake deps)', () =>
         }
       }
       if (slug === 'palisades-tahoe') {
+        expect(r.submits[0].meta).toMatchObject({ error_code: 'partial_calendar', covered_from: '2027-01-04', covered_until: '2027-01-04' });
         if (process.env.PRINT_GOLDEN) process.stdout.write(`\nGOLDEN\n[${items.map((x) => JSON.stringify(x)).join(',\n')}]\nEND GOLDEN\n`);
+        expect(items.find((item) => item.title === 'Sample Far Out')?.startsAt).toBe('2027-06-11T01:00:00Z');
         expect(items).toEqual(goldenPalisades());
       }
     }, 30_000);
