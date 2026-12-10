@@ -232,11 +232,20 @@ describe('Turnstile failure is visible and retryable; the check is invisible by 
   }
 
   it('a Turnstile expiry after the token was used does not undo the sent request', async () => {
+    let resolvePost!: () => void;
+    subscribe.mockImplementationOnce(() => new Promise<void>((r) => { resolvePost = r; }));
     await mount();
     await typeAndSubmit();
     await act(async () => { box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click(); });
-    await act(async () => { box.querySelector<HTMLButtonElement>('[data-turnstile-expire]')?.click(); });
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    // The POST is still in flight, so the widget is still mounted: the expiry really fires.
+    const expire = box.querySelector<HTMLButtonElement>('[data-turnstile-expire]');
+    expect(expire).not.toBeNull();
+    await act(async () => { expire!.click(); });
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(box.querySelector('[role=alert]')).toBeNull();
+    expect(box.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
+    expect(box.querySelector<HTMLFieldSetElement>('fieldset')!.disabled).toBe(true);
+    await act(async () => { resolvePost(); await new Promise((r) => setTimeout(r, 0)); });
     expect(subscribe).toHaveBeenCalledTimes(1);
     expect(box.textContent).toContain('Check your email');
   });
