@@ -168,7 +168,7 @@ Deno.test('AC-N3-02 one Resend request per row, Idempotency-Key nl:<id>, tag nl_
   await handle(post(), ENV, deps);
   assertEquals(m.fetches.map((f) => f.key), [`nl:${rid(0)}`, `nl:${rid(1)}`, `nl:${rid(2)}`]);
   for (const [i, f] of m.fetches.entries()) {
-    assertEquals(JSON.parse(f.body).tags, [{ name: 'nl_ref', value: `nl:${rid(i)}` }]);
+    assertEquals(JSON.parse(f.body).tags, [{ name: 'nl_ref', value: `nl_${rid(i)}` }]); // Resend tag rule: no ':' (owner rehearsal 422)
     assertEquals(JSON.parse(f.body).to, `r${i}@example.test`);
   }
   assertEquals(m.rows.map((r) => r.state), ['sent', 'sent', 'sent']);

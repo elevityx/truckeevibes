@@ -1,5 +1,5 @@
 /** Reads at most `cap` UTF-8 bytes from the body; null when over cap (cancels the stream at cap+1). */
-export async function readCappedBytes(req: Request, cap: number): Promise<Uint8Array<ArrayBuffer> | null> {
+export async function readCappedBytes(req: Request | Response, cap: number): Promise<Uint8Array<ArrayBuffer> | null> {
   const declared = Number(req.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > cap) {
     try { await req.body?.cancel(); } catch { /* best effort */ }
@@ -29,7 +29,7 @@ export async function readCappedBytes(req: Request, cap: number): Promise<Uint8A
   return out;
 }
 
-export async function readCappedText(req: Request, cap: number): Promise<string | null> {
+export async function readCappedText(req: Request | Response, cap: number): Promise<string | null> {
   const buf = await readCappedBytes(req, cap);
   if (buf === null) return null;
   try {
