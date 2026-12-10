@@ -12,8 +12,8 @@ values ('Tahoe Donner Downhill Ski Resort', private.normalize_title('Tahoe Donne
   '11603 Slalom Way, Truckee, CA 96161', 'Truckee', 'truckee', 39.35519, -120.25904, 'source', true)
 on conflict (normalized_name, town) do update set
   address = excluded.address, area = excluded.area, lat = excluded.lat, lng = excluded.lng,
-  geocoder = excluded.geocoder, verified = true
-where not existing.verified and not existing.outside_region and existing.lat is null and existing.lng is null
+  place_id = null, geocoder = excluded.geocoder, verified = true
+where not existing.verified and not existing.outside_region and existing.geocoder is distinct from 'admin'
   and (existing.address is null or existing.address ilike '11603 Slalom Way%');
 
 do $$

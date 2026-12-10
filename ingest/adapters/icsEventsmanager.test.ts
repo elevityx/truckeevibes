@@ -49,9 +49,11 @@ describe('icsEventsmanager', () => {
     const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Test//EN',
       ...row('past', '20261015T080000Z', '20261015T110000Z'),
       ...row('ongoing', '20261015T100000Z', '20261015T130000Z'),
+      'BEGIN:VEVENT', 'UID:today-no-end', 'SUMMARY:Open house', 'DTSTART:20261015T090000Z', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:yesterday-no-end', 'SUMMARY:Open house', 'DTSTART:20261015T060000Z', 'END:VEVENT',
       'BEGIN:VEVENT', 'UID:broken', 'SUMMARY:Missing time', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     const r = await adapter.fetch(ctx(fakePolite(() => ({ body })), { config: { icsUrl: ICS_URL, icsFormat: 'tribe_list' } }));
-    expect(r.items.map(i => i.externalKey)).toEqual(['ongoing#']);
+    expect(r.items.map(i => i.externalKey)).toEqual(['ongoing#', 'today-no-end#']);
     expect(r.errorCode).toBe('partial_calendar');
     expect(r.errorDetail).toBe('invalid_event');
     expect(r.coveredUntil).toBe(r.coveredFrom);

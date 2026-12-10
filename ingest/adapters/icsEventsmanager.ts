@@ -23,12 +23,16 @@ export const adapter: Adapter = {
     const r = await fetchIcsFeed(ctx, icsUrl, { conditional: true });
     if (!r.ok) return r.result;
     const { res, parsed, hash } = r;
-    const today = localDate(ctx.now, tzOf(ctx.source.config));
+    const tz = tzOf(ctx.source.config);
+    const today = localDate(ctx.now, tz);
     const scope: Partial<AdapterResult> = icsCoverage(today, parsed);
     if (ctx.source.config.icsFormat === 'tribe_list') {
       const host = new URL(icsUrl).hostname;
-      const active = parsed.items.filter(i => i.allDay ? !!i.endDate && i.endDate > today
-        : Date.parse(i.endsAt ?? i.startsAt ?? '') >= ctx.now.getTime());
+      const active = parsed.items.filter(item => {
+        if (item.allDay) return !!item.endDate && item.endDate > today;
+        if (item.endsAt) return Date.parse(item.endsAt) > ctx.now.getTime();
+        return !!item.startsAt && localDate(new Date(item.startsAt), tz) >= today;
+      });
       const items = active.map(i => tribeListItem(i, host));
       const seen = new Set<string>(), ambiguous = new Set<string>();
       for (const i of items) {
