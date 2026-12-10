@@ -101,6 +101,10 @@ function lastResetKey() {
 describe('AC-UB-01 fold copy and frequency', () => {
   beforeEach(() => mount());
 
+  it('focuses the fold h2 on open', async () => {
+    expect(document.activeElement).toBe(box.querySelector('h2'));
+  });
+
   it('shows §16.21 rule-3 copy, radiogroup Both default, no Our pick', () => {
     const text = box.textContent ?? '';
     expect(text).toContain('From the list to your inbox');
@@ -285,6 +289,46 @@ describe('AC-UB-02 Turnstile on open', () => {
       await Promise.resolve();
     });
     expect(subscribe).toHaveBeenCalledOnce();
+  });
+
+  it('two submits before token do not remount Turnstile; one POST when token arrives', async () => {
+    const mountsBefore = turnstileProps.mock.calls.length;
+    const startKey = lastResetKey();
+    await typeEmail('you@example.test');
+    await act(async () => {
+      submitBtn().click();
+    });
+    expect(lastResetKey()).toBe(startKey);
+    expect(turnstileProps.mock.calls.length).toBe(mountsBefore);
+    await act(async () => {
+      submitBtn().click();
+    });
+    expect(lastResetKey()).toBe(startKey);
+    expect(turnstileProps.mock.calls.length).toBe(mountsBefore);
+    await act(async () => {
+      box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(subscribe).toHaveBeenCalledOnce();
+  });
+
+  it('invalid email when the token arrives: inline error, no POST', async () => {
+    await typeEmail('you@example.test');
+    await act(async () => {
+      submitBtn().click();
+    });
+    await typeEmail('sam@');
+    await act(async () => {
+      box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(box.querySelector<HTMLInputElement>('#nl-email')?.getAttribute('aria-invalid')).toBe('true');
+    expect(box.textContent).toContain('That email address looks incomplete.');
   });
 
   it('expiry after POST does not undo success', async () => {

@@ -166,6 +166,19 @@ describe('AC-UB-06 Manage page', () => {
     expect(box.textContent).toContain('Choices saved');
   });
 
+  it('does not focus Delete on load; focuses Delete after Keep closes the box', async () => {
+    await renderManage();
+    const del = btn('Delete my email')!;
+    expect(document.activeElement).not.toBe(del);
+    await act(async () => {
+      del.click();
+    });
+    await act(async () => {
+      btn('Keep my email')!.click();
+    });
+    expect(document.activeElement).toBe(del);
+  });
+
   it('delete opens inline box; Keep closes without request; Yes sends delete once', async () => {
     const confirmFn = vi.fn();
     Object.defineProperty(window, 'confirm', { configurable: true, value: confirmFn });

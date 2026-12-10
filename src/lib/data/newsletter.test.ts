@@ -109,7 +109,7 @@ describe('nlSubscribe (§16.21 AC-UB-03)', () => {
   });
 
   it('returns { kind: sent } on 202 and other HTTP responses', async () => {
-    for (const status of [202, 403, 500]) {
+    for (const status of [202, 403, 413, 429, 500]) {
       vi.stubGlobal(
         'fetch',
         vi.fn().mockResolvedValue({ ok: status === 202, status, headers: { get: () => null } }),
