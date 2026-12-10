@@ -132,28 +132,39 @@ describe('AC-UB5-01 confirm without credential', () => {
   it('does not stay on Confirming when the credential disappears before confirm', async () => {
     const readCred = vi.spyOn(credModule, 'readCred');
     readCred.mockReturnValue('c=abc');
-    peek.mockResolvedValue({
-      ok: true,
-      kind: 'challenge',
-      masked: 'a•••@example.test',
-      intent: { weekly: true, monthly: true },
-    });
+    let releasePeek: (value: unknown) => void = () => {};
+    peek.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releasePeek = resolve;
+        }),
+    );
     confirm.mockResolvedValue({ ok: true, prefsToken: 'prefs-tok' });
-    box = document.createElement('div');
-    document.body.appendChild(box);
-    root = createRoot(box);
-    await act(async () => {
-      root!.render(createElement(ConfirmApp));
-    });
-    readCred.mockReturnValue(null);
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(box.textContent).toContain("This link doesn't work");
-    expect(box.textContent).not.toContain('Confirming your picks');
-    expect(confirm).not.toHaveBeenCalled();
-    readCred.mockRestore();
+    try {
+      box = document.createElement('div');
+      document.body.appendChild(box);
+      root = createRoot(box);
+      await act(async () => {
+        root!.render(createElement(ConfirmApp));
+        await Promise.resolve();
+      });
+      readCred.mockReturnValue(null);
+      await act(async () => {
+        releasePeek({
+          ok: true,
+          kind: 'challenge',
+          masked: 'a•••@example.test',
+          intent: { weekly: true, monthly: true },
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(box.textContent).toContain("This link doesn't work");
+      expect(box.textContent).not.toContain('Confirming your picks');
+      expect(confirm).not.toHaveBeenCalled();
+    } finally {
+      readCred.mockRestore();
+    }
   });
 });
 

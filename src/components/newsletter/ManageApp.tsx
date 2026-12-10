@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { clearCred, readCred, writeCred } from '@/lib/newsletter/cred';
+import { clearCred, readCred, writeCred, JUST_CONFIRMED_KEY } from '@/lib/newsletter/cred';
 import type { NlEmailPrefs } from '@/lib/data/newsletter';
 import {
   nlManageDelete,
@@ -20,8 +20,6 @@ import { REGION_TZ } from '@/lib/filters/predicates';
 import FrequencyChoice, { frequencyToPrefs, prefsToFrequency, type NlFrequency } from './FrequencyChoice';
 import { NewsletterShell, PrivacyFine } from './parts';
 import './newsletter.css';
-
-const JUST_CONFIRMED_KEY = 'nl:just-confirmed';
 
 type View =
   | { k: 'loading' }
@@ -64,23 +62,49 @@ function statusWord(status: string, pausedUntil: string | null): string {
   return status === 'active' ? 'Active' : status;
 }
 
+function clearJustConfirmedFlag(): void {
+  try {
+    sessionStorage.removeItem(JUST_CONFIRMED_KEY);
+  } catch {
+    /* sessionStorage unavailable */
+  }
+}
+
 export default function ManageApp() {
   const router = useRouter();
   const [view, setView] = useState<View>(initialView);
   const [welcomeLine, setWelcomeLine] = useState<string | null>(null);
+  const welcomeFromConfirmRef = useRef(false);
   const deleteOpenTriggerRef = useRef<HTMLButtonElement | null>(null);
   const deleteKeepRef = useRef<HTMLButtonElement | null>(null);
   const deleteHeadingRef = useRef<HTMLParagraphElement | null>(null);
   const prevDeleteOpenRef = useRef(false);
 
   useEffect(() => {
+    const cred = readCred();
+    if (cred?.startsWith('t=')) return;
+    clearJustConfirmedFlag();
+  }, []);
+
+  useEffect(() => {
     if (view.k !== 'loading') return;
     let live = true;
+    let hadJustConfirmed = false;
+    try {
+      hadJustConfirmed = sessionStorage.getItem(JUST_CONFIRMED_KEY) === '1';
+    } catch {
+      /* sessionStorage unavailable */
+    }
     const cred = readCred();
-    if (!cred?.startsWith('t=')) return;
+    if (!cred?.startsWith('t=')) {
+      clearJustConfirmedFlag();
+      return;
+    }
     void nlManagePeek(cred).then((p) => {
       if (!live) return;
+      clearJustConfirmedFlag();
       if (p.ok && p.kind === 'prefs') {
+        if (hadJustConfirmed) welcomeFromConfirmRef.current = true;
         setView({
           k: 'ready',
           masked: p.masked,
@@ -116,24 +140,13 @@ export default function ManageApp() {
   const welcomePrefs = view.k === 'ready' ? view.prefs : null;
 
   useEffect(() => {
-    if (view.k !== 'ready') return;
-    let showWelcome = false;
-    try {
-      showWelcome = sessionStorage.getItem(JUST_CONFIRMED_KEY) === '1';
-    } catch {
-      /* sessionStorage unavailable */
-    }
-    if (!showWelcome || !welcomePrefs) return;
+    if (view.k !== 'ready' || !welcomePrefs || !welcomeFromConfirmRef.current) return;
+    welcomeFromConfirmRef.current = false;
     let cancelled = false;
     const prefs = welcomePrefs;
     void nlNextSends().then((sends) => {
       if (cancelled) return;
       setWelcomeLine(`You're in. ${formatFirstSend(sends, prefs)}`);
-      try {
-        sessionStorage.removeItem(JUST_CONFIRMED_KEY);
-      } catch {
-        /* sessionStorage unavailable */
-      }
     });
     return () => {
       cancelled = true;

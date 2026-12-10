@@ -3,24 +3,21 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { writeCred, readCred } from '@/lib/newsletter/cred';
+import { writeCred, readCred, JUST_CONFIRMED_KEY } from '@/lib/newsletter/cred';
 import { nlManageConfirm, nlManagePeek, type NlEmailPrefs } from '@/lib/data/newsletter';
 import { NewsletterShell, PrivacyFine } from './parts';
 import './newsletter.css';
-
-const JUST_CONFIRMED_KEY = 'nl:just-confirmed';
 
 type View =
   | { k: 'loading' }
   | { k: 'confirming' }
   | { k: 'bad'; code: string; network: boolean }
-  | { k: 'ready'; masked: string; intent: NlEmailPrefs; busy: boolean; networkErr: boolean }
-  | { k: 'gone' };
+  | { k: 'ready'; masked: string; intent: NlEmailPrefs; busy: boolean; networkErr: boolean };
 
 function initialView(): View {
   if (typeof window === 'undefined') return { k: 'loading' };
   const cred = readCred();
-  if (!cred?.startsWith('c=')) return { k: 'gone' };
+  if (!cred?.startsWith('c=')) return { k: 'bad', code: 'forbidden', network: false };
   return { k: 'loading' };
 }
 
@@ -32,7 +29,10 @@ export default function ConfirmApp() {
   const runConfirm = useCallback(
     async (masked: string, intent: NlEmailPrefs, manual: boolean) => {
       const cred = readCred();
-      if (!cred) return;
+      if (!cred) {
+        setView({ k: 'bad', code: 'forbidden', network: false });
+        return;
+      }
       if (manual) {
         setView((v) => (v.k === 'ready' ? { ...v, busy: true, networkErr: false } : v));
       }
@@ -73,6 +73,11 @@ export default function ConfirmApp() {
       }
       if (confirmStartedRef.current) return;
       confirmStartedRef.current = true;
+      const credNow = readCred();
+      if (!credNow) {
+        setView({ k: 'bad', code: 'forbidden', network: false });
+        return;
+      }
       setView({ k: 'confirming' });
       void runConfirm(p.masked, p.intent, false);
     });
@@ -100,17 +105,6 @@ export default function ConfirmApp() {
             ? "Can't reach the server. Check your connection and try again."
             : 'It may be expired or already used. Check your inbox for a newer email from us.'}
         </p>
-        <Link className="btn primary" href="/">
-          Back to events
-        </Link>
-      </NewsletterShell>
-    );
-  }
-
-  if (view.k === 'gone') {
-    return (
-      <NewsletterShell>
-        <h1>This link doesn&apos;t work</h1>
         <Link className="btn primary" href="/">
           Back to events
         </Link>
