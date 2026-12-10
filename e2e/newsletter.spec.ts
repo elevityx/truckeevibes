@@ -226,6 +226,9 @@ test('AC-UB2-07 fold open hides Filters on phone', async ({ page }) => {
   await openSubscribeFold(page);
   await expect(fab).not.toBeVisible();
   await page.locator('[data-nl-fold-slot] .nl-fold-close').click();
+  // Close returns focus to the trigger near the top, where the finder is in view and the FAB is not shown by design;
+  // scroll back to the same state as before opening.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(fab).toBeVisible();
 });
 
