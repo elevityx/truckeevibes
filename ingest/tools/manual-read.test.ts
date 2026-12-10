@@ -215,6 +215,19 @@ const BAR_SOURCE = {
   config: { family: 'manual_gcal', url: 'https://calendar.google.com/calendar/ical/x/basic.ics', allowed_hosts: ['calendar.google.com'], allowed_methods: ['feed'], page_cap: 2 },
 };
 
+it.each([true, false])('submits complete fixed feed coverage only to a capable grant (%s)', async (supported) => {
+  const { fixture, source } = await import('../testing/fakes');
+  const src = source({ family: 'ics', last_calendar_sweep_failed: supported ? false : undefined,
+    allowed_hosts: ['feed.example.test'], allowed_methods: ['feed'], config: { mapper: 'manual_gcal',
+      feedUrl: 'https://feed.example.test/events.ics', link: 'https://feed.example.test/events' } });
+  const { deps, rec } = fakeDeps({ grant: async () => ({ grant: 'g-test', source: src }),
+    curlHttp: () => async () => ({ status: 200, exit: 0, complete: true, truncated: false, body: fixture('ics/empty.ics') }) });
+  const code = await mainOf(manualRead)(['bar-of-america'], deps);
+  expect(code).toBe(supported ? 0 : 3);
+  expect(rec.submit[0][4]).toMatchObject(supported ? { inventory_complete: true, inventory_series_complete: true }
+    : { error_code: 'calendar_schema_pending' });
+});
+
 const ROUND_CFG = {
   mapper: 'manual_mindbody',
   readMode: 'honest',

@@ -22,6 +22,15 @@ function run(fixtureName: string, config = cfg()) {
   return parseSquarespaceList(html, config, new Date(NOW));
 }
 
+it('only a complete upcoming inventory certifies far-ahead Squarespace dates', () => {
+  const html = '<div class="eventlist eventlist--upcoming"></div>';
+  const read = (body: string) => parseSquarespaceList(body, cfg(), new Date(NOW));
+  expect(read(html)).toMatchObject({ inventoryComplete: true, coveredFrom: '2027-01-04', coveredUntil: '2028-01-06' });
+  for (const markup of [html + '<a rel="next" href="?page=2">Next</a>', fixture('squarespace/eventlist-past-only.html')]) {
+    expect(read(markup)).toMatchObject({ errorCode: 'partial_calendar', coveredFrom: '2027-01-04', coveredUntil: '2027-01-04' });
+  }
+});
+
 describe('identity', () => {
   it('is html_squarespace.1', () => {
     expect(adapter.family).toBe('html_squarespace');

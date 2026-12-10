@@ -145,5 +145,93 @@ select lives_ok($$
  join public.source_runs r on r.source_id=s.id where s.slug='calendar-proof' and r.calendar_coverage is null limit 1
 $$,'legacy held approval applies its original read horizon');
 select is((select missing_runs from pg_temp.event('far')),0::smallint,'legacy held approval also protects distant announcement');
+-- A complete fixed inventory can reconcile explicitly announced distant events
+-- in the same response. Markers never authorize deeper calendar page traversal.
+update public.sources set slug='previous-calendar-proof' where slug='calendar-proof';
+insert into public.sources(slug,name,homepage_url,allowed_hosts,family,class,trust,enabled,cadence,
+  ingest_disposition,allowed_methods,terms_url,terms_hash,terms_reviewed_by,terms_reviewed_at,terms_recheck_at,config)
+select 'calendar-proof',name,homepage_url,allowed_hosts,'ics_civicplus',class,trust,enabled,cadence,
+  ingest_disposition,allowed_methods,terms_url,terms_hash,terms_reviewed_by,terms_reviewed_at,terms_recheck_at,config
+from public.sources where slug='previous-calendar-proof';
+create function pg_temp.inventory() returns jsonb language sql as $$
+  select pg_temp.scope(0,367) || '{"inventory_complete":true}'
+$$;
+select throws_ok($$select pg_temp.batch('[]',pg_temp.scope(0,367))$$,'22023','invalid_input','long scope requires an explicit full inventory');
+select throws_ok($$select pg_temp.batch('[]',pg_temp.inventory()||'{"calendar_sweep":"quarter"}')$$,
+ '22023','invalid_input','an inventory cannot authorize a long discovery sweep');
+select throws_ok($$select pg_temp.batch('[]',pg_temp.inventory()||'{"error_code":"partial_calendar"}')$$,
+ '22023','invalid_input','an incomplete category collection cannot certify inventory');
+select throws_ok($$select pg_temp.batch('[]',pg_temp.inventory()||pg_temp.scope(0,368))$$,
+ '22023','invalid_input','end beyond one year of announcements rejected');
+select throws_ok($$select pg_temp.batch('[]',pg_temp.scope(0,7)||'{"inventory_series_complete":true}')$$,
+ '22023','invalid_input','series marker requires complete inventory');
+update public.sources set family='html_finalsite' where slug='calendar-proof';
+select throws_ok($$select pg_temp.batch('[]',pg_temp.inventory())$$,
+ '22023','invalid_input','paged calendar cannot assert full fixed inventory');
+update public.sources set family='ics_civicplus' where slug='calendar-proof';
+
+create function pg_temp.known() returns jsonb language sql as $$
+ select jsonb_build_array(pg_temp.item('ongoing',4))
+$$;
+select is(pg_temp.batch(pg_temp.known() || jsonb_build_array(pg_temp.item('festival',366),
+  pg_temp.item('series-show',246)||'{"seriesUid":"concerts"}'),pg_temp.inventory())->>'new','3',
+  'whole CivicPlus feed accepts announcements and explicit series dates');
+select is(pg_temp.batch(pg_temp.known(),pg_temp.scope(0,0)||'{"error_code":"partial_calendar"}')->>'status','partial',
+  'incomplete subset accepts positive evidence');
+select is((select missing_runs from pg_temp.event('festival')),0::smallint,'category failure protects distant festival');
+select is(pg_temp.batch(pg_temp.known()||'[{}]',pg_temp.inventory())->>'status','partial','invalid item voids inventory authority');
+select is((select missing_runs from pg_temp.event('festival')),0::smallint,'invalid row also protects other distant dates');
+select pg_temp.batch(pg_temp.known(),pg_temp.inventory()) from generate_series(1,3);
+select is((select source_status from pg_temp.event('festival')),'gone','three complete inventory reads retire missing day-366 announcement');
+select is((select missing_runs from pg_temp.event('series-show')),0::smallint,'mixed rule feed never ages unexpanded series dates');
+select pg_temp.batch(pg_temp.known(),pg_temp.inventory()||'{"inventory_series_complete":true}') from generate_series(1,3);
+select is((select source_status from pg_temp.event('series-show')),'gone','a complete explicit inventory retires a distant removed series date');
+
+-- Held replay must use the same series cutoff as its anomaly comparison.
+select pg_temp.batch(pg_temp.known() || (select jsonb_agg(pg_temp.item('whole-' || i,240+i)) from generate_series(1,4)i)
+ || jsonb_build_array(pg_temp.item('series-show',246)||'{"seriesUid":"concerts"}'),pg_temp.inventory());
+insert into results values ('mixed-inventory-hold',pg_temp.batch(pg_temp.known(),pg_temp.inventory()));
+select is((select r->>'status' from results where label='mixed-inventory-hold'),'anomaly','sharp drop in complete inventory is held');
+select ok((select (h.summary->>'gone_candidates')::int=4 from public.held_runs h
+  where run_id=(select (r->>'run_id')::uuid from results where label='mixed-inventory-hold')),'held counts exclude unexpanded series');
+select private.apply_items(s,h.run_id,'mixed-inventory',h.items) from public.sources s join public.held_runs h on h.source_id=s.id
+ where h.run_id=(select (r->>'run_id')::uuid from results where label='mixed-inventory-hold');
+select is((select missing_runs from pg_temp.event('whole-1')),1::smallint,'held inventory replays distant missing one-offs');
+select is((select missing_runs from pg_temp.event('series-show')),0::smallint,'held inventory preserves its shorter series boundary');
+-- 304 responses cannot supply the next strike for a withdrawn listing.
+update public.sources set slug='previous-inventory-proof' where slug='calendar-proof';
+insert into public.sources(slug,name,homepage_url,allowed_hosts,family,class,trust,enabled,cadence,
+  ingest_disposition,allowed_methods,terms_url,terms_hash,terms_reviewed_by,terms_reviewed_at,terms_recheck_at,config,
+  etag,last_modified)
+select 'calendar-proof',name,homepage_url,allowed_hosts,'ics_eventsmanager',class,trust,enabled,cadence,
+  ingest_disposition,allowed_methods,terms_url,terms_hash,terms_reviewed_by,terms_reviewed_at,terms_recheck_at,config,'old','old'
+from public.sources where slug='previous-inventory-proof';
+create function pg_temp.validators() returns jsonb language sql as $$
+  select (g#>'{source,etag}') || (g#>'{source,last_modified}') from pg_temp.grant_source() g
+$$;
+create function pg_temp.conditional_batch(items jsonb) returns jsonb language sql as $$
+  select pg_temp.batch(items,pg_temp.inventory()||'{"etag":"abc","last_modified":"Mon, 02 Nov 2026 17:00:00 GMT"}')
+$$;
+select is(pg_temp.validators(),'[null,null]'::jsonb,'first inventory bypasses validators saved by legacy reader');
+select pg_temp.conditional_batch(pg_temp.known() || jsonb_build_array(pg_temp.item('conditional-festival',243)));
+select is(pg_temp.validators(),'["abc","Mon, 02 Nov 2026 17:00:00 GMT"]'::jsonb,'stable complete feed uses its validators');
+select pg_temp.conditional_batch(pg_temp.known());
+select is(pg_temp.validators(),'[null,null]'::jsonb,'first pending withdrawal requires a fresh response body');
+select pg_temp.conditional_batch(pg_temp.known());
+select is(pg_temp.validators(),'[null,null]'::jsonb,'next poll can confirm the second pending withdrawal');
+select is(pg_temp.conditional_batch(pg_temp.known())->>'gone','1','unchanged feed body confirms the third withdrawal');
+select is(pg_temp.validators(),'["abc","Mon, 02 Nov 2026 17:00:00 GMT"]'::jsonb,'validators resume after withdrawal completes');
+update public.sources set last_inventory_at=now()-interval '8 days' where slug='calendar-proof';
+select is(pg_temp.validators(),'[null,null]'::jsonb,'periodic full response refreshes events entering the rolling horizon');
+
+-- Pick a real timezone where midnight occurred within the last 90 minutes, so
+-- a valid (<2 hour old) run can start on yesterday's date regardless of test time.
+update public.sources set config=jsonb_build_object('tz',(select name from pg_timezone_names
+  where (now() at time zone name)::time < time '01:30' order by name limit 1)) where slug='calendar-proof';
+select lives_ok($$
+  select pg_temp.batch(pg_temp.known(),jsonb_build_object('started_at',now()-interval '100 minutes',
+    'inventory_complete',true,'covered_from', (now() at time zone (config->>'tz'))::date,
+    'covered_until',(now() at time zone (config->>'tz'))::date + 367)) from public.sources where slug='calendar-proof'
+$$,'whole inventory read after local midnight can certify the entire last announced day');
 select * from finish();
 rollback;

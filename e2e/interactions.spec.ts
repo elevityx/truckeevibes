@@ -18,16 +18,19 @@ async function openFilters(page: Page) {
 }
 const isPhone = (name: string) => name.startsWith('phone');
 
-test('AC-R1c-04 the date input is bounded to today..today+120 and sets when=date:', async ({ page }) => {
+test('AC-R1c-04 the date input covers 366 days and lets visitors select a date eight months ahead', async ({ page }) => {
   await open(page);
   await openWhen(page);
   const input = page.locator('input[type="date"]');
   await expect(input).toHaveAttribute('min', '2026-10-15');
-  await expect(input).toHaveAttribute('max', '2027-02-12');
+  await expect(input).toHaveAttribute('max', '2027-10-16');
   await input.fill('2026-10-17');
   await expect(page).toHaveURL(/[?&]when=date:2026-10-17(&|$)/);
   await expect(page.locator('label.datepick')).toContainText('Sat Oct 17');
   await expect(page.locator('label.datepick')).toHaveClass(/on/);
+  await input.fill('2027-06-15');
+  await expect(page).toHaveURL(/[?&]when=date:2027-06-15(&|$)/);
+  await expect(page.locator('label.datepick')).toContainText('Tue Jun 15');
 });
 
 test.describe('AC-R1c-11 the event sheet', () => {

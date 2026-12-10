@@ -229,6 +229,21 @@ describe('request signing and run metadata', () => {
     expect(await h.run()).toBe(0);
     expect(h.submits()[0].body).toMatchObject({ items: [], run: { status: 'skipped', error_code: 'calendar_schema_pending' } });
   });
+  it('sends long inventory authority only while every collected item remains readable', async () => {
+    const inventory = { inventoryComplete: true, inventorySeriesComplete: true, coveredFrom: '2026-10-15', coveredUntil: '2027-10-17' };
+    for (const valid of [true, false]) {
+      const row = { ...ev(2), title: valid ? 'Sample Event' : '' };
+      const h = harness({ grants: [grant('a')], adapters: { a: fake('a', async () => okResult(0, { ...inventory, items: [ev(1), row] })) } });
+      await h.run();
+      const run = h.submits()[0].body.run;
+      if (valid) expect(run).toMatchObject({ inventory_complete: true, inventory_series_complete: true, covered_until: inventory.coveredUntil });
+      else {
+        expect(run).toMatchObject({ error_code: 'partial_calendar', covered_until: inventory.coveredFrom });
+        expect(run.inventory_complete).toBeUndefined();
+        expect(run.inventory_series_complete).toBeUndefined();
+      }
+    }
+  });
   it('carries a partial category feed scope even when no date sweep was requested', async () => {
     const h = harness({ grants: [grant('a')], adapters: { a: fake('a', async () => okResult(1, {
       errorCode: 'partial_calendar', errorDetail: 'category_http', httpStatus: 403,

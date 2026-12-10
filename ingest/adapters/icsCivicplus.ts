@@ -2,7 +2,7 @@
 import type { Adapter, AdapterCtx, AdapterResult, SourceEvent } from '../types';
 import { pageResult, pageFailure, type PageFailure } from './calendarWindow';
 import { dedupe, sha256Hex, localDate, tzOf } from './common';
-import { fetchIcsFeed } from './feeds';
+import { fetchIcsFeed, icsCoverage } from './feeds';
 
 export const adapter: Adapter = {
   family: 'ics_civicplus',
@@ -10,7 +10,9 @@ export const adapter: Adapter = {
   async fetch(ctx: AdapterCtx): Promise<AdapterResult> {
     const { base, catIds } = ctx.source.config as { base?: unknown; catIds?: unknown };
     if (typeof base !== 'string' || !base) throw new Error('config_base_required');
-    if (!Array.isArray(catIds) || catIds.some((n) => !Number.isInteger(n))) throw new Error('config_catIds_required');
+    if (!Array.isArray(catIds) || catIds.length === 0 || catIds.some((n) => !Number.isInteger(n))) throw new Error('config_catIds_required');
+    const from = localDate(ctx.now, tzOf(ctx.source.config));
+    const parsed = { truncated: 0, hasRule: false, dropped: {} };
     const items: SourceEvent[] = [];
     const hashes: string[] = [];
     let failure: PageFailure | undefined;
@@ -24,6 +26,9 @@ export const adapter: Adapter = {
           break;
         }
         items.push(...r.parsed.items);
+        parsed.hasRule ||= r.parsed.hasRule;
+        parsed.truncated += r.parsed.truncated;
+        Object.assign(parsed.dropped, r.parsed.dropped);
         hashes.push(r.hash);
       } catch (e) {
         failure = pageFailure(e);
@@ -33,9 +38,8 @@ export const adapter: Adapter = {
     }
     if (failure) {
       // One category cannot establish that an event in another category disappeared.
-      const from = localDate(ctx.now, tzOf(ctx.source.config));
       return { items: dedupe(items), ...pageResult(failure, hashes.length > 0), coveredFrom: from, coveredUntil: from };
     }
-    return { items: dedupe(items), status: 'ok', httpStatus: 200, contentHash: sha256Hex(hashes.join('\n')) };
+    return { items: dedupe(items), status: 'ok', httpStatus: 200, ...icsCoverage(from, parsed), contentHash: sha256Hex(hashes.join('\n')) };
   },
 };

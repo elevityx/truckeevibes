@@ -2,10 +2,11 @@
 // manual_only, so the cron grant path never returns it. A curl-backed `ctx.fetch` lets the existing Adapter interface run unchanged
 // (Tribe), and three small mappers cover the other shapes. Facts only: title, time, venue, link. None of these families is in
 // `ingest/adapters/index.ts` (the scheduled registry); this registry is the only way to read them.
-import { calendarWindow, coverage, pageFailure, pageResult, type PageFailure } from '../adapters/calendarWindow';
+import { calendarWindow, coverage, inventoryCoverage, pageFailure, pageResult, type PageFailure } from '../adapters/calendarWindow';
 import { adapter as tribe } from '../adapters/tribe';
 import { ANNOUNCEMENT_DAYS, addDays, decodeUtf8, localDate, makeEvent, sha256Hex, tzOf, dedupe } from '../adapters/common';
 import { validClock, validDate } from '../core/facts';
+import { icsCoverage } from '../adapters/feeds';
 import { parseIcs } from '../adapters/ics';
 import { FetchError, type FetchKind, type FetchOut, type PoliteFetch } from '../core/politeFetch';
 import { isValidZone, toUtcFromLocal, validateSourceEvent } from '../core/normalize';
@@ -107,7 +108,7 @@ export function titleTime(title: string): { hhmm: string; rest: string } | null 
  * The link is always `config.link` (never a VEVENT URL or calendar.google.com).
  */
 export function mapGcal(text: string, cfg: Record<string, unknown>, now: Date) {
-  if (!/BEGIN:VCALENDAR/.test(text.slice(0, 2000))) throw new ManualLayout();
+  if (!/^BEGIN:VCALENDAR(?:\r?\n)/i.test(text.trim()) || !/(?:\r?\n)END:VCALENDAR$/i.test(text.trim())) throw new ManualLayout();
   const tz = tzOf(cfg);
   const link = httpsUrl(cfg.link);
   if (!link) throw new Error('config_link');
@@ -130,9 +131,11 @@ export function mapGcal(text: string, cfg: Record<string, unknown>, now: Date) {
     const startsAt = toUtcFromLocal(e.startDate, t.hhmm, tz);
     if (startsAt === 'dst_gap') { drop('dst_gap'); continue; }
     if (Date.parse(startsAt) < now.getTime()) { drop('past'); continue; }
-    items.push(makeEvent({ externalKey: e.externalKey, title: t.rest, startsAt, allDay: false, tz, url: link, venueName: vName, family: 'ics', hints, cancelled: e.cancelled }));
+    items.push(makeEvent({ externalKey: e.externalKey, title: t.rest, startsAt, allDay: false, tz, url: link, venueName: vName, family: 'ics', hints, cancelled: e.cancelled, seriesUid: e.seriesUid }));
   }
-  return finish(items, dropped, text);
+  const today = localDate(now, tz);
+  const coverage = dropped.dst_gap ? inventoryCoverage(today, 'dst_gap') : icsCoverage(today, r);
+  return { ...finish(items, dropped, text), ...coverage };
 }
 
 /** DR-M4 manual_elfsight: the Event Calendar widget's boot JSON; one-off dated events only. */
@@ -216,23 +219,25 @@ export function mapSquarespace(text: string, cfg: Record<string, unknown>, now: 
   const page = httpsUrl(cfg.link);
   if (!page) throw new Error('config_link');
   const host = new URL(page).hostname;
-  let up: unknown;
-  try { up = (JSON.parse(text) as { upcoming?: unknown }).upcoming; } catch { throw new ManualLayout(); }
+  let data: { upcoming?: unknown; pagination?: { nextPage?: unknown; nextPageUrl?: unknown }; nextPage?: unknown };
+  try { data = JSON.parse(text); } catch { throw new ManualLayout(); }
+  const up = data?.upcoming;
   if (!Array.isArray(up)) throw new ManualLayout();
   const tz = tzOf(cfg);
   const dropped: Record<string, number> = {};
   const drop = (c: string) => { dropped[c] = (dropped[c] ?? 0) + 1; };
   const items: SourceEvent[] = [];
-  const end = now.getTime() + ANNOUNCEMENT_DAYS * 86_400_000;
+  const today = localDate(now, tz);
+  const last = addDays(today, ANNOUNCEMENT_DAYS);
   for (const raw of up) {
     const e = (raw && typeof raw === 'object' ? raw : {}) as { id?: unknown; title?: unknown; startDate?: unknown; endDate?: unknown; fullUrl?: unknown; location?: { addressTitle?: unknown; addressLine1?: unknown; addressLine2?: unknown; mapLat?: unknown; mapLng?: unknown } };
     const id = str(e.id), title = str(e.title).trim();
     const sMs = num(e.startDate);
-    if (!/^[0-9a-f]{12,32}$/.test(id) || !title || sMs === undefined) { drop('invalid'); continue; }
+    if (!/^[0-9a-f]{12,32}$/.test(id) || !title || sMs === undefined || !Number.isFinite(new Date(sMs).getTime())) { drop('invalid'); continue; }
     const eMs = e.endDate === undefined || e.endDate === null ? undefined : num(e.endDate);
-    if (e.endDate !== undefined && e.endDate !== null && (eMs === undefined || eMs <= sMs)) { drop('implausible_time'); continue; }
+    if (e.endDate !== undefined && e.endDate !== null && (eMs === undefined || !Number.isFinite(new Date(eMs).getTime()) || eMs <= sMs)) { drop('implausible_time'); continue; }
     if (sMs < now.getTime()) { drop('past'); continue; }
-    if (sMs > end) { drop('out_of_window'); continue; }
+    if (localDate(new Date(sMs), tz) > last) { drop('out_of_window'); continue; }
     const fu = str(e.fullUrl);
     if (!/^\/(?!\/)/.test(fu)) { drop('off_site_link'); continue; }
     const full = httpsUrl(`https://${host}${fu}`, host);
@@ -246,7 +251,9 @@ export function mapSquarespace(text: string, cfg: Record<string, unknown>, now: 
       venueName: str(loc.addressTitle).trim() || venueOf(cfg.venue).name || undefined, address: [str(loc.addressLine1), str(loc.addressLine2)].map((x) => x.trim()).filter(Boolean).join(', ') || undefined,
       lat: geo ? lat : undefined, lng: geo ? lng : undefined, family: 'squarespace', hints: hintsOf(cfg) }));
   }
-  return finish(items, dropped, text);
+  const more = data.nextPage || data.pagination?.nextPage || data.pagination?.nextPageUrl;
+  const incomplete = more ? 'list_paginated' : dropped.invalid || dropped.implausible_time || dropped.off_site_link ? 'invalid_event' : undefined;
+  return { ...finish(items, dropped, text), ...inventoryCoverage(today, incomplete) };
 }
 
 type Mapper = (text: string, cfg: Record<string, unknown>, now: Date) => AdapterResult & { dropped: Record<string, number> };

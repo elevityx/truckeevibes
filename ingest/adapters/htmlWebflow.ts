@@ -1,6 +1,8 @@
 // Webflow collection list reader with data-rc fields (B3b).
+import { load } from 'cheerio';
+import { inventoryCoverage } from './calendarWindow';
 import type { Adapter, AdapterCtx, AdapterResult, SourceEvent } from '../types';
-import { ANNOUNCEMENT_DAYS, decodeUtf8, makeEvent, tzOf } from './common';
+import { ANNOUNCEMENT_DAYS, localDate, decodeUtf8, makeEvent, tzOf } from './common';
 import { dropContact, hasContact, validDate } from '../core/facts';
 import { cleanTitle, plainText, toUtcFromLocal } from '../core/normalize';
 import { ownHostUrl } from '../core/facts';
@@ -24,10 +26,6 @@ function addDays(ymd: string, days: number): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd)!;
   const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + days));
   return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
-}
-
-function todayInTz(tz: string, now: Date): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
 function daysBetween(a: string, b: string): number {
@@ -77,7 +75,7 @@ export function parseWebflowList(html: string, cfg: WebflowConfig, now: Date): A
   const host = new URL(listUrl).hostname.toLowerCase();
   const hosts = [host];
   const tz = tzOf(cfg as unknown as Record<string, unknown>);
-  const today = todayInTz(tz, now);
+  const today = localDate(now, tz);
   const attr = cfg.attr || 'data-rc';
   const filteredBy: Record<string, number> = {};
   const drop = (code: string) => { filteredBy[code] = (filteredBy[code] ?? 0) + 1 };
@@ -161,7 +159,13 @@ export function parseWebflowList(html: string, cfg: WebflowConfig, now: Date): A
   const { items, dropped } = dropContact(preItems);
   if (dropped) filteredBy.contact_in_fact = (filteredBy.contact_in_fact ?? 0) + dropped;
 
-  return { items, status: 'ok', filteredBy, httpStatus: 200 };
+  const $ = load(html);
+  const next = $('a.w-pagination-next[href], [rel~="next"][href]').length > 0;
+  const nodes = $('.w-dyn-items > .w-dyn-item').length;
+  const unknownLayout = nodes > totalCards || (!totalCards && !$('.w-dyn-empty').length);
+  const incomplete = next ? 'list_paginated' : unknownLayout ? 'layout_changed'
+    : malformedN || filteredBy.contact_in_fact ? 'invalid_event' : undefined;
+  return { items, status: 'ok', filteredBy, httpStatus: 200, ...inventoryCoverage(today, incomplete) };
 }
 
 export const adapter: Adapter = {

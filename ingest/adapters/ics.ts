@@ -2,10 +2,10 @@
 import ICAL from 'ical.js';
 import { isoZ, isValidZone, toUtcFromLocal } from '../core/normalize';
 import type { SourceEvent } from '../types';
-import { ANNOUNCEMENT_DAYS, addDays, DEFAULT_TZ, makeEvent } from './common';
+import { ANNOUNCEMENT_DAYS, addDays, localDate, DEFAULT_TZ, makeEvent } from './common';
 
 export interface IcsOptions { now: Date; family?: string; tz?: string; eventUrl?: string; allowedHosts?: string[] }
-export interface IcsResult { items: SourceEvent[]; dropped: Record<string, number>; truncated: number }
+export interface IcsResult { items: SourceEvent[]; dropped: Record<string, number>; truncated: number; hasRule: boolean }
 
 const DAY = 86_400_000;
 const MAX_PER_UID = 60;
@@ -64,7 +64,10 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
   const defaultTz = opts.tz ?? DEFAULT_TZ;
   const winStart = opts.now.getTime() - DAY;
   const winEnd = opts.now.getTime() + 120 * DAY;
-  const announcementEnd = opts.now.getTime() + ANNOUNCEMENT_DAYS * DAY;
+  const lastDay = addDays(localDate(opts.now, defaultTz), ANNOUNCEMENT_DAYS);
+  // Fast outer bound for recurrence iteration. Final acceptance uses the entire publisher-local date.
+  const announcementEnd = opts.now.getTime() + (ANNOUNCEMENT_DAYS + 2) * DAY;
+  let hasRule = false;
   const dropped: Record<string, number> = {};
   const drop = (r: string) => { dropped[r] = (dropped[r] ?? 0) + 1; };
   let truncated = 0;
@@ -74,7 +77,8 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
   const groups = new Map<string, { masters: Frame[]; overrides: Frame[] }>();
   for (const vevent of root.getAllSubcomponents('vevent')) {
     const uid = txt(vevent.getFirstPropertyValue('uid'));
-    if (!uid || !vevent.hasProperty('dtstart')) continue;
+    if (!uid || !vevent.hasProperty('dtstart')) { drop('invalid_event'); continue; }
+    if (vevent.hasProperty('rrule')) hasRule = true;
     const g = groups.get(uid) ?? { masters: [], overrides: [] };
     (vevent.hasProperty('recurrence-id') ? g.overrides : g.masters).push({ vevent, ev: new ICAL.Event(vevent) });
     groups.set(uid, g);
@@ -124,13 +128,13 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
       const midnight = toUtcFromLocal(sd, '00:00', defaultTz);
       if (midnight === 'dst_gap') { drop('dst_gap'); return 'dropped'; }
       const ms = Date.parse(midnight);
-      if (ms < winStart || ms > announcementEnd) return 'out';
+      if (ms < winStart || sd > lastDay) return 'out';
       items.push(makeEvent({ ...common, startsAt: midnight, allDay: true, startDate: sd, endDate: ed > sd ? ed : addDays(sd, 1), tz: defaultTz }, x.description));
       return 'in';
     }
     const s = instantOf(start, startZone, defaultTz);
     if ('drop' in s) { drop(s.drop); return 'dropped'; }
-    if (s.ms < winStart || s.ms > announcementEnd) return 'out';
+    if (s.ms < winStart || localDate(new Date(s.ms), defaultTz) > lastDay) return 'out';
     let endsAt: string | undefined;
     if (end && !end.isDate) {
       const e = instantOf(end, endZone, defaultTz);
@@ -155,6 +159,7 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
       const t = o.vevent.getFirstPropertyValue('recurrence-id');
       const slot = t instanceof ICAL.Time && occurrence(t, tzidOf(o, 'recurrence-id'));
       if (slot) overrides.set(slot.rid, o);
+      else drop('invalid_recurrence');
     }
     const emitted = new Set<string>();
 
@@ -173,13 +178,15 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
         for (const t of p.getValues()) {
           const slot = t instanceof ICAL.Time && occurrence(t, txt(p.getParameter('tzid')) ?? startTzid);
           if (slot) excluded.add(slot.rid);
+          else drop('invalid_recurrence');
         }
       }
 
       type Slot = { rid: string; ms: number; explicit: boolean; time: ICAL.Time; end: ICAL.Time | null; zone: string | undefined };
       const slots = new Map<string, Slot>();
       function remember(t: ICAL.Time, zone: string | undefined, explicit: boolean, slot = occurrence(t, zone), periodEnd: ICAL.Time | null = null) {
-        if (!slot || excluded.has(slot.rid) || slot.ms < winStart || slot.ms > announcementEnd) return;
+        if (!slot) { drop('invalid_recurrence'); return; }
+        if (excluded.has(slot.rid) || slot.ms < winStart || slot.ms > announcementEnd) return;
         let end = periodEnd;
         if (!end && dur) { end = t.clone(); end.addDuration(dur); }
         slots.set(slot.rid, { ...slot, explicit: explicit || overrides.has(slot.rid), time: t, end, zone });
@@ -205,6 +212,7 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
             continue;
           }
           if (slot.ms > winEnd) break;
+          if (n === ITER_CAP - 1) truncated++;
           remember(t, startTzid, false, slot);
         }
       }
@@ -238,5 +246,5 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
       emit(o, uid, rid, o.ev.startDate, o.vevent.hasProperty('dtend') || o.vevent.hasProperty('duration') ? o.ev.endDate : null, g.masters.length > 0);
     }
   }
-  return { items, dropped, truncated };
+  return { items, dropped, truncated, hasRule };
 }

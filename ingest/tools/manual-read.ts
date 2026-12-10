@@ -152,6 +152,8 @@ export async function main(argv: string[], deps: ManualReadDeps = REAL): Promise
   if (invalid) res = { ...res, ...unreadableRows(res, localDate(readDate, tzOf(source.config))) };
   const batch = await submit(grant, startedAt, 'ok', items, {
     ...sweep,
+    ...(res.inventoryComplete ? { inventory_complete: true } : {}),
+    ...(res.inventorySeriesComplete ? { inventory_series_complete: true } : {}),
     ...(res.httpStatus ? { http_status: res.httpStatus } : {}),
     ...(res.errorCode ? { error_code: res.errorCode, error_detail: res.errorDetail } : {}),
     ...(res.coveredFrom !== undefined ? { covered_from: res.coveredFrom, covered_until: res.coveredUntil } : {}),

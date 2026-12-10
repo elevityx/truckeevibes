@@ -21,6 +21,12 @@ describe('recurrence', () => {
     expect(items[0].timeKnown).toBe(true);
     expect(items[0].allDay).toBe(false);
   });
+  it('retains the final evening of day 366 in Pacific and excludes the next local day', () => {
+    const event = (id: string, stamp: string) => ['BEGIN:VEVENT', 'UID:' + id, 'SUMMARY:Championship', 'DTSTART:' + stamp, 'END:VEVENT'];
+    const calendar = ['BEGIN:VCALENDAR', 'VERSION:2.0', ...event('evening', '20271017T065959Z'),
+      ...event('tomorrow', '20271017T070000Z'), 'END:VCALENDAR'].join('\r\n');
+    expect(parseIcs(calendar, { now: NOW }).items.map(i => i.externalKey)).toEqual(['evening#']);
+  });
   it('exdate: the excluded instance is absent', () => {
     const keys = run('exdate').items.map((i) => i.externalKey);
     expect(keys).toEqual(['exdate@example.test#20261016T180000Z', 'exdate@example.test#20261030T180000Z', 'exdate@example.test#20261106T180000Z']);
@@ -133,10 +139,10 @@ describe('time zones, all-day, DST', () => {
   it('a TZID with no VTIMEZONE resolves by IANA name', () => {
     expect(run('tzid_iana_only').items[0].startsAt).toBe('2026-10-18T02:00:00Z');
   });
-  it('an unknown TZID is dropped as bad_tz; a VEVENT with no DTSTART is skipped silently', () => {
+  it('an unknown zone and a missing DTSTART are both counted as unreadable', () => {
     const r = run('tzid_unknown');
     expect(r.items).toEqual([]);
-    expect(r.dropped).toEqual({ bad_tz: 1 });
+    expect(r.dropped).toEqual({ bad_tz: 1, invalid_event: 1 });
   });
   it('dst_gap (2027-03-14 02:30 local) is dropped as dst_gap', () => {
     const r = run('dst_gap', new Date('2027-03-01T12:00:00Z'));

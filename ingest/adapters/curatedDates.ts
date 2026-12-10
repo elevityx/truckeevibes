@@ -1,5 +1,6 @@
 // curated_dates adapter (A14). Emits only the dates listed in the source config; it makes no network call and generates no date.
 // The config is the evidence (its `provenance` says where the dates were read and when); a new date is added only through a reviewed migration.
+import { inventoryCoverage } from './calendarWindow';
 import type { Adapter, AdapterCtx, AdapterResult, SourceEvent } from '../types';
 import { ANNOUNCEMENT_DAYS, addDays, dedupe, localDate, makeEvent, sha256Hex, tzOf } from './common';
 import { OUR_SLUGS } from '../core/categoryMaps';
@@ -71,10 +72,11 @@ export const adapter: Adapter = {
     const today = localDate(ctx.now, cfg.tz);
     const last = addDays(today, ANNOUNCEMENT_DAYS);
     const items: SourceEvent[] = [];
+    let incomplete: string | undefined;
     for (const r of cfg.dates) {
       if (r.date < today || r.date > last) continue;
       const startsAt = toUtcFromLocal(r.date, r.start ?? '00:00', cfg.tz);
-      if (startsAt === 'dst_gap') continue;
+      if (startsAt === 'dst_gap') { incomplete = 'dst_gap'; continue; }
       const endsAt = r.end ? toUtcFromLocal(r.date, r.end, cfg.tz) : undefined;
       items.push(makeEvent({
         externalKey: `curated:${ctx.source.slug}#${r.id ? 'id:' + r.id : r.date}`, title: cfg.title, startsAt, endsAt: endsAt === 'dst_gap' ? undefined : endsAt,
@@ -83,6 +85,6 @@ export const adapter: Adapter = {
         hints: cfg.categories, family: 'curated_dates',
       }));
     }
-    return { items: dedupe(items), status: 'ok', httpStatus: 200, contentHash: sha256Hex(JSON.stringify(ctx.source.config)) };
+    return { items: dedupe(items), status: 'ok', httpStatus: 200, ...inventoryCoverage(today, incomplete), contentHash: sha256Hex(JSON.stringify(ctx.source.config)) };
   },
 };

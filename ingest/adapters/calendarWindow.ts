@@ -2,7 +2,7 @@
 // the source grant, so a missed scheduled run or a source with a 72-hour cadence still widens.
 import type { AdapterResult, GrantOut } from '../types';
 import { FetchError } from '../core/politeFetch';
-import { addDays, localDate } from './common';
+import { ANNOUNCEMENT_DAYS, addDays, localDate } from './common';
 
 export interface CalendarWindow {
   from: string;
@@ -53,10 +53,15 @@ export function pageResult(failure: PageFailure | undefined, hasGoodPage: boolea
   return { status: 'ok', httpStatus: failure.httpStatus, errorCode: 'partial_calendar', errorDetail: failure.errorCode };
 }
 
-
 /** Rows lost during validation cannot count toward any event's absence, even on a nominally complete calendar. */
 export function unreadableRows(result: Partial<AdapterResult>, today: string) {
   const from = result.coveredFrom ?? today;
-  return { coveredFrom: from, coveredUntil: from, errorCode: 'partial_calendar',
+  return { inventoryComplete: undefined, inventorySeriesComplete: undefined, coveredFrom: from, coveredUntil: from, errorCode: 'partial_calendar',
     errorDetail: result.errorDetail ?? 'invalid_event' };
+}
+
+/** A fixed list read in full can retire removed announcements without any future-page requests. */
+export function inventoryCoverage(today: string, incomplete?: string) {
+  if (incomplete) return unreadableRows({ errorDetail: incomplete }, today);
+  return { inventoryComplete: true, coveredFrom: today, coveredUntil: addDays(today, ANNOUNCEMENT_DAYS + 1) };
 }

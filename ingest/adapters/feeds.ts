@@ -1,6 +1,7 @@
 // Shared feed fetch for the ICS variants: one GET, status handling, parse.
 import type { AdapterCtx, AdapterResult } from '../types';
 import type { FetchOut } from '../core/politeFetch';
+import { inventoryCoverage } from './calendarWindow';
 import { decodeUtf8, sha256Hex, tzOf } from './common';
 import { parseIcs, type IcsResult } from './ics';
 
@@ -21,4 +22,10 @@ export async function fetchIcsFeed(ctx: AdapterCtx, url: string, o: { conditiona
     return { ok: false, result: { items: [], status: 'parse_error', errorCode: 'invalid_ics', httpStatus: res.status } };
   }
   return { ok: true, res, parsed, hash: sha256Hex(res.body) };
+}
+
+export function icsCoverage(today: string, parsed: Pick<IcsResult, 'truncated' | 'dropped' | 'hasRule'>) {
+  const reason = parsed.truncated ? 'recurrence_cap' : Object.keys(parsed.dropped)[0];
+  const coverage = inventoryCoverage(today, reason);
+  return { ...coverage, ...(!reason && !parsed.hasRule ? { inventorySeriesComplete: true } : {}) };
 }

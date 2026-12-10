@@ -62,6 +62,8 @@ export interface RunMeta {
   parser_version?: string;
   error_code?: string;
   error_detail?: string;
+  inventory_complete?: boolean;
+  inventory_series_complete?: boolean;
   covered_from?: string;
   covered_until?: string;
   calendar_sweep?: 'week' | 'month' | 'quarter';
@@ -79,6 +81,8 @@ export interface AdapterResult {
   contentHash?: string;
   errorCode?: string;
   errorDetail?: string;
+  inventoryComplete?: boolean;
+  inventorySeriesComplete?: boolean;
   coveredFrom?: string;
   coveredUntil?: string;
   calendarSweep?: RunMeta['calendar_sweep'];

@@ -35,6 +35,7 @@ describe('AC-M1-139 happy path', () => {
     expect(s.net.calls).toHaveLength(0);
     expect(r.status).toBe('ok');
     expect(r.items).toHaveLength(3);
+    expect(r).toMatchObject({ inventoryComplete: true, coveredFrom: '2026-10-19', coveredUntil: '2027-10-21' });
     expect(r.items.map((i) => [i.startsAt, i.endsAt])).toEqual([
       ['2026-11-14T16:00:00Z', '2026-11-14T18:00:00Z'], ['2026-12-12T16:00:00Z', undefined], ['2027-01-09T16:00:00Z', undefined],
     ]);

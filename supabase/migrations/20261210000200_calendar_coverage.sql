@@ -3,12 +3,14 @@
 alter table public.source_runs
   add column if not exists calendar_coverage daterange,
   add column if not exists calendar_items_found integer,
+  add column if not exists calendar_series_until date,
   add column if not exists calendar_sweep text check (calendar_sweep in ('week','month','quarter'));
 alter table public.source_runs drop constraint if exists source_runs_status_check;
 alter table public.source_runs add constraint source_runs_status_check check
   (status in ('ok','partial','not_modified','robots_blocked','http_error','parse_error','anomaly','skipped'));
 
 alter table public.sources
+  add column if not exists last_inventory_at timestamptz,
   add column if not exists last_month_sweep_at timestamptz,
   add column if not exists last_quarter_sweep_at timestamptz,
   add column if not exists last_calendar_sweep_failed boolean not null default false;
@@ -23,19 +25,27 @@ $$;
 revoke all on function private.legacy_calendar_coverage(text) from public, anon, authenticated, service_role;
 
 
+-- A fixed iCalendar feed can contain every announced one-off while its RRULEs
+-- are expanded for a shorter window. Replay must honor both boundaries.
+create or replace function private.calendar_covers(p_range daterange, p_day date, p_series boolean, p_series_until date)
+returns boolean language sql immutable set search_path = '' as $$
+  select p_range @> p_day and (not p_series or p_series_until is null or p_day < p_series_until)
+$$;
+revoke all on function private.calendar_covers(daterange,date,boolean,date) from public, anon, authenticated, service_role;
+
 create or replace function private.apply_items(p_source public.sources, p_run_id uuid, p_parser text, p_items jsonb) returns jsonb
 language plpgsql set search_path = '' as $$
 declare
   rec jsonb; f jsonb; v_key text; v_hash text; se public.source_events; v_venue uuid; v_series uuid; v_status text;
   v_new int := 0; v_changed int := 0; v_gone int := 0; v_keys text[] := '{}'; v_venues uuid[] := '{}';
   v_cats text[]; v_parser text := coalesce(p_parser, 'unknown'); v_exists boolean;
-  v_coverage daterange; v_run_start timestamptz;
+  v_coverage daterange; v_run_start timestamptz; v_series_until date;
   v_tz text := coalesce(nullif(p_source.config ->> 'tz', ''), private.region_tz());
   -- R4a begin
   v_reasons text[];
   -- R4a end
 begin
-  select calendar_coverage, started_at into v_coverage, v_run_start from public.source_runs
+  select calendar_coverage, started_at, calendar_series_until into v_coverage, v_run_start, v_series_until from public.source_runs
     where id = p_run_id and source_id = p_source.id;
   -- Older fixed-feed parsers stopped at 120 days. Their batches and held approvals
   -- cannot supply absence evidence past the horizon of the original read.
@@ -104,7 +114,8 @@ begin
            source_status = case when x.missing_runs + 1 >= 3 then 'gone' else x.source_status end,
            needs_cluster = x.needs_cluster or x.missing_runs + 1 >= 3
      where x.source_id = p_source.id and x.source_status = 'live' and x.starts_at > now()
-       and v_coverage @> coalesce(x.start_date, (x.starts_at at time zone v_tz)::date)
+       and private.calendar_covers(v_coverage, coalesce(x.start_date, (x.starts_at at time zone v_tz)::date),
+                                   x.series_id is not null, v_series_until)
        and x.external_key <> all (v_keys)
     returning x.source_status)
   select count(*) filter (where source_status = 'gone') into v_gone from g;
@@ -120,6 +131,7 @@ declare
   v_status text; v_started timestamptz; v_http int; v_bytes int; v_dur int; v_etag text; v_lm text; v_chash text;
   v_parser text; v_ecode text; v_edetail text; v_rhash text; v_ai boolean; v_robots boolean := false;
   v_found int; v_clean jsonb; v_inv int; v_sup int;
+  v_inventory boolean; v_ics boolean; v_series_until date; v_local_day date; v_limit int := 94;
   v_coverage daterange; v_scoped_found int; v_from date; v_until date; v_sweep text; v_partial boolean; v_tz text;
   v_new int; v_changed int; v_live int; v_gone_cand int;
   v_med_new numeric; v_med_found numeric; v_runs int; v_week_changed int; v_prior_ok boolean; v_last2_zero boolean; v_pos30 boolean;
@@ -211,6 +223,23 @@ begin
   if v_sweep is not null and v_sweep not in ('week','month','quarter') then
     raise exception 'invalid_input' using errcode = '22023', detail = 'calendar_sweep';
   end if;
+  v_local_day := (v_started at time zone v_tz)::date;
+  v_inventory := p_run ? 'inventory_complete';
+  v_ics := s.family in ('ics_civicplus', 'ics_eventsmanager', 'ics_proximity')
+           or (s.family = 'ics' and s.config ->> 'mapper' = 'manual_gcal');
+  if v_inventory then
+    if (p_run -> 'inventory_complete') is distinct from 'true'::jsonb
+       or v_status <> 'ok' or v_ecode is not null or v_sweep is not null
+       or not (coalesce(v_ics, false) or s.family in ('html_squarespace', 'html_webflow', 'curated_dates')
+               or (s.family = 'squarespace' and coalesce(s.config ->> 'mapper', '') = 'manual_squarespace')) then
+      raise exception 'invalid_input' using errcode = '22023', detail = 'inventory_complete';
+    end if;
+    v_limit := 367;
+  end if;
+  if p_run ? 'inventory_series_complete' and (not v_inventory or not coalesce(v_ics, false)
+       or (p_run -> 'inventory_series_complete') is distinct from 'true'::jsonb) then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'inventory_series_complete';
+  end if;
   if p_run ? 'covered_from' or p_run ? 'covered_until' then
     begin
       if private.jt(p_run, 'covered_from') <> 'string' or private.jt(p_run, 'covered_until') <> 'string'
@@ -218,14 +247,20 @@ begin
         then raise exception 'invalid coverage'; end if;
       v_from := (p_run ->> 'covered_from')::date;
       v_until := (p_run ->> 'covered_until')::date;
-      if v_until < v_from or v_until - v_from > 94
-         or v_from < ((v_started at time zone v_tz)::date - 32) or v_until > ((v_started at time zone v_tz)::date + 94)
-        then raise exception 'invalid coverage'; end if;
+      if v_until < v_from or v_until - v_from > v_limit then raise exception 'invalid coverage'; end if;
+      if v_inventory then
+        -- The request may cross midnight after the runner records its start time.
+        if v_from < v_local_day or v_from > least(v_local_day + 1, (clock_timestamp() at time zone v_tz)::date)
+           or v_until = v_from then raise exception 'invalid coverage'; end if;
+        if v_ics and not (p_run ? 'inventory_series_complete') then v_series_until := v_from + 120; end if;
+      elsif v_from < v_local_day - 32 or v_until > v_local_day + v_limit then
+        raise exception 'invalid coverage';
+      end if;
       v_coverage := daterange(v_from, v_until, '[)');
     exception when others then
       raise exception 'invalid_input' using errcode = '22023', detail = 'calendar_coverage';
     end;
-  elsif v_partial or (v_sweep is not null and v_status = 'ok') then
+  elsif v_inventory or v_partial or (v_sweep is not null and v_status = 'ok') then
     raise exception 'invalid_input' using errcode = '22023', detail = 'calendar_coverage';
   else
     v_coverage := private.legacy_calendar_coverage(s.family);
@@ -241,8 +276,8 @@ begin
   if v_status <> 'ok' then
     if v_found <> 0 then raise exception 'invalid_input' using errcode = '22023', detail = 'items_nonok'; end if;
     insert into public.source_runs (id, source_id, started_at, finished_at, status, http_status, bytes, duration_ms, content_hash,
-        parser_version, error_code, error_detail, calendar_coverage, calendar_sweep)
-      values (g.run_id, s.id, v_started, clock_timestamp(), v_status, v_http, v_bytes, v_dur, v_chash, v_parser, v_ecode, v_edetail, v_coverage, v_sweep);
+        parser_version, error_code, error_detail, calendar_coverage, calendar_sweep, calendar_series_until)
+      values (g.run_id, s.id, v_started, clock_timestamp(), v_status, v_http, v_bytes, v_dur, v_chash, v_parser, v_ecode, v_edetail, v_coverage, v_sweep, v_series_until);
     update public.sources set
         last_calendar_sweep_failed = case when v_sweep is null then last_calendar_sweep_failed else v_sweep in ('month','quarter') end,
         last_success_at = case when v_status = 'not_modified' then now() else last_success_at end,
@@ -268,6 +303,7 @@ begin
   -- A row that failed server validation is not reliable evidence of absence.
   if v_coverage is not null and v_inv > 0 then
     v_coverage := 'empty'::daterange;
+    v_series_until := null;
     v_partial := true;
     v_ecode := 'partial_calendar';
     v_edetail := coalesce(v_edetail, 'invalid_items');
@@ -282,8 +318,8 @@ begin
     left join public.source_events se on se.source_id = s.id and se.external_key = x.k;
   select count(*) into v_gone_cand from public.source_events se
    where se.source_id = s.id and se.source_status = 'live' and se.starts_at > now() and se.external_key <> all (v_keys)
-     and coalesce(v_coverage, daterange(null, (v_started at time zone v_tz)::date + 120, '[)'))
-         @> coalesce(se.start_date, (se.starts_at at time zone v_tz)::date);
+     and private.calendar_covers(coalesce(v_coverage, daterange(null, v_local_day + 120, '[)')),
+          coalesce(se.start_date, (se.starts_at at time zone v_tz)::date), se.series_id is not null, v_series_until);
 
   -- 8 surge guard
   select count(*) into v_live from public.source_events se where se.source_id = s.id and se.source_status = 'live' and se.starts_at > now();
@@ -312,11 +348,13 @@ begin
   if v_coverage is not null then
     select count(*) into v_med_found from public.source_events se
       where se.source_id = s.id and se.source_status = 'live' and se.starts_at > now()
-        and v_coverage @> coalesce(se.start_date, (se.starts_at at time zone v_tz)::date);
+        and private.calendar_covers(v_coverage, coalesce(se.start_date, (se.starts_at at time zone v_tz)::date),
+                                     se.series_id is not null, v_series_until);
     select count(*) into v_scoped_found from jsonb_array_elements(v_clean) as observed
       where (observed #>> '{facts,starts_at}')::timestamptz > now()
-        and v_coverage @> coalesce((observed #>> '{facts,start_date}')::date,
-        ((observed #>> '{facts,starts_at}')::timestamptz at time zone v_tz)::date);
+        and private.calendar_covers(v_coverage, coalesce((observed #>> '{facts,start_date}')::date,
+              ((observed #>> '{facts,starts_at}')::timestamptz at time zone v_tz)::date),
+              observed ->> 'series_uid' is not null, v_series_until);
   end if;
   if v_med_found >= 4 and v_scoped_found < 0.5 * v_med_found then v_reasons := array_append(v_reasons, 'found_drop'); end if;
   if v_scoped_found = 0 and (v_coverage is null or v_med_found > 0) then
@@ -330,11 +368,13 @@ begin
       select exists (
         select 1 from public.source_events se
          where se.source_id = s.id and se.source_status = 'live' and se.starts_at > now() and se.missing_runs >= 2
-           and v_coverage @> coalesce(se.start_date, (se.starts_at at time zone v_tz)::date)
+           and private.calendar_covers(v_coverage, coalesce(se.start_date, (se.starts_at at time zone v_tz)::date),
+                                     se.series_id is not null, v_series_until)
            and (select count(*) = 2 and bool_and(q.found = 0) from
                 (select coalesce(r.calendar_items_found, r.items_found) as found from public.source_runs r
                   where r.source_id = s.id and r.status in ('ok','partial')
-                    and r.calendar_coverage @> coalesce(se.start_date, (se.starts_at at time zone v_tz)::date)
+                    and private.calendar_covers(r.calendar_coverage, coalesce(se.start_date, (se.starts_at at time zone v_tz)::date),
+                                                se.series_id is not null, r.calendar_series_until)
                   order by r.finished_at desc limit 2) q)
       ) into v_last2_zero;
     end if;
@@ -345,9 +385,9 @@ begin
 
   if cardinality(v_reasons) > 0 then
     insert into public.source_runs (id, source_id, started_at, finished_at, status, http_status, items_found, items_new, items_changed,
-        items_gone, items_invalid, items_suppressed, bytes, duration_ms, content_hash, parser_version, error_code, error_detail, anomaly_reasons, calendar_coverage, calendar_sweep)
+        items_gone, items_invalid, items_suppressed, bytes, duration_ms, content_hash, parser_version, error_code, error_detail, anomaly_reasons, calendar_coverage, calendar_sweep, calendar_series_until)
       values (g.run_id, s.id, v_started, clock_timestamp(), 'anomaly', v_http, v_found, v_new, v_changed, 0, v_inv, v_sup, v_bytes, v_dur,
-              v_chash, v_parser, v_ecode, v_edetail, v_reasons, v_coverage, v_sweep);
+              v_chash, v_parser, v_ecode, v_edetail, v_reasons, v_coverage, v_sweep, v_series_until);
     insert into public.held_runs (run_id, source_id, items, summary)
       values (g.run_id, s.id, v_clean, jsonb_build_object('new', v_new, 'changed', v_changed, 'gone_candidates', v_gone_cand, 'reasons', to_jsonb(v_reasons)));
     insert into public.review_cards (kind, held_run_id, source_id) values ('held_run', g.run_id, s.id);
@@ -362,13 +402,23 @@ begin
   -- Record coverage before applying so the normal path and approval of a held
   -- run read the exact same scope. The grant, log and items commit together.
   insert into public.source_runs (id, source_id, started_at, finished_at, status, http_status, items_found,
-      items_invalid, items_suppressed, bytes, duration_ms, content_hash, parser_version, error_code, error_detail, calendar_coverage, calendar_sweep)
+      items_invalid, items_suppressed, bytes, duration_ms, content_hash, parser_version, error_code, error_detail, calendar_coverage, calendar_sweep, calendar_series_until)
     values (g.run_id, s.id, v_started, clock_timestamp(), case when v_partial then 'partial' else 'ok' end, v_http, v_found,
-            v_inv, v_sup, v_bytes, v_dur, v_chash, v_parser, v_ecode, v_edetail, v_coverage, v_sweep);
+            v_inv, v_sup, v_bytes, v_dur, v_chash, v_parser, v_ecode, v_edetail, v_coverage, v_sweep, v_series_until);
   v_ap := private.apply_items(s, g.run_id, v_parser, v_clean);
   update public.source_runs set calendar_items_found = v_scoped_found, items_new = (v_ap ->> 'new')::int, items_changed = (v_ap ->> 'changed')::int,
       items_gone = (v_ap ->> 'gone')::int where id = g.run_id;
+  -- Conditional fixed feeds must return the body again while another verified
+  -- absence is needed. Otherwise an unchanged ETag can strand a first miss.
+  if v_inventory and not v_partial and s.family in ('ics_eventsmanager','ics_proximity')
+     and v_gone_cand > (v_ap ->> 'gone')::int then
+    v_etag := null;
+    v_lm := null;
+  end if;
   update public.sources set last_success_at = case when v_partial then last_success_at else now() end,
+      last_inventory_at = case when v_inventory and not v_partial then now()
+                               when s.family in ('ics_eventsmanager','ics_proximity') and not v_partial then null
+                               else last_inventory_at end,
       consecutive_failures = case when v_partial then consecutive_failures + 1 else 0 end,
       etag = case when v_partial then etag else v_etag end,
       last_modified = case when v_partial then last_modified else v_lm end,
@@ -407,6 +457,13 @@ begin
       values (extensions.digest(v_token, 'sha256'), s.id, v_run, now() + interval '30 minutes',
               case when s.force_due_at > now() - interval '24 hours' then s.force_due_gen end);
     update public.sources set next_due_at = now() + private.cadence_interval(s.cadence) where id = s.id;
+    -- A changed reader needs an initial complete inventory. Also refresh the
+    -- moving announcement and recurrence horizons even when the bytes stay identical.
+    if s.family in ('ics_eventsmanager','ics_proximity')
+       and (s.last_inventory_at is null or s.last_inventory_at <= now() - interval '7 days') then
+      s.etag := null;
+      s.last_modified := null;
+    end if;
     v_out := v_out || jsonb_build_array(jsonb_build_object('grant', v_token, 'run_id', v_run, 'source', jsonb_build_object(
       'slug', s.slug, 'family', s.family, 'config', s.config, 'allowed_hosts', to_jsonb(s.allowed_hosts),
       'allowed_methods', to_jsonb(s.allowed_methods), 'page_cap', s.page_cap, 'etag', s.etag, 'last_modified', s.last_modified,
