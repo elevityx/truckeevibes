@@ -564,7 +564,8 @@ Deno.test('AC-T3-05 / AC-E1-10 the html carries the same two lines escaped, one 
   assertEquals(html.split('<a ').length - 1, 1);
   assertStringIncludes(html, 'href="https://truckeevibes.com/bot/"');
   assertStringIncludes(html, 'badge-96.png');
-  assertStringIncludes(html, '<span class="wm-v">Vibes</span>');
+  assertStringIncludes(html, '<span class="wm-v"');
+  assertStringIncludes(html, '>Vibes</span>');
   assertStringIncludes(html, '<!doctype html>');
   assertFalse(html.includes('<script'));
   const golden = Deno.readTextFileSync(new URL('../_shared/fixtures/td_ack.html', import.meta.url));

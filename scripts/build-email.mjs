@@ -1,9 +1,9 @@
 // Token substitution + juice inliner → supabase/functions/_shared/email/templates.gen.ts
 import juice from 'juice';
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const argv = process.argv.slice(2);
 
 function argVal(flag) {
@@ -11,9 +11,16 @@ function argVal(flag) {
   return i >= 0 && argv[i + 1] ? argv[i + 1] : null;
 }
 
-const srcDir = argVal('--src') ?? new URL('../supabase/functions/_shared/email/src/', import.meta.url);
-const outPath = argVal('--out') ?? new URL('../supabase/functions/_shared/email/templates.gen.ts', import.meta.url);
-const tokensPath = new URL('../src/styles/tokens.json', import.meta.url);
+function asDir(p) {
+  const path = typeof p === 'string' ? p : fileURLToPath(p);
+  return path.endsWith('/') ? path : `${path}/`;
+}
+
+const defaultSrc = fileURLToPath(new URL('../supabase/functions/_shared/email/src/', import.meta.url));
+const defaultOut = fileURLToPath(new URL('../supabase/functions/_shared/email/templates.gen.ts', import.meta.url));
+const srcDir = asDir(argVal('--src') ?? defaultSrc);
+const outPath = argVal('--out') ?? defaultOut;
+const tokensPath = fileURLToPath(new URL('../src/styles/tokens.json', import.meta.url));
 const check = argv.includes('--check');
 
 const tokens = JSON.parse(readFileSync(tokensPath, 'utf8')).color.tokens;
@@ -24,12 +31,12 @@ const sub = (s) => s.replace(/\[\[([a-z-]+)(:dark)?\]\]/g, (_m, n, d) => {
   return d ? v.afterdark : v.daylight;
 });
 
-const css = sub(readFileSync(new URL('email.css', srcDir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
-const head = sub(readFileSync(new URL('email-head.css', srcDir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')).replace(/\s*\n\s*/g, '');
+const css = sub(readFileSync(join(srcDir, 'email.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+const head = sub(readFileSync(join(srcDir, 'email-head.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')).replace(/\s*\n\s*/g, '');
 
 const out = {};
 for (const f of readdirSync(srcDir).filter((f) => f.endsWith('.html')).sort()) {
-  let html = sub(readFileSync(new URL(f, srcDir), 'utf8'));
+  let html = sub(readFileSync(join(srcDir, f), 'utf8'));
   html = juice.inlineContent(html, css, {
     removeStyleTags: false,
     preserveMediaQueries: true,
@@ -50,7 +57,7 @@ const next = header + body;
 
 if (check) {
   if (!existsSync(outPath)) {
-    console.error(`build-email: ${fileURLToPath(outPath)} is missing; run node scripts/build-email.mjs`);
+    console.error(`build-email: ${outPath} is missing; run node scripts/build-email.mjs`);
     process.exit(1);
   }
   const cur = readFileSync(outPath, 'utf8');
@@ -62,5 +69,5 @@ if (check) {
 } else {
   writeFileSync(outPath, next);
   const bytes = Object.values(sorted).reduce((a, b) => a + b.length, 0);
-  console.log(`build-email: wrote ${fileURLToPath(outPath)} (${Object.keys(sorted).length} templates, ${bytes} bytes)`);
+  console.log(`build-email: wrote ${outPath} (${Object.keys(sorted).length} templates, ${bytes} bytes)`);
 }

@@ -8,6 +8,7 @@ import { log as nlLog } from '../_shared/nlLog.ts';
 import { json, siteUrl, timingSafeEqual } from '../_shared/http.ts';
 import { DAILY_ALLOW, renderMd } from '../_shared/markdown.ts';
 import { pacificParts, REGION_TZ } from '../_shared/pacific.ts';
+import { renderAck } from '../_shared/nlEmail.ts';
 import { sendEmail } from '../_shared/resend.ts';
 
 export interface WeeklyEnv { cronSecret: string; resendKey: string; ownerEmail: string; from: string; siteUrl: string }
@@ -146,7 +147,7 @@ const ACK_LINE_1 = 'We got your message to takedown@truckeevibes.com. We act on 
 const ACK_LINE_2 = 'How we list events and handle requests: ';
 const ACK_URL = 'https://truckeevibes.com/bot/';
 export const ACK_TEXT = `${ACK_LINE_1}\n\n${ACK_LINE_2}${ACK_URL}`;
-export const ACK_HTML = `<p>${text(ACK_LINE_1)}</p><p>${text(ACK_LINE_2)}<a href="${text(ACK_URL)}">${text(ACK_URL)}</a></p>`;
+export const ACK_HTML = renderAck().html;
 
 export async function handle(req: Request, env: WeeklyEnv | null, deps: WeeklyDeps): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });

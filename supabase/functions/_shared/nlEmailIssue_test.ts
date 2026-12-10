@@ -163,11 +163,11 @@ const utmKeys = (u: URL) => [...u.searchParams.keys()].filter((k) => /^utm_/i.te
 for (const [name, view, campaign] of [['weekly', WEEKLY, 'W-2026-12-07'], ['monthly', MONTHLY, 'M-2027-01']] as const) {
   Deno.test(`AC-N3-32 ${name} golden: every site/event link carries exactly the three utm keys with the issue code; token and organizer links none`, () => {
     const r = render(view);
-    let siteLinks = 0;
+    const siteHrefs = new Set<string>();
     for (const h of hrefsOf(r.html)) {
       const u = new URL(h);
       if (u.origin === SITE && !u.pathname.startsWith('/newsletter/')) {
-        siteLinks++;
+        siteHrefs.add(u.href.replace(/&amp;/g, '&'));
         assertEquals(utmKeys(u), ['utm_source', 'utm_medium', 'utm_campaign'], h);
         assertEquals([u.searchParams.get('utm_source'), u.searchParams.get('utm_medium'), u.searchParams.get('utm_campaign')],
           ['newsletter', 'email', campaign], h);
@@ -178,7 +178,7 @@ for (const [name, view, campaign] of [['weekly', WEEKLY, 'W-2026-12-07'], ['mont
         assert(u.searchParams.get('utm_source') !== 'newsletter' && !u.searchParams.has('utm_campaign'), `no utm added to ${h}`);
       }
     }
-    assertEquals(siteLinks, view.picks.filter((p) => p.url_class === 'site').length + 1, 'site picks + the see-all link');
+    assertEquals(siteHrefs.size, view.picks.filter((p) => p.url_class === 'site').length + 1, 'site picks + the see-all link (VML twin deduped)');
     assertStringIncludes(r.html, `class="btn btn-primary" href="https://truckeevibes.com/?${UTM(campaign).replace(/&/g, '&amp;')}"`);
     assertStringIncludes(r.text, `See all on truckeevibes.com: https://truckeevibes.com/?${UTM(campaign)}\n`);
     for (const p of view.picks.filter((x) => x.url_class === 'site')) assert(p.url.endsWith(`&${UTM(campaign)}`), p.url);
