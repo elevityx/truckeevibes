@@ -184,11 +184,13 @@ select pg_temp.mk_ev(4, 'Backcountry Film Festival', '2026-12-11 02:00Z', '2026-
                      'https://films.example.test/tour?utm_source=truckeevibes', null);
 select pg_temp.mk_ev(5, 'Craft Hour at the Library', '2026-12-13 08:00Z', '2026-12-13', 'Nl Send Hall', 'truckee',
                      'https://library.example.test/crafts', null, true, false);
+update public.events set price_kind = 'free' where id = pg_temp.eid(5);
 select pg_temp.mk_ev(11, 'Ullr Fest', '2027-01-30 00:00Z', '2027-01-29', 'Nl Send Hall', 'truckee', 'https://ullr.example.test/', null);
 select pg_temp.mk_ev(12, 'Super Diamond tribute night', '2027-01-17 04:00Z', '2027-01-16', 'Nl Send Lodge', 'kings_beach_north_shore',
                      'https://organizer.example.test/diamond', null);
 select pg_temp.mk_ev(13, 'Fun Fridays Apres DJ', '2027-01-01 23:00Z', '2027-01-01', 'Nl Send Lodge', 'kings_beach_north_shore',
                      'https://diamond.example.test/fridays', null);
+update public.events set price_kind = 'free' where id = pg_temp.eid(13);
 select pg_temp.mk_ev(14, 'Hands-On Cross Country Ski Wax Clinic', '2027-01-05 00:30Z', '2027-01-04', 'Nl Send Hall', 'truckee', null, null);
 -- AC-N3-11 events (January)
 select pg_temp.mk_ev(21, 'Cancelled Sleigh Ride', '2027-01-20 20:00Z', '2027-01-20', 'Nl Send Hall', 'truckee', 'https://sleigh.example.test/', null);
@@ -396,6 +398,9 @@ select is((select string_agg(s.email || '=' || x.ord || '/v' || x.sub_version ||
 select is((select j -> 'view' from m_w), (select view from private.nl_sent_snapshots where issue_id = pg_temp.iid('W-2026-12-07')),
   'AC-N3-01 the returned view equals the stored nl_sent_snapshots.view');
 select is((select j -> 'view' from m_w), current_setting('nl.vweekly')::jsonb, 'AC-N3-13 the materialized weekly view equals the Deno fixture view');
+select is((select count(*)::int from jsonb_array_elements((select j -> 'view' -> 'picks' from m_w)) p
+            where coalesce((p ->> 'free')::boolean, false) <> (p ->> 'letter' = 'E')),
+  0, 'AC-E1-12 weekly materialized free is true only for price_kind = free (letter E)');
 select is((select j #>> '{view,subject}' from m_w), current_setting('nl.vexpected')::jsonb #>> '{subject,weekly}', 'AC-N3-13 subject = expected.subject.weekly');
 select is(pg_temp.istat('W-2026-12-07') || '|' || (select materialized_at::text from private.nl_issues where code = 'W-2026-12-07'),
   'sending|2026-12-07 02:00:30+00', 'AC-N3-01 the issue is sending, materialized now');
@@ -672,6 +677,9 @@ select is((select string_agg(code || '=' || private.nl_issue_effective_cutoff(i)
 select pg_temp.clock('2026-12-24 02:00:30Z');
 create temp table m_m as select pg_temp.mat('M-2027-01') j;
 select is((select j -> 'view' from m_m), current_setting('nl.vmonthly')::jsonb, 'AC-N3-14 the materialized monthly view equals the Deno fixture view');
+select is((select count(*)::int from jsonb_array_elements((select j -> 'view' -> 'picks' from m_m)) p
+            where coalesce((p ->> 'free')::boolean, false) <> (p ->> 'letter' = 'A')),
+  0, 'AC-E1-12 monthly materialized free is true only for price_kind = free (letter A)');
 select is((select j #>> '{view,subject}' from m_m), current_setting('nl.vexpected')::jsonb #>> '{subject,monthly}', 'AC-N3-14 subject = expected.subject.monthly');
 -- 23 h retry window (W-2027-01-11 has a 40 h fixture cutoff)
 select pg_temp.clock('2027-01-11 02:00:30Z');

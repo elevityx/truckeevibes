@@ -554,7 +554,7 @@ Deno.test('AC-T3-05 takedown_ack 7: the Resend body is exactly {from, to, reply_
   assertEquals(f.marks, [[7, 'sent', 'ok']]);
 });
 
-Deno.test('AC-T3-05 the html carries the same two paragraphs escaped, with the bot URL as one link', async () => {
+Deno.test('AC-T3-05 / AC-E1-10 the html carries the same two lines escaped, one bot link, branded shell', async () => {
   const handle = await load();
   const f = ackFake();
   await handle(post({ kind: 'takedown_ack', report: 7 }), ENV, f.deps);
@@ -563,8 +563,12 @@ Deno.test('AC-T3-05 the html carries the same two paragraphs escaped, with the b
   assertStringIncludes(html, 'How we list events and handle requests: ');
   assertEquals(html.split('<a ').length - 1, 1);
   assertStringIncludes(html, 'href="https://truckeevibes.com/bot/"');
-  assertEquals(html.split('<p>').length - 1, 2);
+  assertStringIncludes(html, 'badge-96.png');
+  assertStringIncludes(html, '<span class="wm-v">Vibes</span>');
+  assertStringIncludes(html, '<!doctype html>');
   assertFalse(html.includes('<script'));
+  const golden = Deno.readTextFileSync(new URL('../_shared/fixtures/td_ack.html', import.meta.url));
+  assertEquals(html, golden);
 });
 
 Deno.test('AC-T3-05 a null message_id omits In-Reply-To and References, keeps Auto-Submitted', async () => {
