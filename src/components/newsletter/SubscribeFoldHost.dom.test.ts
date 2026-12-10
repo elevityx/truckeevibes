@@ -60,8 +60,8 @@ describe('SubscribeFoldHost §16.24 portal', () => {
     const trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.textContent = 'Get our picks';
-    Object.defineProperty(trigger, 'offsetParent', { configurable: true, value: null });
     details.appendChild(trigger);
+    Object.defineProperty(trigger, 'offsetParent', { configurable: true, get: () => null });
     document.body.appendChild(details);
     host = document.createElement('div');
     document.body.appendChild(host);

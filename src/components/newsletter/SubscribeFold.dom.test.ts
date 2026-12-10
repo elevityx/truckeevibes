@@ -170,8 +170,7 @@ describe('AC-UB4-02 dialog a11y and close', () => {
     const last = focusable.at(-1)!;
     last.focus();
     await act(async () => {
-      const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true });
-      d.dispatchEvent(e);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     });
     expect(focusable[0].contains(document.activeElement) || document.activeElement === focusable[0]).toBe(true);
   });
@@ -187,6 +186,8 @@ describe('AC-UB4-02 dialog a11y and close', () => {
     root = createRoot(host);
     await act(async () => {
       root!.render(createElement(SubscribeFoldHost));
+    });
+    await act(async () => {
       openFold('sheet', trigger);
     });
     expect(document.documentElement.style.overflow).toBe('hidden');
@@ -202,7 +203,7 @@ describe('AC-UB4-02 dialog a11y and close', () => {
       openFold('sheet');
     });
     await act(async () => {
-      dialogRoot().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(document.querySelector('[role=dialog]')).toBeNull();
 

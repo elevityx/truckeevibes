@@ -43,18 +43,16 @@
 .nl-sample .tag.mark{background:var(--aspen);color:var(--on-aspen);border-color:var(--aspen)}
 .nl-sample .wk{margin:var(--space-4) 0 0}
 .nl-sample .foot{font-size:13px;line-height:19px;color:var(--ink-muted);border-top:1px solid var(--line);margin-top:var(--space-4);padding-top:var(--space-3)}
-/* §16.21 signup fold */
-.nl-fold{margin:var(--space-4) 0 var(--space-6);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);overflow:hidden}
-.nl-fold-bar{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 var(--space-4);border-bottom:1px solid var(--line);scroll-margin-top:16px}
-.nl-fold-close{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-width:84px;min-height:44px;border:0;background:transparent;font-size:var(--fs-small);font-weight:700;color:var(--ink-muted);cursor:pointer}
-.nl-fold-close span{font-size:24px;font-weight:400;line-height:1}
-.nl-fold-back{display:none;align-items:center;justify-content:space-between;padding:var(--space-2) var(--space-4)}
-.nl-fold-grid{display:grid;grid-template-columns:1fr}
-.nl-fold-form{padding:var(--space-6) var(--space-4)}
-.nl-fold-lede{margin-top:var(--space-2);max-width:24rem}
+/* §16.24 signup popup */
+.nl-signup-scrim{position:fixed;inset:0;z-index:40;background:var(--scrim)}
+.nl-signup-dialog{position:fixed;inset:0;z-index:50;margin:0;padding:max(16px,env(safe-area-inset-top)) 16px 16px;border:0;background:transparent;max-width:none;max-height:none;width:100%;height:100%;overflow:hidden;display:flex;align-items:flex-start;justify-content:center;box-sizing:border-box}
+.nl-signup-dialog::backdrop{background:transparent}
+.nl-signup-panel{position:relative;width:min(480px,100vw - 32px);max-height:100%;overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-sheet);padding:var(--space-6) var(--space-4) var(--space-8);box-sizing:border-box}
+.nl-signup-close{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);position:absolute;top:0;right:0;z-index:1;min-width:84px;min-height:44px;border:0;background:transparent;font-size:var(--fs-small);font-weight:700;color:var(--ink-muted);cursor:pointer}
+.nl-signup-close span{font-size:24px;font-weight:400;line-height:1}
+.nl-signup-lede{margin-top:var(--space-2)}
 .nl-preview-note{margin-top:var(--space-2);font-size:var(--fs-small);line-height:var(--lh-small);color:var(--ink-muted)}
-.nl-fold-sample{padding:var(--space-6) var(--space-4);background:var(--ground);border-top:1px solid var(--line)}
-.nl-fold-grid .nl-pick-list{margin-top:var(--space-4);border-top:2px solid var(--ink)}
+.nl-pick-list{margin-top:var(--space-4);border-top:2px solid var(--ink)}
 .field-label{display:block;margin:var(--space-4) 0 var(--space-2);font-size:var(--fs-control);font-weight:700}
 .nl-sb .field.is-error{border:2px solid var(--danger)}
 .field-error{margin-top:var(--space-2);color:var(--danger);font-size:var(--fs-small);line-height:var(--lh-small)}
@@ -68,11 +66,11 @@
 .nl-freq input:focus-visible+.nl-freq-pill{outline:3px solid var(--river);outline-offset:2px}
 .nl-freq-schedule{margin-top:var(--space-3);font-size:var(--fs-small);line-height:var(--lh-small);color:var(--ink-muted)}
 .nl-freq-schedule p+p{margin-top:var(--space-1)}
-.nl-fold-challenge{margin-top:var(--space-3)}
-.nl-fold-challenge:not(.is-visible) .challenge-line{display:none}
+.nl-signup-challenge{margin-top:var(--space-3)}
+.nl-signup-challenge:not(.is-visible) .challenge-line{display:none}
 .challenge-line{font-size:13px;line-height:18px;margin-bottom:var(--space-2);color:var(--ink-muted)}
-.nl-fold-challenge .turnstile-wrap{margin:0}
-.nl-fold-alert{margin-top:var(--space-3);padding:var(--space-3);border:1px solid var(--line);border-radius:var(--radius-sm);background:color-mix(in oklab,var(--danger) 8%,var(--surface));color:var(--ink);font-size:var(--fs-small)}
+.nl-signup-challenge .turnstile-wrap{margin:0}
+.nl-signup-alert{margin-top:var(--space-3);padding:var(--space-3);border:1px solid var(--line);border-radius:var(--radius-sm);background:color-mix(in oklab,var(--danger) 8%,var(--surface));color:var(--ink);font-size:var(--fs-small)}
 .fineprint,.cloudflare-note{font-size:13px;line-height:18px;color:var(--ink-muted);margin-top:var(--space-3)}
 .cloudflare-note{font-size:12px}
 .cloudflare-note a{color:var(--ink-muted)}
@@ -98,12 +96,12 @@
 .nl-invite-mark{width:54px;height:54px;border:1px solid var(--line-strong);border-radius:10px;display:grid;place-items:center;flex:none;color:var(--river)}
 .nl-page .nl-account h1{margin:var(--space-2) 0;font-family:var(--font-display);font-size:var(--fs-h1);line-height:var(--lh-h1);font-weight:var(--fw-h1);letter-spacing:-0.02em}
 .nl-page-card{max-width:640px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-8) var(--space-6)}
-.nl-fold-form .nl-sb h2,.nl-fold-success h2{margin:var(--space-2) 0;font-family:var(--font-display);font-size:var(--fs-h1);line-height:var(--lh-h1);font-weight:var(--fw-h1);letter-spacing:-0.02em}
-.nl-fold-sample h3{margin:var(--space-2) 0 var(--space-4);font-family:var(--font-display);font-size:var(--fs-h2);line-height:var(--lh-h2);font-weight:800;letter-spacing:-0.02em}
+.nl-signup-panel .nl-sb h2,.nl-signup-success h2{margin:var(--space-2) 0;padding-right:72px;font-family:var(--font-display);font-size:var(--fs-h1);line-height:var(--lh-h1);font-weight:var(--fw-h1);letter-spacing:-0.02em}
+.nl-confirmed-picks h3{margin:var(--space-2) 0 var(--space-4);font-family:var(--font-display);font-size:var(--fs-h2);line-height:var(--lh-h2);font-weight:800;letter-spacing:-0.02em}
 .nl-account-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-4);margin-top:var(--space-4)}
 .nl-account-card h2,.nl-section-title{margin:0 0 var(--space-2);font-family:var(--font-display);font-size:var(--fs-h2);line-height:var(--lh-h2);font-weight:800}
 .nl-manage-section h2{margin:0 0 var(--space-2);font-family:var(--font-display);font-size:22px;line-height:26px;font-weight:700}
-.nl-fold-form .nl-freq-fs{margin-top:var(--space-4)}
+.nl-signup-panel .nl-freq-fs{margin-top:var(--space-4)}
 .nl-section-btn{margin-top:var(--space-3)}
 .nl-section-err{margin-top:var(--space-2)}
 .nl-done-actions{display:flex;flex-direction:column;gap:var(--space-3);margin-top:var(--space-3)}
@@ -124,8 +122,6 @@
 .nl-delete-box{margin-top:var(--space-3);padding:var(--space-4);border:1px solid var(--danger);border-radius:var(--radius-md)}
 .btn.danger-outline{margin-top:var(--space-3);background:transparent;border:1.5px solid var(--danger);color:var(--danger)}
 .btn.danger-text{color:var(--danger);border-color:var(--danger)}
-@media(min-width:760px){.nl-invitation{flex-direction:row}.nl-fold-back{display:none}}
-@media(max-width:759px){.nl-fold-back{display:flex}.nl-invitation{flex-direction:column;align-items:flex-start}}
-@media(max-width:1023px){.mobile-teaser{display:block}.preview-foot:not(.mobile-teaser){display:none}}
-@media(max-width:759px){.nl-page .nl-account h1,.nl-fold-form .nl-sb h2,.nl-fold-success h2{font-size:28px;line-height:32px}.nl-page-card{padding:var(--space-6)}}
-@media(min-width:1024px){.nl-fold-grid{grid-template-columns:46fr 54fr}.nl-fold-sample{border-top:0;border-left:1px solid var(--line)}}
+@media(min-width:760px){.nl-invitation{flex-direction:row}.nl-signup-dialog{align-items:center}}
+@media(max-width:759px){.nl-invitation{flex-direction:column;align-items:flex-start}}
+@media(max-width:759px){.nl-page .nl-account h1,.nl-signup-panel .nl-sb h2,.nl-signup-success h2{font-size:28px;line-height:32px}.nl-page-card{padding:var(--space-6)}}

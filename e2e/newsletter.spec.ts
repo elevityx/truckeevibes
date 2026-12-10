@@ -77,9 +77,10 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 
 }
 
 test('AC-UB4-04 banner opens the signup popup', async ({ page }) => {
+  await page.clock.install({ time: NOW });
   await mockEnroll(page, 'true');
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', { name: 'Get our picks →' }).click();
+  await page.locator('.nl-banner').getByRole('button', { name: /Get our picks/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 

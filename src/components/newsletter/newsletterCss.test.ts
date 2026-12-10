@@ -33,7 +33,7 @@ describe('Sheet styles travel with the Sheet component', () => {
 describe('AC-UB2-07 / AC-UB4-04 signup open layout nits', () => {
   it('list.css hides the floating Filters button while the signup dialog is open', () => {
     const list = read('../list/list.css');
-    expect(list).toMatch(/body\.nl-(?:fold|signup)-open[^}]*\.fbtn/);
+    expect(list).toMatch(/body\.nl-signup-open[^}]*\.fbtn/);
   });
 
   it('checked frequency pill separates the check from the label', () => {
