@@ -35,6 +35,7 @@ Deno.test('AC-N3-13 weekly HTML and text equal the frozen fixtures; subject; exa
   assert(r.text.endsWith(EXPECTED.footer_text.weekly + '\n'), 'text footer is exact and last');
   assertStringIncludes(r.html, 'You get this because you subscribed to TruckeeVibes picks at a•••@example.test.');
   assertStringIncludes(r.html, 'Every event links to its organizer; check details there.');
+  assertStringIncludes(r.html, 'foot-last');
   assertStringIncludes(r.html, 'TruckeeVibes · truckeevibes.com · picked by a local, no ads');
   assert(!r.text.includes('PO Box') && !r.html.includes('PO Box'), 'no postal line');
   assertEquals(gate(r, WEEKLY), 'pass');
@@ -65,10 +66,12 @@ Deno.test('templates: every interpolated value is HTML-escaped; Pacific times; a
   assertStringIncludes(r.html, 'Rock &amp; Roll &quot;Night&quot; &#39;26');
   assertStringIncludes(r.html, 'Tom &amp; Jerry play &quot;live&quot; tonight.');
   assertStringIncludes(r.text, 'Rock & Roll "Night" \'26');
-  assertStringIncludes(r.text, '8 pm · Nl Send Hall, Truckee');        // 2026-12-10 04:00Z = Wed 8 pm PST
-  assertStringIncludes(r.text, '12:15 pm · Nl Send Hall, Truckee');    // 20:15Z = 12:15 pm
-  assertStringIncludes(r.text, 'All day · Nl Send Hall, Truckee');
-  assertStringIncludes(r.text, '8 am · Truckee');                       // no venue
+  assertStringIncludes(r.text, 'WED DEC 9 · 8 pm');
+  assertStringIncludes(r.text, 'Nl Send Hall · Truckee');
+  assertStringIncludes(r.text, 'FRI DEC 11 · 12:15 pm');
+  assertStringIncludes(r.text, 'SUN DEC 13 · All day');
+  assertStringIncludes(r.text, 'SAT DEC 12 · 8 am\nPancake');
+  assertStringIncludes(r.text, 'Truckee\nPancakes next');                // no venue on pancake row
 });
 
 // ---- AC-N3-15 headers ------------------------------------------------------------------------------------------------
@@ -117,6 +120,10 @@ Deno.test('AC-N3-12 row 3: sponsored pick or commercial -> sponsored_needs_posta
   const r = render(s, POSTAL);
   assert(r.text.endsWith(`TruckeeVibes · truckeevibes.com · picked by a local, no ads\n${POSTAL}\n`), 'postal is the footer\'s last line');
   assertStringIncludes(r.html, POSTAL);
+  const footIdx = r.html.lastIndexOf('data-nl="foot"');
+  const foot = r.html.slice(footIdx);
+  assert(foot.includes('foot-last') && foot.includes('foot-postal'));
+  assert(foot.indexOf('foot-postal') > foot.indexOf('foot-last'), 'AC-E1-09 foot-postal after foot-last');
   assertEquals(gate(r, s, POSTAL), 'pass');
   assertEquals(gate(render(WEEKLY, POSTAL), WEEKLY, POSTAL, true), 'pass');
   // postal set in the gate but missing from the rendered footer -> refused
@@ -156,11 +163,11 @@ const utmKeys = (u: URL) => [...u.searchParams.keys()].filter((k) => /^utm_/i.te
 for (const [name, view, campaign] of [['weekly', WEEKLY, 'W-2026-12-07'], ['monthly', MONTHLY, 'M-2027-01']] as const) {
   Deno.test(`AC-N3-32 ${name} golden: every site/event link carries exactly the three utm keys with the issue code; token and organizer links none`, () => {
     const r = render(view);
-    let siteLinks = 0;
+    const siteHrefs = new Set<string>();
     for (const h of hrefsOf(r.html)) {
       const u = new URL(h);
       if (u.origin === SITE && !u.pathname.startsWith('/newsletter/')) {
-        siteLinks++;
+        siteHrefs.add(u.href.replace(/&amp;/g, '&'));
         assertEquals(utmKeys(u), ['utm_source', 'utm_medium', 'utm_campaign'], h);
         assertEquals([u.searchParams.get('utm_source'), u.searchParams.get('utm_medium'), u.searchParams.get('utm_campaign')],
           ['newsletter', 'email', campaign], h);
@@ -171,9 +178,9 @@ for (const [name, view, campaign] of [['weekly', WEEKLY, 'W-2026-12-07'], ['mont
         assert(u.searchParams.get('utm_source') !== 'newsletter' && !u.searchParams.has('utm_campaign'), `no utm added to ${h}`);
       }
     }
-    assertEquals(siteLinks, view.picks.filter((p) => p.url_class === 'site').length + 1, 'site picks + the see-all link');
-    assertStringIncludes(r.html, `class="cta" href="https://truckeevibes.com/?${UTM(campaign).replace(/&/g, '&amp;')}"`);
-    assertStringIncludes(r.text, `: https://truckeevibes.com/?${UTM(campaign)}\n`);
+    assertEquals(siteHrefs.size, view.picks.filter((p) => p.url_class === 'site').length + 1, 'site picks + the see-all link (VML twin deduped)');
+    assertStringIncludes(r.html, `class="btn btn-primary" href="https://truckeevibes.com/?${UTM(campaign).replace(/&/g, '&amp;')}"`);
+    assertStringIncludes(r.text, `See all on truckeevibes.com: https://truckeevibes.com/?${UTM(campaign)}\n`);
     for (const p of view.picks.filter((x) => x.url_class === 'site')) assert(p.url.endsWith(`&${UTM(campaign)}`), p.url);
     assert(!/utm_/i.test(r.headers['List-Unsubscribe']!), 'List-Unsubscribe carries no utm key');
     assert(!/(manage|unsubscribed)\/[^\s"]*utm_/i.test(r.html + r.text), 'manage/unsub links carry no utm key');
@@ -185,8 +192,8 @@ Deno.test('AC-N3-32 the see-all link is the frozen view URL (not rebuilt from th
   const v = clone(WEEKLY);
   v.cta_url = 'https://truckeevibes.com/?utm_source=newsletter&utm_medium=email&utm_campaign=W-2026-12-07&x=frozen';
   const r = render(v);
-  assertStringIncludes(r.html, 'class="cta" href="https://truckeevibes.com/?utm_source=newsletter&amp;utm_medium=email&amp;utm_campaign=W-2026-12-07&amp;x=frozen"');
-  assertStringIncludes(r.text, 'See all events this week: https://truckeevibes.com/?utm_source=newsletter&utm_medium=email&utm_campaign=W-2026-12-07&x=frozen\n');
+  assertStringIncludes(r.html, 'class="btn btn-primary" href="https://truckeevibes.com/?utm_source=newsletter&amp;utm_medium=email&amp;utm_campaign=W-2026-12-07&amp;x=frozen"');
+  assertStringIncludes(r.text, 'See all on truckeevibes.com: https://truckeevibes.com/?utm_source=newsletter&utm_medium=email&utm_campaign=W-2026-12-07&x=frozen\n');
 });
 
 Deno.test('AC-N3-32 gate: a utm campaign that differs from the frozen view is refused; a rehearsal code maps to its issue code', () => {

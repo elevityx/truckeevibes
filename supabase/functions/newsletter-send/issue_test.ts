@@ -262,7 +262,8 @@ Deno.test('AC-N3-09 every payload renders from the frozen view only: a live even
   for (const p of [a, b]) {
     assertStringIncludes(p.html, 'Wooten Brothers live');
     assertStringIncludes(p.html, 'href="https://organizer.example.test/show"');
-    assertStringIncludes(p.text, '8 pm · Nl Send Hall, Truckee');
+    assertStringIncludes(p.text, 'WED DEC 9 · 8 pm');
+    assertStringIncludes(p.text, 'Nl Send Hall · Truckee');
     assert(!p.html.includes('moved'));
   }
   assertEquals(a.html.replaceAll(/#t=[^"]+/g, '#t=X'), b.html.replaceAll(/#t=[^"]+/g, '#t=X'), 'same body apart from the per-recipient tokens');

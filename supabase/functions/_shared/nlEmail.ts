@@ -1,26 +1,144 @@
-// Transactional newsletter templates (Spec §6.4 N1: confirm, already, fresh_link).
+// Transactional and issue newsletter templates (Spec §6.4, E1 branded HTML).
+
+import {
+  addDays, btn, escA, fill, fmtDay, hero, isoMonday, rangeLabel, row, shell, timeLabel,
+} from './email/render.ts';
 
 export type Intent = { weekly: boolean; monthly: boolean };
 export type Rendered = { subject: string; html: string; text: string; headers: Record<string, string> };
 
-function esc(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export type IssuePick = {
+  event_id: string; letter: string; rank: number; line: string; headline: boolean;
+  title: string; slug: string; starts_at: string; start_day: string; all_day: boolean; time_known: boolean;
+  free?: boolean;
+  venue_name: string | null; area_label: string | null;
+  url: string; url_class: 'organizer' | 'ticket' | 'site'; content_class: 'editorial' | 'sponsored';
+};
+export type IssueView = {
+  code: string; kind: 'weekly' | 'monthly'; period_start: string; period_end: string; intro: string | null;
+  subject: string; month_label: string | null; postal?: string | null; commercial?: boolean;
+  cta_url: string; picks: IssuePick[];
+};
+
+export function nlCampaign(code: string): string {
+  return code.replace(/-R[0-9]+$/, '');
+}
+const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign'] as const;
+
+const PROMO_RE = /\b(sale|discount|promo ?code|sponsored|buy now|deals?|coupon)\b/i;
+
+export function lineOk(t: unknown): boolean {
+  if (typeof t !== 'string') return false;
+  const n = [...t].length;
+  return n >= 10 && n <= 160 && !/[<>]/.test(t) && !/(https?:\/\/|www\.)/i.test(t) && !PROMO_RE.test(t) && !/% off/i.test(t) &&
+    !t.includes('!!') && t !== t.toUpperCase();
 }
 
-function intentLabel(i: Intent): string {
-  if (i.weekly && i.monthly) return 'Weekly + monthly picks';
-  if (i.weekly) return 'Weekly picks';
-  if (i.monthly) return 'Monthly picks';
-  return 'Email picks';
+const whenOf = (p: IssuePick) => (p.all_day ? 'All day' : p.time_known ? timeLabel(p.starts_at) : '');
+const whereOf = (p: IssuePick) => [p.venue_name, p.area_label].filter(Boolean).join(' · ');
+const dow = (p: IssuePick) => fmtDay(p.start_day, { weekday: 'short' }).toUpperCase();
+const dnum = (p: IssuePick) => String(Number(p.start_day.slice(8, 10)));
+const mon = (p: IssuePick) => fmtDay(p.start_day, { month: 'short' }).toUpperCase();
+const byStart = (a: IssuePick, b: IssuePick) =>
+  a.start_day.localeCompare(b.start_day) || a.starts_at.localeCompare(b.starts_at) || a.letter.localeCompare(b.letter);
+
+export function renderIssue(i: {
+  view: IssueView; masked: string; prefsToken: string; unsubToken: string; site: string; fnHost: string; postal: string | null;
+}): Rendered {
+  const v = i.view;
+  const site = i.site.replace(/\/+$/, '');
+  const weekly = v.kind === 'weekly';
+  const picks = [...v.picks].sort(byStart);
+  const month = (v.month_label ?? fmtDay(v.period_start, { month: 'long' })).split(' ')[0]!;
+  const range = `${fmtDay(v.period_start, { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '')} – ${fmtDay(addDays(v.period_end, -1), { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '')}`;
+  const eyebrow = (weekly ? `Our picks · ${range}` : `The month ahead · ${v.month_label ?? month}`).toUpperCase();
+  const heading = weekly ? `${picks.length} picks for the week` : `${picks.length} picks for ${month}`;
+  const lead = weekly ? v.intro : (v.intro ?? "Save the dates. We'll send each week's details on Sundays.");
+  const prefs = `${site}/newsletter/manage/#t=${encodeURIComponent(i.prefsToken)}`;
+  const unsub = `${site}/newsletter/unsubscribed/#t=${encodeURIComponent(i.unsubToken)}`;
+  const cta = 'See all on truckeevibes.com';
+  const groups: { head: string | null; picks: IssuePick[] }[] = [];
+  if (weekly) {
+    groups.push({ head: null, picks });
+  } else {
+    const last = addDays(v.period_end, -1);
+    for (const p of picks) {
+      const m = isoMonday(p.start_day);
+      const head = rangeLabel(m < v.period_start ? v.period_start : m, addDays(m, 6) > last ? last : addDays(m, 6));
+      const g = groups.at(-1);
+      if (g && g.head === head) g.picks.push(p);
+      else groups.push({ head, picks: [p] });
+    }
+  }
+  const pickHtml = (p: IssuePick) => fill('pick', {
+    dow: dow(p), day: dnum(p), time: whenOf(p) ? fill('pick-time', { time: whenOf(p) }) : '',
+    href: p.url, title: p.title,
+    tags: (p.rank === 1 ? fill('tag-top', {}) : '') + (p.free === true ? fill('tag-free', {}) : ''),
+    meta: whereOf(p), line: p.line,
+  });
+  const groupsHtml = groups.map((g) => (g.head ? fill('week', { range: g.head }) : '') + g.picks.map(pickHtml).join('\n')).join('\n');
+  const body = fill('issue', {
+    hero: hero(eyebrow, heading), lead: lead ? fill('lead', { lead }) : '', groups: groupsHtml,
+    cta: row([btn('primary', v.cta_url, cta, '300')], true),
+  });
+  const footer = fill('issue-foot', {
+    masked: i.masked, prefs, unsub,
+    organizer: weekly ? fill('foot-organizer', {}) : '',
+    postal: i.postal ? fill('foot-postal', { postal: i.postal }) : '',
+  });
+  const preheader = lead ?? `${picks.length} local picks, ${weekly ? range : month}.`;
+  const html = shell({
+    title: v.subject, preheader, kicker: weekly ? 'Weekly picks' : 'Monthly picks', body, footer,
+  });
+  const pickText = (p: IssuePick) => [`${dow(p)} ${mon(p)} ${dnum(p)}${whenOf(p) ? ` · ${whenOf(p)}` : ''}`,
+    `${p.title}${p.rank === 1 ? ' (top pick)' : ''}${p.free === true ? ' (free)' : ''}`, whereOf(p), p.line, p.url].filter(Boolean).join('\n') + '\n';
+  let text = `TruckeeVibes · ${weekly ? 'Weekly picks' : 'Monthly picks'}\n\n${eyebrow}\n${heading}\n${lead ? `${lead}\n` : ''}`;
+  for (const g of groups) {
+    text += '\n';
+    if (g.head) text += `${g.head}\n\n`;
+    text += g.picks.map(pickText).join('\n');
+  }
+  text += `\n${cta}: ${v.cta_url}\n\n` + [
+    `You get this because you subscribed to TruckeeVibes picks at ${i.masked}.`,
+    `Change what I get: ${prefs}`,
+    `Unsubscribe: ${unsub}`,
+    ...(weekly ? ['Every event links to its organizer; check details there.'] : []),
+    'TruckeeVibes · truckeevibes.com · picked by a local, no ads',
+    ...(i.postal ? [i.postal] : []),
+  ].join('\n') + '\n';
+
+  return {
+    subject: v.subject,
+    html,
+    text,
+    headers: {
+      'List-Unsubscribe': `<https://${i.fnHost}/functions/v1/newsletter-manage?t=${encodeURIComponent(i.unsubToken)}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    },
+  };
 }
 
 export function renderConfirm(i: { masked: string; secretB64: string; intent: Intent; site: string }): Rendered {
   const site = i.site.replace(/\/+$/, '');
   const link = `${site}/newsletter/confirm/#c=${i.secretB64}`;
-  const intro = 'The best events around Truckee and North Lake Tahoe — our best events every Sunday evening, and the month ahead once a month.';
-  const html = `<p>Hi ${esc(i.masked)},</p><p>${esc(intro)}</p><p><a href="${esc(link)}">Confirm my email</a></p>` +
-    `<p>Didn't ask for this? Ignore this email and you won't hear from us again. The link works for 7 days.</p>`;
-  const text = `Hi ${i.masked},\n\n${intro}\n\nConfirm: ${link}\n\nDidn't ask for this? Ignore this email and you won't hear from us again. The link works for 7 days.`;
+  const privacy = `${site}/privacy/`;
+  const kinds: [string, string][] = [];
+  if (i.intent.weekly) kinds.push(['Weekly picks', '5–7 picks for the coming week. Sunday evenings at 6 pm.']);
+  if (i.intent.monthly) kinds.push(['Monthly picks', 'A Wednesday evening, 1–2 weeks before each month.']);
+  const kindsHtml = kinds.map(([name, when], idx) => fill(idx ? 'kind-sep' : 'kind', { name, when })).join('\n');
+  const body = fill('confirm', {
+    hero: hero('One last step', 'Confirm your picks'), masked: i.masked, kinds: kindsHtml,
+    buttons: row([btn('primary', link, 'Confirm my email', '220')]), link,
+  });
+  const footer = fill('confirm-foot', { privacy });
+  const html = shell({
+    title: 'Confirm your TruckeeVibes picks',
+    preheader: 'Tap Confirm to start getting our picks. The link works for 7 days.',
+    kicker: '', body, footer,
+  });
+  const text = `TruckeeVibes\n\nONE LAST STEP\nConfirm your picks\n\nYou asked for TruckeeVibes emails at ${i.masked}. Open this link to start getting them:\n\n` +
+    kinds.map(([n, w]) => `${n} · ${w}`).join('\n') + `\n\nConfirm my email: ${link}\n\nDidn't ask for this? Ignore this email and you won't hear from us again. The link works for 7 days.\n\n` +
+    `Free. No account, no password. Unsubscribe in one click, in every email.\nPrivacy: ${privacy}\nTruckeeVibes · truckeevibes.com · picked by a local, no ads\n`;
   return { subject: 'Confirm your TruckeeVibes picks', html, text, headers: {} };
 }
 
@@ -28,15 +146,33 @@ export function renderAlready(i: { prefsToken: string; unsubToken: string; site:
   const site = i.site.replace(/\/+$/, '');
   const prefs = `${site}/newsletter/manage/#t=${encodeURIComponent(i.prefsToken)}`;
   const unsub = `${site}/newsletter/unsubscribed/#t=${encodeURIComponent(i.unsubToken)}`;
-  const ttl = 'This link works for 60 days.';
-  const html = `<p><a href="${esc(prefs)}">Change what I get</a></p><p><a href="${esc(unsub)}">Unsubscribe</a></p><p>${ttl}</p>`;
-  const text = `Change what I get: ${prefs}\nUnsubscribe: ${unsub}\n\n${ttl}`;
-  const subject = i.fresh ? 'Your TruckeeVibes email settings' : 'Your TruckeeVibes email settings';
-  return { subject, html, text, headers: {} };
+  const heading = i.fresh ? 'Your new settings link' : "You're already on the list";
+  const intro = i.fresh ? 'Here is a fresh link to change what you get or to unsubscribe.'
+    : 'Someone asked to sign this address up for TruckeeVibes picks. It already gets them, so nothing changed. To change what you get, use the button.';
+  const body = fill('already', {
+    hero: hero('Your email settings', heading), intro,
+    buttons: row([btn('primary', prefs, 'Change what I get', '220'), btn('ghost', unsub, 'Unsubscribe', '170')]),
+  });
+  const html = shell({
+    title: 'Your TruckeeVibes email settings',
+    preheader: 'Change what you get or unsubscribe. This link works for 60 days.',
+    kicker: '', body, footer: fill('plain-foot', {}),
+  });
+  const text = `TruckeeVibes\n\nYOUR EMAIL SETTINGS\n${heading}\n\n${intro}\n\nChange what I get: ${prefs}\nUnsubscribe: ${unsub}\n\nThis link works for 60 days. Didn't ask for this? You can ignore this email; nothing changes.\n\nTruckeeVibes · truckeevibes.com · picked by a local, no ads\n`;
+  return { subject: 'Your TruckeeVibes email settings', html, text, headers: {} };
 }
 
-/** Resend tag values allow only ASCII letters, digits, `_` and `-`: the database ref `ob:<uuid>` / `nl:<uuid>` is tagged
- *  `ob_<uuid>` / `nl_<uuid>` (the Idempotency-Key keeps the colon form). `validNlRef` maps it back for webhooks. */
+export function renderAck(): { html: string; text: string } {
+  const line1 = 'We got your message to takedown@truckeevibes.com. We act on requests within 24 hours.';
+  const line2 = 'How we list events and handle requests: ';
+  const url = 'https://truckeevibes.com/bot/';
+  const body = fill('ack', { hero: hero('Takedown requests', 'We got your message'), line1, line2, url });
+  const html = shell({
+    title: 'TruckeeVibes: we got your message', preheader: line1, kicker: '', body, footer: fill('plain-foot', {}),
+  });
+  return { html, text: `${line1}\n\n${line2}${url}` };
+}
+
 export function nlRefTag(nlRef: string): string {
   return nlRef.replace(/^(ob|nl):/, '$1_');
 }
@@ -53,178 +189,6 @@ export function buildNlEmail(
     headers: rendered.headers, tags: [{ name: 'nl_ref', value: nlRefTag(nlRef) }],
   };
 }
-// ---- N3 issue templates and the content gate (Spec §6.4, §7.4, §7.5) -------------------------------------------------
-// Every value comes from the frozen render view (§7.4); nothing here reads an event. Times are Pacific.
-
-export type IssuePick = {
-  event_id: string; letter: string; rank: number; line: string; headline: boolean;
-  title: string; slug: string; starts_at: string; start_day: string; all_day: boolean; time_known: boolean;
-  venue_name: string | null; area_label: string | null;
-  url: string; url_class: 'organizer' | 'ticket' | 'site'; content_class: 'editorial' | 'sponsored';
-};
-export type IssueView = {
-  code: string; kind: 'weekly' | 'monthly'; period_start: string; period_end: string; intro: string | null;
-  subject: string; month_label: string | null; postal?: string | null; commercial?: boolean;
-  /** The frozen see-all link: <site>/?utm_source=newsletter&utm_medium=email&utm_campaign=<campaign> (Amendment N3a-3). */
-  cta_url: string; picks: IssuePick[];
-};
-
-/** utm_campaign of an issue: its code without any -R<n> rehearsal suffix (Amendment N3a-3). */
-export function nlCampaign(code: string): string {
-  return code.replace(/-R[0-9]+$/, '');
-}
-const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign'] as const;
-
-const PT = 'America/Los_Angeles';
-const PROMO_RE = /\b(sale|discount|promo ?code|sponsored|buy now|deals?|coupon)\b/i;
-
-/** The TS twin of private.nl_line_ok (shared vectors: supabase/tests/fixtures/nl_line_ok.json). */
-export function lineOk(t: unknown): boolean {
-  if (typeof t !== 'string') return false;
-  const n = [...t].length;
-  return n >= 10 && n <= 160 && !/[<>]/.test(t) && !/(https?:\/\/|www\.)/i.test(t) && !PROMO_RE.test(t) && !/% off/i.test(t) &&
-    !t.includes('!!') && t !== t.toUpperCase();
-}
-
-function escA(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
-const dayUtc = (d: string) => new Date(`${d}T00:00:00Z`);
-function fmtDay(d: string, o: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(dayUtc(d));
-}
-function addDays(d: string, n: number): string {
-  return new Date(dayUtc(d).getTime() + n * 86_400_000).toISOString().slice(0, 10);
-}
-function timeLabel(iso: string): string {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: PT, hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(new Date(iso));
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
-  const mm = get('minute');
-  return `${get('hour')}${mm === '00' ? '' : `:${mm}`} ${get('dayPeriod').toLowerCase()}`;
-}
-function metaLine(p: IssuePick): string {
-  const when = p.all_day ? 'All day' : p.time_known ? timeLabel(p.starts_at) : '';
-  const where = p.venue_name ? `${p.venue_name}${p.area_label ? `, ${p.area_label}` : ''}` : (p.area_label ?? '');
-  return [when, where].filter((x) => x !== '').join(' · ');
-}
-const weekdayOf = (p: IssuePick) => fmtDay(p.start_day, { weekday: 'short' }).toUpperCase();
-const dayNumOf = (p: IssuePick) => String(Number(p.start_day.slice(8, 10)));
-function byStart(a: IssuePick, b: IssuePick): number {
-  return a.start_day.localeCompare(b.start_day) || a.starts_at.localeCompare(b.starts_at) || a.letter.localeCompare(b.letter);
-}
-function isoMonday(d: string): string {
-  const dow = dayUtc(d).getUTCDay();          // 0 = Sunday
-  return addDays(d, -((dow + 6) % 7));
-}
-function rangeLabel(a: string, b: string): string {
-  const ma = fmtDay(a, { month: 'short' });
-  const mb = fmtDay(b, { month: 'short' });
-  const da = Number(a.slice(8, 10));
-  const db = Number(b.slice(8, 10));
-  if (a === b) return `${ma} ${da}`;
-  return ma === mb ? `${ma} ${da} – ${db}` : `${ma} ${da} – ${mb} ${db}`;
-}
-
-function pickHtml(p: IssuePick): string {
-  const badge = p.rank === 1 ? ' <span class="badge">TOP PICK</span>' : '';
-  return `<tr><td class="day"><span class="dow">${escA(weekdayOf(p))}</span><br><b>${escA(dayNumOf(p))}</b></td>` +
-    `<td class="ev"><a href="${escA(p.url)}"><b>${escA(p.title)}</b></a>${badge}<br>` +
-    `<span class="meta">${escA(metaLine(p))}</span><br>${escA(p.line)}</td></tr>\n`;
-}
-function pickText(p: IssuePick): string {
-  return `${weekdayOf(p)} ${dayNumOf(p)} · ${p.title}${p.rank === 1 ? ' (top pick)' : ''}\n${metaLine(p)}\n${p.line}\n${p.url}\n`;
-}
-
-export function renderIssue(i: {
-  view: IssueView; masked: string; prefsToken: string; unsubToken: string; site: string; fnHost: string; postal: string | null;
-}): Rendered {
-  const v = i.view;
-  const site = i.site.replace(/\/+$/, '');
-  const weekly = v.kind === 'weekly';
-  const picks = [...v.picks].sort(byStart);
-  const month = (v.month_label ?? fmtDay(v.period_start, { month: 'long' })).split(' ')[0]!;
-  const eyebrow = weekly
-    ? `OUR PICKS · ${fmtDay(v.period_start, { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '')} – ` +
-      `${fmtDay(addDays(v.period_end, -1), { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '')}`.toUpperCase()
-    : `THE MONTH AHEAD · ${(v.month_label ?? month).toUpperCase()}`;
-  const eyebrowU = eyebrow.toUpperCase();
-  const heading = weekly ? `${picks.length} picks for the week` : `${picks.length} picks for ${month}`;
-  const lead = weekly ? v.intro : (v.intro ?? "Save the dates. We'll send each week's details on Sundays.");
-  const prefsUrl = `${site}/newsletter/manage/#t=${encodeURIComponent(i.prefsToken)}`;
-  const unsubUrl = `${site}/newsletter/unsubscribed/#t=${encodeURIComponent(i.unsubToken)}`;
-  const cta = weekly ? 'See all events this week' : `See everything in ${month}`;
-  const ctaUrl = v.cta_url;                      // frozen in the view with its utm keys (Amendment N3a-3)
-
-  const groups: { head: string | null; picks: IssuePick[] }[] = [];
-  if (weekly) {
-    groups.push({ head: null, picks });
-  } else {
-    const last = addDays(v.period_end, -1);
-    for (const p of picks) {
-      const mon = isoMonday(p.start_day);
-      const a = mon < v.period_start ? v.period_start : mon;
-      const sun = addDays(mon, 6);
-      const b = sun > last ? last : sun;
-      const head = rangeLabel(a, b);
-      const g = groups[groups.length - 1];
-      if (g && g.head === head) g.picks.push(p);
-      else groups.push({ head, picks: [p] });
-    }
-  }
-
-  const footerText = [
-    `You get this because you subscribed to TruckeeVibes picks at ${i.masked}.`,
-    `Change what I get: ${prefsUrl}`,
-    `Unsubscribe: ${unsubUrl}`,
-    ...(weekly ? ['Every event links to its organizer; check details there.'] : []),
-    'TruckeeVibes · truckeevibes.com · picked by a local, no ads',
-    ...(i.postal ? [i.postal] : []),
-  ];
-
-  let html = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
-    `<title>${escA(v.subject)}</title>\n<style>body{margin:0;background:#f3f1ec;color:#1d1d1b;font-family:-apple-system,Helvetica,Arial,sans-serif}` +
-    '.wrap{max-width:560px;margin:0 auto;padding:24px 20px;background:#fff}.brand{font-size:22px;font-weight:700;margin:0}' +
-    '.brand span{color:#b8471f}.eyebrow{font-size:12px;letter-spacing:.08em;color:#55524c;margin:8px 0 0}h1{font-size:26px;margin:6px 0 12px}' +
-    'table{width:100%;border-collapse:collapse}td{vertical-align:top;padding:12px 0;border-top:1px solid #e4e0d8}' +
-    '.day{width:52px;text-align:center}.dow{font-size:11px;color:#55524c}.ev a{color:#1d1d1b;text-decoration:none}' +
-    '.meta{font-size:13px;color:#55524c}.badge{font-size:11px;background:#f0c34e;padding:1px 6px;border-radius:4px}' +
-    '.wk{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#55524c;margin:18px 0 0}.cta{display:inline-block;background:#1f6f86;color:#fff;' +
-    'padding:12px 22px;border-radius:24px;text-decoration:none;font-weight:700}.foot{font-size:13px;color:#55524c;border-top:1px solid #e4e0d8;' +
-    'margin-top:20px;padding-top:12px}</style></head>\n<body><div class="wrap">\n' +
-    '<p class="brand">Truckee<span>Vibes</span></p>\n' +
-    `<p class="eyebrow">${escA(eyebrowU)}</p>\n<h1>${escA(heading)}</h1>\n` +
-    (lead ? `<p class="lead">${escA(lead)}</p>\n` : '');
-  for (const g of groups) {
-    if (g.head) html += `<p class="wk">${escA(g.head)}</p>\n`;
-    html += '<table>\n' + g.picks.map(pickHtml).join('') + '</table>\n';
-  }
-  html += `<p><a class="cta" href="${escA(ctaUrl)}">${escA(cta)}</a></p>\n` +
-    `<div class="foot"><p>You get this because you subscribed to TruckeeVibes picks at ${escA(i.masked)}.</p>\n` +
-    `<p><a href="${escA(prefsUrl)}">Change what I get</a> · <a href="${escA(unsubUrl)}">Unsubscribe</a></p>\n` +
-    (weekly ? '<p>Every event links to its organizer; check details there.</p>\n' : '') +
-    '<p>TruckeeVibes · truckeevibes.com · picked by a local, no ads</p>\n' +
-    (i.postal ? `<p>${escA(i.postal)}</p>\n` : '') +
-    '</div>\n</div></body></html>\n';
-
-  let text = `TruckeeVibes\n${eyebrowU}\n${heading}\n${lead ? `${lead}\n` : ''}`;
-  for (const g of groups) {
-    text += '\n';
-    if (g.head) text += `${g.head}\n\n`;
-    text += g.picks.map(pickText).join('\n');
-  }
-  text += `\n${cta}: ${ctaUrl}\n\n${footerText.join('\n')}\n`;
-
-  return {
-    subject: v.subject,
-    html,
-    text,
-    headers: {
-      'List-Unsubscribe': `<https://${i.fnHost}/functions/v1/newsletter-manage?t=${encodeURIComponent(i.unsubToken)}>`,
-      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-    },
-  };
-}
 
 function normUrl(u: string): string | null {
   try {
@@ -236,14 +200,10 @@ function normUrl(u: string): string | null {
   }
 }
 
-const AFF_KEY = /^(aff|affiliate|partner|ref|tag|irclickid|clickid)$/i;
 const FOOT_LAST = 'TruckeeVibes · truckeevibes.com · picked by a local, no ads';
 
 const NAMED_REF: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
-/** An attribute value decoded the way HTML does for every character reference: decimal and hex, with or without the `;`
- * (Amendment N3a-2 #3). The renderer escapes only `& < > " '`, so any other named reference cannot come from it: the value is
- * then null and the gate refuses it rather than guess. */
 function decodeAttr(v: string): string | null {
   let bad = false;
   const out = v.replace(/&(?:#[xX]([0-9a-fA-F]+);?|#([0-9]+);?|([A-Za-z][A-Za-z0-9]*);?)/g, (m, hex, dec, name) => {
@@ -258,21 +218,14 @@ function decodeAttr(v: string): string | null {
   return bad ? null : out;
 }
 
-/** Every href attribute in the HTML in any of its three forms (double-quoted, single-quoted, unquoted), decoded like HTML. */
 function htmlHrefs(html: string): (string | null)[] {
   return [...html.matchAll(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+))/gi)]
     .map((m) => decodeAttr(m[1] ?? m[2] ?? m[3] ?? ''));
 }
 
-/** URL-like tokens in plain text: any `scheme://`; the special schemes in every form new URL() accepts (`https:/x`, `http:x`,
- * backslashes; Amendment N3a-2 #3); the non-hierarchical schemes mail clients act on; and bare `www.` hosts. A non-http scheme
- * counts only when its body follows the colon directly, in the scheme's minimal syntax (Amendment N3a-4 #2): `data:` + a
- * media-type/base64 character, `file:` + a slash, `tel:`/`sms:` + a digit or `+`, the others + any non-space character. So a title
- * such as "Data: weekly snow report" or "SMS: text alerts" is text, not a URL. */
 const TEXT_URL =
   /(?:\b[a-z][a-z0-9+.-]*:\/\/|\bhttps?:|\b(?:ftp|wss?|javascript|vbscript|mailto):(?=[^\s<>"])|\bdata:(?=[a-z0-9!#$&^_.+=,;/-])|\bfile:(?=[/\\])|\b(?:tel|sms):(?=[0-9+])|\bwww\.)[^\s<>"]*/gi;
 
-/** Content gate (§6.4 table). Throws Error('content_gate:<reason>'); returns when the rendered mail may be stored and sent. */
 export function assertContentGate(r: Rendered, g: { view: IssueView; site: string; fnHost: string; postal: string | null; commercial: boolean }): void {
   const fail = (why: string): never => { throw new Error(`content_gate:${why}`); };
   const picks = g.view.picks ?? [];
@@ -280,9 +233,10 @@ export function assertContentGate(r: Rendered, g: { view: IssueView; site: strin
   for (const p of picks) if (!lineOk(p.line)) fail('lint');
   if (g.view.intro !== null && g.view.intro !== undefined && !lineOk(g.view.intro)) fail('lint');
   if (picks.some((p) => p.content_class !== 'editorial') || g.commercial) {
-    // the footer itself must end with the postal line (an address elsewhere in the body does not count)
-    const footAt = r.html.lastIndexOf('<div class="foot">');
-    const htmlOk = !!g.postal && footAt >= 0 && r.html.slice(footAt).includes(`<p>${escA(FOOT_LAST)}</p>\n<p>${escA(g.postal)}</p>\n`);
+    const footAt = r.html.lastIndexOf('data-nl="foot"');
+    const foot = footAt >= 0 ? r.html.slice(footAt) : '';
+    // the footer must carry the brand line immediately followed by the filled postal paragraph (Amendment E1 item 5)
+    const htmlOk = !!g.postal && footAt >= 0 && foot.includes(`${fill('plain-foot', {})}\n${fill('foot-postal', { postal: g.postal })}`);
     const textOk = !!g.postal && r.text.endsWith(`${FOOT_LAST}\n${g.postal}\n`);
     if (!htmlOk || !textOk) fail('sponsored_needs_postal');
   }
@@ -297,15 +251,12 @@ export function assertContentGate(r: Rendered, g: { view: IssueView; site: strin
     if (u!.protocol === 'http:' && pickUrls.has(normUrl(u!.href)!)) continue;
     fail('scheme');
   }
-  // Amendment N3a-3: a site link (not a /newsletter/ token page) may carry exactly utm_source=newsletter, utm_medium=email and
-  // utm_campaign=<the view's campaign>, each once; any other utm key or a token link with any utm key -> affiliate. Off-site links
-  // keep the §6.4 rule (a utm_source other than truckeevibes -> affiliate).
   const want = { utm_source: 'newsletter', utm_medium: 'email', utm_campaign: nlCampaign(g.view.code) };
   for (const u of parsed) {
     const site = u!.origin === siteOrigin;
     const utm: string[] = [];
     for (const [k, val] of u!.searchParams) {
-      if (AFF_KEY.test(k) || (!site && k.toLowerCase() === 'utm_source' && val !== 'truckeevibes')) fail('affiliate');
+      if (/^(aff|affiliate|partner|ref|tag|irclickid|clickid)$/i.test(k) || (!site && k.toLowerCase() === 'utm_source' && val !== 'truckeevibes')) fail('affiliate');
       if (/^utm_/i.test(k)) utm.push(k);
     }
     if (!site || utm.length === 0) continue;
