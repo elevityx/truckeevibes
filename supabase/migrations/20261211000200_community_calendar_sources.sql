@@ -1,4 +1,5 @@
 -- The lodge's published address and its embedded Google place record agree.
+-- The lodge is in Tahoe City. Its verified locality takes precedence over the coarse, overlapping resort-area boxes.
 -- Pin: https://tahoexc.org/location-hours/ (Google place CID 3939731803978596304).
 insert into public.venues (name, normalized_name, address, town, area, lat, lng, geocoder, verified)
 values ('Tahoe XC', private.normalize_title('Tahoe XC'), '925 Country Club Dr, Tahoe City, CA 96145',
@@ -7,14 +8,20 @@ on conflict (normalized_name, town) do nothing;
 
 -- The resort's contact page gives this address. California's water board records its matching lodge point:
 -- https://ciwqs.waterboards.ca.gov/ciwqs/readOnly/CiwqsReportServlet?reportID=173068&sortCol=4
-insert into public.venues as existing (name, normalized_name, address, town, area, lat, lng, geocoder, verified)
-values ('Tahoe Donner Downhill Ski Resort', private.normalize_title('Tahoe Donner Downhill Ski Resort'),
-  '11603 Slalom Way, Truckee, CA 96161', 'Truckee', 'truckee', 39.35519, -120.25904, 'source', true)
-on conflict (normalized_name, town) do update set
-  address = excluded.address, area = excluded.area, lat = excluded.lat, lng = excluded.lng,
-  place_id = null, geocoder = excluded.geocoder, verified = true
-where not existing.verified and not existing.outside_region and existing.geocoder is distinct from 'admin'
-  and (existing.address is null or existing.address ilike '11603 Slalom Way%');
+with corrected_lodge as (
+  insert into public.venues as existing (name, normalized_name, address, town, area, lat, lng, geocoder, verified)
+  values ('Tahoe Donner Downhill Ski Resort', private.normalize_title('Tahoe Donner Downhill Ski Resort'),
+    '11603 Slalom Way, Truckee, CA 96161', 'Truckee', 'truckee', 39.35519, -120.25904, 'source', true)
+  on conflict (normalized_name, town) do update set
+    address = excluded.address, area = excluded.area, lat = excluded.lat, lng = excluded.lng,
+    place_id = null, geocoder = excluded.geocoder, verified = true
+  where not existing.verified and not existing.outside_region and existing.geocoder is distinct from 'admin'
+    and (existing.address is null or existing.address ilike '11603 Slalom Way%')
+  returning id
+)
+update public.source_events se set needs_cluster = true
+from corrected_lodge lodge
+where se.venue_id = lodge.id and se.source_status <> 'gone';
 
 do $$
 declare
