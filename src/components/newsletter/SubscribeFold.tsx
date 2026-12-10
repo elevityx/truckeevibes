@@ -142,7 +142,8 @@ export default function SubscribeFold({ source, onClose }: Props) {
 
   const formDisabled = sending || waiting;
 
-  const previewPicks = step === 'done' ? SAMPLE_PICKS.slice(3, 6) : SAMPLE_PICKS.slice(0, 3);
+  const previewPicks =
+    step === 'done' ? SAMPLE_PICKS.slice(3, 6) : SAMPLE_PICKS.slice(0, narrow ? 1 : 3);
 
   return (
     <div className="nl-fold">
