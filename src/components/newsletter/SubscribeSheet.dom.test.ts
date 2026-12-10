@@ -11,9 +11,17 @@ vi.mock('@/lib/data/newsletter', () => ({
 vi.mock('@/components/ui/Sheet', () => ({
   default: ({ children }: { children: React.ReactNode }) => createElement('div', { 'data-sheet': true }, children),
 }));
+const turnstileProps = vi.fn();
 vi.mock('@/components/ui/Turnstile', () => ({
-  default: ({ onToken }: { onToken(t: string): void }) => {
-    return createElement('button', { type: 'button', onClick: () => onToken('tok'), 'data-turnstile': true }, 'turnstile');
+  default: (p: { onToken(t: string): void; onError?(): void; onExpire?(): void; onTimeout?(): void; onUnsupported?(): void }) => {
+    turnstileProps(p);
+    return createElement('div', null,
+      createElement('button', { type: 'button', onClick: () => p.onToken('tok'), 'data-turnstile': true }, 'turnstile'),
+      createElement('button', { type: 'button', onClick: () => p.onError?.(), 'data-turnstile-error': true }, 'ts-error'),
+      createElement('button', { type: 'button', onClick: () => p.onExpire?.(), 'data-turnstile-expire': true }, 'ts-expire'),
+      createElement('button', { type: 'button', onClick: () => p.onTimeout?.(), 'data-turnstile-timeout': true }, 'ts-timeout'),
+      createElement('button', { type: 'button', onClick: () => p.onUnsupported?.(), 'data-turnstile-unsupported': true }, 'ts-unsupported'),
+    );
   },
 }));
 
@@ -47,6 +55,7 @@ afterEach(async () => {
   root = null;
   box?.remove();
   subscribe.mockClear();
+  turnstileProps.mockClear();
 });
 
 describe('AC-N1-43 Subscribe sheet copy and toggles', () => {
@@ -174,6 +183,70 @@ describe('Amendment N1d-2 #7: one POST per submit', () => {
     expect(subscribe).toHaveBeenCalledTimes(1);
     expect(subscribe).toHaveBeenLastCalledWith('you@example.test', 'tok', 'sheet', { weekly: true, monthly: true });
     await act(async () => { release(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(box.textContent).toContain('Check your email');
+  });
+});
+
+// Owner 2026-12-09: the rehearsal sheet showed "Check your email" although no request was sent. A Turnstile failure must
+// never look like success, and the check runs invisibly unless Cloudflare needs a click.
+describe('Turnstile failure is visible and retryable; the check is invisible by default', () => {
+  async function typeAndSubmit() {
+    const email = box.querySelector<HTMLInputElement>('#nl-email')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setValue.call(email, 'you@example.test');
+      email.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { box.querySelector<HTMLButtonElement>('button[type=submit]')!.click(); });
+  }
+
+  it('renders Turnstile interaction-only with action subscribe', async () => {
+    await mount();
+    await typeAndSubmit();
+    const last = turnstileProps.mock.calls.at(-1)![0] as { appearance?: string; action?: string };
+    expect(last.appearance).toBe('interaction-only');
+    expect(last.action).toBe('subscribe');
+  });
+
+  for (const kind of ['error', 'expire', 'timeout', 'unsupported'] as const) {
+    it(`Turnstile ${kind}: no POST, no "Check your email", an alert, and Subscribe works again`, async () => {
+      await mount();
+      await typeAndSubmit();
+      await act(async () => { box.querySelector<HTMLButtonElement>(`[data-turnstile-${kind}]`)!.click(); });
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      expect(subscribe).not.toHaveBeenCalled();
+      expect(box.textContent).not.toContain('Check your email');
+      const alert = box.querySelector('[role=alert]');
+      expect(alert?.textContent).toContain("couldn't check that you're human");
+      const submit = box.querySelector<HTMLButtonElement>('button[type=submit]')!;
+      expect(submit.disabled).toBe(false);
+      expect(box.querySelector<HTMLFieldSetElement>('fieldset')!.disabled).toBe(false);
+      // retry
+      await act(async () => { submit.click(); });
+      expect(box.querySelector('[role=alert]')).toBeNull();
+      await act(async () => { box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click(); });
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      expect(subscribe).toHaveBeenCalledTimes(1);
+      expect(box.textContent).toContain('Check your email');
+    });
+  }
+
+  it('a Turnstile expiry after the token was used does not undo the sent request', async () => {
+    let resolvePost!: () => void;
+    subscribe.mockImplementationOnce(() => new Promise<void>((r) => { resolvePost = r; }));
+    await mount();
+    await typeAndSubmit();
+    await act(async () => { box.querySelector<HTMLButtonElement>('[data-turnstile]')!.click(); });
+    // The POST is still in flight, so the widget is still mounted: the expiry really fires.
+    const expire = box.querySelector<HTMLButtonElement>('[data-turnstile-expire]');
+    expect(expire).not.toBeNull();
+    await act(async () => { expire!.click(); });
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(box.querySelector('[role=alert]')).toBeNull();
+    expect(box.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
+    expect(box.querySelector<HTMLFieldSetElement>('fieldset')!.disabled).toBe(true);
+    await act(async () => { resolvePost(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(subscribe).toHaveBeenCalledTimes(1);
     expect(box.textContent).toContain('Check your email');
   });
 });
