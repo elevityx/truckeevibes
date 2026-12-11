@@ -137,8 +137,8 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
   const shortcuts = jumpDays.length > 1 ? (
     <nav className="day-shortcuts" aria-label="Jump to a day">
       {jumpDays.map(({ date }) => (
-        <a key={date} href={`#events-${date}`} onClick={jumpToDay} aria-label={`Jump to ${weekdayName(date)}, ${monthDay(date)}`}>
-          <strong>{date === today ? 'Today' : weekdayName(date).slice(0, 3)}</strong>
+        <a key={date} href={`#events-${date}`} onClick={jumpToDay}>
+          <strong>{date === today ? 'Today' : weekdayName(date).slice(0, 3)}</strong>{' '}
           <span>{monthDay(date)}</span>
         </a>
       ))}

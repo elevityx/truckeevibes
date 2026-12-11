@@ -346,6 +346,8 @@ test.describe('R1b home layout', () => {
     await page.clock.install({ time: NOW });
     await page.goto('/');
     await expect(page.locator('.days > .day')).toHaveCount(7);
+    const shortcuts = page.getByRole('navigation', { name: 'Jump to a day' });
+    await expect(shortcuts.getByRole('link', { name: 'Today Oct 15', exact: true })).toBeVisible();
     await expect(page.getByText('Nothing listed yet. Organizers:')).toHaveCount(1);
     await expect(page.getByText('26 more through Nov 11')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Show the rest (20 more)' })).toBeVisible();
