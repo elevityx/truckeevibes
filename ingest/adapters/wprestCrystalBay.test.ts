@@ -1,6 +1,6 @@
 // A14 (AC-M1-134 .. 137, 142): the Crystal Bay Casino WP REST adapter. Pure grammar helpers first, then the adapter over a fake network.
 import { describe, expect, it } from 'vitest';
-import { adapter, cbcText, LIST_URL, parseCbcAgeLabels, parseCbcDate, parseCbcRoom, parseCbcTime } from './wprestCrystalBay';
+import { adapter, cbcText, LIST_URL, parseCbcAgeLabels, parseCbcCardRooms, parseCbcDate, parseCbcRoom, parseCbcTime } from './wprestCrystalBay';
 import { createPoliteFetch } from '../core/politeFetch';
 import type { SourceEvent } from '../types';
 import { fakeNet, fixture, makeClock, source, text } from '../testing/fakes';
@@ -15,7 +15,7 @@ const T = (html: string) => cbcText(html);
 describe('identity', () => {
   it('is the wprest_crystalbay family', () => {
     expect(adapter.family).toBe('wprest_crystalbay');
-    expect(adapter.version).toBe('wprest_crystalbay.3');
+    expect(adapter.version).toBe('wprest_crystalbay.4');
   });
 });
 
@@ -504,5 +504,56 @@ describe('AC-21-11..15 adapter with the list page', () => {
       for (const v of [i.title, i.venueName, i.ageText, i.priceText]) if (v) expect(v).not.toMatch(/https?:|tixr/i);
       expect((i as unknown as Record<string, unknown>).description).toBeUndefined();
     }
+  });
+});
+
+// 2026-12-11 host-page fact check: the REST text rarely names the room ("Victor Wooten", "Dead Winter Carpenters" read as Red Room
+// through the venue matcher). The list card's map-marker field names it; the title/text room still wins when present.
+describe('list card rooms (wprest_crystalbay.4)', () => {
+  const ev = (slug: string) => `https://www.crystalbaycasino.com/event/${slug}/`;
+  /** LIST with the room label of the one card linking to `slug` replaced. */
+  const withRoom = (html: string, slug: string, label: string) => {
+    const parts = html.split('<article');
+    const i = parts.findIndex((p) => p.includes(`/event/${slug}/`) && p.includes('fa-map-marker-alt'));
+    expect(i).toBeGreaterThan(0);
+    parts[i] = parts[i].replace('>Sample Room<', `>${label}<`);
+    return parts.join('<article');
+  };
+  it('reads "Crown Room" / "Red Room" (any case, spacing) from the single map-marker item; unknown labels give nothing', () => {
+    expect(parseCbcCardRooms(LIST).size).toBe(0); // the fixture's synthetic "Sample Room" is not a room
+    const m = parseCbcCardRooms(withRoom(withRoom(LIST, 'steely-dead', ' crown   ROOM '), 'boot-juice', 'Red Room'));
+    expect(m.get(ev('steely-dead'))).toBe('Crown Room');
+    expect(m.get(ev('boot-juice'))).toBe('Red Room');
+    expect(m.size).toBe(2);
+    expect(parseCbcCardRooms(withRoom(LIST, 'steely-dead', 'Crown Room Lounge')).size).toBe(0);
+    expect(parseCbcCardRooms(withRoom(LIST, 'steely-dead', 'Main Stage')).size).toBe(0);
+  });
+  it('two map-marker items, or two cards that disagree, give no room', () => {
+    const one = withRoom(LIST, 'steely-dead', 'Crown Room');
+    const doubled = one.replace(/(<i aria-hidden="true" class="fas fa-map-marker-alt"><\/i>)/, '$1<i class="fas fa-map-marker-alt"></i>');
+    expect(parseCbcCardRooms(doubled).has(ev('steely-dead'))).toBe(false);
+    const a = one.indexOf('<article'); const b = one.indexOf('<article', a + 1);
+    const card = one.slice(a, b);
+    expect(parseCbcCardRooms(one.replace(card, card + card.replace('>Crown Room<', '>Red Room<'))).has(ev('steely-dead'))).toBe(false);
+    expect(parseCbcCardRooms(one.replace(card, card + card)).get(ev('steely-dead'))).toBe('Crown Room');
+  });
+  it('a show whose REST title/text has no room takes the card room; a room in the title wins over the card', async () => {
+    const list = withRoom(withRoom(LIST, 'victor-wooten', 'Crown Room'), 'steely-dead', 'Red Room');
+    const m = by((await setup({ list }).run()).items);
+    expect(m['cbc:1006'].title).toBe('Victor Wooten');
+    expect(m['cbc:1006'].venueName).toBe('Crystal Bay Casino Crown Room');
+    expect(m['cbc:1002'].venueName).toBe('Crystal Bay Casino Crown Room'); // "Steely Dead – Crown Room"
+    expect(m['cbc:1003'].venueName).toBe('Crystal Bay Casino'); // no room anywhere
+  });
+  it('a REST text naming both rooms stays roomless even with a card room (fail closed)', async () => {
+    const body = JSON.stringify([entry(1006, '<p>Fri. Oct. 23rd 2026</p><p>Doors: 7PM Show: 8PM</p><p>Crown Room doors, then the Red Room after party</p>', 'Victor Wooten')]
+      .map((e) => ({ ...e, link: 'https://www.crystalbaycasino.com/event/victor-wooten/' })));
+    const m = by((await setup({ body, list: withRoom(LIST, 'victor-wooten', 'Crown Room') }).run()).items);
+    expect(m['cbc:1006'].venueName).toBe('Crystal Bay Casino');
+  });
+  it('no list page (or a list read that fails) keeps the REST-only rooms', async () => {
+    const m = by((await setup({ list: 500 }).run()).items);
+    expect(m['cbc:1006'].venueName).toBe('Crystal Bay Casino');
+    expect(m['cbc:1004'].venueName).toBe('Crystal Bay Casino Red Room');
   });
 });

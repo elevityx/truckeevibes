@@ -125,7 +125,10 @@ function showDate(text: string, cardMonthDay?: string): ReturnType<typeof parseC
   return corroborated ? schedule : parsed;
 }
 
-const ROOM_NAME: Record<string, 'Crown Room' | 'Red Room'> = { crown: 'Crown Room', red: 'Red Room' };
+type CbcRoom = 'Crown Room' | 'Red Room';
+const ROOM_NAME: Record<string, CbcRoom> = { crown: 'Crown Room', red: 'Red Room' };
+/** The only room labels the list card's map-marker field is read for (own keys only). */
+const ROOM_LABELS: ReadonlyMap<string, CbcRoom> = new Map([['crown room', 'Crown Room'], ['red room', 'Red Room']]);
 
 /** The room from a title suffix (stripped), else the single room named in the text. A venue label only; it never implies an age. */
 export function parseCbcRoom(title: string, text: string): { title: string; room?: 'Crown Room' | 'Red Room' } {
@@ -150,14 +153,16 @@ const ORIGIN = 'https://www.crystalbaycasino.com';
  */
 function parseCbcCards(html: string) {
   const seen = new Map<string, string | null>();
+  const roomSeen = new Map<string, CbcRoom | null>();
   const monthDays = new Map<string, string>();
+  const none = () => ({ ages: new Map<string, string>(), rooms: new Map<string, CbcRoom>(), monthDays });
   const $ = cheerio.load(html);
   // Recheck 5 (P2): resolve hrefs against the document's own base; a base off the casino's origin means no labels at all.
   let base = `${ORIGIN}/`;
   const baseHref = $('base[href]').first().attr('href');
   if (baseHref !== undefined) {
-    try { base = new URL(baseHref, `${ORIGIN}/`).href; } catch { return { ages: new Map<string, string>(), monthDays }; }
-    if (new URL(base).origin !== ORIGIN) return { ages: new Map<string, string>(), monthDays };
+    try { base = new URL(baseHref, `${ORIGIN}/`).href; } catch { return none(); }
+    if (new URL(base).origin !== ORIGIN) return none();
   }
   $('article.ae-post-item').each((_, el) => {
     const card = $(el);
@@ -195,10 +200,26 @@ function parseCbcCards(html: string) {
     }
     if (seen.has(link) && seen.get(link) !== label) seen.set(link, null);
     else if (!seen.has(link)) seen.set(link, label);
+    // The room: the card's single map-marker item, exactly "Crown Room" or "Red Room" (2026-12-11: the REST text rarely names it).
+    const pins = card.find('.fa-map-marker-alt');
+    let room: CbcRoom | null = null;
+    if (pins.length === 1) {
+      const items = pins.first().closest('li').find('.elementor-post-info__item');
+      if (items.length === 1) room = ROOM_LABELS.get(items.first().text().replace(/\s+/g, ' ').trim().toLowerCase()) ?? null;
+    }
+    if (roomSeen.has(link) && roomSeen.get(link) !== room) roomSeen.set(link, null);
+    else if (!roomSeen.has(link)) roomSeen.set(link, room);
   });
   const out = new Map<string, string>();
   for (const [k, v] of seen) if (typeof v === 'string') out.set(k, v);
-  return { ages: out, monthDays };
+  const rooms = new Map<string, CbcRoom>();
+  for (const [k, v] of roomSeen) if (v !== null) rooms.set(k, v);
+  return { ages: out, rooms, monthDays };
+}
+
+/** Event link -> the room on the casino's events list card (same card rules as the age label; disagreeing cards give nothing). */
+export function parseCbcCardRooms(html: string): Map<string, CbcRoom> {
+  return parseCbcCards(html).rooms;
 }
 
 export function parseCbcAgeLabels(html: string): Map<string, string> {
@@ -223,7 +244,7 @@ function entriesOf(body: Uint8Array): Entry[] {
 
 export const adapter: Adapter = {
   family: 'wprest_crystalbay',
-  version: 'wprest_crystalbay.3',
+  version: 'wprest_crystalbay.4',
   async fetch(ctx: AdapterCtx): Promise<AdapterResult> {
     const { source, now } = ctx;
     for (const k of Object.keys(source.config)) if (!CONFIG_KEYS.has(k)) throw new Error('config_key_unknown');
@@ -238,7 +259,7 @@ export const adapter: Adapter = {
       const pages = res.headers.get('x-wp-totalpages');
       const capped = pages === null ? entries.length === MAX_EVENTS : pages !== '1' && !(pages === '0' && !entries.length);
       // Optional corroboration and age labels from the same single list read.
-      let cards = { ages: new Map<string, string>(), monthDays: new Map<string, string>() };
+      let cards = { ages: new Map<string, string>(), rooms: new Map<string, CbcRoom>(), monthDays: new Map<string, string>() };
       try {
         const list = await ctx.fetch(LIST_URL, { kind: 'html' });
         if (list.status === 200 && list.body.byteLength <= 2 * MAX_BODY) cards = parseCbcCards(decodeUtf8(list.body));
@@ -268,7 +289,10 @@ export const adapter: Adapter = {
         const ms = Date.parse(startsAt);
         if (ms < lo || ms > hi) { drop('out_of_window'); continue; }
 
-        const { title, room } = parseCbcRoom(plainText(entry.title), text);
+        const parsed = parseCbcRoom(plainText(entry.title), text);
+        const title = parsed.title;
+        // The REST title/text room first; the list card only when the text names no room at all (both rooms named stays roomless).
+        const room = parsed.room ?? (/\b(?:crown|red) room\b/i.test(text) ? undefined : cards.rooms.get(entry.link));
         items.push(makeEvent({
           externalKey: `cbc:${entry.id}`, title, startsAt, allDay: false, tz,
           venueName: room ? `Crystal Bay Casino ${room}` : 'Crystal Bay Casino', ...VENUE,
