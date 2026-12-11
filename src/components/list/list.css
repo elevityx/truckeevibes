@@ -163,6 +163,8 @@
   .find .tiles-sec{flex-basis:100%; padding:4px 0 20px}
   .search{flex:1 1 300px; margin-right:12px}
   .when-in{flex-wrap:wrap; overflow:visible; padding:0}
+  /* Date counts share a line with search. Reserve space for the local calendar's changing totals. */
+  .lp .when-in .pill .n{display:inline-block; min-inline-size:3ch; text-align:center; font-family:var(--font-count)}
   .switches{display:flex; gap:24px; flex-basis:100%; padding-top:4px}
   .chiprow{display:none}
 }
