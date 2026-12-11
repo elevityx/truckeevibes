@@ -97,8 +97,19 @@ test('AC-UB4-04 banner opens the signup popup', async ({ page }) => {
   await page.clock.install({ time: NOW });
   await mockEnroll(page, 'true');
   await page.goto(`${BASE}/`);
-  await page.locator('.nl-banner').getByRole('button', { name: /Get our picks|Sign-up for newsletter/ }).click();
+  const banner = page.locator('.nl-banner');
+  const mobile = (page.viewportSize()?.width ?? 1280) < 760;
+  const trigger = banner.getByRole('button', { name: mobile ? 'Sign-up for newsletter' : /Get our picks/ });
+  await expect(trigger).toBeVisible();
+  if (mobile) {
+    await expect(banner.getByText('Our local picks, every Sunday.', { exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await banner.evaluate(el => el.clientHeight)).toBeLessThanOrEqual(145);
+  }
+  await trigger.click();
   await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 for (const status of [202, 403, 413, 500, 'network'] as const) {
