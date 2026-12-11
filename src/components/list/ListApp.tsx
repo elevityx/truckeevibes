@@ -78,6 +78,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const [liveSources, setLiveSources] = useState<SnapshotSource[] | null>(null);
   const ready = useRef(false);
   const [sheetOpener, setSheetOpener] = useState<HTMLElement | null>(null);
+  const flushSearch = useRef<() => void>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // The floating Filters button only appears once the finder has scrolled out of view (it would sit on the first screen's content).
   const finderRef = useRef<HTMLDivElement>(null);
@@ -379,6 +380,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         <div ref={finderRef}>
           <FinderBar
             filters={filters}
+            flushSearchRef={flushSearch}
             counts={model.known ? finder : null}
             minDate={today}
             maxDate={addDays(today, DATE_WINDOW_DAYS)}
