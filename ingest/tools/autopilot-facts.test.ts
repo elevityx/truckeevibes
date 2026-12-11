@@ -224,4 +224,24 @@ describe('AC-M2a-05 buildFacts', () => {
     expect(code).toBe(1);
     expect(readdirSync(dir)).toEqual([]);
   });
+
+  it('each failure case prints a fixed reason to stderr and never the raw error message', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await runCli(['--since', since.toISOString()], { sql: mockSql({}) })).toBe(1);
+      expect(err).toHaveBeenLastCalledWith('autopilot-facts: missing --since or --out');
+
+      expect(await runCli(['--since', 'not-a-date', '--out', '/tmp/x'], { sql: mockSql({}) })).toBe(1);
+      expect(err).toHaveBeenLastCalledWith('autopilot-facts: unparseable --since or --until date');
+
+      const code = await runCli(['--since', since.toISOString(), '--until', until.toISOString(), '--out', '/tmp/x'], {
+        sql: mockSql({ fail: true }),
+      });
+      expect(code).toBe(1);
+      expect(err).toHaveBeenLastCalledWith('autopilot-facts: build or write failed (Error)');
+      expect(err.mock.calls.flat().join(' ')).not.toMatch(/sql failed/);
+    } finally {
+      err.mockRestore();
+    }
+  });
 });
