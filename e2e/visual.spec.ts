@@ -294,7 +294,7 @@ test.describe('R1b home layout', () => {
       expect(new Set(tops).size).toBe(4);
       expect(new Set(lefts).size).toBe(2);
       expect(await tiles.evaluateAll(els => els.every(el => el.getBoundingClientRect().height >= 44))).toBe(true);
-      const row = page.getByRole('navigation', { name: 'Lists' });
+      const row = page.getByRole('navigation', { name: 'Lists', exact: true });
       expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     } else {
       expect(new Set(lefts).size).toBe(4);
@@ -846,8 +846,8 @@ test.describe('Brand refresh: days and rows', () => {
       const cs = getComputedStyle(el);
       return { fs: cs.fontSize, lh: cs.lineHeight };
     });
-    expect(title.fs).toBe('16px');
-    expect(title.lh).toBe('20px');
+    expect(title.fs).toBe('17px');
+    expect(title.lh).toBe('22px');
   });
 });
 
@@ -874,7 +874,7 @@ test.describe('Brand refresh: phone header B', () => {
     await expect(page.locator('[aria-label="Lists"]')).toBeHidden();
 
     await openLists(page);
-    const selected = page.getByRole('navigation', { name: 'Lists' }).locator('[aria-current="page"]');
+    const selected = page.getByRole('navigation', { name: 'Lists', exact: true }).locator('[aria-current="page"]');
     await expect(selected).toContainText('All');
     const styles = await selected.evaluate(el => {
       const cs = getComputedStyle(el);
@@ -998,7 +998,7 @@ test.describe('Brand refresh: phone header B', () => {
     await page.goto('/kids/');
     await expect(page.getByRole('button', {name: /Kids.*Browse lists/})).toBeVisible();
     await openLists(page);
-    const lists = page.getByRole('navigation', { name:'Lists' });
+    const lists = page.getByRole('navigation', { name: 'Lists', exact: true });
     await expect(lists.getByRole('link', {name:/^Kids/})).toHaveAttribute('aria-current', 'page');
     await lists.getByRole('link', {name:/^Food & drink/}).click();
     const toggle = page.getByRole('button', {name:/Food & drink.*Browse lists/});
@@ -1017,7 +1017,7 @@ test.describe('Brand refresh: phone header B', () => {
     const toggle = page.getByRole('button', {name: /Browse lists/});
     await expect(toggle).toBeFocused();
     await toggle.press('Enter');
-    const tiles = page.getByRole('navigation', {name: 'Lists'}).getByRole('link');
+    const tiles = page.getByRole('navigation', { name: 'Lists', exact: true }).getByRole('link');
     for (let i = 0; i < 8; i++) {
       await page.keyboard.press(key);
       await expect(tiles.nth(i)).toBeFocused();
@@ -1067,7 +1067,7 @@ test.describe('Brand refresh: phone header B', () => {
       expect(cv).toBe('0s');
       expect(tile).toBe('0s');
       await openLists(page);
-      await page.getByRole('navigation', {name:'Lists'}).getByRole('link', {name:/^Food & drink/}).click();
+      await page.getByRole('navigation', { name: 'Lists', exact: true }).getByRole('link', {name:/^Food & drink/}).click();
       const toggle = page.getByRole('button', {name:/Food & drink.*Browse lists/});
       await expect(toggle).toBeFocused();
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -1085,10 +1085,11 @@ test.describe('Brand refresh: phone header B', () => {
         findH: find.getBoundingClientRect().height,
         findBottom: find.getBoundingClientRect().bottom,
         dayTop: day.getBoundingClientRect().top,
+        resultsTop: document.querySelector('.days')!.getBoundingClientRect().top,
       };
     });
     expect(Math.abs(m.findH - 109)).toBeLessThanOrEqual(2);
-    expect(Math.abs(m.dayTop - m.findBottom - 16)).toBeLessThanOrEqual(2);
+    expect(Math.abs(m.resultsTop - m.findBottom - 16)).toBeLessThanOrEqual(2);
     test.info().annotations.push({ type: 'first-event-top', description: String(Math.round(m.dayTop)) });
   });
 

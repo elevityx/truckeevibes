@@ -207,7 +207,7 @@ test.describe('AC-SEO-S5-05 tiles switch in place on / and navigate from area pa
       const page = await context.newPage();
       await page.goto('/');
       await expect(page.getByRole('button', {name:/Browse lists/})).toBeHidden();
-      const lists = page.getByRole('navigation', {name:'Lists'});
+      const lists = page.getByRole('navigation', { name: 'Lists', exact: true });
       await expect(lists.getByRole('link')).toHaveCount(8);
       await lists.getByRole('link', {name:/^Family friendly/}).click();
       await expect(page).toHaveURL(/\/family\/$/);
