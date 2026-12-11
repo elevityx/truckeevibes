@@ -70,7 +70,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [active, setActive] = useState<ListSlug>(list);
   const [eventId, setEventId] = useState<string | null>(null);
-  const [sheet, setSheet] = useState(false);
+  const [filterOpener, setFilterOpener] = useState<HTMLButtonElement | null>(null);
   const [toast, setToast] = useState('');
   const [whenOpen, setWhenOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -397,7 +397,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
             maxDate={addDays(today, DATE_WINDOW_DAYS)}
             tz={TZ}
             onChange={setF}
-            onMore={() => setSheet(true)}
+            onMore={setFilterOpener}
             whenOpen={whenOpen}
             onToggleWhen={() => setWhenOpen((o) => !o)}
             showWhen={mode !== 'when'}
@@ -430,8 +430,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         </div>
       </div>
 
-      <FilterButton count={nActive} hidden={view !== 'list' || finderInView} onClick={() => setSheet(true)} />
-      {sheet && <FilterSheet state={filters} counts={facetCounts} baseline={buildFacets} resultCount={shown.length} onChange={setF} onClear={clearFilters} onClose={() => setSheet(false)} areas={mode !== 'area'} />}
+      <FilterButton count={nActive} hidden={view !== 'list' || finderInView} onClick={setFilterOpener} />
+      {filterOpener && <FilterSheet state={filters} counts={facetCounts} baseline={buildFacets} resultCount={shown.length} onChange={setF} onClear={clearFilters} onClose={() => setFilterOpener(null)} returnFocusTo={filterOpener} areas={mode !== 'area'} />}
       {selected && (
         <EventSheet
           event={selected}

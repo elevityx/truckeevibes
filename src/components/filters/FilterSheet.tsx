@@ -13,13 +13,14 @@ interface Props {
   onChange(next: FilterState): void;
   onClear(): void;
   onClose(): void;
+  returnFocusTo?: HTMLElement | null;
   /** A scoped area page already pins the area. */
   areas?: boolean;
 }
 
-export default function FilterSheet({ state, counts, baseline, resultCount, onChange, onClear, onClose, areas = true }: Props) {
+export default function FilterSheet({ state, counts, baseline, resultCount, onChange, onClear, onClose, returnFocusTo, areas = true }: Props) {
   return (
-    <Sheet label="Filters" onClose={onClose}>
+    <Sheet label="Filters" onClose={onClose} returnFocusTo={returnFocusTo}>
       <div className="sheet-in filter-sheet">
         <div className="filter-heading">
           <h2 className="etitle">Filters</h2>

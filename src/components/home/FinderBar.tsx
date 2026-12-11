@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
-import WhenRow, { whenLabel } from '@/components/filters/WhenRow';
+import WhenRow, { hasWhenShortcut, whenLabel } from '@/components/filters/WhenRow';
 import { CalendarIcon, ChevDownIcon, FilterIcon, SearchIcon, XIcon } from '@/components/list/icons';
 import { CATEGORY_LABELS } from '@/lib/categories';
 import { AREAS, AREA_LABELS, AREA_SHORT, cleanQuery, type FilterState } from '@/lib/filters/state';
@@ -25,8 +25,7 @@ interface Props {
   maxDate: string;
   tz: string;
   onChange(next: FilterState): void;
-  /** Phone "More areas": opens the filter sheet. */
-  onMore(): void;
+  onMore(from: HTMLButtonElement): void;
   /** Phone header B: whether the When panel is open (local state in ListApp). Default false. */
   whenOpen?: boolean;
   onToggleWhen?(): void;
@@ -39,8 +38,8 @@ interface Props {
 const SEARCH_IDLE_MS = 250;
 
 function activeChips(filters: FilterState, showWhen: boolean, tz: string) {
-  const chips: { key: string; label: string; clear: Partial<FilterState> }[] = [];
-  if (showWhen && filters.when) chips.push({ key: 'when', label: whenLabel(filters.when, tz), clear: { when: null } });
+  const chips: { key: string; label: string; clear: Partial<FilterState>; phoneOnly?: boolean }[] = [];
+  if (showWhen && filters.when) chips.push({ key: 'when', label: whenLabel(filters.when, tz), clear: { when: null }, phoneOnly: hasWhenShortcut(filters.when) });
   if (filters.free) chips.push({ key: 'free', label: 'Free only', clear: { free: false } });
   if (filters.kids) chips.push({ key: 'kids', label: 'Kids OK', clear: { kids: false } });
   for (const area of filters.areas) {
@@ -126,9 +125,10 @@ export default function FinderBar({
     // Commit pending typing together with this change so neither update can overwrite the other.
     const q = takePendingSearch() ?? filters.q;
     if (document.activeElement === button) {
-      const neighbor = button.nextElementSibling ?? button.previousElementSibling;
-      if (!(neighbor instanceof HTMLButtonElement)) focusSearch();
-      else neighbor.focus();
+      const neighbor = [button.nextElementSibling, button.previousElementSibling]
+        .find((node) => node instanceof HTMLButtonElement && getComputedStyle(node).display !== 'none');
+      if (neighbor instanceof HTMLButtonElement) neighbor.focus();
+      else focusSearch();
     }
     onChange({ ...filters, q, ...clear });
   };
@@ -156,12 +156,17 @@ export default function FinderBar({
       {text && <button type="button" className="search-clear" aria-label="Clear search" onClick={clearSearch}><XIcon /></button>}
     </div>
   );
+  const filtersButton = (cls: string) => (
+    <button type="button" className={cls} aria-haspopup="dialog" onClick={(event) => onMore(event.currentTarget)}>
+      <FilterIcon /> Filters
+    </button>
+  );
 
   return (
     <section ref={section} className={`find${whenOpen ? ' open' : ''}`} aria-label="Find an event">
       <div className="srow-p">
         {search('search')}
-        {showWhen ? (
+        {showWhen && (
           <button type="button" className="whenbtn" aria-expanded={whenOpen} aria-controls="find-panel" onClick={() => onToggleWhen?.()}>
             <span className="ic">
               <CalendarIcon />
@@ -171,11 +176,8 @@ export default function FinderBar({
               <ChevDownIcon />
             </span>
           </button>
-        ) : (
-          <button type="button" className="finder-filters-btn" aria-haspopup="dialog" onClick={onMore}>
-            <FilterIcon /> Filters
-          </button>
         )}
+        {filtersButton('finder-filters-btn')}
       </div>
       {lists}
       {search('search srch-d')}
@@ -212,6 +214,7 @@ export default function FinderBar({
                 Kids OK{num(counts?.kids)}
               </span>
             </button>
+            {filtersButton('finder-filters-btn finder-filters-tablet')}
           </div>
           <div className="chiprow" role="group" aria-label="Quick filters">
             <button type="button" className="chip" aria-pressed={filters.free} onClick={() => onChange({ ...filters, free: !filters.free })}>
@@ -226,18 +229,19 @@ export default function FinderBar({
                 {num(areaCounts?.[a])}
               </button>
             ))}
-            <button type="button" className="chip" aria-haspopup="dialog" onClick={onMore}>
+            <button type="button" className="chip" aria-haspopup="dialog" onClick={(event) => onMore(event.currentTarget)}>
               {showAreas ? 'More areas' : 'More filters'}
             </button>
           </div>
         </div>
       </div>
       {chips.length > 0 && (
-        <div className="active-filters" role="group" aria-label="Active filters">
-          {chips.map(({ key, label, clear }) => (
+        <div className={`active-filters${chips.every(({ phoneOnly }) => phoneOnly) ? ' finder-phone-only' : ''}`} role="group" aria-label="Active filters">
+          {chips.map(({ key, label, clear, phoneOnly }) => (
             <button
               key={key}
               type="button"
+              className={phoneOnly ? 'finder-phone-only' : undefined}
               aria-label={`Remove ${label} filter`}
               onClick={(event) => removeChip(event.currentTarget, clear)}
             >

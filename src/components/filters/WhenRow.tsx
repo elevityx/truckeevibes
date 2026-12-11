@@ -29,6 +29,8 @@ const NAMED: { v: Named; short?: string; n?: 'today' | 'weekend' | 'd7' }[] = [
   { v: '7d', n: 'd7' },
 ];
 
+export const hasWhenShortcut = (when: When) => NAMED.some(({ v }) => v === when);
+
 interface Props {
   when: When | null;
   /** YYYY-MM-DD of today in Pacific time, the earliest pickable date. */
