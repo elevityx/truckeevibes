@@ -54,7 +54,10 @@ export default function Tiles({ counts, active, onSelect, linkMode }: Props) {
     }}>
       <p className="tiles-lbl">Pick a list</p>
       <button ref={toggle} type="button" className="list-picker-toggle" aria-controls={panelId}
-        aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        aria-expanded={expanded} onClick={event => {
+          event.currentTarget.focus({ preventScroll: true });
+          setExpanded(!expanded);
+        }}>
         {current && (
           <span className="list-picker-current">
             <span className={`ink-${active}`}><ListIcon slug={active} /></span>
