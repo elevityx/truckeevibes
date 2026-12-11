@@ -8,7 +8,6 @@ create temp table settings0 as select * from private.nl_settings;
 create function pg_temp.reset_nl() returns void language plpgsql as $$
 begin
   delete from private.nl_challenges;
-  delete from private.nl_consent_log;
   delete from private.nl_outbox;
   delete from private.nl_prefs;
   delete from private.nl_subscribers;
@@ -44,7 +43,7 @@ create function pg_temp.bh(p_t text) returns text language sql as $$
   select '''\x' || encode(extensions.digest(p_t, 'sha256'), 'hex') || '''::bytea' $$;
 create function pg_temp.sec(p_n int) returns text language sql as $$ select 'nl-challenge-secret-' || p_n $$;
 create function pg_temp.sub(p_email text, p_n int) returns text language sql as $$
-  select pg_temp.v(format('public.svc_nl_subscribe(%L, %L::jsonb, %L, %s, NULL::bytea)',
+  select pg_temp.v(format('public.svc_nl_subscribe(%L, %L::jsonb, %L, NULL::bytea, %s)',
                          p_email, '{}', 'sheet', pg_temp.bh(pg_temp.sec(p_n)))) $$;
 create function pg_temp.conf(p_n int) returns text language sql as $$
   select pg_temp.v(format('public.svc_nl_confirm(%s)', pg_temp.bh(pg_temp.sec(p_n)))) $$;
@@ -100,7 +99,7 @@ select is(pg_temp.rc(pg_temp.conf(58004)), 'used', 'AC-UB6-01 consumed+pending (
 select pg_temp.reset_nl();
 set local nl.now = '2026-12-08 10:00:00+00';
 select pg_temp.sub('ub6-sup@example.test', 58005);
-set local nl.now = '2026-12-08 10:05:00+00';
+set local nl.now = '2026-12-08 10:11:00+00';
 select pg_temp.sub('ub6-sup@example.test', 58006);
 set local nl.now = '2026-12-08 10:10:00+00';
 select pg_temp.conf(58005);

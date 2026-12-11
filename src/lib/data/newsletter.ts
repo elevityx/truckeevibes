@@ -147,12 +147,14 @@ export async function nlManagePeek(cred: string): Promise<NlPeekResult> {
 }
 
 export type NlConfirmResult =
-  | { ok: true; prefsToken: string }
+  | { ok: true; prefsToken: string; already?: boolean }
   | { ok: false; code: string };
 
 export async function nlManageConfirm(cred: string): Promise<NlConfirmResult> {
   const raw = await managePost(cred, 'confirm');
-  if (raw.ok === true && typeof raw.prefs_token === 'string') return { ok: true, prefsToken: raw.prefs_token };
+  if (raw.ok === true && typeof raw.prefs_token === 'string') {
+    return { ok: true, prefsToken: raw.prefs_token, already: raw.already === true };
+  }
   return { ok: false, code: String(raw.code ?? 'forbidden') };
 }
 

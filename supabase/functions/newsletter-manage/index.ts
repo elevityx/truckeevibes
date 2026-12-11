@@ -226,7 +226,9 @@ export async function handle(req: Request, env: ManageEnv | null, deps: ManageDe
       const version = Number(row.version);
       const prefsTok = await signNl(env.ring, { publicId, version, purpose: 'prefs', kid: env.ring.current, exp: nowS + PREFS_TTL_S });
       deps.log('manage_ok');
-      return json(200, { ok: true, prefs_token: prefsTok }, extra);
+      const okBody: Record<string, unknown> = { ok: true, prefs_token: prefsTok };
+      if (row.already === true) okBody.already = true;
+      return json(200, okBody, extra);
     }
     const claims = cred.claims;
     if (!claims) return json(403, { ok: false, code: 'forbidden' }, extra);

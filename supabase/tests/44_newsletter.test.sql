@@ -394,8 +394,10 @@ select is((select count(*)::int from private.nl_consent_log where email_hash = p
 select ok((select consumed_at is not null from private.nl_challenges where secret_hash = pg_temp.hq(pg_temp.sec(10001))), 'AC-N1-10 the challenge is consumed');
 select ok((select superseded_at = '2026-12-03 10:30:00+00' from private.nl_challenges where secret_hash = pg_temp.hq(pg_temp.sec(10002))),
           'AC-N1-10 the hash''s other open challenge gets superseded_at');
-select is(pg_temp.rc(pg_temp.conf(10001)), 'used', 'AC-N1-10 a 2nd call -> used');
-select is(pg_temp.rc(pg_temp.conf(10002)), 'superseded', 'AC-N1-10 a superseded challenge -> superseded');
+select is(pg_temp.rc(pg_temp.conf(10001)), 'ok', 'AC-N1-10 a 2nd call -> already (UI-B6)');
+select is(pg_temp.jk(pg_temp.conf(10001), 'already'), 'true', 'AC-N1-10 a 2nd call carries already');
+select is(pg_temp.rc(pg_temp.conf(10002)), 'ok', 'AC-N1-10 a superseded challenge -> already (UI-B6)');
+select is(pg_temp.jk(pg_temp.conf(10002), 'already'), 'true', 'AC-N1-10 superseded carries already');
 select is(pg_temp.rc(pg_temp.conf(10999)), 'unknown', 'AC-N1-10 an unknown secret -> unknown');
 set local nl.now = '2026-12-04 12:00:00+00';
 select is(pg_temp.sub('ex10@example.test', 10010), 'confirm', 'AC-N1-10 setup: a challenge for the expiry check');
