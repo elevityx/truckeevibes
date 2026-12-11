@@ -252,9 +252,27 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       `a.${from?.matches('.drow') ? 'drow' : 'pick'}[href="${CSS.escape(href)}"]`,
     );
     if (opener && origin) {
-      opener.focus({ preventScroll: true });
-      if (window.scrollX !== origin.x || window.scrollY !== origin.y) {
-        window.scrollTo({ left: origin.x, top: origin.y, behavior: 'instant' });
+      const restoreRow = () => {
+        opener.focus({ preventScroll: true });
+        if (window.scrollX !== origin.x || window.scrollY !== origin.y) {
+          window.scrollTo({ left: origin.x, top: origin.y, behavior: 'instant' });
+        }
+      };
+      restoreRow();
+      // History traversal may focus a shared day fragment after React closes the sheet.
+      const url = window.location.href;
+      const day = document.getElementById(window.location.hash.slice(1));
+      if (day?.matches('.dayh h2[id]')) {
+        const input = new AbortController();
+        const cancel = () => input.abort();
+        window.addEventListener('pointerdown', cancel, { capture: true, signal: input.signal });
+        window.addEventListener('keydown', cancel, { capture: true, signal: input.signal });
+        requestAnimationFrame(() => {
+          if (!input.signal.aborted && document.activeElement === day && window.location.href === url && opener.isConnected) {
+            restoreRow();
+          }
+          input.abort();
+        });
       }
     } else {
       const heading = rootRef.current?.querySelector<HTMLElement>('h1');
