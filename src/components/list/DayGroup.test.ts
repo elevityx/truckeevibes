@@ -1,6 +1,7 @@
 // AC-R1b-06: day groups on the visual fixture.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { load } from 'cheerio';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -82,12 +83,11 @@ describe('Today chip at the Pacific midnight boundary', () => {
     expect(h16.match(/class="dchip day today"/g)).toHaveLength(1);
     expect(h16.match(/class="dchip day today"[^>]*>[\s\S]*?<span class="dd">16<\/span>/)).toBeTruthy();
   });
-  it('every day head starts with a date chip', () => {
-    const h = renderAt(NOW);
-    const gh = h.match(/<h2 class="gh"[^>]*>/g)!.length;
-    const chips = h.match(/class="dchip day/g)!.length;
-    expect(chips).toBe(gh - 1); // minus the standalone "Later" heading
-    expect(h.match(/<div class="dayh"><span class="dchip day/g)).toHaveLength(chips);
+  it('places a date chip immediately before every dated heading', () => {
+    const $ = load(renderAt(NOW));
+    const dated = $('.dayh > .dchip.day + h2.gh');
+    expect(dated).toHaveLength($('h2.gh').length - 1); // exclude the standalone "Later" heading
+    expect(dated).toHaveLength($('.dchip.day').length);
   });
 });
 
