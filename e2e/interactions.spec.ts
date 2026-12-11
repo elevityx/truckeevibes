@@ -221,6 +221,26 @@ test.describe('the finder', () => {
     await page.getByRole('searchbox', { name: 'Search events' }).fill('');
     await expect(page).not.toHaveURL(/q=/);
   });
+  test('the search field clears text without duplicating it in the filter row', async ({ page }) => {
+    await open(page);
+    const search = page.getByRole('searchbox', { name: 'Search events' });
+    const clear = page.locator('.search').getByRole('button', { name: 'Clear search' });
+    const group = page.getByRole('group', { name: 'Active filters' });
+    const initialField = (await search.locator('xpath=../..').boundingBox())!;
+    await search.fill('Sunday Market');
+    await expect(page).toHaveURL(/[?&]q=Sunday\+Market/);
+    await expect(group).toHaveCount(0);
+    const filledField = (await search.locator('xpath=../..').boundingBox())!;
+    expect(filledField.height).toBe(initialField.height);
+    expect(filledField.width).toBe(initialField.width);
+    const target = (await clear.boundingBox())!;
+    expect(target.height).toBeGreaterThanOrEqual(44);
+    expect(target.width).toBeGreaterThanOrEqual(44);
+    await clear.press('Enter');
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('');
+    await expect(page).not.toHaveURL(/q=/);
+  });
   test('pill counts: Today 1, Next 7 days 9 (This weekend 5 on desktop)', async ({ page }, info) => {
     await open(page);
     await openWhen(page);
