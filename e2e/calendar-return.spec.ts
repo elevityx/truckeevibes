@@ -46,6 +46,28 @@ test('Back and Forward traverse one event entry and restore the filtered row and
   await expect(page).toHaveURL(url => url.pathname === '/about/');
 });
 
+test('day jumps keep history stable and returning to a shared day restores row focus', async ({ page }) => {
+  await visitList(page, '/');
+  const jump = page.getByRole('navigation', { name: 'Jump to a day' }).getByRole('link').nth(1);
+  const hash = await jump.getAttribute('href');
+  if (!hash) throw new Error('Expected day anchor');
+  const before = await page.evaluate(() => history.length);
+  await jump.click();
+  await expect(page.locator(hash)).toBeFocused();
+  expect(new URL(page.url()).hash).toBe('');
+  expect(await page.evaluate(() => history.length)).toBe(before);
+
+  await visitList(page, '/' + hash);
+  const row = page.locator('a.drow').first();
+  await row.focus();
+  await row.press('Enter');
+  await sheet(page).getByRole('button', { name: 'Back to results' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await page.clock.runFor(40);
+  await expect(row).toBeFocused();
+  expect(new URL(page.url()).hash).toBe(hash);
+});
+
 test('direct event dismissal preserves query, campaign and fragment on the calendar', async ({ page }) => {
   await visitList(page, '/?event=' + MARKET_ID + '&q=Sunday+Market&utm_source=fixture#calendar');
   await expect(sheet(page)).toBeVisible();
