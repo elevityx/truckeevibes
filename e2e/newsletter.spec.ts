@@ -474,7 +474,7 @@ test('AC-UB4-04 fold open hides Filters on phone', async ({ page }) => {
   await mockEnroll(page, 'true');
   await page.goto(`${BASE}/`);
   await page.waitForSelector('.lp[data-hydrated="1"]');
-  const fab = page.getByRole('button', { name: /^Filters/ });
+  const fab = page.locator('button.fbtn');
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(fab).toBeVisible();
   await openSignupPopup(page);

@@ -333,10 +333,13 @@ test.describe('R1b home layout', () => {
     await page.goto('/');
     const desktop = info.project.name.startsWith('desktop');
     await expect(page.locator('aside.rail')).toBeVisible({ visible: desktop });
-    // The floating button waits until the finder has scrolled out of view.
-    await expect(page.getByRole('button', { name: /^Filters/ })).toHaveCount(0);
+    const inline = page.getByRole('region', { name: 'Find an event' }).getByRole('button', { name: 'Filters', exact: true });
+    await expect(inline).toBeVisible({ visible: !desktop });
+    // The floating button supplements the finder after it scrolls away.
+    const floating = page.locator('button.fbtn');
+    await expect(floating).toHaveCount(0);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible({ visible: !desktop });
+    await expect(floating).toBeVisible({ visible: !desktop });
     if (desktop) {
       const w = await page.locator('aside.rail').evaluate((e) => Math.round(e.getBoundingClientRect().width));
       expect(w).toBe(260);
@@ -1029,6 +1032,8 @@ test.describe('Brand refresh: phone header B', () => {
     await page.keyboard.press(key);
     await expect(page.locator('button.whenbtn')).toBeFocused();
     await page.keyboard.press(key);
+    await expect(page.getByRole('region', { name: 'Find an event' }).getByRole('button', { name: 'Filters', exact: true })).toBeFocused();
+    await page.keyboard.press(key);
     const toggle = page.getByRole('button', {name: /Browse lists/});
     await expect(toggle).toBeFocused();
     await toggle.press('Enter');
@@ -1048,6 +1053,8 @@ test.describe('Brand refresh: phone header B', () => {
     await search.focus();
     await page.keyboard.press(key);
     await expect(page.locator('button.whenbtn')).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(page.getByRole('region', { name: 'Find an event' }).getByRole('button', { name: 'Filters', exact: true })).toBeFocused();
     await page.keyboard.press(key);
     await expect(toggle).toBeFocused();
     for (const re of [/^Today 1$/, /^Tonight$/, /^Weekend 5$|^This weekend 5$/, /^Next 7 days 9$/]) {

@@ -14,7 +14,7 @@ async function open(page: Page, url = '/') {
 /** The floating button appears once the finder has scrolled away. */
 async function openFilters(page: Page) {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.locator('button.fbtn').click();
 }
 const isPhone = (name: string) => name.startsWith('phone');
 

@@ -1,5 +1,4 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { openWhen } from './finder';
 
 async function expectChoiceOrder(group: Locator, names: string[]) {
   // Read the visible labels as a group so an update is asserted as one state.
@@ -13,8 +12,7 @@ test('Area and Kind rank positive counts and rerank when another filter changes'
   const phone = info.project.name.startsWith('phone');
   const filters = phone ? page.getByRole('dialog', { name: 'Filters' }) : page.getByRole('complementary', { name: 'Filters' });
   if (phone) {
-    await openWhen(page);
-    await page.getByRole('button', { name: 'More areas' }).click();
+    await page.getByRole('region', { name: 'Find an event' }).getByRole('button', { name: 'Filters', exact: true }).click();
   }
   const areas = filters.getByRole('group', { name: 'Area' });
   const kinds = filters.getByRole('group', { name: 'Kind' });
