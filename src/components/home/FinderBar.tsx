@@ -46,7 +46,6 @@ function activeChips(filters: FilterState, showWhen: boolean, tz: string) {
   for (const cat of filters.cats) {
     chips.push({ key: `cat:${cat}`, label: CATEGORY_LABELS[cat], clear: { cats: filters.cats.filter((c) => c !== cat) } });
   }
-  if (filters.q) chips.push({ key: 'q', label: `Search: “${filters.q}”`, clear: { q: '' } });
   return chips;
 }
 
@@ -117,33 +116,39 @@ export default function FinderBar({
   const toggleArea = (a: string) =>
     onChange({ ...filters, areas: filters.areas.includes(a) ? filters.areas.filter((x) => x !== a) : AREAS.filter((x) => x === a || filters.areas.includes(x)) });
   const chips = activeChips(filters, showWhen, tz);
-  const removeChip = (button: HTMLButtonElement, index: number, clear: Partial<FilterState>) => {
+  const removeChip = (button: HTMLButtonElement, clear: Partial<FilterState>) => {
     // Commit pending typing together with this change so neither update can overwrite the other.
     const q = takePendingSearch() ?? filters.q;
     if (document.activeElement === button) {
-      const next = !q && chips[index + 1]?.key === 'q' ? null : button.nextElementSibling;
-      const neighbor = next ?? button.previousElementSibling;
-      if (clear.q !== undefined || !(neighbor instanceof HTMLButtonElement)) focusSearch();
+      const neighbor = button.nextElementSibling ?? button.previousElementSibling;
+      if (!(neighbor instanceof HTMLButtonElement)) focusSearch();
       else neighbor.focus();
     }
-    if (clear.q !== undefined) setText(clear.q);
     onChange({ ...filters, q, ...clear });
+  };
+  const clearSearch = () => {
+    resetSearch('');
+    if (filters.q) onChange({ ...filters, q: '' });
+    focusSearch();
   };
 
   const search = (cls: string) => (
-    <label className={cls}>
-      <SearchIcon />
-      <input
-        type="search"
-        name="q"
-        value={text}
-        maxLength={80}
-        autoComplete="off"
-        placeholder={counts ? `Search ${counts.total} ${counts.total === 1 ? 'event' : 'events'}` : 'Search events'}
-        aria-label="Search events"
-        onChange={(e) => onText(e.target.value)}
-      />
-    </label>
+    <div className={cls}>
+      <label className="search-field">
+        <SearchIcon />
+        <input
+          type="search"
+          name="q"
+          value={text}
+          maxLength={80}
+          autoComplete="off"
+          placeholder={counts ? `Search ${counts.total} ${counts.total === 1 ? 'event' : 'events'}` : 'Search events'}
+          aria-label="Search events"
+          onChange={(e) => onText(e.target.value)}
+        />
+      </label>
+      {text && <button type="button" className="search-clear" aria-label="Clear search" onClick={clearSearch}><XIcon /></button>}
+    </div>
   );
 
   return (
@@ -219,12 +224,12 @@ export default function FinderBar({
       </div>
       {chips.length > 0 && (
         <div className="active-filters" role="group" aria-label="Active filters">
-          {chips.map(({ key, label, clear }, index) => (
+          {chips.map(({ key, label, clear }) => (
             <button
               key={key}
               type="button"
-              aria-label={key === 'q' ? `Clear search: “${filters.q}”` : `Remove ${label} filter`}
-              onClick={(event) => removeChip(event.currentTarget, index, clear)}
+              aria-label={`Remove ${label} filter`}
+              onClick={(event) => removeChip(event.currentTarget, clear)}
             >
               <span>{label}</span>
               <XIcon />
