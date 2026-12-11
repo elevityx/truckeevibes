@@ -288,13 +288,32 @@ describe('FinderBar in the page', () => {
 
     await act(async () => {
       typeSearch(visible, 'another query');
-      chip('Clear search: “new search”').focus();
-      chip('Clear search: “new search”').click();
+      const clear = visible.closest('.search')!.querySelector<HTMLButtonElement>('.search-clear')!;
+      clear.focus();
+      clear.click();
       vi.advanceTimersByTime(260);
     });
     expect(window.location.search).toBe('?utm_source=test&when=date:2026-10-17&area=incline_crystal_bay&cat=music,arts&free=1&kids=1');
     expect(document.activeElement).toBe(visible);
     expect(visible.value).toBe('');
+  });
+
+  it('clears pending search immediately from the field without showing a filter chip', async () => {
+    listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
+    await mount(props(snap.events));
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-10-15T15:00:00Z'));
+    const input = box.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => { typeSearch(input, 'draft'); });
+    expect(box.querySelector('[aria-label="Active filters"]')).toBeNull();
+    const clear = input.closest('.search')!.querySelector<HTMLButtonElement>('.search-clear')!;
+    await act(async () => {
+      clear.click();
+      vi.advanceTimersByTime(260);
+    });
+    expect(window.location.search).toBe('');
+    expect(input.value).toBe('');
+    expect(input.closest('.search')!.querySelector('.search-clear')).toBeNull();
   });
 
   it('restores shared filters on history navigation without replaying the previous search draft', async () => {

@@ -117,9 +117,13 @@ describe('FinderBar markup', () => {
       for (const label of ['Next 7 days', 'Free only', 'Kids OK', 'Truckee', 'Donner Lake', 'Music', 'Arts']) {
         expect(active).toContain(`aria-label="Remove ${label} filter"`);
       }
-      expect(active).toContain('aria-label="Clear search: “market”"');
+      expect(active.match(/aria-label="Clear search"/g)).toHaveLength(2);
+      expect(active.match(/market/g)).toHaveLength(2); // One value in each responsive search input.
       expect(active).not.toContain('filters on');
     }
+    const searchOnly = render(f({ q: 'market' }), counts);
+    expect(searchOnly).not.toContain('aria-label="Active filters"');
+    expect(searchOnly.match(/aria-label="Clear search"/g)).toHaveLength(2);
   });
   it('selected areas stay on the chip row even when empty', () => {
     expect(chipAreas({ truckee: 5, incline_crystal_bay: 3, donner_lake: 2 }, ['reno_carson'])).toEqual(['truckee', 'incline_crystal_bay', 'reno_carson']);
