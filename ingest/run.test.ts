@@ -664,7 +664,7 @@ describe('A14 21+ venues and aviation through the runner (AC-M1-142)', () => {
   it('the crystal batch carries the parser version, default category nightlife and no tixr', async () => {
     const h = await go();
     const b = h.submits().find((s) => s.body.grant === 'g-cb')!.body;
-    expect(b.run.parser_version).toBe('wprest_crystalbay.3-c6');
+    expect(b.run.parser_version).toBe('wprest_crystalbay.4-c6');
     expect(b.items).toHaveLength(7);
     expect(JSON.stringify(b.items).toLowerCase()).not.toContain('tixr');
     for (const it of b.items) expect(it.categoriesHint).toContain('nightlife');
