@@ -71,14 +71,20 @@
 /* Finder (FinderBar): search, When pills, Free / Kids OK switches (from 760 px) or the chip row (phone). */
 .find{display:flex; flex-direction:column; align-items:stretch; gap:0}
 .band-lbl{margin:0; font-size:var(--fs-band-label); line-height:var(--lh-band-label); font-weight:var(--fw-band-label); letter-spacing:var(--ls-band-label); text-transform:uppercase}
-.search{display:flex; align-items:center; gap:10px; min-height:44px; padding:0 14px; border-radius:var(--radius-sm); border:1.5px solid var(--line-strong); background:var(--surface); color:var(--ink-muted);
+.search{display:flex; align-items:center; min-height:44px; padding-left:14px; border-radius:var(--radius-sm); border:1.5px solid var(--line-strong); background:var(--surface); color:var(--ink-muted);
   font-size:var(--fs-body)}
+.search-field{display:flex; align-items:center; gap:10px; flex:1; min-width:0; padding-right:14px}
+.search:has(.search-clear) .search-field{padding-right:0}
 @media (hover:hover) and (pointer:fine){ .search:hover{border-color:var(--river)} }
 .search:focus-within{outline:3px solid var(--river); outline-offset:2px}
 .search svg{width:20px; height:20px; flex:none}
 .search input{border:0; background:transparent; font:inherit; color:var(--ink); min-width:0; flex:1; min-height:44px; padding:0}
 .search input:focus-visible{outline:none}
+.search input::-webkit-search-cancel-button{display:none}
 .search input::placeholder{color:var(--ink-muted); opacity:1}
+.search-clear{display:grid; place-items:center; flex:none; width:44px; height:44px; padding:0; border:0; background:transparent; color:var(--river); cursor:pointer}
+.search-clear:focus-visible{outline-offset:-5px; border-radius:var(--radius-sm)}
+.search-clear svg{width:18px; height:18px}
 .when{min-width:0; max-width:100%}
 .when-in,.chiprow{display:flex; gap:var(--space-2); overflow-x:auto; padding:var(--space-3) 0 var(--space-2); scrollbar-width:none; -webkit-overflow-scrolling:touch}
 .chiprow{padding:0 0 var(--space-3)}
