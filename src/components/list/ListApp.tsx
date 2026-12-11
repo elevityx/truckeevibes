@@ -328,9 +328,11 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       applyFilters(events, EMPTY_FILTERS, builtMs, TZ).length === snapshotTotal,
     [load.source, builtMs, events, snapshotTotal],
   );
+  // A complete All-events homepage contains every switched list. A list, area or date export covers only its original scope.
+  const snapshotCoversList = active === list || (mode === 'home' && list === 'all' && !area && !when);
   const facetsKnown = load.source === 'live'
     ? !load.truncated
-    : snapshotComplete && active === list && (mode !== 'when' || localDate(builtMs, TZ) === today);
+    : snapshotComplete && snapshotCoversList && (mode !== 'when' || localDate(builtMs, TZ) === today);
   const listLast = listEvents.reduce<string | null>((m, e) => {
     const d = localDate(Date.parse(e.startsAt), TZ);
     return m === null || d > m ? d : m;

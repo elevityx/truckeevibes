@@ -3,7 +3,7 @@
 // effect in ListApp (the events read or the sources read) makes a test here fail.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, createElement, Suspense, lazy, type ComponentType } from 'react';
+import { act, createElement, Suspense, lazy, type ComponentProps, type ComponentType } from 'react';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,7 +40,7 @@ const props = (events: VibeEvent[], picks = fixturePicks) => ({
 let root: Root | null = null;
 let box: HTMLElement;
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-async function mount(p: ReturnType<typeof props>) {
+async function mount(p: ComponentProps<typeof ListApp>) {
   box = document.createElement('div');
   document.body.appendChild(box);
   root = createRoot(box);
@@ -216,6 +216,39 @@ describe('FinderBar in the page', () => {
     expect(box.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe('Search 35 events');
     expect(box.querySelector('.when-in')?.textContent).toContain('Next 7 days 9');
     expect(box.querySelector('.switches .n')).toBeNull();
+  });
+
+  async function switchTile(slug: string) {
+    const tile = box.querySelector<HTMLAnchorElement>(`.tiles a[href^="/${slug}/"]`)!;
+    await act(async () => { tile.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })); });
+  }
+
+  it('keeps complete finder counts and refinements when switching away from a full homepage', async () => {
+    listEventsWithMeta.mockImplementation(() => new Promise(() => {}));
+    window.history.replaceState(null, '', '/?when=7d');
+    await mount(props(snap.events));
+    await switchTile('music');
+    expect(box.querySelectorAll('.when-in .n')).toHaveLength(3);
+    expect(box.querySelectorAll('.switches .n')).toHaveLength(2);
+    expect(window.location.search).toBe('?when=7d');
+  });
+
+  it('limits a complete scoped snapshot to its own list, even when a sibling has the same count', async () => {
+    listEventsWithMeta.mockImplementation(() => new Promise(() => {}));
+    const categories = [['music'], ['music', 'food-drink'], ['food-drink']];
+    const events = snap.events.slice(0, 3).map((event, i) => ({ ...event, categories: categories[i] }));
+    const scoped = firstPaint({ ...snap, events }, 'music');
+    expect(scoped.counts.lists.music).toBe(2);
+    expect(scoped.counts.lists['food-drink']).toBe(2);
+    window.history.replaceState(null, '', '/music/?when=7d');
+    await mount({ ...props(events), ...scoped, list: 'music', mode: 'list' });
+    expect(box.querySelectorAll('.switches .n')).toHaveLength(2);
+    await switchTile('food-drink');
+    expect(box.querySelector('.switches .n')).toBeNull();
+    expect(window.location.search).toBe('?when=7d');
+    await switchTile('food-drink');
+    expect(window.location.pathname).toBe('/');
+    expect(box.querySelector('.when-in .n')).toBeNull();
   });
 
   it('hides only proven global zero choices while refined counts are pending', async () => {
