@@ -134,6 +134,7 @@ export function expandTd(d: TdDate, now: Date, tz: string): string[] | TdDrop {
 
 const T = '(\\d{1,2})(?::([0-5]\\d))?\\s*(AM|PM)';
 const RANGE_TIME = new RegExp(`^(\\d{1,2})(?::([0-5]\\d))?\\s*(AM|PM)?\\s*-\\s*${T}$`, 'i');
+const SKI_OPENING = new RegExp(`^Tickets and rentals open at ${T}; lifts open at ${T}$`, 'i');
 const SINGLE_TIME = new RegExp(`^(?:[A-Za-z ]{1,40} at )?${T}$`, 'i');
 
 const minutes = (h: number, m: string | undefined, pm: boolean): number | undefined => {
@@ -143,9 +144,17 @@ const minutes = (h: number, m: string | undefined, pm: boolean): number | undefi
 const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
 /** Local `HH:MM` start (and end when it is later than the start) from the detail meta's last segment. */
-export function parseTdTime(input: string): { start: string; end?: string } | undefined {
+export function parseTdTime(input: string, title = ''): { start: string; end?: string } | undefined {
   const s = input.replace(/[ \s]+/g, ' ').trim();
   if (s.length === 0 || s.length > 60) return undefined;
+  if (title === 'Downhill Ski Resort Opening Day') {
+    const opening = SKI_OPENING.exec(s);
+    if (opening) {
+      const tickets = minutes(Number(opening[1]), opening[2], opening[3].toUpperCase() === 'PM');
+      const lifts = minutes(Number(opening[4]), opening[5], opening[6].toUpperCase() === 'PM');
+      return tickets !== undefined && lifts !== undefined && tickets <= lifts ? { start: hhmm(lifts) } : undefined;
+    }
+  }
   let m = RANGE_TIME.exec(s);
   if (m) {
     const endPm = m[6].toUpperCase() === 'PM';

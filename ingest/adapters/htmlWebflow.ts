@@ -161,8 +161,15 @@ export function parseWebflowList(html: string, cfg: WebflowConfig, now: Date): A
 
   const $ = load(html);
   const next = $('a.w-pagination-next[href], [rel~="next"][href]').length > 0;
-  const nodes = $('.w-dyn-items > .w-dyn-item').length;
-  const unknownLayout = nodes > totalCards || (!totalCards && !$('.w-dyn-empty').length);
+  const candidates = $('.w-dyn-items > .w-dyn-item').filter((_, el) => {
+    const row = $(el);
+    const fields = row.children();
+    if (fields.length !== 1) return true;
+    // ASC also uses Webflow lists for each race's category chips and a separate directory of racing programs.
+    if (fields.attr(attr) === 'cat-multi' && row.parents().is((__, parent) => $(parent).attr(attr) === 'item')) return false;
+    return !(row.is('.at-event_collection > .at-event_grid > .at-event_holder') && fields.is('a.at-event-card[href]'));
+  });
+  const unknownLayout = candidates.length !== totalCards || (!totalCards && !$('.w-dyn-empty').length);
   const incomplete = next ? 'list_paginated' : unknownLayout ? 'layout_changed'
     : malformedN || filteredBy.contact_in_fact ? 'invalid_event' : undefined;
   return { items, status: 'ok', filteredBy, httpStatus: 200, ...inventoryCoverage(today, incomplete) };
@@ -170,7 +177,7 @@ export function parseWebflowList(html: string, cfg: WebflowConfig, now: Date): A
 
 export const adapter: Adapter = {
   family: 'html_webflow',
-  version: 'html_webflow.1',
+  version: 'html_webflow.2',
   async fetch(ctx: AdapterCtx): Promise<AdapterResult> {
     const raw = ctx.source.config;
     const listUrl = typeof raw.listUrl === 'string' ? raw.listUrl : '';

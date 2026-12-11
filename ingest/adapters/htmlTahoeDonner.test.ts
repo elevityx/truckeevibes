@@ -46,7 +46,7 @@ const by = (items: SourceEvent[]) => Object.fromEntries(items.map((i) => [i.titl
 describe('identity', () => {
   it('is the html_tahoedonner family', () => {
     expect(adapter.family).toBe('html_tahoedonner');
-    expect(adapter.version).toBe('html_tahoedonner.1');
+    expect(adapter.version).toBe('html_tahoedonner.2');
   });
 });
 
@@ -240,6 +240,18 @@ describe('AC-M1-128 fail closed', () => {
       expect(r.items).toHaveLength(7);
       expect(r.items.some(i => i.title === 'December 18, 2026 Regular Board Meeting')).toBe(true);
     });
+  it('keeps an explicitly timed ski opening and protects another listing whose time is missing', async () => {
+    const opening = fx('detail_light-up-the-night.html').replace('Light Up the Night', 'Downhill Ski Resort Opening Day')
+      .replace('5PM', 'Tickets and rentals open at 7:45AM; lifts open at 8:15AM');
+    const untimed = fx('detail_ski-with-santa.html').replace('|&nbsp;&nbsp;Lifts open at 11:30AM&nbsp;&nbsp;', '');
+    const r = await setup({ details: { 'light-up-the-night': opening, 'ski-with-santa': untimed } }).run();
+    expect(r.errorCode).toBeUndefined();
+    expect(r.items).toContainEqual(expect.objectContaining({
+      externalKey: 'td:76393#2026-11-28', startsAt: '2026-11-28T16:15:00Z',
+    }));
+    expect(r.items.some(item => item.url === BASE + '/events/ski-with-santa/')).toBe(false);
+    expect(r).toMatchObject({ status: 'ok', coveredFrom: '2026-10-19', coveredUntil: '2026-10-19', filteredBy: { no_time: 1 } });
+  });
   it('completes discovery when a publisher omits a time, without inferring disappearances', async () => {
     const detail = fx('detail_light-up-the-night.html').replace('|&nbsp;&nbsp;5PM&nbsp;&nbsp;', '');
     const r = await setup({ details: { 'light-up-the-night': detail } }).run();

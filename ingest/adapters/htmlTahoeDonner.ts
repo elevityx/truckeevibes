@@ -93,7 +93,7 @@ function parseDetail(html: string, postId: string): Detail {
 
 export const adapter: Adapter = {
   family: 'html_tahoedonner',
-  version: 'html_tahoedonner.1',
+  version: 'html_tahoedonner.2',
   async fetch(ctx: AdapterCtx): Promise<AdapterResult> {
     const { source, now } = ctx;
     if (source.config.listUrl !== LIST_URL) throw new Error('config_listUrl_unknown');
@@ -156,7 +156,7 @@ export const adapter: Adapter = {
         if (!date) { drop('date_unparsed', true); continue; }
         const dates = expandTd(date, now, tz);
         if (typeof dates === 'string') { drop(dates); continue; }
-        const time = d.timeText === undefined ? undefined : parseTdTime(d.timeText);
+        const time = d.timeText === undefined ? undefined : parseTdTime(d.timeText, d.title);
         if (!time) {
           const inWindow = dates.some(day => day >= window.from && day < window.until);
           // A publisher can omit the time indefinitely. Its listing is still present,
