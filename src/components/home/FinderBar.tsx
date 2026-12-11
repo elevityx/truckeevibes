@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import WhenRow from '@/components/filters/WhenRow';
 import { CalendarIcon, ChevDownIcon, SearchIcon } from '@/components/list/icons';
 import { AREAS, AREA_SHORT, activeFilterCount, cleanQuery, type FilterState } from '@/lib/filters/state';
@@ -8,6 +8,8 @@ import { chipAreas, type FinderCounts } from './finderCounts';
 
 interface Props {
   filters: FilterState;
+  /** Let row activation commit any text still inside the debounce window. */
+  flushSearchRef?: Ref<() => void>;
   /** null = counts unknown (empty snapshot, live not loaded): none are shown. */
   counts: FinderCounts | null;
   minDate: string;
@@ -33,6 +35,7 @@ const SEARCH_IDLE_MS = 250;
  */
 export default function FinderBar({
   filters,
+  flushSearchRef,
   counts,
   minDate,
   maxDate,
@@ -60,13 +63,20 @@ export default function FinderBar({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  const pendingQuery = useRef<string | null>(null);
+  const commitSearch = useCallback(() => {
+    clearTimeout(timer.current);
+    const q = pendingQuery.current;
+    pendingQuery.current = null;
+    if (q !== null && q !== latest.current.q) send.current({ ...latest.current, q });
+  }, []);
+  useImperativeHandle(flushSearchRef, () => commitSearch, [commitSearch]);
+
   const onText = (v: string) => {
     setText(v);
+    pendingQuery.current = cleanQuery(v);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      const q = cleanQuery(v);
-      if (q !== latest.current.q) send.current({ ...latest.current, q });
-    }, SEARCH_IDLE_MS);
+    timer.current = setTimeout(commitSearch, SEARCH_IDLE_MS);
   };
 
   const num = (n: number | undefined) => (counts && n !== undefined ? <> <span className="n">{n}</span></> : null);

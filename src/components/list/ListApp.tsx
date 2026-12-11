@@ -79,6 +79,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const ready = useRef(false);
   const sheetOrigin = useRef<{ key: string; opener: HTMLElement; x: number; y: number } | null>(null);
   const closingSheet = useRef(false);
+  const flushSearch = useRef<() => void>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // The floating Filters button only appears once the finder has scrolled out of view (it would sit on the first screen's content).
   const finderRef = useRef<HTMLDivElement>(null);
@@ -202,20 +203,22 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
     [mode],
   );
 
+  const filtersRef = useRef(filters);
   const setF = useCallback(
     (f: FilterState) => {
+      filtersRef.current = f;
       setFilters(f);
       writeUrl(f, eventId);
     },
     [eventId, writeUrl],
   );
   // Stable, so the memoized rows do not re-render on every filter change.
-  const filtersRef = useRef(filters);
   useEffect(() => {
     filtersRef.current = filters;
   }, [filters]);
   const open = useCallback((id: string, from?: HTMLElement) => {
     if (from) {
+      flushSearch.current?.();
       // Keep the exact result URL in the entry underneath the sheet, including its hash and campaign parameters.
       const key = crypto.randomUUID();
       sheetOrigin.current = { key, opener: from, x: window.scrollX, y: window.scrollY };
@@ -242,8 +245,14 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
 
   const restoreResultsFocus = () => {
     const origin = sheetOrigin.current;
-    if (origin?.opener.isConnected) {
-      origin.opener.focus({ preventScroll: true });
+    const from = origin?.opener;
+    // Live data can rebuild a day group while the sheet is open. Prefer the same kind of link if its DOM node changed.
+    const href = from?.getAttribute('href');
+    const opener = from?.isConnected ? from : href && rootRef.current?.querySelector<HTMLElement>(
+      `a.${from?.matches('.drow') ? 'drow' : 'pick'}[href="${CSS.escape(href)}"]`,
+    );
+    if (opener && origin) {
+      opener.focus({ preventScroll: true });
       if (window.scrollX !== origin.x || window.scrollY !== origin.y) {
         window.scrollTo({ left: origin.x, top: origin.y, behavior: 'instant' });
       }
@@ -408,6 +417,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         <div ref={finderRef}>
           <FinderBar
             filters={filters}
+            flushSearchRef={flushSearch}
             counts={model.known ? finder : null}
             minDate={today}
             maxDate={addDays(today, DATE_WINDOW_DAYS)}
