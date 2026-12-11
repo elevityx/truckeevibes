@@ -10,7 +10,7 @@ function Site({ name, href }: { name: string; href: string | null }) {
 }
 
 /** Site footer, rendered by each server page (never by a client component). */
-export default function Footer() {
+export default function Footer({ showSignup = true }: { showSignup?: boolean }) {
   return (
     <div className="wrap">
       <footer className="foot">
@@ -52,7 +52,7 @@ export default function Footer() {
           </div>
         </nav>
         {/* Its own line, so the four nav links keep their edges (AC-R1b-CO2); nothing renders while enrollment is closed. */}
-        <NewsletterEntry kind="footer" />
+        {showSignup ? <NewsletterEntry kind="footer" /> : null}
         <p className="small">
           Built and maintained by <a href="https://elevityx.com" rel="noopener noreferrer">ElevityX</a>.
         </p>

@@ -46,7 +46,10 @@ a{color:var(--river); text-decoration:underline; text-underline-offset:3px}
 .wm b{font-weight:inherit; color:var(--alpenglow-ink)}
 .lock.sm .lock-badge{width:28px; height:28px}
 .lock.sm .wm{font-size:24px}
-.nav{display:flex; align-items:center; justify-content:space-between; gap:20px; min-height:70px}
+.nav{display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); min-height:70px}
+.nav-actions{display:flex; align-items:center; gap:var(--space-2)}
+.nav-newsletter{display:inline-flex; align-items:center; justify-content:center; min-height:44px; min-width:44px; font-size:var(--fs-small); font-weight:var(--fw-control)}
+.nav-newsletter[aria-current="page"]{text-decoration-thickness:2px}
 .nav-links{display:none; align-items:center; gap:26px}
 .nav-links a:not(.btn),.menu nav a:not(.btn){display:flex; align-items:center; justify-content:center; min-height:44px; min-width:44px; color:var(--ink);
   font-size:var(--fs-control); line-height:var(--lh-control); font-weight:var(--fw-control); text-decoration:none}
@@ -65,12 +68,16 @@ a{color:var(--river); text-decoration:underline; text-underline-offset:3px}
   .nav-links a:not(.btn):hover,.menu nav a:not(.btn):hover{text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px}
   .menu>summary:hover{background:var(--wash)}
 }
+@media (max-width:359px){
+  .nav-actions:has(.nav-newsletter) .menu>summary{min-width:44px; justify-content:center; gap:0; padding:0; font-size:0}
+}
 @media (min-width:760px){
   .lock-badge{width:34px; height:34px}
   .wm{font-size:26px}
   .lock.sm .lock-badge{width:28px; height:28px}
   .lock.sm .wm{font-size:24px}
   .nav{min-height:88px}
+  .nav-actions{gap:26px}
   .nav-links{display:flex}
   .menu{display:none}
 }
