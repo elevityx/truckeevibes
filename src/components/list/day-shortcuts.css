@@ -1,7 +1,14 @@
-.day-shortcuts{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-2)}
+.day-shortcuts{display:flex;flex-wrap:wrap;gap:var(--space-2)}
 .day-shortcuts a{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-1);min-height:44px;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);text-decoration:none}
 .day-shortcuts strong{font-size:14px}
 .day-shortcuts span{font-size:12px;color:var(--ink-muted)}
 .days .dayh h2[id]{scroll-margin-top:var(--space-4)}
 @media(hover:hover){.day-shortcuts a:hover{text-decoration:underline;background:var(--wash)}}
 @media(max-width:759px){.day-shortcuts a{flex:1 1 auto;padding:0 var(--space-2)}}
+
+.day .dayh.with-shortcuts{flex-wrap:wrap;row-gap:0;padding-top:0}
+.dayh.with-shortcuts .day-shortcuts{flex-basis:100%;margin-bottom:var(--space-8)}
+@media (min-width:1100px){
+  .day .dayh.with-shortcuts{padding-top:4px}
+  .dayh.with-shortcuts .day-shortcuts{order:1;flex-basis:auto;margin:0 0 0 auto}
+}
