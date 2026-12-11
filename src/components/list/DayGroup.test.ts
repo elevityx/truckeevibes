@@ -36,8 +36,12 @@ describe('AC-R1b-06 DayGroup render', () => {
     expect(h).toContain('Today · Thursday, Oct 15');
     expect(h).toContain('Today · Thu Oct 15');
     expect(h).toContain('Saturday, Oct 17');
+    expect(h).toContain('aria-label="Jump to a day"');
+    const shortcuts = [...h.matchAll(/href="#(events-[0-9-]+)"/g)];
+    expect(shortcuts).toHaveLength(3);
+    for (const [, id] of shortcuts) expect(h).toContain(`id="${id}"`);
     expect(h).toContain('Wed Oct 21');
-    expect(h.match(/<h2 class="gh">/g)!.length).toBeGreaterThanOrEqual(7);
+    expect(h.match(/<h2 class="gh"[^>]*>/g)!.length).toBeGreaterThanOrEqual(7);
     expect(h.match(/Nothing listed yet\. Organizers: <a href="\/sources\/#add">add your calendar<\/a>\./g)).toHaveLength(1);
   });
   it('Later divider, exactly 6 Later rows, then Show the rest (20 more)', () => {
@@ -80,7 +84,7 @@ describe('Today chip at the Pacific midnight boundary', () => {
   });
   it('every day head starts with a date chip', () => {
     const h = renderAt(NOW);
-    const gh = h.match(/<h2 class="gh">/g)!.length;
+    const gh = h.match(/<h2 class="gh"[^>]*>/g)!.length;
     const chips = h.match(/class="dchip day/g)!.length;
     expect(chips).toBe(gh - 1); // minus the standalone "Later" heading
     expect(h.match(/<div class="dayh"><span class="dchip day/g)).toHaveLength(chips);

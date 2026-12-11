@@ -16,6 +16,7 @@
 .hero-sec .rule{margin:var(--space-2) 0 10px}
 .hero-sec .proof{margin-top:var(--space-2)}
 .hero-sec .lede{max-width:62ch}
+.hero-sec .proof a,.hero-ghost .proof>span{display:inline-flex; align-items:center; min-height:44px}
 /* Fixed height (Amendment H1): the current head and hidden copies of every other list's head share one grid cell. */
 .hero-stack{display:grid}
 .hero-stack>*{grid-area:1/1; min-width:0}
@@ -28,7 +29,7 @@
 .lp .crumb{margin-top:20px}
 .lp .crumb.is-hidden{visibility:hidden}
 .lp .crumb-nav + .hero-sec{padding-top:0}
-.lp{--hero-h:164px}
+.lp{--hero-h:188px}
 @media (min-width:375px){ .lp{--hero-h:144px} }
 @media (min-width:760px){ .lp{--hero-h:128px} }
 @media (min-width:1024px){ .lp{--hero-h:108px} }
@@ -190,11 +191,16 @@
 a.drow,a.card.pick{color:inherit; text-decoration:none}
 .drow{position:relative; overflow:hidden; width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-3); align-items:center; text-align:left; min-height:56px; padding:var(--space-2) var(--space-3);
   background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-md); color:var(--ink); font:inherit; cursor:pointer; text-decoration:none; transition:border-color 120ms var(--motion-ease)}
-@media (hover:hover) and (pointer:fine){ .drow:hover{border-color:var(--line-strong)} }
+@media (hover:hover) and (pointer:fine){
+  .drow:hover{border-color:var(--line-strong)}
+  .drow:hover .i strong{text-decoration:underline; text-underline-offset:3px}
+}
+.drow:focus-visible .i strong{text-decoration:underline; text-underline-offset:3px}
 .drow.pick::before{content:""; position:absolute; left:0; right:0; top:0; height:3px; background:var(--aspen)}
 .drow .t{grid-column:1 / -1; order:-1; font-size:var(--fs-meta); line-height:var(--lh-meta); color:var(--ink-muted); font-variant-numeric:tabular-nums}
+.drow .t .tp{color:var(--ink); font-weight:650}
 .drow .i{min-width:0; display:flex; flex-direction:column; gap:2px}
-.drow .i strong{font-size:var(--fs-row-title); line-height:var(--lh-row-title); font-weight:var(--fw-row-title); overflow-wrap:anywhere}
+.drow .i strong{font-size:1.0625rem; line-height:1.375rem; font-weight:var(--fw-row-title); overflow-wrap:anywhere}
 .drow .meta{display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-2); align-items:center}
 .drow .r{display:flex; gap:var(--space-2); align-items:center}
 .drow .glyph{width:36px; height:36px; padding:8px; border-radius:var(--radius-pill); flex:none}

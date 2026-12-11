@@ -11,13 +11,14 @@ const h = (initial: Parameters<typeof SourceGroups>[0]['initial']) => renderToSt
 describe('AC-R1b-CO1 SourceGroups with no rows', () => {
   it('omits the count line and shows "Loading the calendar list…" in each group, no zero counts', () => {
     const out = h([]);
-    expect(out).not.toContain('read daily');
+    expect(out).not.toContain('aria-label="Source groups"');
     expect(out).not.toContain('class="cnt"');
     expect(out.match(/Loading the calendar list…/g)).toHaveLength(3);
   });
   it('with rows the count line and counts return', () => {
     const out = h([{ name: 'Example', homepageUrl: 'https://example.org/', status: 'active' }]);
-    expect(out).toContain('1 read daily, 0 not yet, 0 link only.');
+    expect(out).toContain('href="#g-active"><strong>1</strong>');
+    expect(out).toContain('href="#g-paused"><strong>0</strong>');
     expect(out).not.toContain('Loading the calendar list');
   });
   it('a group with no rows says so once the list is known (R1b-1 #8)', () => {

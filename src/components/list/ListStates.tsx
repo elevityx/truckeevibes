@@ -88,6 +88,15 @@ function dayTitle(when: When | null, now: number, tz: string): string | null {
 }
 
 export function noResultsCopy(f: FilterState, listEvents: readonly VibeEvent[], now: number, tz: string): { title: string; body: string; showSeven: boolean } {
+  if (f.q) {
+    return {
+      title: `No events match “${f.q}”`,
+      body: activeFilterCount(f) > 1
+        ? 'Clearing the search keeps your other filters.'
+        : 'Try a different event name, venue or town.',
+      showSeven: false,
+    };
+  }
   const day = dayTitle(f.when, now, tz);
   const clauses: string[] = [];
   const showSeven = f.when !== null && f.when !== '7d';
@@ -102,21 +111,22 @@ export function noResultsCopy(f: FilterState, listEvents: readonly VibeEvent[], 
 
 /** No results: filters are active and nothing matches. */
 export function NoResultsState({
-  filters, listEvents, now, tz, onShow7d, onClear,
-}: { filters: FilterState; listEvents: readonly VibeEvent[]; now: number; tz: string; onShow7d(): void; onClear(): void }) {
+  filters, listEvents, now, tz, onShow7d, onClear, onClearSearch,
+}: { filters: FilterState; listEvents: readonly VibeEvent[]; now: number; tz: string; onShow7d(): void; onClear(): void; onClearSearch(): void }) {
   const c = noResultsCopy(filters, listEvents, now, tz);
   const n = activeFilterCount(filters);
   const date = dayDate(filters.when, now, tz);
   return (
-    <div className="state">
+    <div className="state" style={filters.q ? { overflowWrap: 'anywhere' } : undefined}>
       {date && <DayHead date={date} count={0} today={false} tz={tz} />}
       <MessageCard title={c.title}>
         <p>{c.body}</p>
+        {filters.q && <button type="button" className="btn" onClick={onClearSearch}>Clear search</button>}
         {c.showSeven && (
           <button type="button" className="btn" onClick={onShow7d}>Show Next 7 days</button>
         )}
       </MessageCard>
-      {n > 0 && (
+      {!filters.q && n > 0 && (
         <button type="button" className="btn ghost wide" onClick={onClear}>Clear filters ({n})</button>
       )}
     </div>
