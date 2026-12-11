@@ -86,7 +86,8 @@ function BannerInvite({ onOpen }: { onOpen(el: HTMLButtonElement): void }) {
   return (
     <div className="nl-invitation nl-banner">
       <MailTileIcon />
-      <div className="nl-invite-copy">
+      <p className="nl-banner-mobile">Our local picks, every Sunday.</p>
+      <div className="nl-invite-copy nl-banner-desktop">
         <h2>A few good plans, in your inbox.</h2>
         <p>Our local picks, weekly or monthly. Free. No account.</p>
       </div>
@@ -96,7 +97,8 @@ function BannerInvite({ onOpen }: { onOpen(el: HTMLButtonElement): void }) {
         className="btn primary"
         onClick={() => ref.current && onOpen(ref.current)}
       >
-        Get our picks →
+        <span className="nl-banner-mobile">Sign-up for newsletter</span>
+        <span className="nl-banner-desktop">Get our picks →</span>
       </button>
     </div>
   );
