@@ -1,4 +1,5 @@
 import Lockup from '@/components/brand/Lockup';
+import MobileMenu from './MobileMenu';
 import ListsMenu from '@/components/layout/ListsMenu';
 import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import SubscribeFoldHost from '@/components/newsletter/SubscribeFoldHost';
@@ -29,12 +30,9 @@ export default function Header({ current }: { current?: HeaderCurrent }) {
           <nav className="nav-links" aria-label="Site">
             <Links current={current} />
           </nav>
-          <details className="menu">
-            <summary aria-label="Menu">Menu</summary>
-            <nav aria-label="Site menu">
-              <Links current={current} />
-            </nav>
-          </details>
+          <MobileMenu>
+            <Links current={current} />
+          </MobileMenu>
         </header>
       </div>
     </div>

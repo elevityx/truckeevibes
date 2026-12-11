@@ -206,6 +206,29 @@ describe('FinderBar in the page', () => {
     const checked = [...rail.querySelectorAll<HTMLInputElement>('input:checked')].map((i) => i.closest('label')!.textContent);
     expect(checked.some((t) => t?.startsWith('Music'))).toBe(true);
   });
+  it('clearing an unmatched search preserves the filters and external URL state and refocuses the visible input', async () => {
+    listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
+    const url = '/?when=7d&area=truckee&cat=music&free=1&kids=1&utm_source=test&q=NoSuchEvent#dates';
+    window.history.replaceState(null, '', url);
+    await mount(props(snap.events));
+    const clear = [...box.querySelectorAll('button')].find((button) => button.textContent === 'Clear search');
+    expect(clear).toBeDefined();
+    const [hidden, visible] = box.querySelectorAll<HTMLInputElement>('input[type="search"]');
+    // happy-dom has no media queries. Only the desktop search has a rendered rectangle here.
+    vi.spyOn(hidden, 'getClientRects').mockReturnValue([] as unknown as DOMRectList);
+    vi.spyOn(visible, 'getClientRects').mockReturnValue([visible.getBoundingClientRect()] as unknown as DOMRectList);
+    await act(async () => {
+      clear!.focus();
+      clear!.click();
+    });
+    const expected = new URLSearchParams(url.split('?')[1].split('#')[0]);
+    expected.delete('q');
+    expect([...new URLSearchParams(window.location.search)].sort()).toEqual([...expected].sort());
+    expect(window.location.hash).toBe('#dates');
+    expect(hidden.value).toBe('');
+    expect(visible.value).toBe('');
+    expect(document.activeElement).toBe(visible);
+  });
   it('the Kind checkbox writes cat= to the URL', async () => {
     listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
     await mount(props(snap.events));

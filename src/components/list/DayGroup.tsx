@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import type { VibeEvent } from '@/lib/data/types';
 import { mainList, type ListSlug } from '@/lib/lists';
-import { addDays, dayLabel, localDate, longDay, monthDay, startOfDay } from '@/lib/time/pacific';
+import { addDays, dayLabel, localDate, longDay, monthDay, startOfDay, weekdayName } from '@/lib/time/pacific';
 import DateChip from './DateChip';
+import './day-shortcuts.css';
 import { EventRow } from './EventRow';
 
 /** The Later section shows this many rows before "Show the rest". */
@@ -62,7 +63,7 @@ export function DayHead({ date, count, today, tz }: { date: string; count: numbe
   return (
     <div className="dayh">
       <DateChip iso={iso} tz={tz} variant="day" today={today} />
-      <h2 className="gh">
+      <h2 className="gh" id={`events-${date}`} tabIndex={-1}>
         <span className="dsk">{today ? `Today · ${longDay(iso, tz)}` : longDay(iso, tz)}</span>
         <span className="phn">{today ? `Today · ${dayLabel(iso, tz)}` : dayLabel(iso, tz)}</span>
       </h2>
@@ -78,6 +79,7 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
   const [all, setAll] = useState(false);
   const plan = planDays(events, { now, tz, fillEmpty });
   const today = localDate(now, tz);
+  const jumpDays = plan.days.filter((day) => day.events.length > 0).slice(0, 3);
   const limit = all ? Infinity : LATER_ROWS;
   const later = plan.later.groups.map((g, i) => {
     const before = plan.later.groups.slice(0, i).reduce((n, x) => n + x.events.length, 0);
@@ -86,6 +88,16 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
   const rest = plan.later.total - later.reduce((n, g) => n + g.rows.length, 0);
   return (
     <div className="days">
+      {jumpDays.length > 1 && (
+        <nav className="day-shortcuts" aria-label="Jump to a day">
+          {jumpDays.map(({ date }) => (
+            <a key={date} href={`#events-${date}`} aria-label={`Jump to ${weekdayName(date)}, ${monthDay(date)}`}>
+              <strong>{date === today ? 'Today' : weekdayName(date).slice(0, 3)}</strong>
+              <span>{monthDay(date)}</span>
+            </a>
+          ))}
+        </nav>
+      )}
       {plan.days.map((d) => (
         <div key={d.date} className="day">
           <DayHead date={d.date} count={d.events.length} today={d.date === today} tz={tz} />

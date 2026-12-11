@@ -30,7 +30,7 @@ describe('AC-R1b-08 states', () => {
   });
   it('No results for when=date:2026-10-17&free=1', () => {
     const f = { when: { date: '2026-10-17' }, areas: [], cats: [], free: true, kids: false, q: '' };
-    const h = text(createElement(NoResultsState, { filters: f, listEvents: [row()], now: NOW, tz: TZ, onShow7d: noop, onClear: noop }));
+    const h = text(createElement(NoResultsState, { filters: f, listEvents: [row()], now: NOW, tz: TZ, onShow7d: noop, onClear: noop, onClearSearch: noop }));
     expect(h).toContain('Nothing listed for Saturday yet');
     expect(h).toContain('Try Next 7 days, or turn off Free: every event we have this month is missing a price, so Free hides all of them.');
     expect(h).toContain('>Show Next 7 days<');
@@ -64,7 +64,7 @@ describe('AC-R1b-08 states', () => {
   });
   it('No results for one day keeps its day head with a 0 count', () => {
     const f = { when: { date: '2026-10-17' }, areas: [], cats: [], free: true, kids: false, q: '' };
-    const h = text(createElement(NoResultsState, { filters: f, listEvents: [row()], now: NOW, tz: TZ, onShow7d: noop, onClear: noop }));
+    const h = text(createElement(NoResultsState, { filters: f, listEvents: [row()], now: NOW, tz: TZ, onShow7d: noop, onClear: noop, onClearSearch: noop }));
     expect(h).toContain('Saturday, Oct 17');
     expect(h).toContain('Sat Oct 17');
     expect(h).toContain('<span class="cnt">0</span>');
@@ -73,7 +73,7 @@ describe('AC-R1b-08 states', () => {
 
 describe('AC-R1c-05 no-results composition', () => {
   const render = (f: Partial<typeof EMPTY_FILTERS>, evs: VibeEvent[] = [row()]) =>
-    text(createElement(NoResultsState, { filters: { ...EMPTY_FILTERS, ...f }, listEvents: evs, now: NOW, tz: TZ, onShow7d: noop, onClear: noop }));
+    text(createElement(NoResultsState, { filters: { ...EMPTY_FILTERS, ...f }, listEvents: evs, now: NOW, tz: TZ, onShow7d: noop, onClear: noop, onClearSearch: noop }));
   it('(when=date, free): both clauses joined by ", or " and the Show Next 7 days button', () => {
     const h = render({ when: { date: '2026-10-17' }, free: true });
     expect(h).toContain('Try Next 7 days, or turn off Free: every event we have this month is missing a price, so Free hides all of them.');
@@ -90,7 +90,17 @@ describe('AC-R1c-05 no-results composition', () => {
     expect(h).toContain('Clear the area filter.');
     expect(h).not.toContain('Show Next 7 days');
   });
-  it('Clear filters counts the six keys (kind, kids and search included)', () => {
-    expect(render({ cats: ['music'], kids: true, q: 'zzz' })).toContain('>Clear filters (3)<');
+  it('names a search term and offers a search-specific recovery', () => {
+    const html = render({ q: 'sled dogs' });
+    expect(html).toContain('No events match “sled dogs”');
+    expect(html).toContain('>Clear search<');
+    expect(html).not.toContain('Clear filters');
+    expect(html).not.toContain('Try clearing a filter.');
+  });
+  it('prioritizes clearing the term when other filters are also selected', () => {
+    const html = render({ cats: ['music'], when: 'weekend', q: 'zzz' });
+    expect(html).toContain('Clearing the search keeps your other filters.');
+    expect(html).toContain('>Clear search<');
+    expect(html).not.toContain('>Show Next 7 days<');
   });
 });

@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { ChevDownIcon } from '@/components/list/icons';
+import './tiles.css';
 import ListIcon from '@/components/list/ListIcon';
 import { isPlainClick } from '@/components/list/links';
 import { LIST_ROUTES_LIVE } from '@/config/features';
-import { LISTS, type ListSlug } from '@/lib/lists';
+import { LISTS, listBySlug, type ListSlug } from '@/lib/lists';
 
 interface Props {
   /** null = unknown: no counts are shown. */
@@ -17,15 +19,11 @@ interface Props {
 }
 
 /** While the routes are off the tiles are a group of toggle buttons; once they are links (R2a) they are a nav. */
-function Wrap({ children, className, rowRef }: { children: ReactNode; className: string; rowRef: React.RefObject<HTMLDivElement | null> }) {
+function Wrap({ children, id }: { children: ReactNode; id: string }) {
   return LIST_ROUTES_LIVE ? (
-    <nav ref={rowRef as React.Ref<HTMLElement>} className={className} aria-label="Lists">
-      {children}
-    </nav>
+    <nav id={id} className="tiles" aria-label="Lists">{children}</nav>
   ) : (
-    <div ref={rowRef} className={className} role="group" aria-label="Lists">
-      {children}
-    </div>
+    <div id={id} className="tiles" role="group" aria-label="Lists">{children}</div>
   );
 }
 
@@ -34,56 +32,38 @@ function Wrap({ children, className, rowRef }: { children: ReactNode; className:
  * link. A list that is not ready shows a "Soon" badge instead of a count and does nothing.
  */
 export default function Tiles({ counts, active, onSelect, linkMode }: Props) {
-  const rowRef = useRef<HTMLDivElement>(null);
-  const btns = useRef<Partial<Record<ListSlug, HTMLElement | null>>>({});
-  const [fade, setFade] = useState<'' | 'mid' | 'end'>('');
-  const phone = () => window.matchMedia('(max-width:759px)').matches;
-  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const panelId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const current = linkMode === 'switch' ? listBySlug(active) : null;
 
-  useEffect(() => {
-    const el = rowRef.current;
-    if (!el) return;
-    let raf = 0;
-    const update = () => {
-      raf = 0;
-      const max = el.scrollWidth - el.clientWidth - 2;
-      setFade(max > 0 && el.scrollLeft >= max ? 'end' : el.scrollLeft > 2 ? 'mid' : '');
-    };
-    const on = () => {
-      if (!raf) raf = requestAnimationFrame(update);
-    };
-    on();
-    el.addEventListener('scroll', on, { passive: true });
-    window.addEventListener('resize', on, { passive: true });
-    return () => {
-      el.removeEventListener('scroll', on);
-      window.removeEventListener('resize', on);
-      cancelAnimationFrame(raf);
-    };
-  }, []);
-
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
+  function closePicker() {
+    if (expanded) {
+      setExpanded(false);
+      // When resized to desktop, the original list link keeps focus.
+      if (toggle.current?.getClientRects().length) toggle.current.focus({ preventScroll: true });
     }
-    if (!phone()) return;
-    btns.current[active]?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
-  }, [active]);
-
-  // Keyboard focus only: a pointer press focuses the chip on mousedown, and scrolling the row then would move the chip out from under
-  // the pointer before mouseup, so the click never lands. Picking by pointer scrolls via the [active] effect after the click.
-  const onFocusChip = (ev: FocusEvent<HTMLElement>) => {
-    if (phone() && ev.currentTarget.matches(':focus-visible')) ev.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'auto' });
-  };
-
-  const rowCls = `tiles${fade ? ` ${fade}` : ''}`;
+  }
 
   return (
-    <div className="tiles-sec">
+    <div className="tiles-sec" data-lists-open={expanded} onKeyDown={(event) => {
+      if (expanded && event.key === 'Escape') {
+        event.stopPropagation();
+        closePicker();
+      }
+    }}>
       <p className="tiles-lbl">Pick a list</p>
-      <Wrap className={rowCls} rowRef={rowRef}>
+      <button ref={toggle} type="button" className="list-picker-toggle" aria-controls={panelId}
+        aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {current && (
+          <span className="list-picker-current">
+            <span className={`ink-${active}`}><ListIcon slug={active} /></span>
+            {active === 'all' ? 'All events' : current.label}
+          </span>
+        )}
+        <span className="list-picker-action">Browse lists <ChevDownIcon /></span>
+      </button>
+      <Wrap id={panelId}>
         {LISTS.map((l) => {
           const on = l.slug === active;
           const inner = (
@@ -96,22 +76,18 @@ export default function Tiles({ counts, active, onSelect, linkMode }: Props) {
             </>
           );
           const cls = `tile${on ? ' on' : ''}${l.ready ? '' : ' soon'}`;
-          const setRef = (el: HTMLElement | null) => {
-            btns.current[l.slug] = el;
-          };
           return LIST_ROUTES_LIVE ? (
             <a
               key={l.slug}
-              ref={setRef}
               className={cls}
               href={l.path}
               aria-current={on && linkMode === 'switch' ? 'page' : undefined}
-              onFocus={onFocusChip}
               onClick={
                 linkMode === 'switch'
                   ? (ev) => {
                       if (isPlainClick(ev)) {
                         ev.preventDefault();
+                        closePicker();
                         onSelect(l.slug);
                       }
                     }
@@ -123,13 +99,16 @@ export default function Tiles({ counts, active, onSelect, linkMode }: Props) {
           ) : (
             <button
               key={l.slug}
-              ref={setRef}
               type="button"
               className={cls}
               aria-pressed={on}
               aria-disabled={l.ready ? undefined : true}
-              onFocus={onFocusChip}
-              onClick={() => l.ready && onSelect(l.slug)}
+              onClick={() => {
+                if (l.ready) {
+                  closePicker();
+                  onSelect(l.slug);
+                }
+              }}
             >
               {inner}
             </button>

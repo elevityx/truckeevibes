@@ -48,13 +48,14 @@ interface Props {
   head?: { title: string; lede: string };
 }
 
-/** `ghost`: the hidden height copy prints the link text without the anchor, so it holds nothing focusable. */
+/** `ghost`: the hidden height copy reserves shortcut space with a non-interactive span. */
 function Proof({ h, mode, ghost }: { h: HeroCounts; mode: 'desktop' | 'phone'; ghost?: boolean }) {
   const last = h.lastStart ? ` through ${monthDay(h.lastStart)}` : '';
   const n7 = mode === 'desktop' ? `${things(h.n7)} in the next 7 days` : `${things(h.n7)} in 7 days`;
   const nw = `${h.nw} this weekend`;
-  const n7El = ghost || h.n7 <= 0 ? n7 : <a href="/this-week/">{n7}</a>;
-  const nwEl = ghost || h.nw <= 0 ? nw : <a href="/this-weekend/">{nw}</a>;
+  const Shortcut = ghost ? 'span' : 'a';
+  const n7El = h.n7 <= 0 ? n7 : <Shortcut href={ghost ? undefined : '/this-week/'}>{n7}</Shortcut>;
+  const nwEl = h.nw <= 0 ? nw : <Shortcut href={ghost ? undefined : '/this-weekend/'}>{nw}</Shortcut>;
   return (
     <p className={`proof ${mode === 'desktop' ? 'dsk' : 'phn'}`}>
       {n7El}, {nwEl}. {events(h.total)}

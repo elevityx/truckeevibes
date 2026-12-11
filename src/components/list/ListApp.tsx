@@ -377,6 +377,13 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         tz={TZ}
         onShow7d={() => setF({ ...filters, when: '7d' })}
         onClear={() => setF(EMPTY_FILTERS)}
+        onClearSearch={() => {
+          // Cancel any pending typing debounce before clearing its value.
+          flushSearch.current?.();
+          setF({ ...filtersRef.current, q: '' });
+          const inputs = finderRef.current?.querySelectorAll<HTMLInputElement>('input[type="search"]');
+          Array.from(inputs ?? []).find((input) => input.getClientRects().length > 0)?.focus();
+        }}
       />
     );
   } else
