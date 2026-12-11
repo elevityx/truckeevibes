@@ -146,7 +146,7 @@ export function renderAlready(i: { prefsToken: string; unsubToken: string; site:
   const site = i.site.replace(/\/+$/, '');
   const prefs = `${site}/newsletter/manage/#t=${encodeURIComponent(i.prefsToken)}`;
   const unsub = `${site}/newsletter/unsubscribed/#t=${encodeURIComponent(i.unsubToken)}`;
-  const heading = i.fresh ? 'Your new settings link' : "You're already on the list";
+  const heading = i.fresh ? 'Your new settings link' : "You're already getting TruckeeVibes picks";
   const intro = i.fresh ? 'Here is a fresh link to change what you get or to unsubscribe.'
     : 'Someone asked to sign this address up for TruckeeVibes picks. It already gets them, so nothing changed. To change what you get, use the button.';
   const body = fill('already', {
