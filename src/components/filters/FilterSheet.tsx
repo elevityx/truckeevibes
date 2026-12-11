@@ -8,6 +8,7 @@ import FilterControls, { ClearFilters, LandAcknowledgement } from './FilterContr
 interface Props {
   state: FilterState;
   counts: FacetCounts | null;
+  baseline: FacetCounts | null;
   resultCount: number;
   onChange(next: FilterState): void;
   onClear(): void;
@@ -16,7 +17,7 @@ interface Props {
   areas?: boolean;
 }
 
-export default function FilterSheet({ state, counts, resultCount, onChange, onClear, onClose, areas = true }: Props) {
+export default function FilterSheet({ state, counts, baseline, resultCount, onChange, onClear, onClose, areas = true }: Props) {
   return (
     <Sheet label="Filters" onClose={onClose}>
       <div className="sheet-in filter-sheet">
@@ -25,7 +26,7 @@ export default function FilterSheet({ state, counts, resultCount, onChange, onCl
           <ClearFilters state={state} onClear={onClear} />
           <button type="button" className="filter-close" aria-label="Close filters" onClick={onClose}>Close</button>
         </div>
-        <FilterControls state={state} counts={counts} onChange={onChange} areas={areas} />
+        <FilterControls state={state} counts={counts} baseline={baseline} onChange={onChange} areas={areas} />
         <button type="button" className="btn primary filter-show" onClick={onClose}>
           Show {resultCount} {resultCount === 1 ? 'event' : 'events'}
         </button>

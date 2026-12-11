@@ -19,6 +19,7 @@ interface Props {
   counts: FinderCounts | null;
   /** Incomplete snapshots cannot establish that an area has no matches. */
   areaCounts?: Record<string, number> | null;
+  areaBaseline?: Record<string, number> | null;
   showAreas?: boolean;
   minDate: string;
   maxDate: string;
@@ -60,6 +61,7 @@ export default function FinderBar({
   searchRef,
   counts,
   areaCounts = counts?.areas ?? null,
+  areaBaseline = null,
   showAreas = true,
   minDate,
   maxDate,
@@ -218,7 +220,7 @@ export default function FinderBar({
             <button type="button" className="chip" aria-pressed={filters.kids} onClick={() => onChange({ ...filters, kids: !filters.kids })}>
               Kids{num(counts?.kids)}
             </button>
-            {showAreas && chipAreas(areaCounts, filters.areas).map((a) => (
+            {showAreas && chipAreas(areaCounts, filters.areas, areaBaseline).map((a) => (
               <button key={a} type="button" className="chip" aria-pressed={filters.areas.includes(a)} onClick={() => toggleArea(a)}>
                 {AREA_SHORT[a]}
                 {num(areaCounts?.[a])}

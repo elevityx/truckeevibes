@@ -297,8 +297,9 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   );
 
   const finder = useMemo(() => finderCounts(listEvents, filters, now, TZ), [listEvents, filters, now]);
-  const unfilteredBuildHome = load.source === 'snapshot' && !nActive && mode === 'home' && active === 'all' && builtMs > 0;
-  const facetCounts = facetsKnown ? finder : unfilteredBuildHome ? counts : null;
+  const buildFacets = load.source === 'snapshot' && builtMs > 0 && counts.hero.total > 0 ? counts : null;
+  const unfilteredBuildHome = !nActive && mode === 'home' && active === 'all';
+  const facetCounts = facetsKnown ? finder : unfilteredBuildHome ? buildFacets : null;
 
   // A3-6: the view comes from this page's own rows (the list, and the area on an area page), not the whole region.
   const view = chooseView({ load, empty, upcoming: listEvents.length, shown: shown.length });
@@ -390,6 +391,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
             searchRef={searchRef}
             counts={model.known ? finder : null}
             areaCounts={facetCounts?.areas ?? null}
+            areaBaseline={buildFacets?.areas ?? null}
             showAreas={mode !== 'area'}
             minDate={today}
             maxDate={addDays(today, DATE_WINDOW_DAYS)}
@@ -414,7 +416,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       </div>
 
       <div className="wrap cols">
-        <Rail counts={facetCounts} filters={filters} onChange={setF} onClear={clearFilters} areas={mode !== 'area'} />
+        <Rail counts={facetCounts} baseline={buildFacets} filters={filters} onChange={setF} onClear={clearFilters} areas={mode !== 'area'} />
         <div className="col">
           {refreshNotice(load, empty) && (
             <p className="notice" role="status">
@@ -429,7 +431,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       </div>
 
       <FilterButton count={nActive} hidden={view !== 'list' || finderInView} onClick={() => setSheet(true)} />
-      {sheet && <FilterSheet state={filters} counts={facetCounts} resultCount={shown.length} onChange={setF} onClear={clearFilters} onClose={() => setSheet(false)} areas={mode !== 'area'} />}
+      {sheet && <FilterSheet state={filters} counts={facetCounts} baseline={buildFacets} resultCount={shown.length} onChange={setF} onClear={clearFilters} onClose={() => setSheet(false)} areas={mode !== 'area'} />}
       {selected && (
         <EventSheet
           event={selected}

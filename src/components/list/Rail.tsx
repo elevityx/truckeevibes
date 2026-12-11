@@ -4,6 +4,7 @@ import type { FilterState } from '@/lib/filters/state';
 
 interface Props {
   counts: FacetCounts | null;
+  baseline?: FacetCounts | null;
   filters: FilterState;
   onChange(next: FilterState): void;
   onClear(): void;
@@ -12,14 +13,14 @@ interface Props {
 }
 
 /** The desktop filter rail (>= 1024 px). */
-export default function Rail({ counts, filters, onChange, onClear, areas = true }: Props) {
+export default function Rail({ counts, baseline = null, filters, onChange, onClear, areas = true }: Props) {
   return (
     <aside className="rail" aria-label="Filters">
       <div className="filter-heading">
         <h2 className="h2">Filters</h2>
         <ClearFilters state={filters} onClear={onClear} />
       </div>
-      <FilterControls state={filters} counts={counts} onChange={onChange} areas={areas} />
+      <FilterControls state={filters} counts={counts} baseline={baseline} onChange={onChange} areas={areas} />
       <LandAcknowledgement />
     </aside>
   );

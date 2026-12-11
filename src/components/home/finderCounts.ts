@@ -35,8 +35,11 @@ export function finderCounts(listEvents: readonly VibeEvent[], f: FilterState, n
 }
 
 /** The phone shortcuts show the top two areas and available selections, in count order. */
-export function chipAreas(counts: Record<string, number> | null, selected: readonly string[]): readonly string[] {
-  if (!counts) return AREAS.filter((area) => selected.includes(area));
-  const ranked = rankedChoices(AREAS, counts);
-  return ranked.filter((area, index) => index < 2 || selected.includes(area));
+export function chipAreas(
+  counts: Record<string, number> | null,
+  selected: readonly string[],
+  baseline: Record<string, number> | null = null,
+): readonly string[] {
+  const ranked = rankedChoices(AREAS, counts, baseline);
+  return ranked.filter((area, index) => selected.includes(area) || (counts !== null && index < 2));
 }

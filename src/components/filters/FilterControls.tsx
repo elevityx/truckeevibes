@@ -10,6 +10,7 @@ import type { FacetCounts } from '@/components/home/finderCounts';
 interface Props {
   state: FilterState;
   counts: FacetCounts | null;
+  baseline?: FacetCounts | null;
   onChange(next: FilterState): void;
   /** A scoped area page already pins the area. */
   areas?: boolean;
@@ -48,16 +49,17 @@ function Foldout({ name, summary, initiallyOpen = false, children }: {
   );
 }
 
-function Choices<T extends string>({ choices, selected, counts, labels, empty, onToggle }: {
+function Choices<T extends string>({ choices, selected, counts, baseline, labels, empty, onToggle }: {
   choices: readonly T[];
   selected: readonly T[];
   counts: Record<string, number> | null;
+  baseline: Record<string, number> | null;
   labels: Readonly<Record<T, string>>;
   empty: string;
   onToggle(choice: T): void;
 }) {
-  const available = rankedChoices(choices, counts);
-  const unavailable = counts ? selected.filter((choice) => !available.includes(choice)) : [];
+  const available = rankedChoices(choices, counts, baseline);
+  const unavailable = selected.filter((choice) => !available.includes(choice));
   return (
     <>
       {unavailable.map((choice) => (
@@ -91,7 +93,7 @@ const selectedLabels = (values: readonly string[], labels: Readonly<Record<strin
   values.map((value) => labels[value]).join(', ') || empty;
 
 /** The same foldout controls in the desktop rail and phone sheet. */
-export default function FilterControls({ state, counts, onChange, areas = true }: Props) {
+export default function FilterControls({ state, counts, baseline, onChange, areas = true }: Props) {
   const toggleArea = (a: Area) =>
     onChange({ ...state, areas: state.areas.includes(a) ? state.areas.filter((x) => x !== a) : AREAS.filter((x) => x === a || state.areas.includes(x)) });
   const toggleCat = (c: string) =>
@@ -101,11 +103,11 @@ export default function FilterControls({ state, counts, onChange, areas = true }
     <div className="fctl">
       {areas && (
         <Foldout name="Area" summary={selectedLabels(state.areas, AREA_LABELS, 'All areas')} initiallyOpen>
-          <Choices choices={AREAS} selected={state.areas} counts={counts?.areas ?? null} labels={AREA_LABELS} empty="No matching areas." onToggle={toggleArea} />
+          <Choices choices={AREAS} selected={state.areas} counts={counts?.areas ?? null} baseline={baseline?.areas ?? null} labels={AREA_LABELS} empty="No matching areas." onToggle={toggleArea} />
         </Foldout>
       )}
       <Foldout name="Kind" summary={selectedLabels(state.cats, CATEGORY_LABELS, 'All kinds')} initiallyOpen={!areas}>
-        <Choices choices={CATEGORY_SLUGS} selected={state.cats} counts={counts?.kinds ?? null} labels={CATEGORY_LABELS} empty="No matching kinds." onToggle={toggleCat} />
+        <Choices choices={CATEGORY_SLUGS} selected={state.cats} counts={counts?.kinds ?? null} baseline={baseline?.kinds ?? null} labels={CATEGORY_LABELS} empty="No matching kinds." onToggle={toggleCat} />
       </Foldout>
       <Foldout name="Options" summary={options.join(', ') || 'Any event'}>
         <button type="button" className="sw" role="switch" aria-checked={state.free} onClick={() => onChange({ ...state, free: !state.free })}>
