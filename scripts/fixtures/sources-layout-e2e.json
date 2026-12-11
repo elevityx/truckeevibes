@@ -1,0 +1,12 @@
+[
+  {
+    "name": "Bar of America",
+    "homepage_url": "https://example.org/calendar/",
+    "status": "active"
+  },
+  {
+    "name": "Calendar without a homepage",
+    "homepage_url": "",
+    "status": "paused"
+  }
+]
