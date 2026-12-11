@@ -884,9 +884,12 @@ test.describe('Brand refresh: phone header B', () => {
     const toggle = page.getByRole('button', {name: /All events.*Browse lists/});
     const search = await page.locator('.srow-p .search').boundingBox();
     const when = await page.locator('button.whenbtn').boundingBox();
-    expect(Math.abs(search!.y - when!.y)).toBeLessThanOrEqual(2);
-    expect(search!.height).toBeGreaterThanOrEqual(44);
-    expect(when!.height).toBeGreaterThanOrEqual(44);
+    const filters = (await page.locator('.srow-p .finder-filters-btn').boundingBox())!;
+    expect(when!.y).toBeGreaterThanOrEqual(search!.y + search!.height);
+    expect(filters.y).toBeCloseTo(when!.y, 0);
+    expect(when!.x).toBeCloseTo(search!.x, 0);
+    expect(filters.x + filters.width).toBeCloseTo(search!.x + search!.width, 0);
+    for (const control of [search!, when!, filters]) expect(control.height).toBeGreaterThanOrEqual(44);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(page.locator('[aria-label="Lists"]')).toBeHidden();
@@ -1098,7 +1101,10 @@ test.describe('Brand refresh: phone header B', () => {
 
   test('BR-P7 fold', async ({ page }) => {
     const unfiltered = (await page.locator('section.find').boundingBox())!;
-    expect(Math.abs(unfiltered.height - 109)).toBeLessThanOrEqual(2);
+    const row = page.locator('.srow-p');
+    const controls = (await row.getByRole('button', { name: 'Filters', exact: true }).boundingBox())!;
+    const gap = await row.evaluate((element) => parseFloat(getComputedStyle(element).rowGap));
+    expect(Math.abs(unfiltered.height - (109 + controls.height + gap))).toBeLessThanOrEqual(2);
     await expect(page.getByRole('group', { name: 'Active filters' })).toHaveCount(0);
     await page.goto('/?when=7d');
     await page.waitForLoadState('networkidle');
