@@ -232,6 +232,28 @@ describe('AC-UB5-02 confirm fallback', () => {
 });
 
 describe('AC-UB6-03 confirm again', () => {
+  it('used peek with confirm network error shows retry without receipt rows', async () => {
+    sessionStorage.setItem('nl:cred', 'c=abc');
+    peek.mockResolvedValue({ ok: false, code: 'used' });
+    confirm.mockResolvedValue({ ok: false, code: 'network' });
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => {
+      root!.render(createElement(ConfirmApp));
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(box.textContent).toContain("We couldn't reach our server. Try again.");
+    expect(box.textContent).not.toContain('your email address');
+    expect(box.textContent).not.toContain('Weekly picks');
+    expect(box.textContent).not.toContain('Monthly picks');
+    expect(confirmBtn()).toBeTruthy();
+  });
+
   it('used peek posts once then lands on manage with again flag', async () => {
     sessionStorage.setItem('nl:cred', 'c=abc');
     peek.mockResolvedValue({ ok: false, code: 'used' });

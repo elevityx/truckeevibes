@@ -1,7 +1,7 @@
 -- Amendment UI-B6 (§16.26): svc_nl_confirm already path — AC-UB6-01.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(13);
+select plan(15);
 set local check_function_bodies = off;
 
 create temp table settings0 as select * from private.nl_settings;
@@ -66,7 +66,7 @@ select is(pg_temp.jb((select txt from r_act)) ->> 'already', 'true', 'AC-UB6-01 
 select is((select sub from snap1), pg_temp.snap_sub(), 'AC-UB6-01 consumed+active: no subscriber changes');
 select is((select consent from snap1), pg_temp.snap_consent(), 'AC-UB6-01 consumed+active: no consent row');
 
--- consumed + paused -> already
+-- consumed + paused (status active, paused_until set) -> already
 select pg_temp.reset_nl();
 set local nl.now = '2026-12-08 12:00:00+00';
 select pg_temp.sub('ub6-pau@example.test', 58002);
@@ -77,6 +77,27 @@ select pg_temp.v(format('public.svc_nl_pause(%L::uuid, 1, %L::timestamptz, 4)',
 create temp table r_pau as select pg_temp.conf(58002) txt;
 select is(pg_temp.rc((select txt from r_pau)), 'ok', 'AC-UB6-01 consumed+paused -> ok');
 select is(pg_temp.jb((select txt from r_pau)) ->> 'already', 'true', 'AC-UB6-01 consumed+paused: already');
+
+-- old consumed link after unsubscribe + re-opt confirm -> used
+select pg_temp.reset_nl();
+set local nl.now = '2026-12-08 12:00:00+00';
+select pg_temp.sub('ub6-reopt@example.test', 58009);
+select pg_temp.conf(58009);
+select pg_temp.v(format('public.svc_nl_unsubscribe(%L::uuid, 1, NULL::timestamptz, false)',
+                     (select public_id from private.nl_subscribers where email = 'ub6-reopt@example.test')));
+set local nl.now = '2026-12-08 13:00:00+00';
+select pg_temp.sub('ub6-reopt@example.test', 58010);
+select pg_temp.conf(58010);
+select is(pg_temp.rc(pg_temp.conf(58009)), 'used', 'AC-UB6-01 consumed before re-opt -> used');
+
+-- consumed + active but suppressed tombstone -> used
+select pg_temp.reset_nl();
+set local nl.now = '2026-12-08 12:00:00+00';
+select pg_temp.sub('ub6-tomb@example.test', 58011);
+select pg_temp.conf(58011);
+insert into private.nl_suppressions (email_hash, reason, at)
+  select s.email_hash, 'test', private.nl_now() from private.nl_subscribers s where s.email = 'ub6-tomb@example.test';
+select is(pg_temp.rc(pg_temp.conf(58011)), 'used', 'AC-UB6-01 consumed+suppression row -> used');
 
 -- consumed + unsubscribed -> used
 select pg_temp.reset_nl();

@@ -294,6 +294,10 @@ test('AC-UB6-03 expired peek shows resend link view', async ({ page }) => {
   await page.goto(`${BASE}/newsletter/confirm/#c=expired`);
   await expect(page.getByRole('heading', { name: 'This link has expired' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send me a new link' })).toBeVisible();
+  await page.getByRole('button', { name: 'Send me a new link' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Get our picks' })).toBeVisible();
 });
 
 test('AC-UB5-04 confirm with JavaScript disabled sends no POST', async ({ browser }) => {
