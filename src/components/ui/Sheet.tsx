@@ -6,8 +6,8 @@ import './sheet.css';
 interface Props {
   label: string;
   onClose(): void;
-  /** When set, focus returns here on close before the activeElement opener (WebKit row links, #120). */
-  returnFocusTo?: HTMLElement | null;
+  /** Event details restore the originating results row and scroll position, including in WebKit. */
+  onReturnFocus?(): void;
   children: ReactNode;
 }
 
@@ -24,15 +24,15 @@ export const dragCloses = (dy: number, ms: number): boolean => dy > DRAG_CLOSE_P
  * Escape, the scrim and the handle drag close it, Tab stays inside it, the first heading takes focus on open and focus returns on close.
  * It slides in with a transform over the motion tokens (none under reduced motion).
  */
-export default function Sheet({ label, onClose, returnFocusTo = null, children }: Props) {
+export default function Sheet({ label, onClose, onReturnFocus, children }: Props) {
   const ref = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
-  const returnFocusRef = useRef(returnFocusTo);
+  const returnFocusRef = useRef(onReturnFocus);
   const [shown, setShown] = useState(false);
   const drag = useRef<{ y0: number; t0: number } | null>(null);
   useEffect(() => {
     onCloseRef.current = onClose;
-    returnFocusRef.current = returnFocusTo;
+    returnFocusRef.current = onReturnFocus;
   });
 
   // Two frames, so the off-screen position is painted before the transition to the open one starts.
@@ -48,13 +48,11 @@ export default function Sheet({ label, onClose, returnFocusTo = null, children }
   }, []);
 
   useEffect(() => {
-    const opener =
-      returnFocusRef.current ??
-      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const heading = ref.current?.querySelector<HTMLElement>('h1,h2,h3');
     if (heading) {
       heading.tabIndex = -1;
-      heading.focus();
+      heading.focus({ preventScroll: true });
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') return onCloseRef.current();
@@ -75,7 +73,8 @@ export default function Sheet({ label, onClose, returnFocusTo = null, children }
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      if (opener && document.contains(opener)) opener.focus();
+      if (returnFocusRef.current) returnFocusRef.current();
+      else if (opener?.isConnected) opener.focus();
     };
   }, []);
 

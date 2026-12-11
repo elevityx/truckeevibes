@@ -77,7 +77,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const [attempt, setAttempt] = useState(0);
   const [liveSources, setLiveSources] = useState<SnapshotSource[] | null>(null);
   const ready = useRef(false);
-  const [sheetOpener, setSheetOpener] = useState<HTMLElement | null>(null);
+  const sheetOrigin = useRef<{ key: string; opener: HTMLElement; x: number; y: number } | null>(null);
+  const closingSheet = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   // The floating Filters button only appears once the finder has scrolled out of view (it would sit on the first screen's content).
   const finderRef = useRef<HTMLDivElement>(null);
@@ -120,6 +121,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       ready.current = true;
     }, 0);
     const onPop = () => {
+      closingSheet.current = false;
       const parsed = parseFilters(window.location.search);
       setFilters(mode === 'when' ? { ...parsed, when: null } : parsed);
       setEventId(new URLSearchParams(window.location.search).get('event'));
@@ -194,7 +196,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const writeUrl = useCallback(
     (f: FilterState, id: string | null) => {
       const s = mode === 'when' ? { ...f, when: null } : f;
-      window.history.replaceState(null, '', pageUrl(window.location.href, s, id));
+      const origin = id ? window.history.state?.tvSheetOrigin : null;
+      window.history.replaceState(origin ? { tvSheetOrigin: origin } : null, '', pageUrl(window.location.href, s, id));
     },
     [mode],
   );
@@ -211,14 +214,47 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   useEffect(() => {
     filtersRef.current = filters;
   }, [filters]);
-  const open = useCallback(
-    (id: string | null, from?: HTMLElement) => {
-      if (from) setSheetOpener(from);
-      setEventId(id);
+  const open = useCallback((id: string, from?: HTMLElement) => {
+    if (from) {
+      // Keep the exact result URL in the entry underneath the sheet, including its hash and campaign parameters.
+      const key = crypto.randomUUID();
+      sheetOrigin.current = { key, opener: from, x: window.scrollX, y: window.scrollY };
+      window.history.pushState({ tvSheetOrigin: key }, '', pageUrl(window.location.href, filtersRef.current, id));
+    } else {
+      // “Also on” changes the occurrence inside the current sheet.
       writeUrl(filtersRef.current, id);
-    },
-    [writeUrl],
-  );
+    }
+    setEventId(id);
+  }, [writeUrl]);
+
+  const closeEvent = () => {
+    if (sheetOrigin.current && window.history.state?.tvSheetOrigin === sheetOrigin.current.key) {
+      if (!closingSheet.current) {
+        closingSheet.current = true;
+        window.history.back();
+      }
+    } else {
+      // A shared link or a reloaded sheet has no known opener in this document.
+      writeUrl(filtersRef.current, null);
+      setEventId(null);
+    }
+  };
+
+  const restoreResultsFocus = () => {
+    const origin = sheetOrigin.current;
+    if (origin?.opener.isConnected) {
+      origin.opener.focus({ preventScroll: true });
+      if (window.scrollX !== origin.x || window.scrollY !== origin.y) {
+        window.scrollTo({ left: origin.x, top: origin.y, behavior: 'instant' });
+      }
+    } else {
+      const heading = rootRef.current?.querySelector<HTMLElement>('h1');
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+    }
+  };
 
   useEffect(() => {
     if (rootRef.current) rootRef.current.dataset.hydrated = '1';
@@ -421,9 +457,9 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
           tz={TZ}
           pickLine={pickLine}
           onOpenEvent={open}
-          onClose={() => open(null)}
+          onClose={closeEvent}
           onToast={setToast}
-          returnFocusTo={sheetOpener}
+          onReturnFocus={restoreResultsFocus}
         />
       )}
       {toast && <div className="ltoast" role="status">{toast}</div>}
