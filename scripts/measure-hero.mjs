@@ -49,6 +49,8 @@ try {
         return out;
       }, HEADS);
       // The home head: pick All in place (real proof lines from the fixture counts), with both hero lines.
+      const picker = page.getByRole('button', { name: /Browse lists/ });
+      if (await picker.isVisible()) await picker.click();
       await page.locator('nav[aria-label="Lists"] a.tile').first().click();
       await page.waitForFunction(() => !document.querySelector('.hero-stack.is-fixed p.lede'));
       const home = await page.evaluate(() => {
