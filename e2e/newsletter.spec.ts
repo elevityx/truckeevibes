@@ -97,7 +97,7 @@ test('AC-UB4-04 banner opens the signup popup', async ({ page }) => {
   await page.clock.install({ time: NOW });
   await mockEnroll(page, 'true');
   await page.goto(`${BASE}/`);
-  await page.locator('.nl-banner').getByRole('button', { name: /Get our picks/ }).click();
+  await page.locator('.nl-banner').getByRole('button', { name: /Get our picks|Sign-up for newsletter/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
