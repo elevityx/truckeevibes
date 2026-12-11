@@ -8,6 +8,7 @@ import { AREAS, AREA_LABELS, AREA_SHORT, cleanQuery, type FilterState } from '@/
 import { chipAreas, type FinderCounts } from './finderCounts';
 
 export interface FinderSearch {
+  flush(): void;
   reset(q: string): void;
   focus(): void;
 }
@@ -108,7 +109,7 @@ export default function FinderBar({
     const inputs = section.current?.querySelectorAll<HTMLInputElement>('input[type="search"]');
     Array.from(inputs ?? []).find((input) => input.getClientRects().length > 0)?.focus();
   }, []);
-  useImperativeHandle(searchRef, () => ({ reset: resetSearch, focus: focusSearch }), [resetSearch, focusSearch]);
+  useImperativeHandle(searchRef, () => ({ flush: commitSearch, reset: resetSearch, focus: focusSearch }), [commitSearch, resetSearch, focusSearch]);
 
   const onText = (v: string) => {
     setText(v);

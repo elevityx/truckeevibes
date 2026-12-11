@@ -20,7 +20,11 @@ interface Props {
 
 export default function FilterSheet({ state, counts, baseline, resultCount, onChange, onClear, onClose, returnFocusTo, areas = true }: Props) {
   return (
-    <Sheet label="Filters" onClose={onClose} returnFocusTo={returnFocusTo}>
+    <Sheet
+      label="Filters"
+      onClose={onClose}
+      onReturnFocus={returnFocusTo ? () => returnFocusTo.focus({ preventScroll: true }) : undefined}
+    >
       <div className="sheet-in filter-sheet">
         <div className="filter-heading">
           <h2 className="etitle">Filters</h2>

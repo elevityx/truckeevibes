@@ -76,7 +76,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const [attempt, setAttempt] = useState(0);
   const [liveSources, setLiveSources] = useState<SnapshotSource[] | null>(null);
   const ready = useRef(false);
-  const [sheetOpener, setSheetOpener] = useState<HTMLElement | null>(null);
+  const sheetOrigin = useRef<{ key: string; opener: HTMLElement; x: number; y: number } | null>(null);
+  const closingSheet = useRef(false);
   const searchRef = useRef<FinderSearch>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // The floating Filters button only appears once the finder has scrolled out of view (it would sit on the first screen's content).
@@ -120,6 +121,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       ready.current = true;
     }, 0);
     const onPop = () => {
+      closingSheet.current = false;
       const parsed = parseFilters(window.location.search);
       searchRef.current?.reset(parsed.q);
       setFilters(mode === 'when' ? { ...parsed, when: null } : parsed);
@@ -195,13 +197,16 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const writeUrl = useCallback(
     (f: FilterState, id: string | null) => {
       const s = mode === 'when' ? { ...f, when: null } : f;
-      window.history.replaceState(null, '', pageUrl(window.location.href, s, id));
+      const origin = id ? window.history.state?.tvSheetOrigin : null;
+      window.history.replaceState(origin ? { tvSheetOrigin: origin } : null, '', pageUrl(window.location.href, s, id));
     },
     [mode],
   );
 
+  const filtersRef = useRef(filters);
   const setF = useCallback(
     (f: FilterState) => {
+      filtersRef.current = f;
       setFilters(f);
       writeUrl(f, eventId);
     },
@@ -212,18 +217,75 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
     setF(EMPTY_FILTERS);
   };
   // Stable, so the memoized rows do not re-render on every filter change.
-  const filtersRef = useRef(filters);
   useEffect(() => {
     filtersRef.current = filters;
   }, [filters]);
-  const open = useCallback(
-    (id: string | null, from?: HTMLElement) => {
-      if (from) setSheetOpener(from);
-      setEventId(id);
+  const open = useCallback((id: string, from?: HTMLElement) => {
+    if (from) {
+      searchRef.current?.flush();
+      // Keep the exact result URL in the entry underneath the sheet, including its hash and campaign parameters.
+      const key = crypto.randomUUID();
+      sheetOrigin.current = { key, opener: from, x: window.scrollX, y: window.scrollY };
+      window.history.pushState({ tvSheetOrigin: key }, '', pageUrl(window.location.href, filtersRef.current, id));
+    } else {
+      // “Also on” changes the occurrence inside the current sheet.
       writeUrl(filtersRef.current, id);
-    },
-    [writeUrl],
-  );
+    }
+    setEventId(id);
+  }, [writeUrl]);
+
+  const closeEvent = () => {
+    if (sheetOrigin.current && window.history.state?.tvSheetOrigin === sheetOrigin.current.key) {
+      if (!closingSheet.current) {
+        closingSheet.current = true;
+        window.history.back();
+      }
+    } else {
+      // A shared link or a reloaded sheet has no known opener in this document.
+      writeUrl(filtersRef.current, null);
+      setEventId(null);
+    }
+  };
+
+  const restoreResultsFocus = () => {
+    const origin = sheetOrigin.current;
+    const from = origin?.opener;
+    // Live data can rebuild a day group while the sheet is open. Prefer the same kind of link if its DOM node changed.
+    const href = from?.getAttribute('href');
+    const opener = from?.isConnected ? from : href && rootRef.current?.querySelector<HTMLElement>(
+      `a.${from?.matches('.drow') ? 'drow' : 'pick'}[href="${CSS.escape(href)}"]`,
+    );
+    if (opener && origin) {
+      const restoreRow = () => {
+        opener.focus({ preventScroll: true });
+        if (window.scrollX !== origin.x || window.scrollY !== origin.y) {
+          window.scrollTo({ left: origin.x, top: origin.y, behavior: 'instant' });
+        }
+      };
+      restoreRow();
+      // History traversal may focus a shared day fragment after React closes the sheet.
+      const url = window.location.href;
+      const day = document.getElementById(window.location.hash.slice(1));
+      if (day?.matches('.dayh h2[id]')) {
+        const input = new AbortController();
+        const cancel = () => input.abort();
+        window.addEventListener('pointerdown', cancel, { capture: true, signal: input.signal });
+        window.addEventListener('keydown', cancel, { capture: true, signal: input.signal });
+        requestAnimationFrame(() => {
+          if (!input.signal.aborted && document.activeElement === day && window.location.href === url && opener.isConnected) {
+            restoreRow();
+          }
+          input.abort();
+        });
+      }
+    } else {
+      const heading = rootRef.current?.querySelector<HTMLElement>('h1');
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+    }
+  };
 
   useEffect(() => {
     if (rootRef.current) rootRef.current.dataset.hydrated = '1';
@@ -440,9 +502,9 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
           tz={TZ}
           pickLine={pickLine}
           onOpenEvent={open}
-          onClose={() => open(null)}
+          onClose={closeEvent}
           onToast={setToast}
-          returnFocusTo={sheetOpener}
+          onReturnFocus={restoreResultsFocus}
         />
       )}
       {toast && <div className="ltoast" role="status">{toast}</div>}

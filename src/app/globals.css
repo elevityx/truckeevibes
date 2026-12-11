@@ -111,17 +111,6 @@ a{color:var(--river); text-decoration:underline; text-underline-offset:3px}
 .prose ul{margin:0 0 var(--space-3); padding-left:20px; display:flex; flex-direction:column; gap:6px; max-width:62ch}
 .pg > .card{margin-top:var(--space-6)}
 
-/* Sources directory: section links use the same counts as the group headings. */
-.source-index{display:flex; gap:var(--space-4); margin-top:var(--space-4)}
-.source-index a{display:inline-flex; gap:var(--space-1); align-items:center; min-height:44px; font-weight:var(--fw-control)}
-.source-index strong{font-variant-numeric:tabular-nums}
-.sgroup .gh{scroll-margin-top:var(--space-4)}
-@media (max-width:759px){
-  .source-index{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-2)}
-  .source-index a{display:block; padding-block:var(--space-1); font-size:14px; line-height:1.3}
-  .source-index strong{display:block; font-family:var(--font-display); font-size:18px}
-}
-
 /* Sources: group heads and hairline rows (canvas .dayh, .srcrow, .status). */
 .sgroup{margin-top:var(--space-6)}
 .dayh{display:flex; align-items:baseline; gap:var(--space-2); padding:var(--space-2) 0 2px; border-bottom:2px solid var(--ink); margin-bottom:var(--space-1)}
@@ -137,3 +126,18 @@ a{color:var(--river); text-decoration:underline; text-underline-offset:3px}
 .status.active{color:var(--pine)}
 .status.paused{color:var(--alpenglow-ink)}
 .status.link{color:var(--ink-muted)}
+@media (max-width:759px){
+  .srcrow{grid-template-columns:minmax(0,1fr)}
+  .srcrow .status,.srcrow .meta{white-space:normal; overflow-wrap:anywhere}
+}
+
+/* Sources directory: section links use the same counts as the group headings. */
+.source-index{display:flex; gap:var(--space-4); margin-top:var(--space-4)}
+.source-index a{display:inline-flex; gap:var(--space-1); align-items:center; min-height:44px; font-weight:var(--fw-control)}
+.source-index strong{font-variant-numeric:tabular-nums}
+.sgroup .gh{scroll-margin-top:var(--space-4)}
+@media (max-width:759px){
+  .source-index{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-2)}
+  .source-index a{display:block; padding-block:var(--space-1); font-size:14px; line-height:1.3}
+  .source-index strong{display:block; font-family:var(--font-display); font-size:18px}
+}
