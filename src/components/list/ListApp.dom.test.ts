@@ -98,7 +98,8 @@ describe('AC-R1c-CO5 live events read', () => {
     const live = Promise.withResolvers<{ events: VibeEvent[]; truncated: boolean }>();
     listEventsWithMeta.mockReturnValue(live.promise);
     box = document.createElement('div');
-    box.innerHTML = renderToString(list);
+    const prerendered = new DOMParser().parseFromString(renderToString(list), 'text/html');
+    box.append(...prerendered.body.childNodes);
     document.body.appendChild(box);
     const price = () => box.querySelector('.drow .price')?.textContent;
     expect(price()).toBe('$10–$15');

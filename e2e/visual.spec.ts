@@ -1075,6 +1075,9 @@ test.describe('Brand refresh: phone header B', () => {
   });
 
   test('BR-P7 fold', async ({ page }) => {
+    const unfiltered = (await page.locator('section.find').boundingBox())!;
+    expect(Math.abs(unfiltered.height - 109)).toBeLessThanOrEqual(2);
+    await expect(page.getByRole('group', { name: 'Active filters' })).toHaveCount(0);
     await page.goto('/?when=7d');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(250);
@@ -1089,7 +1092,8 @@ test.describe('Brand refresh: phone header B', () => {
         resultsTop: document.querySelector('.days')!.getBoundingClientRect().top,
       };
     });
-    expect(Math.abs(m.findH - m.activeFiltersH - 109)).toBeLessThanOrEqual(2);
+    expect(m.activeFiltersH).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(m.findH - m.activeFiltersH - unfiltered.height)).toBeLessThanOrEqual(2);
     expect(Math.abs(m.resultsTop - m.findBottom - 16)).toBeLessThanOrEqual(2);
     test.info().annotations.push({ type: 'first-event-top', description: String(Math.round(m.dayTop)) });
   });
