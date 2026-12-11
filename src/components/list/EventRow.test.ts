@@ -110,7 +110,10 @@ describe('Calendar row schedule', () => {
     expect(mixed).not.toMatch(/10142|Hilltop/);
     expect(html({ venue: '980 Incline Way', address: '980 Incline Way', town: null })).not.toMatch(/980|Incline Way/);
     expect(html({ venue: 'Club 54', address: 'unparseable street', town: null })).toContain('Club 54');
+    expect(html({ venue: 'Club 10001', address: null, town: null })).toContain('Club 10001');
     expect(html({ venue: null, address: '980 Incline Way, NV 89451', town: null })).not.toMatch(/980|89451/);
+    expect(html({ venue: null, address: 'Some Venue, Elm Street', town: null })).not.toContain('Elm Street');
+    expect(html({ venue: '25 Broadway', address: '25 Broadway, Truckee, CA', town: null })).not.toContain('25 Broadway');
   });
   it('keeps the location out of the time column and prints an identical venue and town once', () => {
     expect(html({ venue: 'Truckee', town: 'Truckee' }).match(/Truckee/g)).toHaveLength(1);

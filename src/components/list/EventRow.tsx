@@ -3,7 +3,7 @@ import type { VibeEvent } from '@/lib/data/types';
 import EventGlyph from './EventGlyph';
 import { ChevIcon } from './icons';
 import { ACCESS_TAG_LABELS } from '@/lib/categories';
-import { eventPagePath, isPlainClick, townOf } from './links';
+import { eventPagePath, isPlainClick } from './links';
 import { mainGlyph, type RowTone } from '@/lib/lists';
 import { formatDay } from '@/lib/time/pacific';
 import { isFar, priceText, rowSchedule } from './when';
@@ -29,10 +29,14 @@ export function shortVenue(v: string | null | undefined): string {
 const STREET_START = /\b(?:\d+[a-z]?(?:-\d+)?\s+(?:rue\b|(?:[a-z0-9.'’-]+\s+){1,6}(?:road|rd|street|st|avenue|ave|boulevard|blvd|lane|ln|way|drive|dr|court|ct|circle|cir|place|pl|highway|hwy|trail|trl|terrace|ter|parkway|pkwy)\b|(?:NV|CA|US)[ -]\d+\b)|P\.?\s*O\.?\s+Box\s+\d+)/i;
 
 function rowLocation(e: VibeEvent) {
-  const venue = shortVenue(e.venue).split(STREET_START)[0].replace(/(?:[ ,]+(?:CA|NV)\s+)?\b\d{5}(?:-\d{4})?$/, '').replace(/[ ,·–-]+$/, '');
-  // Require a structured address for fallback: townOf returns a lone unparseable string verbatim.
-  const town = e.town?.trim() || (e.address?.includes(',') ? townOf(e.address) : '');
-  return { venue, town: /^[\p{L}][\p{L} .'’-]*$/u.test(town) ? town : '' };
+  const street = e.address?.split(',')[0].trim();
+  const name = shortVenue(e.venue);
+  const beginsWithStreet = street && /^\d+\s/.test(street) && name.toLowerCase().startsWith(street.toLowerCase());
+  const venue = beginsWithStreet ? '' : name.split(STREET_START)[0].replace(/[ ,·–-]+$/, '');
+  // A city immediately before a state is usable. Unstructured address text belongs only in the sheet.
+  const city = e.address?.match(/(?:^|,)\s*([\p{L}][\p{L} .'’-]*?)\s*,\s*(?:CA|NV)(?:\s+\d{5}(?:-\d{4})?)?(?:\s*,|$)/u)?.[1];
+  const town = e.town?.trim() || (city && !/\b(?:street|road|avenue|lane|way|drive|court|highway|boulevard|parkway)$/i.test(city) ? city : '');
+  return { venue, town };
 }
 
 /** The whole card is a link. Time stays at the leading edge at every width. */
