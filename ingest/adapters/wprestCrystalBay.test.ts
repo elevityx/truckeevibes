@@ -545,6 +545,12 @@ describe('list card rooms (wprest_crystalbay.4)', () => {
     expect(m['cbc:1002'].venueName).toBe('Crystal Bay Casino Crown Room'); // "Steely Dead – Crown Room"
     expect(m['cbc:1003'].venueName).toBe('Crystal Bay Casino'); // no room anywhere
   });
+  it('a REST text naming both rooms stays roomless even with a card room (fail closed)', async () => {
+    const body = JSON.stringify([entry(1006, '<p>Fri. Oct. 23rd 2026</p><p>Doors: 7PM Show: 8PM</p><p>Crown Room doors, then the Red Room after party</p>', 'Victor Wooten')]
+      .map((e) => ({ ...e, link: 'https://www.crystalbaycasino.com/event/victor-wooten/' })));
+    const m = by((await setup({ body, list: withRoom(LIST, 'victor-wooten', 'Crown Room') }).run()).items);
+    expect(m['cbc:1006'].venueName).toBe('Crystal Bay Casino');
+  });
   it('no list page (or a list read that fails) keeps the REST-only rooms', async () => {
     const m = by((await setup({ list: 500 }).run()).items);
     expect(m['cbc:1006'].venueName).toBe('Crystal Bay Casino');

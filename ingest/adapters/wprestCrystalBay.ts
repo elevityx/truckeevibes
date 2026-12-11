@@ -291,7 +291,8 @@ export const adapter: Adapter = {
 
         const parsed = parseCbcRoom(plainText(entry.title), text);
         const title = parsed.title;
-        const room = parsed.room ?? cards.rooms.get(entry.link); // the REST title/text first, else the list card
+        // The REST title/text room first; the list card only when the text names no room at all (both rooms named stays roomless).
+        const room = parsed.room ?? (/\b(?:crown|red) room\b/i.test(text) ? undefined : cards.rooms.get(entry.link));
         items.push(makeEvent({
           externalKey: `cbc:${entry.id}`, title, startsAt, allDay: false, tz,
           venueName: room ? `Crystal Bay Casino ${room}` : 'Crystal Bay Casino', ...VENUE,

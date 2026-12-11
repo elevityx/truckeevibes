@@ -21,7 +21,7 @@
 -- casino's events list card (wprest_crystalbay.4), so the next read names the room for every show.
 -- Field patches go through private.apply_event_patch (admin_update_event semantics: locked_fields + field_sources 'admin', journaled
 -- in event_changes as rule:host_page_fact_check). Guards: an id missing from this database -> notice and skip (local db); a field
--- already at the target -> skip (re-run); a field at none of the pre-push values listed nor at the target -> raise 22023 (push rolls back).
+-- already at the target and locked -> skip (re-run; at the target but unlocked, e.g. by the recompute above -> patched to lock it); a field at none of the pre-push values listed nor at the target -> raise 22023 (push rolls back).
 -- No table, no function, no grant.
 
 do $$
@@ -33,6 +33,7 @@ declare
   e record;
   p record;
   v_cur jsonb;
+  v_locked boolean;
 begin
   perform pg_advisory_xact_lock(7311046001);   -- cluster drain lock first, same order as ingest
 
@@ -90,7 +91,8 @@ begin
       ('d89239db-2821-45fa-9784-1bffa15aa12a'::uuid, 'ticket_url','[null]'::jsonb,                      '"https://www.spiritrebel.co/she"'::jsonb) -- SHE: registration link
     ) t(id, field, pre, target)
   loop
-    select to_jsonb(x) -> p.field into v_cur from public.events x where x.id = p.id and x.merged_into is null for update;
+    select to_jsonb(x) -> p.field, p.field = any (x.locked_fields) into v_cur, v_locked
+      from public.events x where x.id = p.id and x.merged_into is null for update;
     if not found then
       raise notice 'host_page_fact_check: skip % (not in this database)', p.id;
       continue;
@@ -100,13 +102,15 @@ begin
     end if;
     -- timestamps compare as instants, not as text
     if p.field in ('starts_at', 'ends_at') then
-      if (v_cur #>> '{}')::timestamptz = (p.target #>> '{}')::timestamptz then continue; end if;
-      if v_cur is null or v_cur = 'null'::jsonb or (v_cur #>> '{}')::timestamptz <> (p.pre ->> 0)::timestamptz then
+      if (v_cur #>> '{}')::timestamptz = (p.target #>> '{}')::timestamptz then
+        if v_locked then continue; end if;   -- done on an earlier run
+      elsif v_cur is null or v_cur = 'null'::jsonb or (v_cur #>> '{}')::timestamptz <> (p.pre ->> 0)::timestamptz then
         raise exception 'host_page_fact_check: % % changed since the pre-push read', p.id, p.field using errcode = '22023';
       end if;
     else
-      if v_cur is not distinct from p.target then continue; end if;
-      if not (p.pre @> jsonb_build_array(coalesce(v_cur, 'null'::jsonb))) then
+      if v_cur is not distinct from p.target then
+        if v_locked then continue; end if;   -- done on an earlier run
+      elsif not (p.pre @> jsonb_build_array(coalesce(v_cur, 'null'::jsonb))) then
         raise exception 'host_page_fact_check: % % changed since the pre-push read', p.id, p.field using errcode = '22023';
       end if;
     end if;
