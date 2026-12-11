@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type MouseEvent } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import type { VibeEvent } from '@/lib/data/types';
 import { mainList, type ListSlug } from '@/lib/lists';
 import { addDays, dayLabel, localDate, longDay, monthDay, startOfDay, weekdayName } from '@/lib/time/pacific';
@@ -69,10 +69,11 @@ interface Props {
   onOpen(id: string): void;
 }
 
-export function DayHead({ date, count, today, tz }: { date: string; count: number; today: boolean; tz: string }) {
+export function DayHead({ date, count, today, tz, children }: { date: string; count: number; today: boolean; tz: string; children?: ReactNode }) {
   const iso = new Date(startOfDay(date, tz) + 12 * 3_600_000).toISOString();
   return (
-    <div className="dayh">
+    <div className={children ? 'dayh with-shortcuts' : 'dayh'}>
+      {children}
       <DateChip iso={iso} tz={tz} variant="day" today={today} />
       <h2 className="gh" id={`events-${date}`} tabIndex={-1}>
         <span className="dsk">{today ? `Today · ${longDay(iso, tz)}` : longDay(iso, tz)}</span>
@@ -97,21 +98,23 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
     return { ...g, rows: g.events.slice(0, Math.max(0, limit - before)) };
   });
   const rest = plan.later.total - later.reduce((n, g) => n + g.rows.length, 0);
+  const shortcuts = jumpDays.length > 1 ? (
+    <nav className="day-shortcuts" aria-label="Jump to a day">
+      {jumpDays.map(({ date }) => (
+        <a key={date} href={`#events-${date}`} onClick={jumpToDay} aria-label={`Jump to ${weekdayName(date)}, ${monthDay(date)}`}>
+          <strong>{date === today ? 'Today' : weekdayName(date).slice(0, 3)}</strong>
+          <span>{monthDay(date)}</span>
+        </a>
+      ))}
+    </nav>
+  ) : null;
   return (
     <div className="days">
-      {jumpDays.length > 1 && (
-        <nav className="day-shortcuts" aria-label="Jump to a day">
-          {jumpDays.map(({ date }) => (
-            <a key={date} href={`#events-${date}`} onClick={jumpToDay} aria-label={`Jump to ${weekdayName(date)}, ${monthDay(date)}`}>
-              <strong>{date === today ? 'Today' : weekdayName(date).slice(0, 3)}</strong>
-              <span>{monthDay(date)}</span>
-            </a>
-          ))}
-        </nav>
-      )}
-      {plan.days.map((d) => (
+      {plan.days.map((d, index) => (
         <div key={d.date} className="day">
-          <DayHead date={d.date} count={d.events.length} today={d.date === today} tz={tz} />
+          <DayHead date={d.date} count={d.events.length} today={d.date === today} tz={tz}>
+            {index === 0 ? shortcuts : null}
+          </DayHead>
           {d.events.length === 0 ? (
             <p className="small">
               Nothing listed yet. Organizers: <a href="/sources/#add">add your calendar</a>.
