@@ -2,11 +2,8 @@ import { expect, test, type Locator } from '@playwright/test';
 import { openWhen } from './finder';
 
 async function expectChoiceOrder(group: Locator, names: string[]) {
-  const choices = group.getByRole('checkbox');
-  await expect(choices).toHaveCount(names.length);
-  for (const [index, name] of names.entries()) {
-    await expect(choices.nth(index)).toHaveAccessibleName(name);
-  }
+  // Read the visible labels as a group so an update is asserted as one state.
+  await expect(group.locator('label')).toHaveText(names, { useInnerText: true });
 }
 
 test('Area and Kind rank positive counts and rerank when another filter changes', async ({ page }, info) => {
