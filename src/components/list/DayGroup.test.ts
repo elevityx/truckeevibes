@@ -11,9 +11,8 @@ import { EMPTY_FILTERS } from '@/lib/filters/state';
 import { listBySlug, mainList } from '@/lib/lists';
 import DayGroup, { planDays } from './DayGroup';
 
-vi.mock('@/components/newsletter/NewsletterEntry', () => ({
-  default: () => createElement('li', { className: 'inline-invite' }),
-}));
+const enrollment = vi.hoisted(() => ({ preview: false, enrollOpen: true }));
+vi.mock('@/components/newsletter/useNlEnrollment', () => ({ useNlEnrollment: () => enrollment }));
 
 const TZ = 'America/Los_Angeles';
 const NOW = Date.parse('2026-10-15T15:00:00Z');
@@ -71,11 +70,23 @@ describe('calendar signup invitation placement', () => {
     const $ = load(renderToStaticMarkup(createElement(DayGroup, {
       events, tz: TZ, now: NOW, fillEmpty: true, newsletterInvite: true, onOpen: () => {},
     })));
-    expect($('.inline-invite')).toHaveLength(count > 0 ? 1 : 0);
-    const sequence = $('.drow, .inline-invite').toArray();
+    expect($('.nl-banner')).toHaveLength(count > 0 ? 1 : 0);
+    expect($('.rows > li')).toHaveLength(count);
+    expect($('.rows .nl-banner')).toHaveLength(0);
+    const sequence = $('.drow, .nl-banner').toArray();
     expect(sequence.filter((el) => $(el).hasClass('drow'))).toHaveLength(count);
-    if (count > 0) expect($(sequence[Math.min(count, 3)]).hasClass('inline-invite')).toBe(true);
-    if (count > 1) expect($('.later .inline-invite')).toHaveLength(1);
+    if (count > 0) expect($(sequence[Math.min(count, 3)]).hasClass('nl-banner')).toBe(true);
+    if (count > 1) expect($('.later .nl-banner')).toHaveLength(1);
+  });
+
+  it('keeps the invitation between event-only lists when it lands mid-day', () => {
+    const events = all.slice(0, 4).map((event) => ({ ...event, startsAt: all[0].startsAt }));
+    const $ = load(renderToStaticMarkup(createElement(DayGroup, {
+      events, tz: TZ, now: NOW, fillEmpty: false, newsletterInvite: true, onOpen: () => {},
+    })));
+    expect($('.nl-banner').prev('ul').children()).toHaveLength(3);
+    expect($('.nl-banner').next('ul').children()).toHaveLength(1);
+    expect($('.dayh .cnt').text()).toBe('4');
   });
 });
 
