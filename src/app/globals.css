@@ -69,6 +69,9 @@ a{color:var(--river); text-decoration:underline; text-underline-offset:3px}
   .menu>summary:hover{background:var(--wash)}
 }
 @media (max-width:359px){
+  .nav:has(.nav-newsletter){gap:var(--space-1)}
+  .nav:has(.nav-newsletter) .lock{gap:var(--space-1)}
+  .nav:has(.nav-newsletter) .lock-badge{width:26px; height:26px}
   .nav-actions:has(.nav-newsletter) .menu>summary{min-width:44px; justify-content:center; gap:0; padding:0; font-size:0}
 }
 @media (min-width:760px){
