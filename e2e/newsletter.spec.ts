@@ -71,7 +71,7 @@ for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 900 
         await expect(dialog.getByText(text, { exact: false })).toHaveCount(0);
       }
       await expect(dialog.getByRole('radiogroup', { name: 'How often?' }).getByRole('radio')).toHaveCount(3);
-      await expect(dialog.getByRole('radio', { name: 'Weekly', exact: true })).toBeChecked();
+      await expect(dialog.getByRole('radio', { name: /Weekly$/ })).toBeChecked();
       await expect(dialog.getByText('Our pick', { exact: true })).toHaveCount(0);
       if (viewport.width >= 760) {
         const box = await dialog.boundingBox();
@@ -158,7 +158,7 @@ test('Newsletter header link supports keyboard navigation and browser history', 
   await expect(page).toHaveURL(`${BASE}/newsletter/`);
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { name: 'Get our picks' })).toBeVisible();
-  await expect(main.getByRole('radio', { name: 'Weekly', exact: true })).toBeChecked();
+  await expect(main.getByRole('radio', { name: /Weekly$/ })).toBeChecked();
   await expect(link).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goBack();

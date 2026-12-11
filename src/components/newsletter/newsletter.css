@@ -101,11 +101,13 @@
 /* §16.24 polish: the title takes focus by script on open (tabindex -1); no ring there, keyboard focus rings elsewhere unchanged. */
 .nl-signup-panel [tabindex="-1"]:focus{outline:none}
 
+.nl-sb button[type="submit"]:disabled{background:var(--wash);border-color:var(--line);color:var(--ink-muted);cursor:default}
+
 .nl-banner{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);margin-block:var(--space-2);padding:var(--space-3) var(--space-4);background:var(--wash);border:1px solid var(--line-strong);border-radius:var(--radius-md)}
 .nl-banner h3{margin:0 0 var(--space-1);font-family:var(--font-display);font-size:var(--fs-group-head);line-height:var(--lh-group-head);font-weight:var(--fw-group-head)}
 .nl-banner p{margin:0;color:var(--ink-muted);font-size:var(--fs-control);line-height:var(--lh-control)}
 .nl-banner > .btn{flex:none;justify-content:center}
 @media(max-width:759px){
-  .nl-banner{display:grid}
+  .nl-banner{display:grid;grid-template-columns:minmax(0,1fr)}
   .nl-banner > .btn{width:100%}
 }
