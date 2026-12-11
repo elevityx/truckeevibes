@@ -1,15 +1,21 @@
 'use client';
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
-import WhenRow from '@/components/filters/WhenRow';
-import { CalendarIcon, ChevDownIcon, SearchIcon } from '@/components/list/icons';
-import { AREAS, AREA_SHORT, activeFilterCount, cleanQuery, type FilterState } from '@/lib/filters/state';
+import WhenRow, { whenLabel } from '@/components/filters/WhenRow';
+import { CalendarIcon, ChevDownIcon, SearchIcon, XIcon } from '@/components/list/icons';
+import { CATEGORY_LABELS } from '@/lib/categories';
+import { AREAS, AREA_LABELS, AREA_SHORT, cleanQuery, type FilterState } from '@/lib/filters/state';
 import { chipAreas, type FinderCounts } from './finderCounts';
+
+export interface FinderSearch {
+  flush(): void;
+  reset(q: string): void;
+  focus(): void;
+}
 
 interface Props {
   filters: FilterState;
-  /** Let row activation commit any text still inside the debounce window. */
-  flushSearchRef?: Ref<() => void>;
+  searchRef?: Ref<FinderSearch>;
   /** null = counts unknown (empty snapshot, live not loaded): none are shown. */
   counts: FinderCounts | null;
   minDate: string;
@@ -29,13 +35,28 @@ interface Props {
 
 const SEARCH_IDLE_MS = 250;
 
+function activeChips(filters: FilterState, showWhen: boolean, tz: string) {
+  const chips: { key: string; label: string; clear: Partial<FilterState> }[] = [];
+  if (showWhen && filters.when) chips.push({ key: 'when', label: whenLabel(filters.when, tz), clear: { when: null } });
+  if (filters.free) chips.push({ key: 'free', label: 'Free only', clear: { free: false } });
+  if (filters.kids) chips.push({ key: 'kids', label: 'Kids OK', clear: { kids: false } });
+  for (const area of filters.areas) {
+    chips.push({ key: `area:${area}`, label: AREA_LABELS[area], clear: { areas: filters.areas.filter((a) => a !== area) } });
+  }
+  for (const cat of filters.cats) {
+    chips.push({ key: `cat:${cat}`, label: CATEGORY_LABELS[cat], clear: { cats: filters.cats.filter((c) => c !== cat) } });
+  }
+  if (filters.q) chips.push({ key: 'q', label: `Search: “${filters.q}”`, clear: { q: '' } });
+  return chips;
+}
+
 /**
  * The finder (canvas "Find an event"): search, When pills, and the Free / Kids OK switches (desktop) or the sideways chip row (phone).
  * The search text is local state; the URL and the list follow after 250 ms idle.
  */
 export default function FinderBar({
   filters,
-  flushSearchRef,
+  searchRef,
   counts,
   minDate,
   maxDate,
@@ -48,6 +69,7 @@ export default function FinderBar({
   lists,
 }: Props) {
   const [text, setText] = useState(filters.q);
+  const section = useRef<HTMLElement>(null);
   const latest = useRef(filters);
   const send = useRef(onChange);
   useEffect(() => {
@@ -64,13 +86,25 @@ export default function FinderBar({
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const pendingQuery = useRef<string | null>(null);
-  const commitSearch = useCallback(() => {
+  const takePendingSearch = useCallback(() => {
     clearTimeout(timer.current);
     const q = pendingQuery.current;
     pendingQuery.current = null;
-    if (q !== null && q !== latest.current.q) send.current({ ...latest.current, q });
+    return q;
   }, []);
-  useImperativeHandle(flushSearchRef, () => commitSearch, [commitSearch]);
+  const commitSearch = useCallback(() => {
+    const q = takePendingSearch();
+    if (q !== null && q !== latest.current.q) send.current({ ...latest.current, q });
+  }, [takePendingSearch]);
+  const resetSearch = useCallback((q: string) => {
+    takePendingSearch();
+    setText(q);
+  }, [takePendingSearch]);
+  const focusSearch = useCallback(() => {
+    const inputs = section.current?.querySelectorAll<HTMLInputElement>('input[type="search"]');
+    Array.from(inputs ?? []).find((input) => input.getClientRects().length > 0)?.focus();
+  }, []);
+  useImperativeHandle(searchRef, () => ({ flush: commitSearch, reset: resetSearch, focus: focusSearch }), [commitSearch, resetSearch, focusSearch]);
 
   const onText = (v: string) => {
     setText(v);
@@ -82,7 +116,18 @@ export default function FinderBar({
   const num = (n: number | undefined) => (counts && n !== undefined ? <> <span className="n">{n}</span></> : null);
   const toggleArea = (a: string) =>
     onChange({ ...filters, areas: filters.areas.includes(a) ? filters.areas.filter((x) => x !== a) : AREAS.filter((x) => x === a || filters.areas.includes(x)) });
-  const nHint = activeFilterCount(filters) - (cleanQuery(filters.q) ? 1 : 0);
+  const chips = activeChips(filters, showWhen, tz);
+  const removeChip = (button: HTMLButtonElement, clear: Partial<FilterState>) => {
+    if (document.activeElement === button) {
+      const neighbor = button.nextElementSibling ?? button.previousElementSibling;
+      if (clear.q !== undefined || !(neighbor instanceof HTMLButtonElement)) focusSearch();
+      else neighbor.focus();
+    }
+    // Commit pending typing together with this change so neither update can overwrite the other.
+    const q = takePendingSearch() ?? filters.q;
+    if (clear.q !== undefined) setText(clear.q);
+    onChange({ ...filters, q, ...clear });
+  };
 
   const search = (cls: string) => (
     <label className={cls}>
@@ -101,7 +146,7 @@ export default function FinderBar({
   );
 
   return (
-    <section className={`find${whenOpen ? ' open' : ''}`} aria-label="Find an event">
+    <section ref={section} className={`find${whenOpen ? ' open' : ''}`} aria-label="Find an event">
       <div className="srow-p">
         {search('search')}
         {showWhen && (
@@ -110,12 +155,6 @@ export default function FinderBar({
               <CalendarIcon />
             </span>
             When
-            {!whenOpen && nHint > 0 && (
-              <>
-                <span className="n whenn"> {nHint}</span>
-                <span className="sr-only"> filters on</span>
-              </>
-            )}
             <span className="cv">
               <ChevDownIcon />
             </span>
@@ -177,6 +216,21 @@ export default function FinderBar({
           </div>
         </div>
       </div>
+      {chips.length > 0 && (
+        <div className="active-filters" role="group" aria-label="Active filters">
+          {chips.map(({ key, label, clear }) => (
+            <button
+              key={key}
+              type="button"
+              aria-label={key === 'q' ? `Clear search: “${filters.q}”` : `Remove ${label} filter`}
+              onClick={(event) => removeChip(event.currentTarget, clear)}
+            >
+              <span>{label}</span>
+              <XIcon />
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

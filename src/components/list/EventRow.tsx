@@ -5,7 +5,7 @@ import { ChevIcon } from './icons';
 import { ACCESS_TAG_LABELS } from '@/lib/categories';
 import { eventPagePath, isPlainClick, townOf } from './links';
 import { mainGlyph, type RowTone } from '@/lib/lists';
-import { isFar, timeParts, timeText, whenLine } from './when';
+import { isFar, priceText, timeParts, timeText, whenLine } from './when';
 
 interface RowProps {
   e: VibeEvent;
@@ -31,7 +31,7 @@ export function shortVenue(v: string | null | undefined): string {
 export const EventRow = memo(function EventRow({ e, tz, picked = false, tone = 'other', onOpen }: RowProps) {
   const town = e.town ?? (e.address ? townOf(e.address) : '');
   const venue = shortVenue(e.venue);
-  const free = e.priceKind === 'free';
+  const price = priceText(e, { showUnpricedPaid: false });
   const members = e.categories.includes('members-only');
   const far = isFar(e);
   const a21 = e.age === '21_plus';
@@ -67,7 +67,7 @@ export const EventRow = memo(function EventRow({ e, tz, picked = false, tone = '
             </span>
           )}
           {picked && <span className="tg pick">Our pick</span>}
-          {free && <span className="tg free">Free</span>}
+          {price && <span className={e.priceKind === 'free' ? 'tg free' : 'price'}>{price}</span>}
           {members && <span className="tg members">{ACCESS_TAG_LABELS['members-only']}</span>}
           {a21 && <span className="tg t21">21+</span>}
           {a18 && <span className="tg t21">18+</span>}

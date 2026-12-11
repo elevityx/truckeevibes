@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { SITE_EVENT_DAYS } from '@/lib/data/eventWindow';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import FilterButton from '@/components/filters/FilterButton';
-import FinderBar from '@/components/home/FinderBar';
+import FinderBar, { type FinderSearch } from '@/components/home/FinderBar';
 import { finderCounts } from '@/components/home/finderCounts';
 import Hero from '@/components/home/Hero';
 import PicksRow from '@/components/home/PicksRow';
@@ -78,7 +78,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const ready = useRef(false);
   const sheetOrigin = useRef<{ key: string; opener: HTMLElement; x: number; y: number } | null>(null);
   const closingSheet = useRef(false);
-  const flushSearch = useRef<() => void>(null);
+  const searchRef = useRef<FinderSearch>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // The floating Filters button only appears once the finder has scrolled out of view (it would sit on the first screen's content).
   const finderRef = useRef<HTMLDivElement>(null);
@@ -123,6 +123,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
     const onPop = () => {
       closingSheet.current = false;
       const parsed = parseFilters(window.location.search);
+      searchRef.current?.reset(parsed.q);
       setFilters(mode === 'when' ? { ...parsed, when: null } : parsed);
       setEventId(new URLSearchParams(window.location.search).get('event'));
       // SEO S5: Back/Forward across in-place list switches (pushState) restores the list from the path.
@@ -217,7 +218,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   }, [filters]);
   const open = useCallback((id: string, from?: HTMLElement) => {
     if (from) {
-      flushSearch.current?.();
+      searchRef.current?.flush();
       // Keep the exact result URL in the entry underneath the sheet, including its hash and campaign parameters.
       const key = crypto.randomUUID();
       sheetOrigin.current = { key, opener: from, x: window.scrollX, y: window.scrollY };
@@ -393,13 +394,14 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         now={now}
         tz={TZ}
         onShow7d={() => setF({ ...filters, when: '7d' })}
-        onClear={() => setF(EMPTY_FILTERS)}
+        onClear={() => {
+          searchRef.current?.reset('');
+          setF(EMPTY_FILTERS);
+        }}
         onClearSearch={() => {
-          // Cancel any pending typing debounce before clearing its value.
-          flushSearch.current?.();
+          searchRef.current?.reset('');
           setF({ ...filtersRef.current, q: '' });
-          const inputs = finderRef.current?.querySelectorAll<HTMLInputElement>('input[type="search"]');
-          Array.from(inputs ?? []).find((input) => input.getClientRects().length > 0)?.focus();
+          searchRef.current?.focus();
         }}
       />
     );
@@ -442,7 +444,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         <div ref={finderRef}>
           <FinderBar
             filters={filters}
-            flushSearchRef={flushSearch}
+            searchRef={searchRef}
             counts={model.known ? finder : null}
             minDate={today}
             maxDate={addDays(today, DATE_WINDOW_DAYS)}

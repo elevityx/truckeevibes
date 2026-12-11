@@ -94,7 +94,6 @@
   .whenbtn svg{width:100%; height:100%; display:block}
   .whenbtn[aria-expanded="true"]{border-color:var(--river); background:var(--wash); color:var(--river)}
   .whenbtn[aria-expanded="true"] .cv{transform:rotate(180deg)}
-  .whenbtn .n{font-weight:400; font-variant-numeric:tabular-nums; color:var(--ink-muted)}
   .fpanel{display:none}
   .find.open .fpanel{display:block}
   .tiles-sec{padding:2px 0 0}
@@ -142,6 +141,13 @@
 .lp .sw[aria-checked="true"] .tr::after{transform:translateX(18px)}
 .lp .sw .n{color:var(--ink-muted); font-weight:400; font-variant-numeric:tabular-nums}
 .switches{display:none}
+.active-filters{display:flex; flex-wrap:wrap; flex-basis:100%; gap:var(--space-2); min-width:0; padding-block:var(--space-2) var(--space-1)}
+.active-filters button{display:inline-flex; align-items:center; gap:var(--space-2); min-width:44px; min-height:44px; max-width:100%; padding:var(--space-1) var(--space-3);
+  border:1.5px solid var(--river); border-radius:var(--radius-sm); background:var(--wash); color:var(--river); cursor:pointer;
+  font:inherit; font-size:var(--fs-control); line-height:var(--lh-control); font-weight:var(--fw-control); text-align:start}
+.active-filters button span{min-width:0; overflow-wrap:anywhere}
+.active-filters button svg{width:16px; height:16px; flex:none}
+@media (hover:hover) and (pointer:fine){ .active-filters button:hover{background:var(--surface)} }
 @media (min-width:760px){
   .find{flex-direction:row; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:0 0 4px; border-bottom:1px solid var(--line)}
   .find .srow-p{display:none}
@@ -202,6 +208,7 @@ a.drow,a.card.pick{color:inherit; text-decoration:none}
 .drow .i{min-width:0; display:flex; flex-direction:column; gap:2px}
 .drow .i strong{font-size:1.0625rem; line-height:1.375rem; font-weight:var(--fw-row-title); overflow-wrap:anywhere}
 .drow .meta{display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-2); align-items:center}
+.drow .price{color:var(--ink); font-weight:var(--fw-row-title); font-variant-numeric:tabular-nums}
 .drow .r{display:flex; gap:var(--space-2); align-items:center}
 .drow .glyph{width:36px; height:36px; padding:8px; border-radius:var(--radius-pill); flex:none}
 .drow .glyph.tone-art{background:var(--tint-art); color:var(--lupine)}
