@@ -195,18 +195,39 @@ test.describe('AC-R1c-14 the filter sheet (phone)', () => {
     await page.getByRole('button', { name: 'More areas' }).click(); // a one-row page never scrolls the finder away
     await expect(page.getByRole('dialog', { name: 'Filters' }).getByRole('button', { name: 'Show 1 event', exact: true })).toBeVisible();
   });
-  test('Kind chips and the Kids switch change the count; More areas opens the sheet', async ({ page }) => {
+  test('Kind and Options foldouts change the count; More areas opens the sheet', async ({ page }) => {
     await open(page, '/?when=7d');
     await openWhen(page);
     await page.getByRole('button', { name: 'More areas' }).click();
     const sheet = page.getByRole('dialog', { name: 'Filters' });
-    await sheet.getByRole('button', { name: 'Music', exact: true }).click();
+    const area = sheet.getByRole('button', { name: 'Area', exact: true });
+    const kind = sheet.getByRole('button', { name: 'Kind', exact: true });
+    await expect(area).toHaveAttribute('aria-expanded', 'true');
+    await expect(kind).toHaveAttribute('aria-expanded', 'false');
+    await kind.press('Enter');
+    await expect(area).toHaveAttribute('aria-expanded', 'true');
+    await sheet.getByRole('group', { name: 'Kind' }).getByRole('checkbox', { name: /^Music/ }).check();
     await expect(sheet.getByRole('button', { name: /^Show \d+ events?$/ })).not.toHaveText('Show 9 events');
     await expect(page).toHaveURL(/cat=music/);
+    await sheet.getByRole('button', { name: 'Options' }).click();
     await sheet.getByRole('switch', { name: 'Kids OK' }).click();
     await expect(page).toHaveURL(/kids=1/);
     await sheet.getByRole('button', { name: 'Clear all' }).click();
     await expect(page).not.toHaveURL(/cat=|kids=|when=/);
+  });
+  test('a selected kind with zero matches stays individually removable inside the sheet', async ({ page }) => {
+    await open(page, '/?cat=schools&when=7d');
+    await openWhen(page);
+    await page.getByRole('button', { name: 'More areas' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Filters' });
+    const kind = sheet.getByRole('button', { name: 'Kind' });
+    await expect(kind).toHaveAccessibleDescription('Schools');
+    await kind.press('Enter');
+    const choices = sheet.getByRole('group', { name: 'Kind' });
+    await expect(choices.getByRole('checkbox', { name: /^Schools/ })).toHaveCount(0);
+    await choices.getByRole('button', { name: 'Remove Schools' }).press('Enter');
+    await expect(kind).toBeFocused();
+    await expect(page).toHaveURL(/\?when=7d$/);
   });
 });
 
@@ -257,9 +278,15 @@ test.describe('the finder', () => {
     await expect(kids).toHaveAttribute('aria-checked', 'true');
     await expect(page).toHaveURL(/kids=1/);
     await kids.click();
-    await page.locator('aside.rail li label', { hasText: /^Music/ }).click();
+    const rail = page.getByRole('complementary', { name: 'Filters' });
+    await rail.getByRole('button', { name: 'Kind' }).click();
+    const kinds = rail.getByRole('group', { name: 'Kind' });
+    const music = kinds.getByRole('checkbox', { name: /^Music/ });
+    await music.check();
     await expect(page).toHaveURL(/cat=music/);
-    await expect(page.locator('aside.rail li label', { hasText: /^Music/ }).locator('input')).toBeChecked();
+    await kinds.getByRole('checkbox', { name: /^Arts/ }).check();
+    await expect(music).toBeChecked();
+    await expect(page).toHaveURL(/cat=music,arts/);
   });
   test('phone: Quick filters chips with counts', async ({ page }, info) => {
     test.skip(!isPhone(info.project.name), 'phone only');

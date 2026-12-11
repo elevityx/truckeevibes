@@ -207,6 +207,23 @@ describe('FinderBar in the page', () => {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   };
 
+  it('uses complete baseline counts on the unfiltered homepage while its embedded snapshot is partial', async () => {
+    listEventsWithMeta.mockImplementation(() => new Promise(() => {}));
+    const complete = props(snap.events);
+    await mount({ ...complete, initialSnapshot: { ...complete.initialSnapshot, events: complete.initialSnapshot.events.slice(0, 1) } });
+    const areas = [...box.querySelectorAll('.rail .filter-choice')].map((row) => row.textContent);
+    expect(areas).toEqual(['Truckee22', 'Incline & Crystal Bay13']);
+  });
+
+  it('hides only proven global zero choices while refined counts are pending', async () => {
+    listEventsWithMeta.mockImplementation(() => new Promise(() => {}));
+    window.history.replaceState(null, '', '/?cat=music');
+    const complete = props(snap.events);
+    await mount({ ...complete, initialSnapshot: { ...complete.initialSnapshot, events: complete.initialSnapshot.events.slice(0, 1) } });
+    const areas = [...box.querySelectorAll('.rail .filter-choice')].map((row) => row.textContent);
+    expect(areas).toEqual(['Truckee', 'Incline & Crystal Bay']);
+  });
+
   it('typing in search filters the list and writes ?q= after 250 ms', async () => {
     listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
     await mount(props(snap.events));
@@ -230,8 +247,9 @@ describe('FinderBar in the page', () => {
     await mount(props(snap.events));
     expect(box.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe('event');
     const rail = box.querySelector('aside.rail')!;
-    const checked = [...rail.querySelectorAll<HTMLInputElement>('input:checked')].map((i) => i.closest('label')!.textContent);
-    expect(checked.some((t) => t?.startsWith('Music'))).toBe(true);
+    const kind = [...rail.querySelectorAll('.filter-fold-toggle')].find((el) => el.querySelector('strong')?.textContent === 'Kind');
+    expect(kind?.getAttribute('aria-expanded')).toBe('false');
+    expect(kind?.textContent).toContain('Music');
   });
   it('clearing an unmatched search preserves the filters and external URL state and refocuses the visible input', async () => {
     listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
@@ -259,6 +277,9 @@ describe('FinderBar in the page', () => {
   it('the Kind checkbox writes cat= to the URL', async () => {
     listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
     await mount(props(snap.events));
+    const kind = [...box.querySelectorAll<HTMLButtonElement>('aside.rail .filter-fold-toggle')]
+      .find((el) => el.querySelector('strong')?.textContent === 'Kind')!;
+    await act(async () => { kind.click(); });
     const music = [...box.querySelectorAll<HTMLLabelElement>('aside.rail li label')].find((l) => l.textContent?.startsWith('Music'))!;
     await act(async () => { music.querySelector('input')!.click(); });
     expect(window.location.search).toBe('?cat=music');

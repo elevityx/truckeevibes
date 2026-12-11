@@ -358,12 +358,12 @@ test.describe('SEO S5 Amendment 3 (Review_SEO_S5_Grok)', () => {
   test('A3-8 the phone filter sheet has no Area group on an area page', async ({ page }, info) => {
     test.skip(!info.project.name.startsWith('phone'), 'phone sheet only');
     await ready(page, '/area/truckee/');
-    await page.locator('button.whenbtn').click(); // the phone finder panel holds the More areas chip
-    await page.getByRole('button', { name: 'More areas' }).click();
+    await page.locator('button.whenbtn').click();
+    await page.getByRole('button', { name: 'More filters' }).click();
     const sheet = page.getByRole('dialog', { name: 'Filters' });
     await expect(sheet).toBeVisible();
-    await expect(sheet.locator('legend', { hasText: /^Kind$/ })).toBeVisible();
-    await expect(sheet.locator('legend', { hasText: /^Area$/ })).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: 'Kind' })).toHaveAttribute('aria-expanded', 'true');
+    await expect(sheet.getByRole('button', { name: 'Area' })).toHaveCount(0);
   });
 });
 

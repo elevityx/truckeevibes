@@ -125,8 +125,19 @@ describe('FinderBar markup', () => {
     expect(searchOnly).not.toContain('aria-label="Active filters"');
     expect(searchOnly.match(/aria-label="Clear search"/g)).toHaveLength(2);
   });
-  it('selected areas stay on the chip row even when empty', () => {
-    expect(chipAreas({ truckee: 5, incline_crystal_bay: 3, donner_lake: 2 }, ['reno_carson'])).toEqual(['truckee', 'incline_crystal_bay', 'reno_carson']);
+  it('ranks the quick areas by count, keeps available selections and omits known zeros', () => {
+    expect(chipAreas({ truckee: 3, incline_crystal_bay: 5, donner_lake: 2 }, ['donner_lake', 'reno_carson'])).toEqual(['incline_crystal_bay', 'truckee', 'donner_lake']);
+    expect(chipAreas({ truckee: 3, incline_crystal_bay: 5, donner_lake: 2 }, ['reno_carson'])).toEqual(['incline_crystal_bay', 'truckee']);
+    expect(chipAreas(null, ['reno_carson'])).toEqual(['reno_carson']);
+    expect(chipAreas(null, ['reno_carson', 'truckee'], { reno_carson: 0 })).toEqual(['truckee']);
+  });
+  it('area and kind counts follow other filters and keep their own choices addable', () => {
+    const criteria = f({ when: '7d', areas: ['truckee'], cats: ['music'] });
+    const facets = finderCounts(upcoming, criteria, NOW, TZ);
+    expect(facets.areas).toEqual(finderCounts(upcoming, { ...criteria, areas: [] }, NOW, TZ).areas);
+    expect(facets.kinds).toEqual(finderCounts(upcoming, { ...criteria, cats: [] }, NOW, TZ).kinds);
+    expect(facets.areas.truckee).toBe(applyFilters(upcoming, criteria, NOW, TZ).length);
+    expect(facets.kinds.music).toBe(applyFilters(upcoming, criteria, NOW, TZ).length);
   });
   it('pressed state follows the filters', () => {
     const on = render(f({ when: '7d', free: true, kids: true }), counts);
