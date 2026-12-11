@@ -474,6 +474,19 @@ Deno.test('fresh_link answers {ok:true} when the outbox fill fails; logs a code 
   }
 });
 
+Deno.test('AC-UB6-02 confirm already passes already:true with prefs_token', async () => {
+  const handle = await load();
+  const f = makeDeps();
+  f.deps.db.confirm = () => Promise.resolve({ ok: true, public_id: PID, version: 1, already: true });
+  const res = await handle(postJson('confirm', await credAuth('challenge')), ENV, f.deps);
+  assertEquals(res.status, 200);
+  const body = await res.json() as Record<string, unknown>;
+  assertEquals(body.ok, true);
+  assertEquals(body.already, true);
+  assert(typeof body.prefs_token === 'string');
+  assertEquals(f.logs, ['manage_ok']);
+});
+
 Deno.test('confirm and undo failures answer only {ok:false, code}', async () => {
   const handle = await load();
   const raw = { ok: false, code: 'used', public_id: PID, version: 3, undo_nonce: NONCE, email: 'a@example.test' };

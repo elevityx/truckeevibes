@@ -8,6 +8,7 @@ const peek = vi.fn();
 const confirm = vi.fn();
 const nextSends = vi.fn();
 const replace = vi.fn();
+const openFoldMock = vi.fn();
 
 vi.mock('@/lib/data/newsletter', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/data/newsletter')>();
@@ -24,6 +25,7 @@ vi.mock('@/components/newsletter/parts', async () => {
 });
 vi.mock('next/link', () => ({ default: (p: { href: string; children?: unknown }) => createElement('a', { href: p.href }, p.children as never) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
+vi.mock('./openFold', () => ({ openFold: (...a: unknown[]) => openFoldMock(...a) }));
 
 import { JUST_CONFIRMED_KEY } from '@/lib/newsletter/cred';
 import * as credModule from '@/lib/newsletter/cred';
@@ -71,6 +73,7 @@ afterEach(async () => {
   confirm.mockReset();
   nextSends.mockReset();
   replace.mockReset();
+  openFoldMock.mockReset();
   sessionStorage.removeItem(JUST_CONFIRMED_KEY);
 });
 
@@ -190,17 +193,88 @@ describe('AC-UB5-02 confirm fallback', () => {
     expect(replace).toHaveBeenCalledWith('/newsletter/manage/');
   });
 
-  it('expired confirm shows This link does not work without ready view', async () => {
-    await mount(undefined, { ok: false, code: 'expired' });
+  it('used confirm without already shows friendly expired view', async () => {
+    await mount(undefined, { ok: false, code: 'used' });
     await act(async () => {
       await Promise.resolve();
     });
-    expect(box.textContent).toContain("This link doesn't work");
+    expect(box.textContent).toContain('This link has expired');
     expect(box.textContent).not.toContain('Confirm your picks');
     expect(confirmBtn()).toBeUndefined();
   });
 
-  it('peek failure is unchanged', async () => {
+  it('peek failure unknown shows friendly expired view', async () => {
+    sessionStorage.setItem('nl:cred', 'c=abc');
+    peek.mockResolvedValue({ ok: false, code: 'unknown' });
+    confirm.mockResolvedValue({ ok: true, prefsToken: 'x' });
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => {
+      root!.render(createElement(ConfirmApp));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(box.textContent).toContain('This link has expired');
+  });
+
+  it('expired confirm shows friendly expired view', async () => {
+    await mount(undefined, { ok: false, code: 'expired' });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(box.textContent).toContain('This link has expired');
+    expect(box.textContent).toContain('Confirmation links work for 7 days');
+    expect(openFoldMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('AC-UB6-03 confirm again', () => {
+  it('used peek with confirm network error shows retry without receipt rows', async () => {
+    sessionStorage.setItem('nl:cred', 'c=abc');
+    peek.mockResolvedValue({ ok: false, code: 'used' });
+    confirm.mockResolvedValue({ ok: false, code: 'network' });
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => {
+      root!.render(createElement(ConfirmApp));
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(box.textContent).toContain("We couldn't reach our server. Try again.");
+    expect(box.textContent).not.toContain('your email address');
+    expect(box.textContent).not.toContain('Weekly picks');
+    expect(box.textContent).not.toContain('Monthly picks');
+    expect(confirmBtn()).toBeTruthy();
+  });
+
+  it('used peek posts once then lands on manage with again flag', async () => {
+    sessionStorage.setItem('nl:cred', 'c=abc');
+    peek.mockResolvedValue({ ok: false, code: 'used' });
+    confirm.mockResolvedValue({ ok: true, prefsToken: 'prefs-tok', already: true });
+    box = document.createElement('div');
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => {
+      root!.render(createElement(ConfirmApp));
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(peek).toHaveBeenCalledOnce();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem(JUST_CONFIRMED_KEY)).toBe('again');
+    expect(replace).toHaveBeenCalledWith('/newsletter/manage/');
+  });
+
+  it('peek expired shows friendly view and Send me a new link opens the dialog', async () => {
     sessionStorage.setItem('nl:cred', 'c=abc');
     peek.mockResolvedValue({ ok: false, code: 'expired' });
     confirm.mockResolvedValue({ ok: true, prefsToken: 'x' });
@@ -214,7 +288,15 @@ describe('AC-UB5-02 confirm fallback', () => {
       await Promise.resolve();
     });
     expect(confirm).not.toHaveBeenCalled();
-    expect(box.textContent).toContain("This link doesn't work");
+    expect(box.textContent).toContain('This link has expired');
+    const sendAgain = [...box.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Send me a new link'),
+    );
+    expect(sendAgain).toBeTruthy();
+    await act(async () => {
+      sendAgain!.click();
+    });
+    expect(openFoldMock).toHaveBeenCalledWith('sheet');
   });
 
   it('peek not challenge is unchanged', async () => {

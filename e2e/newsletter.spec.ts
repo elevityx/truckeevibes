@@ -241,6 +241,65 @@ test('AC-UB5-04 one-step confirm lands on manage with welcome status', async ({ 
   expect(posts.filter((p) => p.op === 'confirm')).toHaveLength(1);
 });
 
+test('AC-UB6-03 used confirm link lands on manage with already in status', async ({ page }) => {
+  await page.route(MANAGE, (route) => {
+    const req = route.request();
+    const auth = req.headers().authorization ?? '';
+    if (req.method() === 'GET' && auth.includes('Nl c=')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: false, code: 'used' }),
+      });
+    }
+    if (req.method() === 'GET' && auth.includes('Nl t=')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          purpose: 'prefs',
+          masked: 'a•••@example.test',
+          status: 'active',
+          prefs: { weekly: true, monthly: true },
+          paused_until: null,
+        }),
+      });
+    }
+    if (req.method() === 'POST') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true, prefs_token: 'prefs-tok', already: true }),
+      });
+    }
+    return route.fulfill({ status: 400, body: '{}' });
+  });
+  await page.goto(`${BASE}/newsletter/confirm/#c=used`);
+  await expect(page).toHaveURL(/\/newsletter\/manage\/?$/);
+  await expect(page.getByRole('status').filter({ hasText: /^You're already in\.$/ })).toBeVisible();
+});
+
+test('AC-UB6-03 expired peek shows resend link view', async ({ page }) => {
+  await page.route(MANAGE, (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: false, code: 'expired' }),
+      });
+    }
+    return route.fulfill({ status: 400, body: '{}' });
+  });
+  await page.goto(`${BASE}/newsletter/confirm/#c=expired`);
+  await expect(page.getByRole('heading', { name: 'This link has expired' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send me a new link' })).toBeVisible();
+  await page.getByRole('button', { name: 'Send me a new link' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Get our picks' })).toBeVisible();
+});
+
 test('AC-UB5-04 confirm with JavaScript disabled sends no POST', async ({ browser }) => {
   let postCount = 0;
   const context = await browser.newContext({ javaScriptEnabled: false });

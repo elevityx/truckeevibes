@@ -5,20 +5,26 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { writeCred, readCred, JUST_CONFIRMED_KEY } from '@/lib/newsletter/cred';
 import { nlManageConfirm, nlManagePeek, type NlEmailPrefs } from '@/lib/data/newsletter';
+import { openFold } from './openFold';
 import { NewsletterShell, PrivacyFine } from './parts';
 import './newsletter.css';
 
 type View =
   | { k: 'loading' }
   | { k: 'confirming' }
+  | { k: 'expired' }
   | { k: 'bad'; code: string; network: boolean }
-  | { k: 'ready'; masked: string; intent: NlEmailPrefs; busy: boolean; networkErr: boolean };
+  | { k: 'ready'; masked: string; intent: NlEmailPrefs; busy: boolean; networkErr: boolean; peekFailed: boolean };
 
 function initialView(): View {
   if (typeof window === 'undefined') return { k: 'loading' };
   const cred = readCred();
   if (!cred?.startsWith('c=')) return { k: 'bad', code: 'forbidden', network: false };
   return { k: 'loading' };
+}
+
+function isExpiredCode(code: string): boolean {
+  return code === 'expired' || code === 'unknown' || code === 'used' || code === 'superseded' || code === 'suppressed';
 }
 
 export default function ConfirmApp() {
@@ -39,7 +45,15 @@ export default function ConfirmApp() {
       const r = await nlManageConfirm(cred);
       if (!r.ok) {
         if (r.code === 'network') {
-          setView({ k: 'ready', masked, intent, busy: false, networkErr: true });
+          setView((v) =>
+            v.k === 'ready'
+              ? { ...v, busy: false, networkErr: true }
+              : { k: 'ready', masked, intent, busy: false, networkErr: true, peekFailed: false },
+          );
+          return;
+        }
+        if (isExpiredCode(r.code)) {
+          setView({ k: 'expired' });
           return;
         }
         setView({ k: 'bad', code: r.code, network: false });
@@ -47,13 +61,32 @@ export default function ConfirmApp() {
       }
       writeCred(`t=${r.prefsToken}`);
       try {
-        sessionStorage.setItem(JUST_CONFIRMED_KEY, '1');
+        sessionStorage.setItem(JUST_CONFIRMED_KEY, r.already ? 'again' : '1');
       } catch {
         /* sessionStorage unavailable */
       }
       router.replace('/newsletter/manage/');
     },
     [router],
+  );
+
+  const startAutoConfirm = useCallback(
+    (masked: string, intent: NlEmailPrefs, peekFailed = false) => {
+      if (confirmStartedRef.current) return;
+      confirmStartedRef.current = true;
+      const credNow = readCred();
+      if (!credNow) {
+        setView({ k: 'bad', code: 'forbidden', network: false });
+        return;
+      }
+      if (peekFailed) {
+        setView({ k: 'ready', masked: '', intent: { weekly: false, monthly: false }, busy: true, networkErr: false, peekFailed: true });
+      } else {
+        setView({ k: 'confirming' });
+      }
+      void runConfirm(masked, intent, false);
+    },
+    [runConfirm],
   );
 
   useEffect(() => {
@@ -64,27 +97,31 @@ export default function ConfirmApp() {
     void nlManagePeek(cred).then((p) => {
       if (!live) return;
       if (!p.ok) {
-        setView({ k: 'bad', code: p.code, network: p.code === 'network' });
+        if (p.code === 'network') {
+          setView({ k: 'bad', code: p.code, network: true });
+          return;
+        }
+        if (p.code === 'used' || p.code === 'superseded') {
+          startAutoConfirm('', { weekly: false, monthly: false }, true);
+          return;
+        }
+        if (isExpiredCode(p.code)) {
+          setView({ k: 'expired' });
+          return;
+        }
+        setView({ k: 'bad', code: p.code, network: false });
         return;
       }
       if (p.kind !== 'challenge') {
         setView({ k: 'bad', code: 'forbidden', network: false });
         return;
       }
-      if (confirmStartedRef.current) return;
-      confirmStartedRef.current = true;
-      const credNow = readCred();
-      if (!credNow) {
-        setView({ k: 'bad', code: 'forbidden', network: false });
-        return;
-      }
-      setView({ k: 'confirming' });
-      void runConfirm(p.masked, p.intent, false);
+      startAutoConfirm(p.masked, p.intent);
     });
     return () => {
       live = false;
     };
-  }, [view.k, runConfirm]);
+  }, [view.k, startAutoConfirm]);
 
   if (view.k === 'loading' || view.k === 'confirming') {
     return (
@@ -92,6 +129,21 @@ export default function ConfirmApp() {
         <p className="lede" role="status">
           {view.k === 'confirming' ? 'Confirming your picks…' : 'Loading…'}
         </p>
+      </NewsletterShell>
+    );
+  }
+
+  if (view.k === 'expired') {
+    return (
+      <NewsletterShell>
+        <h1>This link has expired</h1>
+        <p className="lede">Confirmation links work for 7 days. We can send you a new one.</p>
+        <button type="button" className="btn primary full" onClick={() => openFold('sheet')}>
+          Send me a new link
+        </button>
+        <Link className="btn ghost full" href="/">
+          Back to events
+        </Link>
       </NewsletterShell>
     );
   }
@@ -108,6 +160,30 @@ export default function ConfirmApp() {
         <Link className="btn primary" href="/">
           Back to events
         </Link>
+      </NewsletterShell>
+    );
+  }
+
+  if (view.peekFailed) {
+    return (
+      <NewsletterShell>
+        {view.networkErr ? (
+          <p className="lede danger" role="alert">
+            We couldn&apos;t reach our server. Try again.
+          </p>
+        ) : (
+          <p className="lede" role="status">
+            Confirming your picks…
+          </p>
+        )}
+        <button
+          type="button"
+          className="btn primary full"
+          disabled={view.busy}
+          onClick={() => void runConfirm(view.masked, view.intent, true)}
+        >
+          {view.busy ? 'Confirming…' : 'Confirm'}
+        </button>
       </NewsletterShell>
     );
   }

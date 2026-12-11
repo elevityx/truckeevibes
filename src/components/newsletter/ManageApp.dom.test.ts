@@ -101,6 +101,18 @@ describe('AC-UB5-03 just-confirmed welcome', () => {
     expect(nextSends).not.toHaveBeenCalled();
   });
 
+  it('shows You are already in when the flag is again', async () => {
+    sessionStorage.setItem(JUST_CONFIRMED_KEY, 'again');
+    await renderManage();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(sessionStorage.getItem(JUST_CONFIRMED_KEY)).toBeNull();
+    const status = box.querySelector('.nl-account-card [role=status]');
+    expect(status?.textContent).toBe("You're already in.");
+    expect(nextSends).not.toHaveBeenCalled();
+  });
+
   it('clears the flag on a failed peek and does not show the welcome line', async () => {
     sessionStorage.setItem(JUST_CONFIRMED_KEY, '1');
     peek.mockResolvedValue({ ok: false, code: 'expired' });

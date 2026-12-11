@@ -74,7 +74,7 @@ export default function ManageApp() {
   const router = useRouter();
   const [view, setView] = useState<View>(initialView);
   const [welcomeLine, setWelcomeLine] = useState<string | null>(null);
-  const welcomeFromConfirmRef = useRef(false);
+  const welcomeFromConfirmRef = useRef<string | false>(false);
   const deleteOpenTriggerRef = useRef<HTMLButtonElement | null>(null);
   const deleteKeepRef = useRef<HTMLButtonElement | null>(null);
   const deleteHeadingRef = useRef<HTMLParagraphElement | null>(null);
@@ -89,9 +89,9 @@ export default function ManageApp() {
   useEffect(() => {
     if (view.k !== 'loading') return;
     let live = true;
-    let hadJustConfirmed = false;
+    let welcomeFromConfirm: string | null = null;
     try {
-      hadJustConfirmed = sessionStorage.getItem(JUST_CONFIRMED_KEY) === '1';
+      welcomeFromConfirm = sessionStorage.getItem(JUST_CONFIRMED_KEY);
     } catch {
       /* sessionStorage unavailable */
     }
@@ -104,7 +104,9 @@ export default function ManageApp() {
       if (!live) return;
       clearJustConfirmedFlag();
       if (p.ok && p.kind === 'prefs') {
-        if (hadJustConfirmed) welcomeFromConfirmRef.current = true;
+        if (welcomeFromConfirm === '1' || welcomeFromConfirm === 'again') {
+          welcomeFromConfirmRef.current = welcomeFromConfirm;
+        }
         setView({
           k: 'ready',
           masked: p.masked,
@@ -140,8 +142,14 @@ export default function ManageApp() {
   const welcomePrefs = view.k === 'ready' ? view.prefs : null;
 
   useEffect(() => {
-    if (view.k !== 'ready' || !welcomePrefs || !welcomeFromConfirmRef.current) return;
+    if (view.k !== 'ready' || !welcomePrefs) return;
+    const kind = welcomeFromConfirmRef.current;
     welcomeFromConfirmRef.current = false;
+    if (kind === 'again') {
+      setWelcomeLine("You're already in.");
+      return;
+    }
+    if (kind !== '1') return;
     let cancelled = false;
     const prefs = welcomePrefs;
     void nlNextSends().then((sends) => {
