@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }, info) => {
 
 async function visitList(page: Page, path: string) {
   await page.goto(path);
-  await expect(page.locator('.lp[data-hydrated="1"]')).toBeVisible();
+  await page.locator('.lp[data-hydrated="1"]').waitFor();
 }
 
 test('Back and Forward traverse one event entry and restore the filtered row and scroll', async ({ page }) => {

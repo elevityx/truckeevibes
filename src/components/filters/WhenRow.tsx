@@ -39,7 +39,7 @@ interface Props {
   maxDate: string;
   tz: string;
   /** null = unknown: no counts are shown. */
-  counts: { today: number; weekend: number; d7: number } | null;
+  counts: { today?: number; weekend?: number; d7?: number } | null;
   onChange(when: When | null): void;
 }
 
@@ -61,7 +61,7 @@ export default function WhenRow({ when, minDate, maxDate, tz, counts, onChange }
             ) : (
               WHEN_LABELS[p.v]
             )}
-            {p.n && counts && <> <span className="n">{counts[p.n]}</span></>}
+            {p.n && counts?.[p.n] !== undefined && <> <span className="n">{counts[p.n]}</span></>}
           </button>
         ))}
         <label className={`pill datepick${dateOn ? ' on' : ''}`} htmlFor={id}>

@@ -213,6 +213,9 @@ describe('FinderBar in the page', () => {
     await mount({ ...complete, initialSnapshot: { ...complete.initialSnapshot, events: complete.initialSnapshot.events.slice(0, 1) } });
     const areas = [...box.querySelectorAll('.rail .filter-choice')].map((row) => row.textContent);
     expect(areas).toEqual(['Truckee22', 'Incline & Crystal Bay13']);
+    expect(box.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe('Search 35 events');
+    expect(box.querySelector('.when-in')?.textContent).toContain('Next 7 days 9');
+    expect(box.querySelector('.switches .n')).toBeNull();
   });
 
   it('hides only proven global zero choices while refined counts are pending', async () => {
@@ -222,6 +225,8 @@ describe('FinderBar in the page', () => {
     await mount({ ...complete, initialSnapshot: { ...complete.initialSnapshot, events: complete.initialSnapshot.events.slice(0, 1) } });
     const areas = [...box.querySelectorAll('.rail .filter-choice')].map((row) => row.textContent);
     expect(areas).toEqual(['Truckee', 'Incline & Crystal Bay']);
+    expect(box.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe('Search 35 events');
+    expect(box.querySelector('.when-in .n')).toBeNull();
   });
 
   it('typing in search filters the list and writes ?q= after 250 ms', async () => {

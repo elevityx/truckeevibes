@@ -362,6 +362,25 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const buildFacets = load.source === 'snapshot' && builtMs > 0 && counts.hero.total > 0 ? counts : null;
   const unfilteredBuildHome = !nActive && mode === 'home' && active === 'all';
   const facetCounts = facetsKnown ? finder : unfilteredBuildHome ? buildFacets : null;
+  // Build counts cover the whole catalog. A sliced first paint cannot supply per-filter totals.
+  const currentBuildDay = builtMs > 0 && localDate(builtMs, TZ) === today;
+  const scopeTotal = active === list ? snapshotTotal : !area && mode !== 'when' ? counts.lists[active] : undefined;
+  const snapshotFinder = buildFacets && (mode !== 'when' || currentBuildDay) ? {
+    total: scopeTotal,
+    ...(unfilteredBuildHome && currentBuildDay ? { d7: counts.hero.n7, weekend: counts.hero.nw } : {}),
+  } : null;
+  const finderDisplay = model.known && facetsKnown ? finder : snapshotFinder;
+
+  const restoreFilterFocus = () => {
+    if (filterOpener?.isConnected && filterOpener.getClientRects().length) {
+      filterOpener.focus({ preventScroll: true });
+      return;
+    }
+    const triggers = finderRef.current?.querySelectorAll<HTMLButtonElement>('.finder-filters-btn');
+    const visible = triggers && Array.from(triggers).find((button) => button.getClientRects().length > 0);
+    if (visible) visible.focus();
+    else searchRef.current?.focus();
+  };
 
   // A3-6: the view comes from this page's own rows (the list, and the area on an area page), not the whole region.
   const view = chooseView({ load, empty, upcoming: listEvents.length, shown: shown.length });
@@ -451,7 +470,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
           <FinderBar
             filters={filters}
             searchRef={searchRef}
-            counts={model.known ? finder : null}
+            counts={finderDisplay}
             areaCounts={facetCounts?.areas ?? null}
             areaBaseline={buildFacets?.areas ?? null}
             showAreas={mode !== 'area'}
@@ -493,7 +512,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       </div>
 
       <FilterButton count={nActive} hidden={view !== 'list' || finderInView} onClick={setFilterOpener} />
-      {filterOpener && <FilterSheet state={filters} counts={facetCounts} baseline={buildFacets} resultCount={shown.length} onChange={setF} onClear={clearFilters} onClose={() => setFilterOpener(null)} returnFocusTo={filterOpener} areas={mode !== 'area'} />}
+      {filterOpener && <FilterSheet state={filters} counts={facetCounts} baseline={buildFacets} resultCount={shown.length} onChange={setF} onClear={clearFilters} onClose={() => setFilterOpener(null)} onReturnFocus={restoreFilterFocus} areas={mode !== 'area'} />}
       {selected && (
         <EventSheet
           event={selected}

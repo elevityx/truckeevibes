@@ -107,3 +107,18 @@ test('phone keeps a removable preset and offers Filters even on a fixed date rou
   await expect(filters).toBeFocused();
   await expect(page).toHaveURL(/\/this-weekend\/$/);
 });
+
+test('closing filters restores the finder trigger if the floating trigger disappeared', async ({ page }, info) => {
+  test.skip(!['phone-light', 'phone-webkit-light'].includes(info.project.name), 'phone controls');
+  await ready(page, '/');
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const floating = page.locator('button.fbtn');
+  await floating.click();
+  const sheet = page.getByRole('dialog', { name: 'Filters' });
+  await sheet.getByRole('button', { name: 'Options', exact: true }).click();
+  await sheet.getByRole('switch', { name: 'Free events only' }).click();
+  await expect(floating).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Show 0 events' }).click();
+  const finder = page.getByRole('region', { name: 'Find an event' });
+  await expect(finder.getByRole('button', { name: 'Filters', exact: true })).toBeFocused();
+});

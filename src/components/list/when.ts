@@ -18,11 +18,15 @@ export function rowSchedule(e: VibeEvent, tz: string): { start: string; end?: st
       note: last > first ? `${monthDay(first)} – ${monthDay(last)}` : undefined,
     };
   }
-  if (last > addDays(first, 1)) return { start: monthDay(first), end: monthDay(last) };
+  const endsAtMidnight = e.endsAt && localTime(Date.parse(e.endsAt), tz) === '00:00';
+  if (last > addDays(first, 1)) {
+    const inclusiveLast = endsAtMidnight ? addDays(last, -1) : last;
+    return { start: monthDay(first), end: monthDay(inclusiveLast) };
+  }
 
   const start = formatTimes(e.startsAt, null, tz);
   if (!e.endsAt) return { start };
-  if (last > first && localTime(Date.parse(e.endsAt), tz) === '00:00') return { start, end: 'midnight' };
+  if (last > first && endsAtMidnight) return { start, end: 'midnight' };
   return {
     start, end: formatTimes(e.endsAt, null, tz),
     note: last > first ? `Ends ${formatDay(e.endsAt, tz)}` : undefined,

@@ -102,6 +102,8 @@ describe('Calendar row schedule', () => {
     expect(rowSchedule({ ...base, allDay: true, startDate: '2026-10-15', endDate: '2026-10-18' }, TZ)).toEqual({ start: 'All day', note: 'Oct 15 – Oct 17' });
     expect(rowSchedule({ ...base, endsAt: '2026-10-16T08:00:00Z' }, TZ)).toEqual({ start: '6 pm', end: '1 am', note: 'Ends Fri, Oct 16' });
     expect(rowSchedule({ ...base, endsAt: '2026-10-16T07:00:00Z' }, TZ)).toEqual({ start: '6 pm', end: 'midnight' });
+    expect(rowSchedule({ ...base, endsAt: '2026-10-17T07:00:00Z' }, TZ)).toEqual({ start: 'Oct 15', end: 'Oct 16' });
+    expect(rowSchedule({ ...base, endsAt: '2026-10-17T07:01:00Z' }, TZ)).toEqual({ start: 'Oct 15', end: 'Oct 17' });
   });
   it('keeps street addresses in the details, even when a feed has appended the street to its venue', () => {
     const mixed = html({ venue: 'Example Restaurant 10142 Rue Hilltop', town: null, address: 'Truckee, CA' });

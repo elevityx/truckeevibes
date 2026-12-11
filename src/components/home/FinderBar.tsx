@@ -17,7 +17,7 @@ interface Props {
   filters: FilterState;
   searchRef?: Ref<FinderSearch>;
   /** null = counts unknown (empty snapshot, live not loaded): none are shown. */
-  counts: FinderCounts | null;
+  counts: Partial<FinderCounts> | null;
   /** Incomplete snapshots cannot establish that an area has no matches. */
   areaCounts?: Record<string, number> | null;
   areaBaseline?: Record<string, number> | null;
@@ -118,7 +118,7 @@ export default function FinderBar({
     timer.current = setTimeout(commitSearch, SEARCH_IDLE_MS);
   };
 
-  const num = (n: number | undefined) => (counts && n !== undefined ? <> <span className="n">{n}</span></> : null);
+  const num = (n: number | undefined) => (n !== undefined ? <> <span className="n">{n}</span></> : null);
   const toggleArea = (a: string) =>
     onChange({ ...filters, areas: filters.areas.includes(a) ? filters.areas.filter((x) => x !== a) : AREAS.filter((x) => x === a || filters.areas.includes(x)) });
   const chips = activeChips(filters, showWhen, tz);
@@ -149,7 +149,7 @@ export default function FinderBar({
           value={text}
           maxLength={80}
           autoComplete="off"
-          placeholder={counts ? `Search ${counts.total} ${counts.total === 1 ? 'event' : 'events'}` : 'Search events'}
+          placeholder={counts?.total !== undefined ? `Search ${counts.total} ${counts.total === 1 ? 'event' : 'events'}` : 'Search events'}
           aria-label="Search events"
           onChange={(e) => onText(e.target.value)}
         />
