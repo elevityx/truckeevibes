@@ -9,15 +9,12 @@ import { openFold } from './openFold';
 import { NewsletterShell, PrivacyFine } from './parts';
 import './newsletter.css';
 
-const RETRY_MASKED = 'your email address';
-const RETRY_INTENT: NlEmailPrefs = { weekly: true, monthly: true };
-
 type View =
   | { k: 'loading' }
   | { k: 'confirming' }
   | { k: 'expired' }
   | { k: 'bad'; code: string; network: boolean }
-  | { k: 'ready'; masked: string; intent: NlEmailPrefs; busy: boolean; networkErr: boolean };
+  | { k: 'ready'; masked: string; intent: NlEmailPrefs; busy: boolean; networkErr: boolean; peekFailed: boolean };
 
 function initialView(): View {
   if (typeof window === 'undefined') return { k: 'loading' };
@@ -48,7 +45,11 @@ export default function ConfirmApp() {
       const r = await nlManageConfirm(cred);
       if (!r.ok) {
         if (r.code === 'network') {
-          setView({ k: 'ready', masked, intent, busy: false, networkErr: true });
+          setView((v) =>
+            v.k === 'ready'
+              ? { ...v, busy: false, networkErr: true }
+              : { k: 'ready', masked, intent, busy: false, networkErr: true, peekFailed: false },
+          );
           return;
         }
         if (isExpiredCode(r.code)) {
@@ -70,7 +71,7 @@ export default function ConfirmApp() {
   );
 
   const startAutoConfirm = useCallback(
-    (masked: string, intent: NlEmailPrefs) => {
+    (masked: string, intent: NlEmailPrefs, peekFailed = false) => {
       if (confirmStartedRef.current) return;
       confirmStartedRef.current = true;
       const credNow = readCred();
@@ -78,7 +79,11 @@ export default function ConfirmApp() {
         setView({ k: 'bad', code: 'forbidden', network: false });
         return;
       }
-      setView({ k: 'confirming' });
+      if (peekFailed) {
+        setView({ k: 'ready', masked: '', intent: { weekly: false, monthly: false }, busy: true, networkErr: false, peekFailed: true });
+      } else {
+        setView({ k: 'confirming' });
+      }
       void runConfirm(masked, intent, false);
     },
     [runConfirm],
@@ -97,7 +102,7 @@ export default function ConfirmApp() {
           return;
         }
         if (p.code === 'used' || p.code === 'superseded') {
-          startAutoConfirm(RETRY_MASKED, RETRY_INTENT);
+          startAutoConfirm('', { weekly: false, monthly: false }, true);
           return;
         }
         if (isExpiredCode(p.code)) {
@@ -155,6 +160,30 @@ export default function ConfirmApp() {
         <Link className="btn primary" href="/">
           Back to events
         </Link>
+      </NewsletterShell>
+    );
+  }
+
+  if (view.peekFailed) {
+    return (
+      <NewsletterShell>
+        {view.networkErr ? (
+          <p className="lede danger" role="alert">
+            We couldn&apos;t reach our server. Try again.
+          </p>
+        ) : (
+          <p className="lede" role="status">
+            Confirming your picks…
+          </p>
+        )}
+        <button
+          type="button"
+          className="btn primary full"
+          disabled={view.busy}
+          onClick={() => void runConfirm(view.masked, view.intent, true)}
+        >
+          {view.busy ? 'Confirming…' : 'Confirm'}
+        </button>
       </NewsletterShell>
     );
   }

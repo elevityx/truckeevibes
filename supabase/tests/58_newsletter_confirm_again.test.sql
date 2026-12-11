@@ -96,7 +96,7 @@ set local nl.now = '2026-12-08 12:00:00+00';
 select pg_temp.sub('ub6-tomb@example.test', 58011);
 select pg_temp.conf(58011);
 insert into private.nl_suppressions (email_hash, reason, at)
-  select s.email_hash, 'test', private.nl_now() from private.nl_subscribers s where s.email = 'ub6-tomb@example.test';
+  select s.email_hash, 'manual', private.nl_now() from private.nl_subscribers s where s.email = 'ub6-tomb@example.test';
 select is(pg_temp.rc(pg_temp.conf(58011)), 'used', 'AC-UB6-01 consumed+suppression row -> used');
 
 -- consumed + unsubscribed -> used

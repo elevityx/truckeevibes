@@ -10,13 +10,19 @@ begin
   select * into c from private.nl_challenges x where x.secret_hash = p_secret_hash for update;
   if not found then return '{"ok":false,"code":"unknown"}'::jsonb; end if;
   if c.consumed_at is not null then
-    if sub.status in ('active', 'paused') and c.expires_at + interval '30 days' > v_now then
+    if sub.status = 'active'
+       and coalesce(c.consumed_at, c.superseded_at) >= sub.confirmed_at
+       and not exists (select 1 from private.nl_suppressions x where x.email_hash = c.email_hash)
+       and c.expires_at + interval '30 days' > v_now then
       return jsonb_build_object('ok', true, 'already', true, 'public_id', sub.public_id, 'version', sub.token_version);
     end if;
     return '{"ok":false,"code":"used"}'::jsonb;
   end if;
   if c.superseded_at is not null then
-    if sub.status in ('active', 'paused') and c.expires_at + interval '30 days' > v_now then
+    if sub.status = 'active'
+       and coalesce(c.consumed_at, c.superseded_at) >= sub.confirmed_at
+       and not exists (select 1 from private.nl_suppressions x where x.email_hash = c.email_hash)
+       and c.expires_at + interval '30 days' > v_now then
       return jsonb_build_object('ok', true, 'already', true, 'public_id', sub.public_id, 'version', sub.token_version);
     end if;
     return '{"ok":false,"code":"superseded"}'::jsonb;
