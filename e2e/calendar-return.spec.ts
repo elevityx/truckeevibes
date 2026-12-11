@@ -46,6 +46,24 @@ test('Back and Forward traverse one event entry and restore the filtered row and
   await expect(page).toHaveURL(url => url.pathname === '/about/');
 });
 
+test('browser Back to an anchored heading keeps the selected event row focused', async ({ page }) => {
+  await visitList(page, FILTERED);
+  await page.locator('.dayh h2').first().evaluate(heading => {
+    heading.id = 'shared-fixture-day';
+    heading.tabIndex = -1;
+    window.history.replaceState(window.history.state, '', '#shared-fixture-day');
+  });
+  const row = marketRow(page);
+  await row.focus();
+  await row.press('Enter');
+  await expect(sheet(page)).toBeVisible();
+  await page.goBack();
+  await expect(sheet(page)).toHaveCount(0);
+  await page.clock.runFor(40);
+  await expect(row).toBeFocused();
+  await expect(page).toHaveURL(url => url.hash === '#shared-fixture-day');
+});
+
 test('direct event dismissal preserves query, campaign and fragment on the calendar', async ({ page }) => {
   await visitList(page, '/?event=' + MARKET_ID + '&q=Sunday+Market&utm_source=fixture#calendar');
   await expect(sheet(page)).toBeVisible();
