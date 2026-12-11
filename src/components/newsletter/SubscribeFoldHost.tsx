@@ -40,9 +40,9 @@ function returnFocus(trigger?: HTMLElement | null) {
     trigger.focus();
     return;
   }
-  const headerBtn = document.querySelector<HTMLElement>('header .nl-entry button, header .nav-links .nl-entry button');
-  if (headerBtn && headerBtn.offsetParent !== null) {
-    headerBtn.focus();
+  const headerLink = document.querySelector<HTMLElement>('header .nav-newsletter');
+  if (headerLink && headerLink.offsetParent !== null) {
+    headerLink.focus();
     return;
   }
   const summary = document.querySelector<HTMLElement>('.menu summary');

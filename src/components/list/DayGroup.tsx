@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useState, type MouseEvent, type ReactNode } from 'react';
+import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import type { VibeEvent } from '@/lib/data/types';
 import { mainList, type ListSlug } from '@/lib/lists';
 import { addDays, dayLabel, localDate, longDay, monthDay, startOfDay, weekdayName } from '@/lib/time/pacific';
@@ -66,6 +67,8 @@ interface Props {
   pickedIds?: ReadonlySet<string>;
   /** The picked list (row tones). Default 'all'. */
   active?: ListSlug;
+  /** Include the signup invitation in the standard calendar feed. */
+  newsletterInvite?: boolean;
   onOpen(id: string): void;
 }
 
@@ -87,7 +90,7 @@ export function DayHead({ date, count, today, tz, children }: { date: string; co
 /** The day-by-day list: seven day groups, then "Later". */
 const NO_PICKS: ReadonlySet<string> = new Set();
 
-export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PICKS, onOpen }: Props) {
+export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PICKS, newsletterInvite, onOpen }: Props) {
   const [all, setAll] = useState(false);
   const plan = planDays(events, { now, tz, fillEmpty });
   const today = localDate(now, tz);
@@ -98,6 +101,30 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
     return { ...g, rows: g.events.slice(0, Math.max(0, limit - before)) };
   });
   const rest = plan.later.total - later.reduce((n, g) => n + g.rows.length, 0);
+  let inviteDate: string | undefined;
+  let invitePosition = Math.min(3, events.length - rest);
+  if (newsletterInvite && invitePosition > 0) {
+    const visible = [...plan.days, ...later.map(({ date, rows }) => ({ date, events: rows }))];
+    for (const group of visible) {
+      if (invitePosition <= group.events.length) {
+        inviteDate = group.date;
+        break;
+      }
+      invitePosition -= group.events.length;
+    }
+  }
+  const renderRows = (date: string, rows: VibeEvent[]) => (
+    <ul className="rows" role="list">
+      {rows.map((event, index) => (
+        <Fragment key={event.id}>
+          <li>
+            <EventRow e={event} tz={tz} picked={pickedIds.has(event.id)} tone={mainList(event) ?? 'other'} onOpen={onOpen} />
+          </li>
+          {date === inviteDate && index + 1 === invitePosition && <NewsletterEntry kind="banner" />}
+        </Fragment>
+      ))}
+    </ul>
+  );
   const shortcuts = jumpDays.length > 1 ? (
     <nav className="day-shortcuts" aria-label="Jump to a day">
       {jumpDays.map(({ date }) => (
@@ -119,15 +146,7 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
             <p className="small">
               Nothing listed yet. Organizers: <a href="/sources/#add">add your calendar</a>.
             </p>
-          ) : (
-            <ul className="rows">
-              {d.events.map((e) => (
-                <li key={e.id}>
-                  <EventRow e={e} tz={tz} picked={pickedIds.has(e.id)} tone={mainList(e) ?? 'other'} onOpen={onOpen} />
-                </li>
-              ))}
-            </ul>
-          )}
+          ) : renderRows(d.date, d.events)}
         </div>
       ))}
       {plan.later.total > 0 && (
@@ -144,13 +163,7 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
             .map((g) => (
               <div key={g.date} className="day">
                 <DayHead date={g.date} count={g.events.length} today={false} tz={tz} />
-                <ul className="rows">
-                  {g.rows.map((e) => (
-                    <li key={e.id}>
-                      <EventRow e={e} tz={tz} picked={pickedIds.has(e.id)} tone={mainList(e) ?? 'other'} onOpen={onOpen} />
-                    </li>
-                  ))}
-                </ul>
+                {renderRows(g.date, g.rows)}
               </div>
             ))}
           {rest > 0 && (

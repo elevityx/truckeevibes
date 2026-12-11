@@ -8,7 +8,6 @@ import FinderBar from '@/components/home/FinderBar';
 import { finderCounts } from '@/components/home/finderCounts';
 import Hero from '@/components/home/Hero';
 import PicksRow from '@/components/home/PicksRow';
-import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import Tiles from '@/components/home/Tiles';
 import { supabaseConfigured } from '@/config/public-env';
 import { areaCounts, kindCounts, type BuildCounts } from '@/lib/data/firstPaint';
@@ -356,7 +355,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
 
   // A3-6: the view comes from this page's own rows (the list, and the area on an area page), not the whole region.
   const view = chooseView({ load, empty, upcoming: listEvents.length, shown: shown.length });
-  // A3-5/A3-9: the home extras (empty-day filler, picks row, subscribe banner) belong to the unfiltered All list on home and list pages, never to an area or when page (S8).
+  // A3-5/A3-9: empty-day filler and the picks row belong to the unfiltered All list on home and list pages.
   const homeAll = (mode === 'home' || mode === 'list') && active === 'all' && nActive === 0;
   const showNights = active === 'food-drink' && (mode === 'home' || mode === 'list') && !filters.when && !filters.q && !filters.free && !filters.kids && filters.cats.length === 0;
   const whenRange =
@@ -413,6 +412,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         fillEmpty={homeAll}
         pickedIds={pickedIds}
         active={active}
+        newsletterInvite={mode === 'home' || mode === 'list'}
         onOpen={open}
       />
     );
@@ -464,7 +464,6 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         </div>
         {showNights && <RegularNights nights={visibleNights(nights, filters.areas)} now={hydrated ? now : null} />}
         {homeAll && view === 'list' && <PicksRow picks={livePicks} tz={TZ} onOpen={open} />}
-        {homeAll && view === 'list' && <NewsletterEntry kind="banner" />}
       </div>
 
       <div className="wrap cols">
