@@ -1083,12 +1083,13 @@ test.describe('Brand refresh: phone header B', () => {
       const day = document.querySelector('.day') as HTMLElement;
       return {
         findH: find.getBoundingClientRect().height,
+        activeFiltersH: find.querySelector('.active-filters')!.getBoundingClientRect().height,
         findBottom: find.getBoundingClientRect().bottom,
         dayTop: day.getBoundingClientRect().top,
         resultsTop: document.querySelector('.days')!.getBoundingClientRect().top,
       };
     });
-    expect(Math.abs(m.findH - 109)).toBeLessThanOrEqual(2);
+    expect(Math.abs(m.findH - m.activeFiltersH - 109)).toBeLessThanOrEqual(2);
     expect(Math.abs(m.resultsTop - m.findBottom - 16)).toBeLessThanOrEqual(2);
     test.info().annotations.push({ type: 'first-event-top', description: String(Math.round(m.dayTop)) });
   });
@@ -1102,11 +1103,24 @@ test.describe('Brand refresh: phone header B', () => {
     await expect(page).toHaveURL(/q=Sunday/);
   });
 
-  test('AC-S5-Q1-01 When hint', async ({ page }) => {
+  test('the closed finder shows removable selections and a plain When button', async ({ page }) => {
     await page.goto('/?free=1&when=weekend');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(250);
-    await expect(page.getByRole('button', { name: 'When 2 filters on' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'When', exact: true })).toBeVisible();
+    const filters = page.getByRole('group', { name: 'Active filters' });
+    const weekend = filters.getByRole('button', { name: 'Remove This weekend filter' });
+    const free = filters.getByRole('button', { name: 'Remove Free only filter' });
+    await expect(weekend).toBeVisible();
+    const bounds = await weekend.boundingBox();
+    expect(bounds!.width).toBeGreaterThanOrEqual(44);
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+    await weekend.press('Enter');
+    await expect(free).toBeFocused();
+    await expect(page).toHaveURL(/\/\?free=1$/);
+    await free.press('Enter');
+    await expect(page.getByRole('searchbox', { name: 'Search events' })).toBeFocused();
+    await expect(filters).toHaveCount(0);
   });
 });
 

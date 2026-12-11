@@ -116,14 +116,15 @@ export default function FinderBar({
   const toggleArea = (a: string) =>
     onChange({ ...filters, areas: filters.areas.includes(a) ? filters.areas.filter((x) => x !== a) : AREAS.filter((x) => x === a || filters.areas.includes(x)) });
   const chips = activeChips(filters, showWhen, tz);
-  const removeChip = (button: HTMLButtonElement, clear: Partial<FilterState>) => {
+  const removeChip = (button: HTMLButtonElement, index: number, clear: Partial<FilterState>) => {
+    // Commit pending typing together with this change so neither update can overwrite the other.
+    const q = takePendingSearch() ?? filters.q;
     if (document.activeElement === button) {
-      const neighbor = button.nextElementSibling ?? button.previousElementSibling;
+      const next = !q && chips[index + 1]?.key === 'q' ? null : button.nextElementSibling;
+      const neighbor = next ?? button.previousElementSibling;
       if (clear.q !== undefined || !(neighbor instanceof HTMLButtonElement)) focusSearch();
       else neighbor.focus();
     }
-    // Commit pending typing together with this change so neither update can overwrite the other.
-    const q = takePendingSearch() ?? filters.q;
     if (clear.q !== undefined) setText(clear.q);
     onChange({ ...filters, q, ...clear });
   };
@@ -217,12 +218,12 @@ export default function FinderBar({
       </div>
       {chips.length > 0 && (
         <div className="active-filters" role="group" aria-label="Active filters">
-          {chips.map(({ key, label, clear }) => (
+          {chips.map(({ key, label, clear }, index) => (
             <button
               key={key}
               type="button"
               aria-label={key === 'q' ? `Clear search: “${filters.q}”` : `Remove ${label} filter`}
-              onClick={(event) => removeChip(event.currentTarget, clear)}
+              onClick={(event) => removeChip(event.currentTarget, index, clear)}
             >
               <span>{label}</span>
               <XIcon />
