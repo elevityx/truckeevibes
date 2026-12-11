@@ -826,7 +826,7 @@ test.describe('Brand refresh: days and rows', () => {
     expect(Math.round(m.h)).toBe(112);
   });
 
-  test('BR-D4 row spacing and title type', async ({ page }) => {
+  test('BR-D4 row spacing, title type and time column', async ({ page }) => {
     await page.clock.install({ time: NOW });
     await page.goto('/');
     await page.waitForLoadState('networkidle');
@@ -849,6 +849,18 @@ test.describe('Brand refresh: days and rows', () => {
     const desktop = page.viewportSize()!.width >= 760;
     expect(title.fs).toBe(desktop ? '22px' : '21px');
     expect(parseFloat(title.lh)).toBeCloseTo((desktop ? 22 : 21) * 1.15, 1);
+    const columns = await page.locator('.drow:visible').evaluateAll((rows) => rows.map((row) => {
+      const time = row.querySelector('.t')!.getBoundingClientRect();
+      const information = row.querySelector('.i')!.getBoundingClientRect();
+      const endpoints = Array.from(row.querySelectorAll('.tp'), (part) => part.getBoundingClientRect().right);
+      return { left: time.left, right: time.right, next: information.left, endpoints };
+    }));
+    expect(columns.length).toBeGreaterThan(1);
+    for (const column of columns) {
+      expect(column.left).toBeCloseTo(columns[0].left, 0);
+      expect(column.right).toBeLessThan(column.next);
+      for (const endpoint of column.endpoints) expect(endpoint).toBeLessThan(column.next);
+    }
   });
 });
 
