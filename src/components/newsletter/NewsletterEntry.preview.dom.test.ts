@@ -63,7 +63,7 @@ describe('AC-UB3-01 preview opens popup on load', () => {
         createElement(
           'div',
           null,
-          createElement(NewsletterEntry, { kind: 'menu' }),
+          createElement(NewsletterEntry, { kind: 'header' }),
           createElement(NewsletterEntry, { kind: 'footer' }),
           createElement(SubscribeFoldHost),
         ),
@@ -87,7 +87,7 @@ describe('AC-UB3-01 preview opens popup on load', () => {
         createElement(
           'div',
           null,
-          createElement(NewsletterEntry, { kind: 'menu' }),
+          createElement(NewsletterEntry, { kind: 'header' }),
           createElement(SubscribeFoldHost),
         ),
       );

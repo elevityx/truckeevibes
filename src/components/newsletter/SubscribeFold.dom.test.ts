@@ -149,7 +149,7 @@ describe('AC-UB4-01 signup popup content', () => {
     const rg = d.querySelector('[role=radiogroup][aria-label="How often?"]');
     expect(rg).not.toBeNull();
     expect(d.querySelectorAll('[role=radiogroup] input[type=radio]')).toHaveLength(3);
-    expect(d.querySelector<HTMLInputElement>('input[type=radio][value=both]')?.checked).toBe(true);
+    expect(d.querySelector<HTMLInputElement>('input[type=radio][value=weekly]')?.checked).toBe(true);
     expect(d.textContent).toContain('Protected by Cloudflare');
   });
 
@@ -298,7 +298,7 @@ describe('AC-UB-02 Turnstile on open', () => {
       await Promise.resolve();
     });
     expect(subscribe).toHaveBeenCalledOnce();
-    expect(subscribe).toHaveBeenCalledWith('you@example.test', 'tok-1', 'sheet', { weekly: true, monthly: true });
+    expect(subscribe).toHaveBeenCalledWith('you@example.test', 'tok-1', 'sheet', { weekly: true, monthly: false });
   });
 
   it('submit before token waits and POSTs exactly once when token arrives', async () => {
@@ -424,7 +424,7 @@ describe('AC-UB-03 errors', () => {
     expect(dialogRoot().textContent).toContain("We couldn't reach our server");
     expect(dialogRoot().textContent).not.toContain('Check your email');
     expect(dialogRoot().querySelector<HTMLInputElement>('#nl-email')!.value).toBe('you@example.test');
-    expect(dialogRoot().querySelector<HTMLInputElement>('input[value=both]')!.checked).toBe(true);
+    expect(dialogRoot().querySelector<HTMLInputElement>('input[value=weekly]')!.checked).toBe(true);
   });
 
   for (const status of [202, 403, 413, 429, 500] as const) {
