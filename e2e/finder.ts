@@ -9,3 +9,13 @@ export async function openWhen(page: Page) {
   }
   await expect(t).toHaveAttribute('aria-expanded', 'true');
 }
+
+/** The desktop list index is always visible. On phones the disclosure opens the same nav links. */
+export async function openLists(page: Page) {
+  await page.locator('.lp[data-hydrated="1"]').waitFor();
+  const toggle = page.getByRole('button', { name: /Browse lists/ });
+  if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') {
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+}

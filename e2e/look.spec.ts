@@ -1,3 +1,4 @@
+import { openLists } from './finder';
 import { expect, test, type Page } from '@playwright/test';
 
 const DESKTOP_SHOT = new Set([
@@ -69,6 +70,7 @@ test('desktop-music', async ({ page }, testInfo) => {
   test.skip(!DESKTOP_SHOT.has(testInfo.project.name), 'desktop snapshot projects only');
   await settle(page, '/');
   await listReady(page);
+  await openLists(page);
   await page.locator('.tiles').getByRole('link', { name: /^Music/ }).click();
   await page.waitForTimeout(250);
   await expect(page).toHaveScreenshot('desktop-music.png');
