@@ -4,12 +4,16 @@ import { join } from 'node:path';
 import { load } from 'cheerio';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseSnapshot } from '@/components/list/snapshot';
 import { applyFilters, withSpan } from '@/lib/filters/predicates';
 import { EMPTY_FILTERS } from '@/lib/filters/state';
 import { listBySlug, mainList } from '@/lib/lists';
 import DayGroup, { planDays } from './DayGroup';
+
+vi.mock('@/components/newsletter/NewsletterEntry', () => ({
+  default: () => createElement('li', { className: 'inline-invite' }),
+}));
 
 const TZ = 'America/Los_Angeles';
 const NOW = Date.parse('2026-10-15T15:00:00Z');
@@ -58,6 +62,20 @@ describe('AC-R1b-06 DayGroup render', () => {
     const f = applyFilters(all, { ...EMPTY_FILTERS, areas: ['truckee'] }, NOW, TZ);
     const h = html(f, { fillEmpty: false });
     expect(h).not.toContain('Nothing listed yet');
+  });
+});
+
+describe('calendar signup invitation placement', () => {
+  it.each([0, 1, 2, 3, 4])('places at most one invitation among %i event rows', (count) => {
+    const events = [all[0], ...all.slice(9, 13)].slice(0, count);
+    const $ = load(renderToStaticMarkup(createElement(DayGroup, {
+      events, tz: TZ, now: NOW, fillEmpty: true, newsletterInvite: true, onOpen: () => {},
+    })));
+    expect($('.inline-invite')).toHaveLength(count > 0 ? 1 : 0);
+    const sequence = $('.drow, .inline-invite').toArray();
+    expect(sequence.filter((el) => $(el).hasClass('drow'))).toHaveLength(count);
+    if (count > 0) expect($(sequence[Math.min(count, 3)]).hasClass('inline-invite')).toBe(true);
+    if (count > 1) expect($('.later .inline-invite')).toHaveLength(1);
   });
 });
 
