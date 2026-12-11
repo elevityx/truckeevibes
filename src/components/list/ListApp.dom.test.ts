@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, createElement, Suspense, lazy, type ComponentType } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VibeEvent } from '@/lib/data/types';
 
@@ -90,6 +91,25 @@ describe('AC-R1c-CO5 live events read', () => {
     await mount(props(snap.events));
     expect(text()).toContain('Live row 0');
     expect(text()).not.toContain('Showing events as of');
+  });
+  it('shows the snapshot price before hydration and updates it when the live row arrives', async () => {
+    const event = { ...snap.events[0], priceKind: 'paid', priceMin: 10, priceMax: 15 } as const;
+    const list = createElement(ListApp, props([event], []));
+    const live = Promise.withResolvers<{ events: VibeEvent[]; truncated: boolean }>();
+    listEventsWithMeta.mockReturnValue(live.promise);
+    box = document.createElement('div');
+    box.innerHTML = renderToString(list);
+    document.body.appendChild(box);
+    const price = () => box.querySelector('.drow .price')?.textContent;
+    expect(price()).toBe('$10–$15');
+
+    const onRecoverableError = vi.fn();
+    await act(async () => { root = hydrateRoot(box, list, { onRecoverableError }); });
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(price()).toBe('$10–$15');
+
+    await act(async () => { live.resolve({ events: [{ ...event, priceMin: 20, priceMax: 20 }], truncated: false }); });
+    expect(price()).toBe('$20');
   });
 });
 
@@ -180,6 +200,12 @@ describe('AC-SEO-S4-02 rows are anchors', () => {
 });
 
 describe('FinderBar in the page', () => {
+  const chip = (label: string) => box.querySelector<HTMLButtonElement>(`.active-filters button[aria-label="${label}"]`)!;
+  const typeSearch = (input: HTMLInputElement, value: string) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
   it('typing in search filters the list and writes ?q= after 250 ms', async () => {
     listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
     await mount(props(snap.events));
@@ -235,5 +261,57 @@ describe('FinderBar in the page', () => {
     const music = [...box.querySelectorAll<HTMLLabelElement>('aside.rail li label')].find((l) => l.textContent?.startsWith('Music'))!;
     await act(async () => { music.querySelector('input')!.click(); });
     expect(window.location.search).toBe('?cat=music');
+  });
+
+  it('removes one choice from a shared URL and keeps pending search and keyboard focus', async () => {
+    listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
+    window.history.replaceState(null, '', '/?when=date:2026-10-17&area=truckee,incline_crystal_bay&cat=music,arts&free=1&kids=1&utm_source=test&q=old#dates');
+    await mount(props(snap.events));
+    expect(chip('Remove Sat Oct 17 filter')).not.toBeNull();
+    const [hidden, visible] = box.querySelectorAll<HTMLInputElement>('input[type="search"]');
+    vi.spyOn(hidden, 'getClientRects').mockReturnValue([] as unknown as DOMRectList);
+    vi.spyOn(visible, 'getClientRects').mockReturnValue([visible.getBoundingClientRect()] as unknown as DOMRectList);
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-10-15T15:00:00Z'));
+    const historySize = window.history.length;
+    await act(async () => {
+      typeSearch(visible, 'new search');
+      chip('Remove Truckee filter').focus();
+      chip('Remove Truckee filter').click();
+      vi.advanceTimersByTime(260);
+    });
+    expect(document.activeElement).toBe(chip('Remove Incline & Crystal Bay filter'));
+    expect(window.location.search).toBe('?utm_source=test&when=date:2026-10-17&area=incline_crystal_bay&cat=music,arts&free=1&kids=1&q=new+search');
+    expect(window.location.hash).toBe('#dates');
+    expect(window.history.length).toBe(historySize);
+
+    await act(async () => {
+      typeSearch(visible, 'another query');
+      chip('Clear search: “new search”').focus();
+      chip('Clear search: “new search”').click();
+      vi.advanceTimersByTime(260);
+    });
+    expect(window.location.search).toBe('?utm_source=test&when=date:2026-10-17&area=incline_crystal_bay&cat=music,arts&free=1&kids=1');
+    expect(document.activeElement).toBe(visible);
+    expect(visible.value).toBe('');
+  });
+
+  it('restores shared filters on history navigation without replaying the previous search draft', async () => {
+    listEventsWithMeta.mockResolvedValue({ events: snap.events, truncated: false });
+    window.history.replaceState(null, '', '/?when=weekend&q=here');
+    await mount(props(snap.events));
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-10-15T15:00:00Z'));
+    const input = box.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      typeSearch(input, 'draft');
+      window.history.pushState(null, '', '/music/?cat=arts&q=here#dates');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      vi.advanceTimersByTime(260);
+    });
+    expect(input.value).toBe('here');
+    expect(chip('Remove This weekend filter')).toBeNull();
+    expect(chip('Remove Arts filter')).not.toBeNull();
+    expect(window.location.href).toMatch(/\/music\/\?cat=arts&q=here#dates$/);
   });
 });

@@ -19,7 +19,7 @@ const f = (o: Partial<FilterState> = {}): FilterState => ({ ...EMPTY_FILTERS, ..
 const render = (
   filters: FilterState,
   counts: ReturnType<typeof finderCounts> | null,
-  extra: { whenOpen?: boolean } = {},
+  extra: { whenOpen?: boolean; showWhen?: boolean } = {},
 ) =>
   renderToStaticMarkup(
     createElement(FinderBar, {
@@ -106,12 +106,20 @@ describe('FinderBar markup', () => {
     expect(open).toContain('class="find open"');
     expect(open).toContain('<button type="button" class="whenbtn" aria-expanded="true"');
   });
-  it('AC-S5-Q1: closed hint count excludes search; open hides hint', () => {
-    const hint = render(f({ free: true, when: '7d', q: 'x' }), counts);
-    expect(hint).toContain('class="n whenn"> 2</span>');
-    expect(hint).toContain('filters on</span>');
-    expect(render(f({ q: 'x' }), counts)).not.toContain('whenn');
-    expect(render(f({ free: true, when: 'weekend' }), counts, { whenOpen: true })).not.toContain('whenn');
+  it('shows explicit removable filters in both panel states and takes no space when idle', () => {
+    expect(h).not.toContain('aria-label="Active filters"');
+    const filters = f({
+      free: true, kids: true, when: '7d', areas: ['truckee', 'donner_lake'], cats: ['music', 'arts'], q: 'market',
+    });
+    for (const whenOpen of [false, true]) {
+      const active = render(filters, counts, { whenOpen });
+      expect(active).toContain('aria-label="Active filters"');
+      for (const label of ['Next 7 days', 'Free only', 'Kids OK', 'Truckee', 'Donner Lake', 'Music', 'Arts']) {
+        expect(active).toContain(`aria-label="Remove ${label} filter"`);
+      }
+      expect(active).toContain('aria-label="Clear search: “market”"');
+      expect(active).not.toContain('filters on');
+    }
   });
   it('selected areas stay on the chip row even when empty', () => {
     expect(chipAreas({ truckee: 5, incline_crystal_bay: 3, donner_lake: 2 }, ['reno_carson'])).toEqual(['truckee', 'incline_crystal_bay', 'reno_carson']);
@@ -121,8 +129,13 @@ describe('FinderBar markup', () => {
     expect(on.match(/aria-pressed="true"/g)?.length).toBe(3); // Next 7 days, the Free chip, the Kids chip
     expect(on.match(/aria-checked="true"/g)).toHaveLength(2);
   });
-  it('a selected date shows its day label', () => {
-    expect(text(render(f({ when: { date: '2026-10-17' } }), counts))).toContain('Sat Oct 17');
+  it('a selected date shows its day label and fixed When routes omit the filter', () => {
+    const filter = f({ when: { date: '2026-10-17' } });
+    const active = render(filter, counts);
+    expect(text(active)).toContain('Sat Oct 17');
+    expect(active).toContain('aria-label="Remove Sat Oct 17 filter"');
+    expect(render(filter, counts, { showWhen: false })).not.toContain('aria-label="Active filters"');
+    expect(render(f({ when: 'tomorrow' }), counts)).toContain('aria-label="Remove Tomorrow filter"');
   });
   it('unknown counts show no numbers', () => {
     const u = render(EMPTY_FILTERS, null);

@@ -37,15 +37,20 @@ export const WORTH_THE_DRIVE_AREA = 'reno_carson';
 export const isFar = (e: Pick<VibeEvent, 'area'>): boolean => e.area === WORTH_THE_DRIVE_AREA;
 export const is21 = (e: Pick<VibeEvent, 'age'>): boolean => e.age === '21_plus';
 
-/** "Free", "$5", "$5–$10", or null when the price is not known. Text only. */
-export function priceText(e: Pick<VibeEvent, 'priceKind' | 'priceMin' | 'priceMax'>): string | null {
+/** Text for a listed price, with an optional "Paid" fallback when the amount is missing. */
+export function priceText(
+  e: Pick<VibeEvent, 'priceKind' | 'priceMin' | 'priceMax'>,
+  { showUnpricedPaid = true } = {},
+): string | null {
   const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
   if (e.priceKind === 'free') return 'Free';
   if (e.priceKind === 'donation') return 'By donation';
   if (e.priceKind !== 'paid') return null;
-  if (e.priceMin !== null && e.priceMax !== null && e.priceMax !== e.priceMin) return `${money(e.priceMin)}–${money(e.priceMax)}`;
-  const one = e.priceMin ?? e.priceMax;
-  return one !== null ? money(one) : 'Paid';
+  const { priceMin, priceMax } = e;
+  if (priceMin != null && priceMax != null && priceMax !== priceMin) return `${money(priceMin)}–${money(priceMax)}`;
+  const one = priceMin ?? priceMax;
+  if (one != null) return money(one);
+  return showUnpricedPaid ? 'Paid' : null;
 }
 
 /** The sheet's when line without the zone: "Sunday, Oct 18 · 6–8:30 pm" (the long-day variant of whenLine). */

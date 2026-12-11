@@ -31,12 +31,31 @@ describe('AC-R1b-07 EventRow', () => {
     expect(shortVenue(null)).toBe('');
   });
   it('tags', () => {
-    expect(html({ priceKind: 'free' })).toContain('<span class="tg free">Free</span>');
+    const free = html({ priceKind: 'free' });
+    expect(free.match(/>Free</g)).toHaveLength(1);
+    expect(free).toContain('<span class="tg free">Free</span>');
     expect(html({ age: '21_plus' })).toContain('>21+</span>');
     expect(html({ age: '18_plus' })).toContain('>18+</span>');
     expect(html({ area: 'reno_carson' })).toContain('>Worth the drive</span>');
     const none = html({});
     for (const t of ['>Free<', '>21+<', '>18+<', 'Worth the drive']) expect(none).not.toContain(t);
+  });
+  it.each([
+    ['paid', 15, 15, '$15'],
+    ['paid', 12.5, 25, '$12.50–$25'],
+    ['paid', 0, 25, '$0–$25'],
+    ['paid', 5, null, '$5'],
+    ['paid', null, 7, '$7'],
+    ['donation', null, null, 'By donation'],
+  ] as const)('renders the known %s cost (%s, %s) in the link text', (priceKind, priceMin, priceMax, label) => {
+    expect(html({ priceKind, priceMin, priceMax })).toContain(`<span class="price">${label}</span>`);
+  });
+  it('leaves the cost blank for unknown prices and paid events without an amount', () => {
+    for (const priceKind of ['unknown', 'paid'] as const) {
+      const h = html({ priceKind });
+      expect(h).not.toContain('class="price"');
+      expect(h).not.toContain('>Paid<');
+    }
   });
   it('the accessible name is the visible text (label-in-name), plus a hidden date and age words', () => {
     const h = html({ age: '18_plus' });
