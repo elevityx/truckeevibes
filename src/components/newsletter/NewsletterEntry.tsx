@@ -5,7 +5,7 @@ import { openFold } from './openFold';
 import { useNlEnrollment } from './useNlEnrollment';
 import './newsletter.css';
 
-type EntryKind = 'header' | 'footer' | 'banner';
+type EntryKind = 'header' | 'footer';
 
 interface Props {
   kind: EntryKind;
@@ -26,10 +26,6 @@ export default function NewsletterEntry({ kind, current }: Props) {
     );
   }
 
-  if (kind === 'banner') {
-    return <BannerInvite />;
-  }
-
   return (
     <button type="button" className="linkbtn nl-entry" onClick={(event) => openFold('footer', event.currentTarget)}>
       Get our picks by email
@@ -37,23 +33,17 @@ export default function NewsletterEntry({ kind, current }: Props) {
   );
 }
 
-function BannerInvite() {
+export function CalendarInvite() {
   const titleId = useId();
   return (
-    <li role="presentation">
-      <aside className="nl-banner" aria-labelledby={titleId}>
-        <div>
-          <h3 id={titleId}>Free local picks by email</h3>
-          <p>Weekly or monthly. No account.</p>
-        </div>
-        <button
-          type="button"
-          className="btn primary"
-          onClick={(event) => openFold('banner', event.currentTarget)}
-        >
-          Get our picks
-        </button>
-      </aside>
-    </li>
+    <aside className="nl-banner" aria-labelledby={titleId}>
+      <div>
+        <h3 id={titleId}>Free local picks by email</h3>
+        <p>Weekly or monthly. No account.</p>
+      </div>
+      <button type="button" className="btn primary" onClick={(event) => openFold('banner', event.currentTarget)}>
+        Get our picks
+      </button>
+    </aside>
   );
 }

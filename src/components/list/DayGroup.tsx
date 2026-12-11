@@ -1,7 +1,8 @@
 'use client';
 
-import { Fragment, useState, type MouseEvent, type ReactNode } from 'react';
-import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
+import { useState, type MouseEvent, type ReactNode } from 'react';
+import { CalendarInvite } from '@/components/newsletter/NewsletterEntry';
+import { useNlEnrollment } from '@/components/newsletter/useNlEnrollment';
 import type { VibeEvent } from '@/lib/data/types';
 import { mainList, type ListSlug } from '@/lib/lists';
 import { addDays, dayLabel, localDate, longDay, monthDay, startOfDay, weekdayName } from '@/lib/time/pacific';
@@ -90,8 +91,9 @@ export function DayHead({ date, count, today, tz, children }: { date: string; co
 /** The day-by-day list: seven day groups, then "Later". */
 const NO_PICKS: ReadonlySet<string> = new Set();
 
-export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PICKS, newsletterInvite, onOpen }: Props) {
+export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PICKS, newsletterInvite = false, onOpen }: Props) {
   const [all, setAll] = useState(false);
+  const { preview, enrollOpen } = useNlEnrollment(newsletterInvite && events.length > 0);
   const plan = planDays(events, { now, tz, fillEmpty });
   const today = localDate(now, tz);
   const jumpDays = plan.days.filter((day) => day.events.length > 0).slice(0, 3);
@@ -103,7 +105,7 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
   const rest = plan.later.total - later.reduce((n, g) => n + g.rows.length, 0);
   let inviteDate: string | undefined;
   let invitePosition = Math.min(3, events.length - rest);
-  if (newsletterInvite && invitePosition > 0) {
+  if (newsletterInvite && (preview || enrollOpen === true) && invitePosition > 0) {
     const visible = [...plan.days, ...later.map(({ date, rows }) => ({ date, events: rows }))];
     for (const group of visible) {
       if (invitePosition <= group.events.length) {
@@ -113,18 +115,25 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
       invitePosition -= group.events.length;
     }
   }
-  const renderRows = (date: string, rows: VibeEvent[]) => (
+  const eventRows = (rows: VibeEvent[]) => (
     <ul className="rows" role="list">
-      {rows.map((event, index) => (
-        <Fragment key={event.id}>
-          <li>
-            <EventRow e={event} tz={tz} picked={pickedIds.has(event.id)} tone={mainList(event) ?? 'other'} onOpen={onOpen} />
-          </li>
-          {date === inviteDate && index + 1 === invitePosition && <NewsletterEntry kind="banner" />}
-        </Fragment>
+      {rows.map((event) => (
+        <li key={event.id}>
+          <EventRow e={event} tz={tz} picked={pickedIds.has(event.id)} tone={mainList(event) ?? 'other'} onOpen={onOpen} />
+        </li>
       ))}
     </ul>
   );
+  const renderDayRows = (date: string, rows: VibeEvent[]) => {
+    if (date !== inviteDate) return eventRows(rows);
+    return (
+      <>
+        {eventRows(rows.slice(0, invitePosition))}
+        <CalendarInvite />
+        {invitePosition < rows.length && eventRows(rows.slice(invitePosition))}
+      </>
+    );
+  };
   const shortcuts = jumpDays.length > 1 ? (
     <nav className="day-shortcuts" aria-label="Jump to a day">
       {jumpDays.map(({ date }) => (
@@ -146,7 +155,7 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
             <p className="small">
               Nothing listed yet. Organizers: <a href="/sources/#add">add your calendar</a>.
             </p>
-          ) : renderRows(d.date, d.events)}
+          ) : renderDayRows(d.date, d.events)}
         </div>
       ))}
       {plan.later.total > 0 && (
@@ -163,7 +172,7 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
             .map((g) => (
               <div key={g.date} className="day">
                 <DayHead date={g.date} count={g.events.length} today={false} tz={tz} />
-                {renderRows(g.date, g.rows)}
+                {renderDayRows(g.date, g.rows)}
               </div>
             ))}
           {rest > 0 && (

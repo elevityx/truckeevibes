@@ -1,6 +1,7 @@
 // AC-N1-42…46 Playwright checks for newsletter pages (fixture build). The fixture build points the Supabase URL at
 // serve-out's local stub (http://127.0.0.1:4173/__sb), so every Supabase call is real code and page.route mocks it.
 import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { FRAGMENT_BOOT } from '../src/lib/newsletter/fragmentBoot';
 
 const BASE = 'http://127.0.0.1:4173';
@@ -125,6 +126,8 @@ test('Calendar invitation follows the third event across dates and Later and upd
   const search = page.getByRole('searchbox', { name: 'Search events' });
   await expect(invite).toHaveCount(1);
   await expect(sequence.nth(3)).toHaveClass('nl-banner'); // the first three events span two dates
+  const audit = await new AxeBuilder({ page }).include('.days').withRules(['aria-required-children', 'list']).analyze();
+  expect(audit.violations.map((violation) => violation.id)).toEqual([]);
 
   await search.fill('Example Sunday Market');
   await expect(rows).toHaveCount(4);

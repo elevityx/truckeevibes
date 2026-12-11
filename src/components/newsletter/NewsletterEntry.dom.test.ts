@@ -74,7 +74,7 @@ describe('AC-N1-46 NewsletterEntry', () => {
 });
 
 describe('AC-UB3-01 rehearsal preview link', () => {
-  async function mountKinds(...kinds: Array<'header' | 'footer' | 'banner'>) {
+  async function mountKinds(...kinds: Array<'header' | 'footer'>) {
     box = document.createElement('div');
     document.body.appendChild(box);
     root = createRoot(box);
