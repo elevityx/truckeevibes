@@ -129,3 +129,6 @@ Takedown ack (#193, `20261207000300_takedown_ack.sql`): `private.takedown_reques
 
 ## PR rule
 One focused change per PR. Update this file when the stack, commands, data model or CI change.
+
+### Staging
+The staging release uses a separate Cloudflare Worker at `staging.truckeevibes.com`. Its Worker and config template live in `workers/staging/`. The maintainer supplies a private target file at `~/Library/Application Support/TruckeeVibesStaging/target.json` containing `account_id`, `catalog_origin` (the production Supabase origin for catalog reads) and `user`. In a clean checkout with dependencies installed, load the catalog's public `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, then run `node scripts/deploy-staging.mjs /path/to/checkout --deploy`. The script builds from that checkout, refuses fixtures and deploys exclusively to staging. Omit `--deploy` for a dry run. The owner sets the dedicated Worker secret with `python3 scripts/setup-staging-password.py`. Staging requires Basic Auth on every HTML page, asset and endpoint, and sends noindex responses. The Worker only serves GET/HEAD, disables admin and newsletter writes, and limits the browser to the catalog’s read RPCs. Ordinary production Pages releases use their existing process.
