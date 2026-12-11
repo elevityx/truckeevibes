@@ -1,14 +1,18 @@
 // AC-R1b-06: day groups on the visual fixture.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { load } from 'cheerio';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseSnapshot } from '@/components/list/snapshot';
 import { applyFilters, withSpan } from '@/lib/filters/predicates';
 import { EMPTY_FILTERS } from '@/lib/filters/state';
 import { listBySlug, mainList } from '@/lib/lists';
 import DayGroup, { planDays } from './DayGroup';
+
+const enrollment = vi.hoisted(() => ({ preview: false, enrollOpen: true }));
+vi.mock('@/components/newsletter/useNlEnrollment', () => ({ useNlEnrollment: () => enrollment }));
 
 const TZ = 'America/Los_Angeles';
 const NOW = Date.parse('2026-10-15T15:00:00Z');
@@ -36,8 +40,12 @@ describe('AC-R1b-06 DayGroup render', () => {
     expect(h).toContain('Today · Thursday, Oct 15');
     expect(h).toContain('Today · Thu Oct 15');
     expect(h).toContain('Saturday, Oct 17');
+    expect(h).toContain('aria-label="Jump to a day"');
+    const shortcuts = [...h.matchAll(/href="#(events-[0-9-]+)"/g)];
+    expect(shortcuts).toHaveLength(3);
+    for (const [, id] of shortcuts) expect(h).toContain(`id="${id}"`);
     expect(h).toContain('Wed Oct 21');
-    expect(h.match(/<h2 class="gh">/g)!.length).toBeGreaterThanOrEqual(7);
+    expect(h.match(/<h2 class="gh"[^>]*>/g)!.length).toBeGreaterThanOrEqual(7);
     expect(h.match(/Nothing listed yet\. Organizers: <a href="\/sources\/#add">add your calendar<\/a>\./g)).toHaveLength(1);
   });
   it('Later divider, exactly 6 Later rows, then Show the rest (20 more)', () => {
@@ -53,6 +61,32 @@ describe('AC-R1b-06 DayGroup render', () => {
     const f = applyFilters(all, { ...EMPTY_FILTERS, areas: ['truckee'] }, NOW, TZ);
     const h = html(f, { fillEmpty: false });
     expect(h).not.toContain('Nothing listed yet');
+  });
+});
+
+describe('calendar signup invitation placement', () => {
+  it.each([0, 1, 2, 3, 4])('places at most one invitation among %i event rows', (count) => {
+    const events = [all[0], ...all.slice(9, 13)].slice(0, count);
+    const $ = load(renderToStaticMarkup(createElement(DayGroup, {
+      events, tz: TZ, now: NOW, fillEmpty: true, newsletterInvite: true, onOpen: () => {},
+    })));
+    expect($('.nl-banner')).toHaveLength(count > 0 ? 1 : 0);
+    expect($('.rows > li')).toHaveLength(count);
+    expect($('.rows .nl-banner')).toHaveLength(0);
+    const sequence = $('.drow, .nl-banner').toArray();
+    expect(sequence.filter((el) => $(el).hasClass('drow'))).toHaveLength(count);
+    if (count > 0) expect($(sequence[Math.min(count, 3)]).hasClass('nl-banner')).toBe(true);
+    if (count > 1) expect($('.later .nl-banner')).toHaveLength(1);
+  });
+
+  it('keeps the invitation between event-only lists when it lands mid-day', () => {
+    const events = all.slice(0, 4).map((event) => ({ ...event, startsAt: all[0].startsAt }));
+    const $ = load(renderToStaticMarkup(createElement(DayGroup, {
+      events, tz: TZ, now: NOW, fillEmpty: false, newsletterInvite: true, onOpen: () => {},
+    })));
+    expect($('.nl-banner').prev('ul').children()).toHaveLength(3);
+    expect($('.nl-banner').next('ul').children()).toHaveLength(1);
+    expect($('.dayh .cnt').text()).toBe('4');
   });
 });
 
@@ -78,12 +112,11 @@ describe('Today chip at the Pacific midnight boundary', () => {
     expect(h16.match(/class="dchip day today"/g)).toHaveLength(1);
     expect(h16.match(/class="dchip day today"[^>]*>[\s\S]*?<span class="dd">16<\/span>/)).toBeTruthy();
   });
-  it('every day head starts with a date chip', () => {
-    const h = renderAt(NOW);
-    const gh = h.match(/<h2 class="gh">/g)!.length;
-    const chips = h.match(/class="dchip day/g)!.length;
-    expect(chips).toBe(gh - 1); // minus the standalone "Later" heading
-    expect(h.match(/<div class="dayh"><span class="dchip day/g)).toHaveLength(chips);
+  it('places a date chip immediately before every dated heading', () => {
+    const $ = load(renderAt(NOW));
+    const dated = $('.dayh > .dchip.day + h2.gh');
+    expect(dated).toHaveLength($('h2.gh').length - 1); // exclude the standalone "Later" heading
+    expect(dated).toHaveLength($('.dchip.day').length);
   });
 });
 

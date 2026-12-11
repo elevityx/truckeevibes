@@ -46,19 +46,20 @@ describe('AC-N1-46 NewsletterEntry', () => {
     box = document.createElement('div');
     document.body.appendChild(box);
     root = createRoot(box);
-    await act(async () => { root!.render(createElement(NewsletterEntry, { kind: 'menu' })); });
+    await act(async () => { root!.render(createElement(NewsletterEntry, { kind: 'header' })); });
     await act(async () => { await Promise.resolve(); });
     expect(box.textContent?.trim()).toBe('');
   });
 
-  it('renders the menu trigger when enroll is open', async () => {
+  it('renders the newsletter link when enroll is open', async () => {
     enroll.mockResolvedValue(true);
     box = document.createElement('div');
     document.body.appendChild(box);
     root = createRoot(box);
-    await act(async () => { root!.render(createElement(NewsletterEntry, { kind: 'menu' })); });
+    await act(async () => { root!.render(createElement(NewsletterEntry, { kind: 'header' })); });
     await act(async () => { await Promise.resolve(); });
-    expect(box.textContent).toContain('Get our picks');
+    expect(box.querySelector('a')?.textContent).toBe('Newsletter');
+    expect(box.querySelector('a')?.getAttribute('href')).toBe('/newsletter/');
   });
 
   it('renders nothing when enroll RPC rejects', async () => {
@@ -73,7 +74,7 @@ describe('AC-N1-46 NewsletterEntry', () => {
 });
 
 describe('AC-UB3-01 rehearsal preview link', () => {
-  async function mountKinds(...kinds: Array<'menu' | 'footer' | 'banner'>) {
+  async function mountKinds(...kinds: Array<'header' | 'footer'>) {
     box = document.createElement('div');
     document.body.appendChild(box);
     root = createRoot(box);
@@ -92,21 +93,21 @@ describe('AC-UB3-01 rehearsal preview link', () => {
   it('enroll false with ?nl=preview shows entry points', async () => {
     window.history.replaceState(null, '', '/?nl=preview');
     enroll.mockResolvedValue(false);
-    await mountKinds('menu', 'footer');
-    expect(box.textContent).toContain('Get our picks');
+    await mountKinds('header', 'footer');
+    expect(box.querySelector('a')?.getAttribute('href')).toBe('/newsletter/?nl=preview');
     expect(box.textContent).toContain('Get our picks by email');
   });
 
   it('enroll error with ?nl=preview shows entry points', async () => {
     window.history.replaceState(null, '', '/?nl=preview');
     enroll.mockRejectedValue(new Error('down'));
-    await mountKinds('menu');
-    expect(box.textContent).toContain('Get our picks');
+    await mountKinds('header');
+    expect(box.querySelector('a')?.getAttribute('href')).toBe('/newsletter/?nl=preview');
   });
 
   it('enroll false without preview param hides entry (AC-N1-46)', async () => {
     enroll.mockResolvedValue(false);
-    await mountKinds('menu', 'footer');
+    await mountKinds('header', 'footer');
     expect(box.textContent?.trim()).toBe('');
     expect(openFoldMock).not.toHaveBeenCalled();
   });
@@ -114,8 +115,8 @@ describe('AC-UB3-01 rehearsal preview link', () => {
   it('enroll true with ?nl=preview shows entry points', async () => {
     window.history.replaceState(null, '', '/?nl=preview');
     enroll.mockResolvedValue(true);
-    await mountKinds('menu');
-    expect(box.textContent).toContain('Get our picks');
+    await mountKinds('header');
+    expect(box.querySelector('a')?.getAttribute('href')).toBe('/newsletter/?nl=preview');
   });
 
   it('other nl query values do not reveal when enroll is closed', async () => {
@@ -127,7 +128,7 @@ describe('AC-UB3-01 rehearsal preview link', () => {
       await act(async () => { root?.unmount(); });
       root = null;
       box?.remove();
-      await mountKinds('menu');
+      await mountKinds('header');
       expect(box.textContent?.trim()).toBe('');
       expect(openFoldMock).not.toHaveBeenCalled();
     }

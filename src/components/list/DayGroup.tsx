@@ -1,11 +1,25 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
+import { CalendarInvite } from '@/components/newsletter/NewsletterEntry';
+import { useNlEnrollment } from '@/components/newsletter/useNlEnrollment';
 import type { VibeEvent } from '@/lib/data/types';
 import { mainList, type ListSlug } from '@/lib/lists';
-import { addDays, dayLabel, localDate, longDay, monthDay, startOfDay } from '@/lib/time/pacific';
+import { addDays, dayLabel, localDate, longDay, monthDay, startOfDay, weekdayName } from '@/lib/time/pacific';
 import DateChip from './DateChip';
+import './day-shortcuts.css';
 import { EventRow } from './EventRow';
+import { isPlainClick } from './links';
+
+// A day shortcut moves within the current list without adding a Back step. The href still works without JS.
+function jumpToDay(event: MouseEvent<HTMLAnchorElement>) {
+  if (!isPlainClick(event)) return;
+  const heading = document.getElementById(event.currentTarget.hash.slice(1));
+  if (!heading) return;
+  event.preventDefault();
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+}
 
 /** The Later section shows this many rows before "Show the rest". */
 export const LATER_ROWS = 6;
@@ -54,15 +68,18 @@ interface Props {
   pickedIds?: ReadonlySet<string>;
   /** The picked list (row tones). Default 'all'. */
   active?: ListSlug;
+  /** Include the signup invitation in the standard calendar feed. */
+  newsletterInvite?: boolean;
   onOpen(id: string): void;
 }
 
-export function DayHead({ date, count, today, tz }: { date: string; count: number; today: boolean; tz: string }) {
+export function DayHead({ date, count, today, tz, children }: { date: string; count: number; today: boolean; tz: string; children?: ReactNode }) {
   const iso = new Date(startOfDay(date, tz) + 12 * 3_600_000).toISOString();
   return (
-    <div className="dayh">
+    <div className={children ? 'dayh with-shortcuts' : 'dayh'}>
+      {children}
       <DateChip iso={iso} tz={tz} variant="day" today={today} />
-      <h2 className="gh">
+      <h2 className="gh" id={`events-${date}`} tabIndex={-1}>
         <span className="dsk">{today ? `Today · ${longDay(iso, tz)}` : longDay(iso, tz)}</span>
         <span className="phn">{today ? `Today · ${dayLabel(iso, tz)}` : dayLabel(iso, tz)}</span>
       </h2>
@@ -74,34 +91,71 @@ export function DayHead({ date, count, today, tz }: { date: string; count: numbe
 /** The day-by-day list: seven day groups, then "Later". */
 const NO_PICKS: ReadonlySet<string> = new Set();
 
-export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PICKS, onOpen }: Props) {
+export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PICKS, newsletterInvite = false, onOpen }: Props) {
   const [all, setAll] = useState(false);
+  const { preview, enrollOpen } = useNlEnrollment(newsletterInvite && events.length > 0);
   const plan = planDays(events, { now, tz, fillEmpty });
   const today = localDate(now, tz);
+  const jumpDays = plan.days.filter((day) => day.events.length > 0).slice(0, 3);
   const limit = all ? Infinity : LATER_ROWS;
   const later = plan.later.groups.map((g, i) => {
     const before = plan.later.groups.slice(0, i).reduce((n, x) => n + x.events.length, 0);
     return { ...g, rows: g.events.slice(0, Math.max(0, limit - before)) };
   });
   const rest = plan.later.total - later.reduce((n, g) => n + g.rows.length, 0);
+  let inviteDate: string | undefined;
+  let invitePosition = Math.min(3, events.length - rest);
+  if (newsletterInvite && (preview || enrollOpen === true) && invitePosition > 0) {
+    const visible = [...plan.days, ...later.map(({ date, rows }) => ({ date, events: rows }))];
+    for (const group of visible) {
+      if (invitePosition <= group.events.length) {
+        inviteDate = group.date;
+        break;
+      }
+      invitePosition -= group.events.length;
+    }
+  }
+  const eventRows = (rows: VibeEvent[]) => (
+    <ul className="rows" role="list">
+      {rows.map((event) => (
+        <li key={event.id}>
+          <EventRow e={event} tz={tz} picked={pickedIds.has(event.id)} tone={mainList(event) ?? 'other'} onOpen={onOpen} />
+        </li>
+      ))}
+    </ul>
+  );
+  const renderDayRows = (date: string, rows: VibeEvent[]) => {
+    if (date !== inviteDate) return eventRows(rows);
+    return (
+      <>
+        {eventRows(rows.slice(0, invitePosition))}
+        <CalendarInvite />
+        {invitePosition < rows.length && eventRows(rows.slice(invitePosition))}
+      </>
+    );
+  };
+  const shortcuts = jumpDays.length > 1 ? (
+    <nav className="day-shortcuts" aria-label="Jump to a day">
+      {jumpDays.map(({ date }) => (
+        <a key={date} href={`#events-${date}`} onClick={jumpToDay}>
+          <strong>{date === today ? 'Today' : weekdayName(date).slice(0, 3)}</strong>{' '}
+          <span>{monthDay(date)}</span>
+        </a>
+      ))}
+    </nav>
+  ) : null;
   return (
     <div className="days">
-      {plan.days.map((d) => (
+      {plan.days.map((d, index) => (
         <div key={d.date} className="day">
-          <DayHead date={d.date} count={d.events.length} today={d.date === today} tz={tz} />
+          <DayHead date={d.date} count={d.events.length} today={d.date === today} tz={tz}>
+            {index === 0 ? shortcuts : null}
+          </DayHead>
           {d.events.length === 0 ? (
             <p className="small">
               Nothing listed yet. Organizers: <a href="/sources/#add">add your calendar</a>.
             </p>
-          ) : (
-            <ul className="rows">
-              {d.events.map((e) => (
-                <li key={e.id}>
-                  <EventRow e={e} tz={tz} picked={pickedIds.has(e.id)} tone={mainList(e) ?? 'other'} onOpen={onOpen} />
-                </li>
-              ))}
-            </ul>
-          )}
+          ) : renderDayRows(d.date, d.events)}
         </div>
       ))}
       {plan.later.total > 0 && (
@@ -118,13 +172,7 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
             .map((g) => (
               <div key={g.date} className="day">
                 <DayHead date={g.date} count={g.events.length} today={false} tz={tz} />
-                <ul className="rows">
-                  {g.rows.map((e) => (
-                    <li key={e.id}>
-                      <EventRow e={e} tz={tz} picked={pickedIds.has(e.id)} tone={mainList(e) ?? 'other'} onOpen={onOpen} />
-                    </li>
-                  ))}
-                </ul>
+                {renderDayRows(g.date, g.rows)}
               </div>
             ))}
           {rest > 0 && (

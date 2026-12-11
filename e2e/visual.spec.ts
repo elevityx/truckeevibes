@@ -2,7 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
-import { openWhen } from './finder';
+import { openLists, openWhen } from './finder';
 
 const NOW = new Date('2026-10-15T15:00:00Z'); // Thu Oct 15, 8:00 am PDT
 
@@ -280,9 +280,10 @@ test.describe('AC-R1b-CO2 footer links', () => {
 });
 
 test.describe('R1b home layout', () => {
-  test('tiles: 8 in order, 4 columns from 760 px, one swipe row below', async ({ page }, info) => {
+  test('tiles: eight links in four desktop columns or two phone columns', async ({ page }, info) => {
     await page.clock.install({ time: NOW });
     await page.goto('/');
+    await openLists(page);
     const tiles = page.locator('[aria-label="Lists"] .tile');
     await expect(tiles).toHaveCount(8);
     await expect(tiles.nth(4)).not.toContainText('Soon');
@@ -290,11 +291,11 @@ test.describe('R1b home layout', () => {
     const tops = await tiles.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     const lefts = await tiles.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
     if (info.project.name.startsWith('phone')) {
-      expect(new Set(tops).size).toBe(1);
-      for (let i = 1; i < lefts.length; i++) expect(lefts[i]).toBeGreaterThan(lefts[i - 1]);
-      const row = page.locator('[aria-label="Lists"]');
-      const sw = await row.evaluate((el) => el.scrollWidth > el.clientWidth);
-      expect(sw).toBe(true);
+      expect(new Set(tops).size).toBe(4);
+      expect(new Set(lefts).size).toBe(2);
+      expect(await tiles.evaluateAll(els => els.every(el => el.getBoundingClientRect().height >= 44))).toBe(true);
+      const row = page.getByRole('navigation', { name: 'Lists', exact: true });
+      expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     } else {
       expect(new Set(lefts).size).toBe(4);
     }
@@ -303,35 +304,42 @@ test.describe('R1b home layout', () => {
     await page.clock.install({ time: NOW });
     await page.goto('/');
     await page.waitForSelector('.lp[data-hydrated="1"]');
+    await openLists(page);
     await page.locator('.tiles').getByRole('link', { name: /^Music/ }).click();
     await expect(page.locator('h1')).toHaveText('Music around Truckee');
     await expect(page).toHaveURL(/\/music\/$/);
+    await openLists(page);
     await page.locator('.tiles').getByRole('link', { name: /^Music/ }).click();
     await expect(page.locator('h1')).toHaveText('Events in Truckee this week');
     await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
   });
-  test('a mouse press on a chip near the row end still picks it (focus does not scroll the row mid-click)', async ({ page }, info) => {
-    test.skip(!info.project.name.startsWith('phone'), 'phone swipe row only');
+  test('a mouse press on an expanded phone list selects it and restores focus', async ({ page }, info) => {
+    test.skip(!info.project.name.startsWith('phone'), 'phone list picker only');
     await page.clock.install({ time: NOW });
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(250);
+    await openLists(page);
     const music = page.locator('.tiles').getByRole('link', { name: /^Music/ });
     const box = (await music.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.up();
     await expect(page.locator('h1')).toHaveText('Music around Truckee');
+    await expect(page.getByRole('button', {name: /Music.*Browse lists/})).toBeFocused();
   });
   test('the rail shows from 1024 px, the floating Filters button below it', async ({ page }, info) => {
     await page.clock.install({ time: NOW });
     await page.goto('/');
     const desktop = info.project.name.startsWith('desktop');
     await expect(page.locator('aside.rail')).toBeVisible({ visible: desktop });
-    // The floating button waits until the finder has scrolled out of view.
-    await expect(page.getByRole('button', { name: /^Filters/ })).toHaveCount(0);
+    const inline = page.getByRole('region', { name: 'Find an event' }).getByRole('button', { name: 'Filters', exact: true });
+    await expect(inline).toBeVisible({ visible: !desktop });
+    // The floating button supplements the finder after it scrolls away.
+    const floating = page.locator('button.fbtn');
+    await expect(floating).toHaveCount(0);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible({ visible: !desktop });
+    await expect(floating).toBeVisible({ visible: !desktop });
     if (desktop) {
       const w = await page.locator('aside.rail').evaluate((e) => Math.round(e.getBoundingClientRect().width));
       expect(w).toBe(260);
@@ -341,6 +349,8 @@ test.describe('R1b home layout', () => {
     await page.clock.install({ time: NOW });
     await page.goto('/');
     await expect(page.locator('.days > .day')).toHaveCount(7);
+    const shortcuts = page.getByRole('navigation', { name: 'Jump to a day' });
+    await expect(shortcuts.getByRole('link', { name: 'Today Oct 15', exact: true })).toBeVisible();
     await expect(page.getByText('Nothing listed yet. Organizers:')).toHaveCount(1);
     await expect(page.getByText('26 more through Nov 11')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Show the rest (20 more)' })).toBeVisible();
@@ -791,6 +801,7 @@ test.describe('Brand refresh: days and rows', () => {
         expect(m.color).toBe(await tokenColor(page, map.fg));
         expect(Math.round(m.w)).toBe(36);
       }
+      await openLists(page);
       await page.locator('.tiles').getByRole('link', { name: /^Music/ }).click();
       await page.waitForTimeout(250);
       const after = await page.locator('.drow .glyph:visible').evaluateAll((els) =>
@@ -820,7 +831,7 @@ test.describe('Brand refresh: days and rows', () => {
     expect(Math.round(m.h)).toBe(112);
   });
 
-  test('BR-D4 row spacing and title type', async ({ page }) => {
+  test('BR-D4 row spacing, title type and time column', async ({ page }) => {
     await page.clock.install({ time: NOW });
     await page.goto('/');
     await page.waitForLoadState('networkidle');
@@ -840,8 +851,21 @@ test.describe('Brand refresh: days and rows', () => {
       const cs = getComputedStyle(el);
       return { fs: cs.fontSize, lh: cs.lineHeight };
     });
-    expect(title.fs).toBe('16px');
-    expect(title.lh).toBe('20px');
+    const desktop = page.viewportSize()!.width >= 760;
+    expect(title.fs).toBe(desktop ? '22px' : '21px');
+    expect(parseFloat(title.lh)).toBeCloseTo((desktop ? 22 : 21) * 1.15, 1);
+    const columns = await page.locator('.drow:visible').evaluateAll((rows) => rows.map((row) => {
+      const time = row.querySelector('.t')!.getBoundingClientRect();
+      const information = row.querySelector('.i')!.getBoundingClientRect();
+      const endpoints = Array.from(row.querySelectorAll('.tp'), (part) => part.getBoundingClientRect().right);
+      return { left: time.left, right: time.right, next: information.left, endpoints };
+    }));
+    expect(columns.length).toBeGreaterThan(1);
+    for (const column of columns) {
+      expect(column.left).toBeCloseTo(columns[0].left, 0);
+      expect(column.right).toBeLessThan(column.next);
+      for (const endpoint of column.endpoints) expect(endpoint).toBeLessThan(column.next);
+    }
   });
 });
 
@@ -857,69 +881,30 @@ test.describe('Brand refresh: phone header B', () => {
   });
 
   test('BR-P1 closed layout', async ({ page }) => {
-    const m = await page.evaluate(() => {
-      const search = document.querySelector('.srow-p .search')!;
-      const when = document.querySelector('button.whenbtn')!;
-      const tiles = [...document.querySelectorAll('[aria-label="Lists"] .tile')] as HTMLElement[];
-      const row = document.querySelector('[aria-label="Lists"]') as HTMLElement;
-      const lbl = document.querySelector('.tiles-lbl')!;
-      const all = document.querySelector('[aria-label="Lists"] .tile.on') as HTMLElement;
-      const csRow = getComputedStyle(row);
-      const mask = csRow.maskImage !== 'none' ? csRow.maskImage : csRow.webkitMaskImage;
-      const probe = document.createElement('span');
-      probe.style.color = 'var(--river)';
-      document.documentElement.appendChild(probe);
-      const river = getComputedStyle(probe).color;
-      probe.style.color = 'var(--wash)';
-      const wash = getComputedStyle(probe).color;
-      probe.remove();
-      const allCs = getComputedStyle(all);
-      const nCs = getComputedStyle(all.querySelector('.n')!);
-      return {
-        searchTop: search.getBoundingClientRect().top,
-        whenTop: when.getBoundingClientRect().top,
-        searchH: search.getBoundingClientRect().height,
-        whenH: when.getBoundingClientRect().height,
-        tileTops: tiles.map((t) => t.getBoundingClientRect().top),
-        snap: csRow.scrollSnapType,
-        padL: csRow.scrollPaddingLeft,
-        padR: csRow.scrollPaddingRight,
-        mask,
-        rowClass: row.className,
-        lblW: lbl.getBoundingClientRect().width,
-        allBorder: allCs.borderColor,
-        allBg: allCs.backgroundColor,
-        allShadow: allCs.boxShadow,
-        nColor: nCs.color,
-        river,
-        wash,
-      };
+    const toggle = page.getByRole('button', {name: /All events.*Browse lists/});
+    const search = await page.locator('.srow-p .search').boundingBox();
+    const when = await page.locator('button.whenbtn').boundingBox();
+    const filters = (await page.locator('.srow-p .finder-filters-btn').boundingBox())!;
+    expect(when!.y).toBeGreaterThanOrEqual(search!.y + search!.height);
+    expect(filters.y).toBeCloseTo(when!.y, 0);
+    expect(when!.x).toBeCloseTo(search!.x, 0);
+    expect(filters.x + filters.width).toBeCloseTo(search!.x + search!.width, 0);
+    for (const control of [search!, when!, filters]) expect(control.height).toBeGreaterThanOrEqual(44);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(page.locator('[aria-label="Lists"]')).toBeHidden();
+
+    await openLists(page);
+    const selected = page.getByRole('navigation', { name: 'Lists', exact: true }).locator('[aria-current="page"]');
+    await expect(selected).toContainText('All');
+    const styles = await selected.evaluate(el => {
+      const cs = getComputedStyle(el);
+      return { bg: cs.backgroundColor, shadow: cs.boxShadow, count: getComputedStyle(el.querySelector('.n')!).color };
     });
-    expect(Math.abs(m.searchTop - m.whenTop)).toBeLessThanOrEqual(2);
-    expect(m.searchH).toBeGreaterThanOrEqual(44);
-    expect(m.whenH).toBeGreaterThanOrEqual(44);
-    expect(new Set(m.tileTops).size).toBe(1);
-    expect(m.snap).toContain('x');
-    expect(m.padL).toBe('48px');
-    expect(m.padR).toBe('64px');
-    expect(m.mask).not.toBe('none');
-    expect(m.rowClass).not.toMatch(/\b(mid|end)\b/);
-    expect(m.lblW).toBeLessThanOrEqual(1);
-    await expect(page.getByRole('paragraph').filter({ hasText: 'Pick a list' })).toHaveCount(1);
-    expect(m.allBorder).toBe(m.river);
-    expect(m.allBg).toBe(m.wash);
-    expect(m.allShadow).toContain('inset');
-    expect(m.allShadow).toContain('-3px');
-    expect(m.nColor).toBe(m.river);
-    const row = page.locator('[aria-label="Lists"]');
-    await row.evaluate((el) => {
-      el.scrollLeft = 100;
-    });
-    await expect.poll(() => row.evaluate((el) => el.className), { timeout: 1000 }).toMatch(/\bmid\b/);
-    await row.evaluate((el) => {
-      el.scrollLeft = el.scrollWidth;
-    });
-    await expect.poll(() => row.evaluate((el) => el.className), { timeout: 1000 }).toMatch(/\bend\b/);
+    expect(styles.bg).toBe(await tokenBg(page, 'wash'));
+    expect(styles.shadow).toContain('inset');
+    expect(styles.shadow).toContain('-3px');
+    expect(styles.count).toBe(await tokenColor(page, 'river'));
   });
 
   test('BR-P2 disclosure', async ({ page }) => {
@@ -1030,106 +1015,51 @@ test.describe('Brand refresh: phone header B', () => {
     expect(nums.map((n) => Math.round(n))).toEqual([-1, 0, 0, -1, 0, 0]);
   });
 
-  test('BR-P4 picked chip into view', async ({ page }) => {
-    await page.locator('[aria-label="Lists"]').evaluate((el) => {
-      el.scrollLeft = 0;
-    });
-    await page.evaluate(() => (document.querySelectorAll('[aria-label="Lists"] .tile')[7] as HTMLElement).click());
-    await expect.poll(async () => {
-      return page.evaluate(() => {
-        const row = document.querySelector('[aria-label="Lists"]') as HTMLElement;
-        const chip = document.querySelectorAll('[aria-label="Lists"] .tile')[7] as HTMLElement;
-        const rr = row.getBoundingClientRect();
-        const cr = chip.getBoundingClientRect();
-        const end = row.classList.contains('end');
-        const okRight = end ? cr.right <= rr.right + 0.5 : cr.right <= rr.right - 56 + 0.5;
-        return okRight && window.scrollY === 0;
-      });
-    }, { timeout: 2000 }).toBe(true);
+  test('BR-P4 current list is visible on direct entry and after selection', async ({ page }) => {
+    await page.goto('/kids/');
+    await expect(page.getByRole('button', {name: /Kids.*Browse lists/})).toBeVisible();
+    await openLists(page);
+    const lists = page.getByRole('navigation', { name: 'Lists', exact: true });
+    await expect(lists.getByRole('link', {name:/^Kids/})).toHaveAttribute('aria-current', 'page');
+    await lists.getByRole('link', {name:/^Food & drink/}).click();
+    const toggle = page.getByRole('button', {name:/Food & drink.*Browse lists/});
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toBeFocused();
   });
 
-  test('BR-P5 keyboard and fades', async ({ page, browserName }) => {
-    await page.clock.resume(); // frozen clock blocks native scrollIntoView on focus (Playwright)
-    const chipClearance = async () => {
-      await expect.poll(
-        async () =>
-          page.evaluate(() => {
-            const row = document.querySelector('[aria-label="Lists"]') as HTMLElement;
-            const chip = document.activeElement as HTMLElement;
-            if (!chip?.classList.contains('tile')) return false;
-            const rr = row.getBoundingClientRect();
-            const cr = chip.getBoundingClientRect();
-            const mid = row.classList.contains('mid') || row.classList.contains('end');
-            const end = row.classList.contains('end');
-            const leftFade = mid ? 40 : 0;
-            const rightFade = end ? 0 : 56;
-            return cr.left - 6 >= rr.left + leftFade - 0.5 && cr.right + 6 <= rr.right - rightFade + 0.5 && cr.top - 6 >= rr.top && cr.bottom + 6 <= rr.bottom;
-          }),
-        { timeout: 2000 },
-      ).toBe(true);
-    };
-    await page.locator('[aria-label="Lists"]').evaluate((el) => {
-      el.scrollLeft = 0;
-    });
+  test('BR-P5 keyboard selection and date filters', async ({ page, browserName }) => {
+    await page.clock.resume();
     const search = page.locator('.srow-p .search input');
     await search.focus();
-    const key: string = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
-    if (browserName === 'webkit') {
-      test.info().annotations.push({
-        type: 'fixme',
-        description: 'Playwright WebKit Tab gap: buttons skipped; closed and open walks use Alt+Tab (issue 119)',
-      });
-    }
+    const key = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
     await page.keyboard.press(key);
     await expect(page.locator('button.whenbtn')).toBeFocused();
-    const listRow = page.locator('[aria-label="Lists"]');
-    for (let i = 0; i < 8; i++) {
-      const before = await listRow.evaluate((el) => {
-        const row = el as HTMLElement;
-        const tiles = [...row.querySelectorAll('.tile')];
-        const ae = document.activeElement;
-        const idx = tiles.indexOf(ae as Element);
-        const next = tiles[idx + 1] as HTMLElement | undefined;
-        const off =
-          !!next &&
-          (() => {
-            const rr = row.getBoundingClientRect();
-            const cr = next.getBoundingClientRect();
-            const end = row.classList.contains('end');
-            return end ? cr.right > rr.right + 0.5 : cr.right > rr.right - 56 + 0.5;
-          })();
-        return { scrollLeft: row.scrollLeft, off };
-      });
-      await page.keyboard.press(key);
-      await expect.poll(() => page.evaluate(() => document.activeElement?.classList.contains('tile') ?? false), { timeout: 1000 }).toBe(true);
-      if (before.off) {
-        await expect
-          .poll(async () => listRow.evaluate((el) => (el as HTMLElement).scrollLeft), { timeout: 2000 })
-          .toBeGreaterThan(before.scrollLeft);
-      }
-      await page.clock.runFor(50);
-      await chipClearance();
-    }
     await page.keyboard.press(key);
-    const inside = await page.evaluate(() => {
-      const find = document.querySelector('section.find')!;
-      const el = document.activeElement;
-      return el !== null && find.contains(el);
-    });
-    expect(inside).toBe(false);
-    const row = page.locator('[aria-label="Lists"]');
-    await row.evaluate((el) => {
-      el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-    });
-    await expect.poll(() => row.evaluate((el) => el.classList.contains('mid')), { timeout: 1000 }).toBe(true);
-    await page.locator('[aria-label="Lists"] .tile').nth(3).focus();
-    await page.keyboard.press(`Shift+${key}`);
-    await chipClearance();
+    await expect(page.getByRole('region', { name: 'Find an event' }).getByRole('button', { name: 'Filters', exact: true })).toBeFocused();
+    await page.keyboard.press(key);
+    const toggle = page.getByRole('button', {name: /Browse lists/});
+    await expect(toggle).toBeFocused();
+    await toggle.press('Enter');
+    const tiles = page.getByRole('navigation', { name: 'Lists', exact: true }).getByRole('link');
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press(key);
+      await expect(tiles.nth(i)).toBeFocused();
+      const box = await tiles.nth(i).boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    }
+    await page.keyboard.press('Escape');
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute('aria-expanded','false');
+
     await openWhen(page);
     await search.focus();
     await page.keyboard.press(key);
     await expect(page.locator('button.whenbtn')).toBeFocused();
-    for (let i = 0; i < 8; i++) await page.keyboard.press(key);
+    await page.keyboard.press(key);
+    await expect(page.getByRole('region', { name: 'Find an event' }).getByRole('button', { name: 'Filters', exact: true })).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(toggle).toBeFocused();
     for (const re of [/^Today 1$/, /^Tonight$/, /^Weekend 5$|^This weekend 5$/, /^Next 7 days 9$/]) {
       await page.keyboard.press(key);
       await expect(page.getByRole('button', { name: re })).toBeFocused();
@@ -1156,32 +1086,26 @@ test.describe('Brand refresh: phone header B', () => {
 
   test.describe('BR-P6 reduced motion', () => {
     test.use({ reducedMotion: 'reduce' });
-    test('instant scroll and no transitions', async ({ page }) => {
+    test('picker selection and no transitions', async ({ page }) => {
       const cv = await page.locator('.whenbtn .cv').evaluate((el) => getComputedStyle(el).transitionDuration);
       const tile = await page.locator('[aria-label="Lists"] .tile').first().evaluate((el) => getComputedStyle(el).transitionDuration);
       expect(cv).toBe('0s');
       expect(tile).toBe('0s');
-      await page.locator('[aria-label="Lists"]').evaluate((el) => {
-        el.scrollLeft = 0;
-      });
-      const t0 = Date.now();
-      await page.evaluate(() => (document.querySelectorAll('[aria-label="Lists"] .tile')[7] as HTMLElement).click());
-      await expect.poll(
-        async () =>
-          page.evaluate(() => {
-            const row = document.querySelector('[aria-label="Lists"]') as HTMLElement;
-            const chip = document.querySelectorAll('[aria-label="Lists"] .tile')[7] as HTMLElement;
-            const rr = row.getBoundingClientRect();
-            const cr = chip.getBoundingClientRect();
-            return cr.left >= rr.left && cr.right <= rr.right;
-          }),
-        { timeout: 300 },
-      ).toBe(true);
-      expect(Date.now() - t0).toBeLessThan(400);
+      await openLists(page);
+      await page.getByRole('navigation', { name: 'Lists', exact: true }).getByRole('link', {name:/^Food & drink/}).click();
+      const toggle = page.getByRole('button', {name:/Food & drink.*Browse lists/});
+      await expect(toggle).toBeFocused();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     });
   });
 
   test('BR-P7 fold', async ({ page }) => {
+    const unfiltered = (await page.locator('section.find').boundingBox())!;
+    const row = page.locator('.srow-p');
+    const controls = (await row.getByRole('button', { name: 'Filters', exact: true }).boundingBox())!;
+    const gap = await row.evaluate((element) => parseFloat(getComputedStyle(element).rowGap));
+    expect(Math.abs(unfiltered.height - (109 + controls.height + gap))).toBeLessThanOrEqual(2);
+    await expect(page.getByRole('group', { name: 'Active filters' })).toHaveCount(0);
     await page.goto('/?when=7d');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(250);
@@ -1190,12 +1114,15 @@ test.describe('Brand refresh: phone header B', () => {
       const day = document.querySelector('.day') as HTMLElement;
       return {
         findH: find.getBoundingClientRect().height,
+        activeFiltersH: find.querySelector('.active-filters')!.getBoundingClientRect().height,
         findBottom: find.getBoundingClientRect().bottom,
         dayTop: day.getBoundingClientRect().top,
+        resultsTop: document.querySelector('.days')!.getBoundingClientRect().top,
       };
     });
-    expect(Math.abs(m.findH - 109)).toBeLessThanOrEqual(2);
-    expect(Math.abs(m.dayTop - m.findBottom - 16)).toBeLessThanOrEqual(2);
+    expect(m.activeFiltersH).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(m.findH - m.activeFiltersH - unfiltered.height)).toBeLessThanOrEqual(2);
+    expect(Math.abs(m.resultsTop - m.findBottom - 16)).toBeLessThanOrEqual(2);
     test.info().annotations.push({ type: 'first-event-top', description: String(Math.round(m.dayTop)) });
   });
 
@@ -1208,11 +1135,24 @@ test.describe('Brand refresh: phone header B', () => {
     await expect(page).toHaveURL(/q=Sunday/);
   });
 
-  test('AC-S5-Q1-01 When hint', async ({ page }) => {
+  test('the closed finder shows removable selections and a plain When button', async ({ page }) => {
     await page.goto('/?free=1&when=weekend');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(250);
-    await expect(page.getByRole('button', { name: 'When 2 filters on' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'When', exact: true })).toBeVisible();
+    const filters = page.getByRole('group', { name: 'Active filters' });
+    const weekend = filters.getByRole('button', { name: 'Remove This weekend filter' });
+    const free = filters.getByRole('button', { name: 'Remove Free only filter' });
+    await expect(weekend).toBeVisible();
+    const bounds = await weekend.boundingBox();
+    expect(bounds!.width).toBeGreaterThanOrEqual(44);
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+    await weekend.press('Enter');
+    await expect(free).toBeFocused();
+    await expect(page).toHaveURL(/\/\?free=1$/);
+    await free.press('Enter');
+    await expect(page.getByRole('searchbox', { name: 'Search events' })).toBeFocused();
+    await expect(filters).toHaveCount(0);
   });
 });
 
@@ -1289,6 +1229,7 @@ test.describe('Amendment H1 fixed hero height', () => {
       });
     const first = await read();
     for (const [label, title] of lists) {
+      await openLists(page);
       await page.locator('.tiles').getByRole('link', { name: new RegExp(`^${label.replace(/[+&]/g, (c) => `\\${c}`)}`) }).first().click();
       await expect(page.locator('h1')).toHaveCount(1);
       await expect(page.locator('h1')).toHaveText(title);
@@ -1353,6 +1294,7 @@ test.describe('Amendment H1 fixed hero height', () => {
     expect(first.inFlow, 'hero stack in flow, inside .hero-sec').toBe(true);
     let tallest = first.natural;
     for (const label of labels) {
+      await openLists(page);
       await page.locator('.tiles').getByRole('link', { name: new RegExp(`^${label.replace(/[+&]/g, (c) => `\\${c}`)}`) }).first().click();
       await expect(page.locator('h1')).toHaveCount(1);
       await page.waitForTimeout(100);
@@ -1364,6 +1306,7 @@ test.describe('Amendment H1 fixed hero height', () => {
     }
     // A3-1: the loop ended on All (URL /), where the visible crumb keeps its box hidden; Music → All → Art leaves the hero and the rows put.
     for (const label of ['Music', 'All', 'Art']) {
+      await openLists(page);
       await page.locator('.tiles').getByRole('link', { name: new RegExp(`^${label}`) }).first().click();
       await page.waitForTimeout(100);
       const m = await read();

@@ -25,7 +25,7 @@ interface Props {
   onOpenEvent(id: string): void;
   onClose(): void;
   onToast(msg: string): void;
-  returnFocusTo?: HTMLElement | null;
+  onReturnFocus?(): void;
 }
 
 /** Download the event as a calendar file. A blob URL made from our own generated text; nothing is injected as HTML. */
@@ -41,7 +41,7 @@ function downloadIcs(e: VibeEvent) {
 }
 
 /** Event details. Every data string renders as React text; links pass through safeWebsite or are built from our own URLs. */
-export default function EventSheet({ event: e, events, now, tz, pickLine = null, onOpenEvent, onClose, onToast, returnFocusTo = null }: Props) {
+export default function EventSheet({ event: e, events, now, tz, pickLine = null, onOpenEvent, onClose, onToast, onReturnFocus }: Props) {
   const organizer = safeWebsite(e.url) ?? safeWebsite(e.ticketUrl);
   const tickets = safeWebsite(e.ticketUrl);
   const price = priceText(e);
@@ -64,10 +64,12 @@ export default function EventSheet({ event: e, events, now, tz, pickLine = null,
   };
 
   return (
-    <Sheet label="Event details" onClose={onClose} returnFocusTo={returnFocusTo}>
+    <Sheet label="Event details" onClose={onClose} onReturnFocus={onReturnFocus}>
       <div className="sheet-in esheet">
         <div className="sheet-top">
-          <p className="eyebrow">Event</p>
+          <button type="button" className="linkbtn return-results" onClick={onClose}>
+            <span aria-hidden="true">←</span> Back to results
+          </button>
           <button type="button" className="iconbtn x" aria-label="Close event details" onClick={onClose}>
             <XIcon />
           </button>

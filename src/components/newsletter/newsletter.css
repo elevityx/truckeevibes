@@ -27,7 +27,6 @@
 .nl-sb .center{text-align:center}
 .nl-sb .big{font-size:44px;line-height:48px;margin:var(--space-6) 0 var(--space-2)}
 .nl-sb .row{display:flex;align-items:center;gap:var(--space-3);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-3);margin:var(--space-2) 0}
-/* Stable selector hook for tests; invitation band chrome is .nl-invitation */
 .nl-page{min-height:60vh}
 .nl-page .pg{padding:var(--space-4) 0 var(--space-12)}
 .nl-sample .mail{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-4)}
@@ -76,10 +75,6 @@
 .success-seal{display:flex;align-items:center;gap:var(--space-2);color:var(--pine);font-size:13px;font-weight:700}
 .nl-icon-check{color:var(--pine)}
 .spam-hint{margin-top:var(--space-4);font-size:var(--fs-small);color:var(--ink-muted)}
-.nl-invitation{display:flex;gap:var(--space-6);align-items:center;padding:var(--space-4) var(--space-6);background:var(--wash);border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line-strong);border-radius:0}
-.nl-invitation h2{margin:0 0 var(--space-1);font-family:var(--font-display);font-size:var(--fs-group-head);line-height:var(--lh-group-head)}
-.nl-invitation p{margin:0;color:var(--ink-muted);font-size:var(--fs-control)}
-.nl-invite-mark{width:54px;height:54px;border:1px solid var(--line-strong);border-radius:10px;display:grid;place-items:center;flex:none;color:var(--river)}
 .nl-page .nl-account h1{margin:var(--space-2) 0;font-family:var(--font-display);font-size:var(--fs-h1);line-height:var(--lh-h1);font-weight:var(--fw-h1);letter-spacing:-0.02em}
 .nl-page-card{max-width:640px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-8) var(--space-6)}
 .nl-signup-panel .nl-sb h2,.nl-signup-success h2{margin:var(--space-6) 0 var(--space-2);padding-right:0;font-family:var(--font-display);font-size:var(--fs-h1);line-height:var(--lh-h1);font-weight:var(--fw-h1);letter-spacing:-0.02em}
@@ -101,8 +96,18 @@
 .nl-delete-box{margin-top:var(--space-3);padding:var(--space-4);border:1px solid var(--danger);border-radius:var(--radius-md)}
 .btn.danger-outline{margin-top:var(--space-3);background:transparent;border:1.5px solid var(--danger);color:var(--danger)}
 .btn.danger-text{color:var(--danger);border-color:var(--danger)}
-@media(min-width:760px){.nl-invitation{flex-direction:row}}
-@media(max-width:759px){.nl-invitation{flex-direction:column;align-items:flex-start}.nl-signup-dialog{margin:calc(env(safe-area-inset-top, 0px) + 16px) auto 16px;max-height:calc(100dvh - env(safe-area-inset-top, 0px) - 32px)}.nl-signup-panel{max-height:calc(100dvh - env(safe-area-inset-top, 0px) - 32px)}}
+@media(max-width:759px){.nl-signup-dialog{margin:calc(env(safe-area-inset-top, 0px) + 16px) auto 16px;max-height:calc(100dvh - env(safe-area-inset-top, 0px) - 32px)}.nl-signup-panel{max-height:calc(100dvh - env(safe-area-inset-top, 0px) - 32px)}}
 @media(max-width:759px){.nl-page .nl-account h1,.nl-signup-panel .nl-sb h2,.nl-signup-success h2{font-size:28px;line-height:32px}.nl-page-card{padding:var(--space-6)}}
 /* §16.24 polish: the title takes focus by script on open (tabindex -1); no ring there, keyboard focus rings elsewhere unchanged. */
 .nl-signup-panel [tabindex="-1"]:focus{outline:none}
+
+.nl-sb button[type="submit"]:disabled{background:var(--wash);border-color:var(--line);color:var(--ink-muted);cursor:default}
+
+.nl-banner{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);margin-block:var(--space-2);padding:var(--space-3) var(--space-4);background:var(--wash);border:1px solid var(--line-strong);border-radius:var(--radius-md)}
+.nl-banner h3{margin:0 0 var(--space-1);font-family:var(--font-display);font-size:var(--fs-group-head);line-height:var(--lh-group-head);font-weight:var(--fw-group-head)}
+.nl-banner p{margin:0;color:var(--ink-muted);font-size:var(--fs-control);line-height:var(--lh-control)}
+.nl-banner > .btn{flex:none;justify-content:center}
+@media(max-width:759px){
+  .nl-banner{display:grid;grid-template-columns:minmax(0,1fr)}
+  .nl-banner > .btn{width:100%}
+}

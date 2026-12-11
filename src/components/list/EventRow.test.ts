@@ -9,7 +9,7 @@ import type { VibeEvent } from '@/lib/data/types';
 import { mainList } from '@/lib/lists';
 import EventGlyph from './EventGlyph';
 import { EventRow, shortVenue } from './EventRow';
-import { timeParts, timeText } from './when';
+import { rowSchedule } from './when';
 
 const TZ = 'America/Los_Angeles';
 const base = {
@@ -31,12 +31,31 @@ describe('AC-R1b-07 EventRow', () => {
     expect(shortVenue(null)).toBe('');
   });
   it('tags', () => {
-    expect(html({ priceKind: 'free' })).toContain('<span class="tg free">Free</span>');
+    const free = html({ priceKind: 'free' });
+    expect(free.match(/>Free</g)).toHaveLength(1);
+    expect(free).toContain('<span class="tg free">Free</span>');
     expect(html({ age: '21_plus' })).toContain('>21+</span>');
     expect(html({ age: '18_plus' })).toContain('>18+</span>');
     expect(html({ area: 'reno_carson' })).toContain('>Worth the drive</span>');
     const none = html({});
     for (const t of ['>Free<', '>21+<', '>18+<', 'Worth the drive']) expect(none).not.toContain(t);
+  });
+  it.each([
+    ['paid', 15, 15, '$15'],
+    ['paid', 12.5, 25, '$12.50–$25'],
+    ['paid', 0, 25, '$0–$25'],
+    ['paid', 5, null, '$5'],
+    ['paid', null, 7, '$7'],
+    ['donation', null, null, 'By donation'],
+  ] as const)('renders the known %s cost (%s, %s) in the link text', (priceKind, priceMin, priceMax, label) => {
+    expect(html({ priceKind, priceMin, priceMax })).toContain(`<span class="price">${label}</span>`);
+  });
+  it('leaves the cost blank for unknown prices and paid events without an amount', () => {
+    for (const priceKind of ['unknown', 'paid'] as const) {
+      const h = html({ priceKind });
+      expect(h).not.toContain('class="price"');
+      expect(h).not.toContain('>Paid<');
+    }
   });
   it('the accessible name is the visible text (label-in-name), plus a hidden date and age words', () => {
     const h = html({ age: '18_plus' });
@@ -68,26 +87,39 @@ describe('AC-B3A-09 sentinel-free render', () => {
   });
 });
 
-describe('UI fix 2026-11-30: the time column stacks long times', () => {
-  const join = (t: string) => timeParts(t).map((p) => p.sep + p.text).join('');
-  it('timeParts splits a nightly run into date range / nightly / clock span', () => {
-    expect(timeParts('Nov 4 – Dec 18 · nightly 2:30–5 pm').map((p) => p.text)).toEqual(['Nov 4 – Dec 18', 'nightly', '2:30–5 pm']);
-    expect(timeParts('Through Nov 1 · until 3 pm').map((p) => p.text)).toEqual(['Through Nov 1', 'until 3 pm']);
-    for (const t of ['10:30–11:30 am', 'All day', 'Time not listed', 'Through Nov 1', '9 pm–Sat 1 am']) expect(timeParts(t)).toEqual([{ sep: '', text: t }]);
-    for (const t of ['Nov 4 – Dec 18 · nightly 2:30–5 pm', 'Through Nov 1 · until 3 pm', 'Oct 2 – Nov 1 · nightly 6 pm–midnight', '6:30 pm']) expect(join(t)).toBe(t);
+describe('Calendar row schedule', () => {
+  it('shows the meridiem for each endpoint, including times within the same half-day', () => {
+    expect(rowSchedule({ ...base, endsAt: '2026-10-16T03:30:00Z' }, TZ)).toMatchObject({ start: '6 pm', end: '8:30 pm' });
+    expect(html({ endsAt: '2026-10-16T03:30:00Z' })).toContain('8:30\u00a0pm');
   });
-  it('a multi-day row renders the pieces, and the visible text equals timeText (label-in-name)', () => {
+  it('uses the stored date bounds for a long timed event without predicting recurring sessions', () => {
     const e = { ...base, startsAt: '2026-11-04T22:30:00Z', endsAt: '2026-12-19T01:00:00Z' };
-    const h = html(e);
-    expect(timeText(e, TZ)).toBe('Nov 4 – Dec 18 · nightly 2:30–5 pm');
-    expect(h).toContain('<span class="tp">Nov 4 – Dec 18</span><span class="tsep"> · </span><span class="tp">nightly</span><span class="tsep"> </span><span class="tp">2:30–5\u00a0pm</span>');
-    const t = /<span class="t">(.*?)<span class="phn">/.exec(h)![1].replace(/<[^>]+>/g, '').replace(/\u00a0/g, ' ');
-    expect(t).toBe('Nov 4 – Dec 18 · nightly 2:30–5 pm');
+    expect(rowSchedule(e, TZ)).toEqual({ start: 'Nov 4', end: 'Dec 18' });
+    expect(html(e)).not.toMatch(/nightly/);
   });
-  it('desktop CSS lets the time column wrap (no nowrap) and stacks the pieces', () => {
-    const css = readFileSync(join_('src/components/list/list.css'), 'utf8');
-    expect(css).not.toMatch(/\.drow \.t\{[^}]*white-space:nowrap/);
-    expect(css).toContain('.drow .t .tp{display:block}');
+  it('distinguishes unknown times, all-day exclusive ends and overnight events', () => {
+    expect(rowSchedule({ ...base, timeKnown: false }, TZ).start).toBe('Time not listed');
+    expect(rowSchedule({ ...base, allDay: true, startDate: '2026-10-15', endDate: '2026-10-18' }, TZ)).toEqual({ start: 'All day', note: 'Oct 15 – Oct 17' });
+    expect(rowSchedule({ ...base, endsAt: '2026-10-16T08:00:00Z' }, TZ)).toEqual({ start: '6 pm', end: '1 am', note: 'Ends Fri, Oct 16' });
+    expect(rowSchedule({ ...base, endsAt: '2026-10-16T07:00:00Z' }, TZ)).toEqual({ start: '6 pm', end: 'midnight' });
+    expect(rowSchedule({ ...base, endsAt: '2026-10-17T07:00:00Z' }, TZ)).toEqual({ start: 'Oct 15', end: 'Oct 16' });
+    expect(rowSchedule({ ...base, endsAt: '2026-10-17T07:01:00Z' }, TZ)).toEqual({ start: 'Oct 15', end: 'Oct 17' });
+  });
+  it('keeps street addresses in the details, even when a feed has appended the street to its venue', () => {
+    const mixed = html({ venue: 'Example Restaurant 10142 Rue Hilltop', town: null, address: 'Truckee, CA' });
+    expect(mixed).toContain('Example Restaurant');
+    expect(mixed).toContain('Truckee');
+    expect(mixed).not.toMatch(/10142|Hilltop/);
+    expect(html({ venue: '980 Incline Way', address: '980 Incline Way', town: null })).not.toMatch(/980|Incline Way/);
+    expect(html({ venue: 'Club 54', address: 'unparseable street', town: null })).toContain('Club 54');
+    expect(html({ venue: 'Club 10001', address: null, town: null })).toContain('Club 10001');
+    expect(html({ venue: null, address: '980 Incline Way, NV 89451', town: null })).not.toMatch(/980|89451/);
+    expect(html({ venue: null, address: 'Some Venue, Elm Street', town: null })).not.toContain('Elm Street');
+    expect(html({ venue: '25 Broadway', address: '25 Broadway, Truckee, CA', town: null })).not.toContain('25 Broadway');
+  });
+  it('keeps the location out of the time column and prints an identical venue and town once', () => {
+    expect(html({ venue: 'Truckee', town: 'Truckee' }).match(/Truckee/g)).toHaveLength(1);
+    expect(html({ venue: 'Example Hall', town: 'Truckee' })).toMatch(/class="location">Example Hall.*?·\u00a0Truckee/);
   });
 });
 

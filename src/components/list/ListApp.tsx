@@ -4,14 +4,13 @@ import dynamic from 'next/dynamic';
 import { SITE_EVENT_DAYS } from '@/lib/data/eventWindow';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import FilterButton from '@/components/filters/FilterButton';
-import FinderBar from '@/components/home/FinderBar';
+import FinderBar, { type FinderSearch } from '@/components/home/FinderBar';
 import { finderCounts } from '@/components/home/finderCounts';
 import Hero from '@/components/home/Hero';
 import PicksRow from '@/components/home/PicksRow';
-import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import Tiles from '@/components/home/Tiles';
 import { supabaseConfigured } from '@/config/public-env';
-import { areaCounts, kindCounts, type BuildCounts } from '@/lib/data/firstPaint';
+import type { BuildCounts } from '@/lib/data/firstPaint';
 import { applyFilters, matchesWhen, REGION_TZ, withSpan } from '@/lib/filters/predicates';
 import { AREA_LABELS, EMPTY_FILTERS, activeFilterCount, filtersToSearch, pageUrl, parseFilters, type FilterState } from '@/lib/filters/state';
 import type { Area } from '@/lib/data/types';
@@ -71,13 +70,15 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [active, setActive] = useState<ListSlug>(list);
   const [eventId, setEventId] = useState<string | null>(null);
-  const [sheet, setSheet] = useState(false);
+  const [filterOpener, setFilterOpener] = useState<HTMLButtonElement | null>(null);
   const [toast, setToast] = useState('');
   const [whenOpen, setWhenOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [liveSources, setLiveSources] = useState<SnapshotSource[] | null>(null);
   const ready = useRef(false);
-  const [sheetOpener, setSheetOpener] = useState<HTMLElement | null>(null);
+  const sheetOrigin = useRef<{ key: string; opener: HTMLElement; x: number; y: number } | null>(null);
+  const closingSheet = useRef(false);
+  const searchRef = useRef<FinderSearch>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // The floating Filters button only appears once the finder has scrolled out of view (it would sit on the first screen's content).
   const finderRef = useRef<HTMLDivElement>(null);
@@ -120,7 +121,9 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       ready.current = true;
     }, 0);
     const onPop = () => {
+      closingSheet.current = false;
       const parsed = parseFilters(window.location.search);
+      searchRef.current?.reset(parsed.q);
       setFilters(mode === 'when' ? { ...parsed, when: null } : parsed);
       setEventId(new URLSearchParams(window.location.search).get('event'));
       // SEO S5: Back/Forward across in-place list switches (pushState) restores the list from the path.
@@ -194,31 +197,95 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const writeUrl = useCallback(
     (f: FilterState, id: string | null) => {
       const s = mode === 'when' ? { ...f, when: null } : f;
-      window.history.replaceState(null, '', pageUrl(window.location.href, s, id));
+      const origin = id ? window.history.state?.tvSheetOrigin : null;
+      window.history.replaceState(origin ? { tvSheetOrigin: origin } : null, '', pageUrl(window.location.href, s, id));
     },
     [mode],
   );
 
+  const filtersRef = useRef(filters);
   const setF = useCallback(
     (f: FilterState) => {
+      filtersRef.current = f;
       setFilters(f);
       writeUrl(f, eventId);
     },
     [eventId, writeUrl],
   );
+  const clearFilters = () => {
+    searchRef.current?.reset('');
+    setF(EMPTY_FILTERS);
+  };
   // Stable, so the memoized rows do not re-render on every filter change.
-  const filtersRef = useRef(filters);
   useEffect(() => {
     filtersRef.current = filters;
   }, [filters]);
-  const open = useCallback(
-    (id: string | null, from?: HTMLElement) => {
-      if (from) setSheetOpener(from);
-      setEventId(id);
+  const open = useCallback((id: string, from?: HTMLElement) => {
+    if (from) {
+      searchRef.current?.flush();
+      // Keep the exact result URL in the entry underneath the sheet, including its hash and campaign parameters.
+      const key = crypto.randomUUID();
+      sheetOrigin.current = { key, opener: from, x: window.scrollX, y: window.scrollY };
+      window.history.pushState({ tvSheetOrigin: key }, '', pageUrl(window.location.href, filtersRef.current, id));
+    } else {
+      // “Also on” changes the occurrence inside the current sheet.
       writeUrl(filtersRef.current, id);
-    },
-    [writeUrl],
-  );
+    }
+    setEventId(id);
+  }, [writeUrl]);
+
+  const closeEvent = () => {
+    if (sheetOrigin.current && window.history.state?.tvSheetOrigin === sheetOrigin.current.key) {
+      if (!closingSheet.current) {
+        closingSheet.current = true;
+        window.history.back();
+      }
+    } else {
+      // A shared link or a reloaded sheet has no known opener in this document.
+      writeUrl(filtersRef.current, null);
+      setEventId(null);
+    }
+  };
+
+  const restoreResultsFocus = () => {
+    const origin = sheetOrigin.current;
+    const from = origin?.opener;
+    // Live data can rebuild a day group while the sheet is open. Prefer the same kind of link if its DOM node changed.
+    const href = from?.getAttribute('href');
+    const opener = from?.isConnected ? from : href && rootRef.current?.querySelector<HTMLElement>(
+      `a.${from?.matches('.drow') ? 'drow' : 'pick'}[href="${CSS.escape(href)}"]`,
+    );
+    if (opener && origin) {
+      const restoreRow = () => {
+        opener.focus({ preventScroll: true });
+        if (window.scrollX !== origin.x || window.scrollY !== origin.y) {
+          window.scrollTo({ left: origin.x, top: origin.y, behavior: 'instant' });
+        }
+      };
+      restoreRow();
+      // History traversal may focus a shared day fragment after React closes the sheet.
+      const url = window.location.href;
+      const day = document.getElementById(window.location.hash.slice(1));
+      if (day?.matches('.dayh h2[id]')) {
+        const input = new AbortController();
+        const cancel = () => input.abort();
+        window.addEventListener('pointerdown', cancel, { capture: true, signal: input.signal });
+        window.addEventListener('keydown', cancel, { capture: true, signal: input.signal });
+        requestAnimationFrame(() => {
+          if (!input.signal.aborted && document.activeElement === day && window.location.href === url && opener.isConnected) {
+            restoreRow();
+          }
+          input.abort();
+        });
+      }
+    } else {
+      const heading = rootRef.current?.querySelector<HTMLElement>('h1');
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+    }
+  };
 
   useEffect(() => {
     if (rootRef.current) rootRef.current.dataset.hydrated = '1';
@@ -250,18 +317,22 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const pickedIds = useMemo(() => new Set(livePicks.map((p) => p.event.id)), [livePicks]);
   const pickLine = eventId ? livePicks.find((p) => p.event.id === eventId)?.line ?? null : null;
 
-  // Build-time counts cover the full snapshot (first paint embeds at most 300 rows); live rows replace them. Unknown counts show nothing.
+  // Build-time hero/list counts cover the full snapshot. The interactive filters use the scoped rows.
   const model = homeModel({ load, counts, liveSources, now });
-  // Build counts cover the whole region; an area page counts its own rows.
-  // SEO S8 recheck P2: a when page's build counts cover the whole region, not its window, so its rail counts its own rows.
-  const fromBuild = load.source === 'snapshot' && active === list && !area && mode !== 'when';
-  const railCounts = useMemo(
-    () => ({
-      areas: fromBuild ? counts.areas : areaCounts(listEvents),
-      kinds: fromBuild ? counts.kinds : kindCounts(listEvents),
-    }),
-    [fromBuild, counts, listEvents],
+  const snapshotTotal = area ? counts.areas[area]
+    : mode === 'when' ? (when === 'weekend' ? counts.hero.nw : counts.hero.n7)
+    : counts.lists[list];
+  // First paint embeds only some rows on large or long-running lists. Its scope total can prove when it has every row.
+  const snapshotComplete = useMemo(
+    () => load.source === 'snapshot' && builtMs > 0 &&
+      applyFilters(events, EMPTY_FILTERS, builtMs, TZ).length === snapshotTotal,
+    [load.source, builtMs, events, snapshotTotal],
   );
+  // A complete All-events homepage contains every switched list. A list, area or date export covers only its original scope.
+  const snapshotCoversList = active === list || (mode === 'home' && list === 'all' && !area && !when);
+  const facetsKnown = load.source === 'live'
+    ? !load.truncated
+    : snapshotComplete && snapshotCoversList && (mode !== 'when' || localDate(builtMs, TZ) === today);
   const listLast = listEvents.reduce<string | null>((m, e) => {
     const d = localDate(Date.parse(e.startsAt), TZ);
     return m === null || d > m ? d : m;
@@ -290,10 +361,32 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   );
 
   const finder = useMemo(() => finderCounts(listEvents, filters, now, TZ), [listEvents, filters, now]);
+  const buildFacets = load.source === 'snapshot' && builtMs > 0 && counts.hero.total > 0 ? counts : null;
+  const unfilteredBuildHome = !nActive && mode === 'home' && active === 'all';
+  const facetCounts = facetsKnown ? finder : unfilteredBuildHome ? buildFacets : null;
+  // Build counts cover the whole catalog. A sliced first paint cannot supply per-filter totals.
+  const currentBuildDay = builtMs > 0 && localDate(builtMs, TZ) === today;
+  const scopeTotal = active === list ? snapshotTotal : !area && mode !== 'when' ? counts.lists[active] : undefined;
+  const snapshotFinder = buildFacets && (mode !== 'when' || currentBuildDay) ? {
+    total: scopeTotal,
+    ...(unfilteredBuildHome && currentBuildDay ? { d7: counts.hero.n7, weekend: counts.hero.nw } : {}),
+  } : null;
+  const finderDisplay = model.known && facetsKnown ? finder : snapshotFinder;
+
+  const restoreFilterFocus = () => {
+    if (filterOpener?.isConnected && filterOpener.getClientRects().length) {
+      filterOpener.focus({ preventScroll: true });
+      return;
+    }
+    const triggers = finderRef.current?.querySelectorAll<HTMLButtonElement>('.finder-filters-btn');
+    const visible = triggers && Array.from(triggers).find((button) => button.getClientRects().length > 0);
+    if (visible) visible.focus();
+    else searchRef.current?.focus();
+  };
 
   // A3-6: the view comes from this page's own rows (the list, and the area on an area page), not the whole region.
   const view = chooseView({ load, empty, upcoming: listEvents.length, shown: shown.length });
-  // A3-5/A3-9: the home extras (empty-day filler, picks row, subscribe banner) belong to the unfiltered All list on home and list pages, never to an area or when page (S8).
+  // A3-5/A3-9: empty-day filler and the picks row belong to the unfiltered All list on home and list pages.
   const homeAll = (mode === 'home' || mode === 'list') && active === 'all' && nActive === 0;
   const showNights = active === 'food-drink' && (mode === 'home' || mode === 'list') && !filters.when && !filters.q && !filters.free && !filters.kids && filters.cats.length === 0;
   const whenRange =
@@ -331,7 +424,12 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         now={now}
         tz={TZ}
         onShow7d={() => setF({ ...filters, when: '7d' })}
-        onClear={() => setF(EMPTY_FILTERS)}
+        onClear={clearFilters}
+        onClearSearch={() => {
+          searchRef.current?.reset('');
+          setF({ ...filtersRef.current, q: '' });
+          searchRef.current?.focus();
+        }}
       />
     );
   } else
@@ -343,6 +441,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         fillEmpty={homeAll}
         pickedIds={pickedIds}
         active={active}
+        newsletterInvite={mode === 'home' || mode === 'list'}
         onOpen={open}
       />
     );
@@ -372,12 +471,16 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         <div ref={finderRef}>
           <FinderBar
             filters={filters}
-            counts={model.known ? finder : null}
+            searchRef={searchRef}
+            counts={finderDisplay}
+            areaCounts={facetCounts?.areas ?? null}
+            areaBaseline={buildFacets?.areas ?? null}
+            showAreas={mode !== 'area'}
             minDate={today}
             maxDate={addDays(today, DATE_WINDOW_DAYS)}
             tz={TZ}
             onChange={setF}
-            onMore={() => setSheet(true)}
+            onMore={setFilterOpener}
             whenOpen={whenOpen}
             onToggleWhen={() => setWhenOpen((o) => !o)}
             showWhen={mode !== 'when'}
@@ -393,11 +496,10 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         </div>
         {showNights && <RegularNights nights={visibleNights(nights, filters.areas)} now={hydrated ? now : null} />}
         {homeAll && view === 'list' && <PicksRow picks={livePicks} tz={TZ} onOpen={open} />}
-        {homeAll && view === 'list' && <NewsletterEntry kind="banner" />}
       </div>
 
       <div className="wrap cols">
-        <Rail counts={railCounts} filters={filters} known={model.known} onChange={setF} areas={mode !== 'area'} />
+        <Rail counts={facetCounts} baseline={buildFacets} filters={filters} onChange={setF} onClear={clearFilters} areas={mode !== 'area'} />
         <div className="col">
           {refreshNotice(load, empty) && (
             <p className="notice" role="status">
@@ -411,8 +513,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         </div>
       </div>
 
-      <FilterButton count={nActive} hidden={view !== 'list' || finderInView} onClick={() => setSheet(true)} />
-      {sheet && <FilterSheet state={filters} resultCount={shown.length} onChange={setF} onClose={() => setSheet(false)} areas={mode !== 'area'} />}
+      <FilterButton count={nActive} hidden={view !== 'list' || finderInView} onClick={setFilterOpener} />
+      {filterOpener && <FilterSheet state={filters} counts={facetCounts} baseline={buildFacets} resultCount={shown.length} onChange={setF} onClear={clearFilters} onClose={() => setFilterOpener(null)} onReturnFocus={restoreFilterFocus} areas={mode !== 'area'} />}
       {selected && (
         <EventSheet
           event={selected}
@@ -421,9 +523,9 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
           tz={TZ}
           pickLine={pickLine}
           onOpenEvent={open}
-          onClose={() => open(null)}
+          onClose={closeEvent}
           onToast={setToast}
-          returnFocusTo={sheetOpener}
+          onReturnFocus={restoreResultsFocus}
         />
       )}
       {toast && <div className="ltoast" role="status">{toast}</div>}

@@ -1,15 +1,21 @@
 // The counts the FinderBar shows: each is the number of rows in the list with every OTHER filter applied.
 import type { VibeEvent } from '@/lib/data/types';
+import { areaCounts, kindCounts } from '@/lib/data/firstPaint';
+import { rankedChoices } from '@/lib/filters/choices';
 import { REGION_TZ, applyFilters } from '@/lib/filters/predicates';
 import { AREAS, EMPTY_FILTERS, type FilterState } from '@/lib/filters/state';
 
-export interface FinderCounts {
+export interface FacetCounts {
+  areas: Record<string, number>;
+  kinds: Record<string, number>;
+}
+
+export interface FinderCounts extends FacetCounts {
   today: number;
   weekend: number;
   d7: number;
   free: number;
   kids: number;
-  areas: Record<string, number>;
   /** Upcoming rows in the list, no filter: the search placeholder. */
   total: number;
 }
@@ -22,15 +28,18 @@ export function finderCounts(listEvents: readonly VibeEvent[], f: FilterState, n
     d7: n({ when: '7d' }),
     free: n({ free: true }),
     kids: n({ kids: true }),
-    areas: Object.fromEntries(AREAS.map((a) => [a, n({ areas: [a] })])),
+    areas: areaCounts(applyFilters(listEvents, { ...f, areas: [] }, now, tz)),
+    kinds: kindCounts(applyFilters(listEvents, { ...f, cats: [] }, now, tz)),
     total: applyFilters(listEvents, EMPTY_FILTERS, now, tz).length,
   };
 }
 
-/** The phone chip row shows the selected areas and the two with the most rows (only those with rows), in AREAS order. */
-export function chipAreas(counts: Record<string, number>, selected: readonly string[]): string[] {
-  const top = AREAS.filter((a) => (counts[a] ?? 0) > 0)
-    .sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0) || AREAS.indexOf(a) - AREAS.indexOf(b))
-    .slice(0, 2);
-  return AREAS.filter((a) => selected.includes(a) || top.includes(a));
+/** The phone shortcuts show the top two areas and available selections, in count order. */
+export function chipAreas(
+  counts: Record<string, number> | null,
+  selected: readonly string[],
+  baseline: Record<string, number> | null = null,
+): readonly string[] {
+  const ranked = rankedChoices(AREAS, counts, baseline);
+  return ranked.filter((area, index) => selected.includes(area) || (counts !== null && index < 2));
 }

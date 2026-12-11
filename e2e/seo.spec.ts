@@ -1,3 +1,4 @@
+import { openLists } from './finder';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
@@ -168,6 +169,7 @@ test.describe('AC-SEO-S5-05 tiles switch in place on / and navigate from area pa
   test('S5 plain click on Music switches in place: no navigation, no hero jump, URL and title follow', async ({ page }) => {
     await ready(page, '/');
     const before = await box(page);
+    await openLists(page);
     await tile(page, 'Music').click();
     await expect(page.locator('h1')).toHaveText('Music around Truckee');
     await expect(page).toHaveURL(/\/music\/$/);
@@ -187,19 +189,39 @@ test.describe('AC-SEO-S5-05 tiles switch in place on / and navigate from area pa
 
   test('S5 the active filters ride along: /?when=weekend → /music/?when=weekend', async ({ page }) => {
     await ready(page, '/?when=weekend');
+    await openLists(page);
     await tile(page, 'Music').click();
     await expect(page).toHaveURL(/\/music\/\?when=weekend$/);
     expect(await same(page)).toBe(true);
     // Clicking the active tile goes back to All at /
+    await openLists(page);
     await tile(page, 'Music').click();
     await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/\?when=weekend$/);
     await expect(page).toHaveTitle(HOME_TITLE);
+  });
+
+  test('list routes remain browsable on a phone with JavaScript disabled', async ({browser, baseURL}, info) => {
+    test.skip(info.project.name !== 'phone-light' && info.project.name !== 'phone-webkit-light', 'one phone per engine');
+    const context = await browser.newContext({ javaScriptEnabled: false, viewport: {width: 320, height: 844}, baseURL });
+    try {
+      const page = await context.newPage();
+      await page.goto('/');
+      await expect(page.getByRole('button', {name:/Browse lists/})).toBeHidden();
+      const lists = page.getByRole('navigation', { name: 'Lists', exact: true });
+      await expect(lists.getByRole('link')).toHaveCount(8);
+      await lists.getByRole('link', {name:/^Family friendly/}).click();
+      await expect(page).toHaveURL(/\/family\/$/);
+      await expect(page.getByRole('heading', {level:1})).toHaveText('Family friendly around Truckee');
+    } finally {
+      await context.close();
+    }
   });
 
   test('S5 a ctrl/meta click opens /music/ as a page', async ({ browser }) => {
     const context = await browser.newContext();
     const page = await context.newPage();
     await ready(page, '/');
+    await openLists(page);
     const [popup] = await Promise.all([context.waitForEvent('page'), tile(page, 'Music').click({ modifiers: ['ControlOrMeta'] })]);
     await expect(popup).toHaveURL(/\/music\/$/);
     expect(new URL(page.url()).pathname).toBe('/');
@@ -210,6 +232,7 @@ test.describe('AC-SEO-S5-05 tiles switch in place on / and navigate from area pa
   test('S5 on /area/truckee/ a tile click navigates to /music/', async ({ page }) => {
     await ready(page, '/area/truckee/');
     await expect(page.locator('h1')).toHaveText('Events in Truckee');
+    await openLists(page);
     await tile(page, 'Music').click();
     await expect(page).toHaveURL(/\/music\/$/);
     await expect(page.locator('h1')).toHaveText('Music around Truckee');
@@ -220,6 +243,7 @@ test.describe('AC-SEO-S5-05 tiles switch in place on / and navigate from area pa
     await ready(page, '/music/');
     await expect(page.locator('h1')).toHaveText('Music around Truckee');
     const before = await box(page);
+    await openLists(page);
     await tile(page, 'Art').click();
     await expect(page).toHaveURL(/\/art\/$/);
     await expect(page.locator('h1')).toHaveText('Art around Truckee');
@@ -266,10 +290,12 @@ test.describe('SEO S5 Amendment 3 (Review_SEO_S5_Grok)', () => {
     expect(first.text).toEqual(['Home', 'Music']);
     expect(first.hidden).toBeNull();
     expect(first.visibility).toBe('visible');
+    await openLists(page);
     await tile(page, 'Art').click();
     await expect(page.locator('h1')).toHaveText('Art around Truckee');
     expect((await crumbState(page))!.text).toEqual(['Home', 'Art']);
     // Clicking the active tile goes to All (URL /): the crumb keeps its box, hidden from sight and from assistive tech.
+    await openLists(page);
     await tile(page, 'Art').click();
     await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
     const all = (await crumbState(page))!;
@@ -277,6 +303,7 @@ test.describe('SEO S5 Amendment 3 (Review_SEO_S5_Grok)', () => {
     expect(all.visibility).toBe('hidden');
     expect(Math.abs(all.height - first.height)).toBeLessThanOrEqual(1);
     expect(Math.abs(all.heroTop - first.heroTop)).toBeLessThanOrEqual(1);
+    await openLists(page);
     await tile(page, 'Art').click();
     const art = (await crumbState(page))!;
     expect(art.text).toEqual(['Home', 'Art']);
@@ -293,6 +320,7 @@ test.describe('SEO S5 Amendment 3 (Review_SEO_S5_Grok)', () => {
   test('A3-1 home (/) never renders a crumb, even after an in-place switch to a list', async ({ page }) => {
     await ready(page, '/');
     expect(await crumbState(page)).toBeNull();
+    await openLists(page);
     await tile(page, 'Music').click();
     await expect(page).toHaveURL(/\/music\/$/);
     expect(await crumbState(page)).toBeNull();
@@ -330,12 +358,12 @@ test.describe('SEO S5 Amendment 3 (Review_SEO_S5_Grok)', () => {
   test('A3-8 the phone filter sheet has no Area group on an area page', async ({ page }, info) => {
     test.skip(!info.project.name.startsWith('phone'), 'phone sheet only');
     await ready(page, '/area/truckee/');
-    await page.locator('button.whenbtn').click(); // the phone finder panel holds the More areas chip
-    await page.getByRole('button', { name: 'More areas' }).click();
+    await page.locator('button.whenbtn').click();
+    await page.getByRole('button', { name: 'More filters' }).click();
     const sheet = page.getByRole('dialog', { name: 'Filters' });
     await expect(sheet).toBeVisible();
-    await expect(sheet.locator('legend', { hasText: /^Kind$/ })).toBeVisible();
-    await expect(sheet.locator('legend', { hasText: /^Area$/ })).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: 'Kind' })).toHaveAttribute('aria-expanded', 'true');
+    await expect(sheet.getByRole('button', { name: 'Area' })).toHaveCount(0);
   });
 });
 
@@ -454,6 +482,7 @@ test.describe('AC-SEO-S8-06 proof, footer, and when-page chrome', () => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
     await expect(page).toHaveTitle(titleBefore);
+    await openLists(page);
     await page.locator('nav[aria-label="Lists"] a.tile', { hasText: /^Music/ }).click();
     await expect(page).toHaveURL(/\/music\/$/);
   });

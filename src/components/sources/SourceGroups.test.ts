@@ -39,8 +39,13 @@ describe('AC-R1a-10 SourceGroups', () => {
     expect(h).toContain('Read every morning');
     expect(h).not.toContain('We read these every morning');
   });
-  it('shows the proof line', () => {
-    expect(html).toContain('4 read daily, 2 not yet, 8 link only. Every event on the list came from one of the first group.');
+  it('links each count to its focusable group heading without assuming a daily cadence', () => {
+    expect(html).toContain('aria-label="Source groups"');
+    for (const [status, count, title] of [['active', 4, 'Calendars we read'], ['paused', 2, 'Not included yet'], ['link_only', 8, 'Link only']]) {
+      expect(html).toContain(`href="#g-${status}"><strong>${count}</strong> <span>${title}</span>`);
+      expect(html).toContain(`id="g-${status}" tabindex="-1">${title}</h2>`);
+    }
+    expect(html).not.toContain('read daily');
   });
   it('displays example.org/events for https://www.example.org/events/ and links the real url', () => {
     expect(html).toContain('example.org/events');

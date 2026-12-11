@@ -73,26 +73,39 @@ export default function SourceGroups({ initial }: { initial: SnapshotSource[] })
     };
   }, []);
 
-  const by = (status: Status) => rows.filter((r) => r.status === status);
-  const [a, p, l] = [by('active').length, by('paused').length, by('link_only').length];
+  const groups = GROUPS.map((group) => ({
+    ...group,
+    sources: rows.filter((source) => source.status === group.status),
+  }));
   const unknown = rows.length === 0;
   return (
     <>
-      {!unknown && <p className="proof">{`${a} read daily, ${p} not yet, ${l} link only. Every event on the list came from one of the first group.`}</p>}
-      {GROUPS.map((g) => (
+      {!unknown && (
+        <>
+          <nav className="source-index" aria-label="Source groups">
+            {groups.map((group) => (
+              <a key={group.status} href={`#g-${group.status}`}>
+                <strong>{group.sources.length}</strong>{' '}<span>{group.title}</span>
+              </a>
+            ))}
+          </nav>
+          <p className="proof">Our event listings come from the calendars we read.</p>
+        </>
+      )}
+      {groups.map((g) => (
         <section key={g.status} className="sgroup" aria-labelledby={`g-${g.status}`}>
           <div className="dayh">
-            <h2 className="gh" id={`g-${g.status}`}>{g.title}</h2>
-            {!unknown && <span className="cnt">{by(g.status).length}</span>}
+            <h2 className="gh" id={`g-${g.status}`} tabIndex={-1}>{g.title}</h2>
+            {!unknown && <span className="cnt">{g.sources.length}</span>}
           </div>
           <p className="small">{g.blurb}</p>
           {unknown && !settled ? (
             <p className="small">Loading the calendar list…</p>
-          ) : by(g.status).length === 0 ? (
+          ) : g.sources.length === 0 ? (
             <p className="small">No calendars listed right now.</p>
           ) : (
             <ul className="srows">
-              {by(g.status).map((s) => (
+              {g.sources.map((s) => (
                 <StatusRow
                   key={s.homepageUrl + s.name}
                   s={s}

@@ -11,37 +11,42 @@ import Rail from './Rail';
 
 const snap = parseSnapshot(JSON.parse(readFileSync(join(process.cwd(), 'scripts/fixtures/snapshot-visual.json'), 'utf8')));
 const { counts } = firstPaint(snap, 'all');
-const html = renderToStaticMarkup(createElement(Rail, { counts, filters: EMPTY_FILTERS, onChange: () => {} }));
-const doc = html.replace(/<!-- -->/g, '');
-const items = (section: string) => {
-  const m = new RegExp(`<h3[^>]*>${section}</h3><ul[^>]*>(.*?)</ul>`).exec(doc)!;
-  return [...m[1].matchAll(/<li[^>]*>(.*?)<\/li>/g)].map((x) => x[1].replace(/<input[^>]*>/g, '').replace(/<span class="bx"[^>]*><\/span>/g, '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim());
-};
+const render = (filters = EMPTY_FILTERS, areas = true, known = true) =>
+  renderToStaticMarkup(createElement(Rail, { counts: known ? counts : null, filters, areas, onChange: () => {}, onClear: () => {} }));
+const items = (html: string) => [...html.matchAll(/<li>(.*?)<\/li>/g)].map((match) =>
+  match[1].replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim());
 
 describe('AC-R1b-05 Rail', () => {
-  it('Area: the 7 areas with live counts, including 0', () => {
-    expect(items('Area')).toEqual([
-      'Truckee 22', 'Donner Lake 0', 'Tahoe City & West Shore 0', 'Olympic Valley & Northstar 0', 'Kings Beach & North Shore 0', 'Incline & Crystal Bay 13', 'Reno & Carson 0',
-    ]);
+  it('opens Area and sorts available towns from most to fewest events', () => {
+    const html = render();
+    expect(items(html)).toEqual(['Truckee 22', 'Incline & Crystal Bay 13']);
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(2);
+    expect(html).toContain('All kinds');
+    expect(html).toContain('Any event');
   });
-  it('Area checkboxes reflect the filter', () => {
-    const on = renderToStaticMarkup(createElement(Rail, { counts, filters: { ...EMPTY_FILTERS, areas: ['truckee'] }, onChange: () => {} }));
-    expect(on.match(/checked=""/g)).toHaveLength(1);
+  it('retains removals for selected areas with zero matches', () => {
+    const html = render({ ...EMPTY_FILTERS, areas: ['truckee', 'donner_lake'] });
+    expect(html.match(/checked=""/g)).toHaveLength(1);
+    expect(html).toContain('Truckee, Donner Lake');
+    expect(html).toContain('Remove Donner Lake');
+    expect(items(html)).not.toContain('Donner Lake 0');
   });
-  it('Kind: 14 entries sorted by count then label order', () => {
-    const k = items('Kind');
-    expect(k).toHaveLength(14);
-    expect(k[0]).toBe('Food & drink 23');
-    expect(k).toContain('Family 0');
-    expect(k).toContain('Kids 0');
-    expect(k).toContain('Schools 0');
-    expect(k.slice(0, 4)).toEqual(['Food & drink 23', 'Nightlife 22', 'Arts 11', 'Music 10']);
+  it('opens Kind first on scoped area pages and hides zero choices', () => {
+    const html = render(EMPTY_FILTERS, false);
+    expect(html).not.toContain('All areas');
+    expect(items(html).slice(0, 4)).toEqual(['Food & drink 23', 'Nightlife 22', 'Arts 11', 'Music 10']);
+    expect(items(html)).not.toContain('Family 0');
   });
-  it('no sources list in the rail (2026-11-30: sources live in the footer and on /sources/)', () => {
-    expect(doc).not.toContain('Calendars we read');
-    expect(doc).not.toContain('Example Source A');
-    expect(doc).not.toContain('href="/sources/"');
-    expect([...doc.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map((m) => m[1])).toEqual(['Area', 'Kind']);
+  it('retains all area choices with incomplete counts', () => {
+    const html = render(EMPTY_FILTERS, true, false);
+    expect(items(html)).toHaveLength(7);
+    expect(items(html)[0]).toBe('Truckee');
+    expect(items(html)).toContain('Donner Lake');
   });
-  it('carries the land acknowledgement', () => expect(doc).toContain('Truckee sits on the ancestral homeland of the Washoe (Wašiw) people.'));
+  it('keeps the land acknowledgement in the rail', () => {
+    const html = render();
+    expect(html).toContain('Truckee sits on the ancestral homeland of the Washoe (Wašiw) people.');
+    expect(html).not.toContain('Calendars we read');
+  });
 });
