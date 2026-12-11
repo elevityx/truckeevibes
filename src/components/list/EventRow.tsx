@@ -1,11 +1,12 @@
-import { Fragment, memo } from 'react';
+import { memo } from 'react';
 import type { VibeEvent } from '@/lib/data/types';
 import EventGlyph from './EventGlyph';
 import { ChevIcon } from './icons';
 import { ACCESS_TAG_LABELS } from '@/lib/categories';
 import { eventPagePath, isPlainClick, townOf } from './links';
 import { mainGlyph, type RowTone } from '@/lib/lists';
-import { isFar, priceText, timeParts, timeText, whenLine } from './when';
+import { formatDay } from '@/lib/time/pacific';
+import { isFar, priceText, rowSchedule } from './when';
 
 interface RowProps {
   e: VibeEvent;
@@ -24,13 +25,20 @@ export function shortVenue(v: string | null | undefined): string {
   return (i === -1 ? v : v.slice(0, i)).trim();
 }
 
-/**
- * One day-list row (canvas .drow). A button in R1b (the sheet opens in place); an anchor from R2a. Every string is data and renders as
- * React text. Desktop: time | title + "venue · town" + tags | glyph. Phone: "time · town" above the title, venue as meta, chevron.
- */
+// Feeds sometimes append a numbered street to the venue field itself. A number alone can be part of a real name.
+const STREET_START = /\b(?:\d+[a-z]?(?:-\d+)?\s+(?:rue\b|(?:[a-z0-9.'’-]+\s+){1,6}(?:road|rd|street|st|avenue|ave|boulevard|blvd|lane|ln|way|drive|dr|court|ct|circle|cir|place|pl|highway|hwy|trail|trl|terrace|ter|parkway|pkwy)\b|(?:NV|CA|US)[ -]\d+\b)|P\.?\s*O\.?\s+Box\s+\d+)/i;
+
+function rowLocation(e: VibeEvent) {
+  const venue = shortVenue(e.venue).split(STREET_START)[0].replace(/(?:[ ,]+(?:CA|NV)\s+)?\b\d{5}(?:-\d{4})?$/, '').replace(/[ ,·–-]+$/, '');
+  // Require a structured address for fallback: townOf returns a lone unparseable string verbatim.
+  const town = e.town?.trim() || (e.address?.includes(',') ? townOf(e.address) : '');
+  return { venue, town: /^[\p{L}][\p{L} .'’-]*$/u.test(town) ? town : '' };
+}
+
+/** The whole card is a link. Time stays at the leading edge at every width. */
 export const EventRow = memo(function EventRow({ e, tz, picked = false, tone = 'other', onOpen }: RowProps) {
-  const town = e.town ?? (e.address ? townOf(e.address) : '');
-  const venue = shortVenue(e.venue);
+  const { town, venue } = rowLocation(e);
+  const schedule = rowSchedule(e, tz);
   const price = priceText(e, { showUnpricedPaid: false });
   const members = e.categories.includes('members-only');
   const far = isFar(e);
@@ -48,22 +56,16 @@ export const EventRow = memo(function EventRow({ e, tz, picked = false, tone = '
       }}
     >
       <span className="t">
-        {timeParts(timeText(e, tz)).map((p, k) => (
-          <Fragment key={k}>
-            {p.sep && <span className="tsep">{p.sep}</span>}
-            {/* "am"/"pm" stay with their number, so a long span wraps after the dash ("10:30–" / "11:30 am"), not before "am". */}
-            <span className="tp">{p.text.replace(/ (am|pm)\b/g, '\u00a0$1')}</span>
-          </Fragment>
-        ))}
-        {town && <span className="phn"> · {town}</span>}
+        <span className="tp">{schedule.start.replace(/ (?=[ap]m$)/, '\u00a0')}</span>
+        {schedule.end && <span className="tp end">{' –\u00a0'}{schedule.end.replace(/ (?=[ap]m$)/, '\u00a0')}</span>}
       </span>
       <span className="i">
         <strong>{e.title}</strong>
         <span className="meta">
           {(venue || town) && (
-            <span>
+            <span className="location">
               {venue}
-              {town && <span className={venue ? 'dsk' : undefined}>{venue ? ` · ${town}` : town}</span>}
+              {town && town !== venue && (venue ? <> <span>· {town}</span></> : town)}
             </span>
           )}
           {picked && <span className="tg pick">Our pick</span>}
@@ -73,6 +75,7 @@ export const EventRow = memo(function EventRow({ e, tz, picked = false, tone = '
           {a18 && <span className="tg t21">18+</span>}
           {far && <span className="tg drive">Worth the drive</span>}
         </span>
+        {schedule.note && <span className="meta">{schedule.note}</span>}
       </span>
       <span className="r" aria-hidden="true">
         <span className={`glyph dsk tone-${tone}`}>
@@ -84,7 +87,7 @@ export const EventRow = memo(function EventRow({ e, tz, picked = false, tone = '
       </span>
       {/* The name is the visible text; this hidden tail adds the full date and the age words (label-in-name, WCAG 2.5.3). */}
       <span className="sr-only">
-        . {whenLine(e, tz)}
+        . {formatDay(e.startsAt, tz)}
         {a21 ? ', 21 and over' : ''}
         {a18 ? ', 18 and over' : ''}
         {far ? ', worth the drive' : ''}

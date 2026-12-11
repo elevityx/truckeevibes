@@ -201,7 +201,7 @@
 .later > .btn{justify-self:stretch; justify-content:center}
 @media (min-width:760px){.later > .btn{justify-self:start}}
 a.drow,a.card.pick{color:inherit; text-decoration:none}
-.drow{position:relative; overflow:hidden; width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-3); align-items:center; text-align:left; min-height:56px; padding:var(--space-2) var(--space-3);
+.drow{position:relative; overflow:hidden; width:100%; display:grid; grid-template-columns:4.75rem minmax(0,1fr) auto; gap:var(--space-2); align-items:start; text-align:left; min-height:62px; padding:var(--space-3) var(--space-2);
   background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-md); color:var(--ink); font:inherit; cursor:pointer; text-decoration:none; transition:border-color 120ms var(--motion-ease)}
 @media (hover:hover) and (pointer:fine){
   .drow:hover{border-color:var(--line-strong)}
@@ -209,13 +209,15 @@ a.drow,a.card.pick{color:inherit; text-decoration:none}
 }
 .drow:focus-visible .i strong{text-decoration:underline; text-underline-offset:3px}
 .drow.pick::before{content:""; position:absolute; left:0; right:0; top:0; height:3px; background:var(--aspen)}
-.drow .t{grid-column:1 / -1; order:-1; font-size:var(--fs-meta); line-height:var(--lh-meta); color:var(--ink-muted); font-variant-numeric:tabular-nums}
-.drow .t .tp{color:var(--ink); font-weight:650}
+.drow .t{display:flex; flex-wrap:wrap; align-content:start; align-items:baseline; column-gap:2px; min-width:0; font-size:.9375rem; line-height:1.25rem; color:var(--ink); font-variant-numeric:tabular-nums; font-weight:700}
+.drow .tp{display:inline-block; max-width:100%}
+.drow .tp.end{color:var(--ink-muted); font-weight:500}
 .drow .i{min-width:0; display:flex; flex-direction:column; gap:2px}
-.drow .i strong{font-size:1.0625rem; line-height:1.375rem; font-weight:var(--fw-row-title); overflow-wrap:anywhere}
+.drow .i strong{font-family:var(--font-display); font-size:1.3125rem; line-height:1.15; font-weight:800; letter-spacing:-.015em; overflow-wrap:anywhere}
+.drow .location{min-width:0; overflow-wrap:anywhere}
 .drow .meta{display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-2); align-items:center}
 .drow .price{color:var(--ink); font-weight:var(--fw-row-title); font-variant-numeric:tabular-nums}
-.drow .r{display:flex; gap:var(--space-2); align-items:center}
+.drow .r{align-self:center; display:flex; gap:var(--space-2); align-items:center}
 .drow .glyph{width:36px; height:36px; padding:8px; border-radius:var(--radius-pill); flex:none}
 .drow .glyph.tone-art{background:var(--tint-art); color:var(--lupine)}
 .drow .glyph.tone-music{background:var(--tint-music); color:var(--river)}
@@ -230,11 +232,8 @@ a.drow,a.card.pick{color:inherit; text-decoration:none}
 .drow .r .glyph{display:none}
 .drow .r .chev{display:block}
 @media (min-width:760px){
-  .drow{grid-template-columns:96px minmax(0,1fr) auto}
-  /* The time column wraps inside its 96 px: a multi-day run stacks "Nov 4 – Dec 18" / "nightly" / "2:30–5 pm"; the separators stay for screen readers. */
-  .drow .t{grid-column:auto; order:0; white-space:normal; overflow-wrap:anywhere}
-  .drow .t .tp{display:block}
-  .drow .t .tsep{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+  .drow{grid-template-columns:8.375rem minmax(0,1fr) auto; gap:var(--space-3); padding:var(--space-3) var(--space-4)}
+  .drow .i strong{font-size:1.375rem}
   .drow .r .glyph{display:block}
   .drow .r .chev{display:none}
 }

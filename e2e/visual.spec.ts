@@ -846,8 +846,9 @@ test.describe('Brand refresh: days and rows', () => {
       const cs = getComputedStyle(el);
       return { fs: cs.fontSize, lh: cs.lineHeight };
     });
-    expect(title.fs).toBe('17px');
-    expect(title.lh).toBe('22px');
+    const desktop = page.viewportSize()!.width >= 760;
+    expect(title.fs).toBe(desktop ? '22px' : '21px');
+    expect(parseFloat(title.lh)).toBeCloseTo((desktop ? 22 : 21) * 1.15, 1);
   });
 });
 
