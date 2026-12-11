@@ -1,12 +1,23 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import type { VibeEvent } from '@/lib/data/types';
 import { mainList, type ListSlug } from '@/lib/lists';
 import { addDays, dayLabel, localDate, longDay, monthDay, startOfDay, weekdayName } from '@/lib/time/pacific';
 import DateChip from './DateChip';
 import './day-shortcuts.css';
 import { EventRow } from './EventRow';
+import { isPlainClick } from './links';
+
+// A day shortcut moves within the current list without adding a Back step. The href still works without JS.
+function jumpToDay(event: MouseEvent<HTMLAnchorElement>) {
+  if (!isPlainClick(event)) return;
+  const heading = document.getElementById(event.currentTarget.hash.slice(1));
+  if (!heading) return;
+  event.preventDefault();
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+}
 
 /** The Later section shows this many rows before "Show the rest". */
 export const LATER_ROWS = 6;
@@ -91,7 +102,7 @@ export default function DayGroup({ events, tz, now, fillEmpty, pickedIds = NO_PI
       {jumpDays.length > 1 && (
         <nav className="day-shortcuts" aria-label="Jump to a day">
           {jumpDays.map(({ date }) => (
-            <a key={date} href={`#events-${date}`} aria-label={`Jump to ${weekdayName(date)}, ${monthDay(date)}`}>
+            <a key={date} href={`#events-${date}`} onClick={jumpToDay} aria-label={`Jump to ${weekdayName(date)}, ${monthDay(date)}`}>
               <strong>{date === today ? 'Today' : weekdayName(date).slice(0, 3)}</strong>
               <span>{monthDay(date)}</span>
             </a>
