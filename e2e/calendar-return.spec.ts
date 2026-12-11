@@ -21,7 +21,12 @@ async function visitList(page: Page, path: string) {
 
 test('Back and Forward traverse one event entry and restore the filtered row and scroll', async ({ page }) => {
   await page.goto('/about/');
+  // The fixture refresh replaces the server-rendered rows. Establish the filtered list before measuring navigation.
+  const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/rpc/list_events') && response.ok());
   await visitList(page, FILTERED);
+  await (await refreshed).finished();
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('a.drow')).toHaveCount(1);
   const resultUrl = page.url();
   const row = marketRow(page);
   await row.scrollIntoViewIfNeeded();
