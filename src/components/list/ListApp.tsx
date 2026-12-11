@@ -10,7 +10,7 @@ import Hero from '@/components/home/Hero';
 import PicksRow from '@/components/home/PicksRow';
 import Tiles from '@/components/home/Tiles';
 import { supabaseConfigured } from '@/config/public-env';
-import { areaCounts, kindCounts, type BuildCounts } from '@/lib/data/firstPaint';
+import type { BuildCounts } from '@/lib/data/firstPaint';
 import { applyFilters, matchesWhen, REGION_TZ, withSpan } from '@/lib/filters/predicates';
 import { AREA_LABELS, EMPTY_FILTERS, activeFilterCount, filtersToSearch, pageUrl, parseFilters, type FilterState } from '@/lib/filters/state';
 import type { Area } from '@/lib/data/types';
@@ -207,6 +207,10 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
     },
     [eventId, writeUrl],
   );
+  const clearFilters = () => {
+    searchRef.current?.reset('');
+    setF(EMPTY_FILTERS);
+  };
   // Stable, so the memoized rows do not re-render on every filter change.
   const filtersRef = useRef(filters);
   useEffect(() => {
@@ -251,18 +255,20 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   const pickedIds = useMemo(() => new Set(livePicks.map((p) => p.event.id)), [livePicks]);
   const pickLine = eventId ? livePicks.find((p) => p.event.id === eventId)?.line ?? null : null;
 
-  // Build-time counts cover the full snapshot (first paint embeds at most 300 rows); live rows replace them. Unknown counts show nothing.
+  // Build-time hero/list counts cover the full snapshot. The interactive filters use the scoped rows.
   const model = homeModel({ load, counts, liveSources, now });
-  // Build counts cover the whole region; an area page counts its own rows.
-  // SEO S8 recheck P2: a when page's build counts cover the whole region, not its window, so its rail counts its own rows.
-  const fromBuild = load.source === 'snapshot' && active === list && !area && mode !== 'when';
-  const railCounts = useMemo(
-    () => ({
-      areas: fromBuild ? counts.areas : areaCounts(listEvents),
-      kinds: fromBuild ? counts.kinds : kindCounts(listEvents),
-    }),
-    [fromBuild, counts, listEvents],
+  const snapshotTotal = area ? counts.areas[area]
+    : mode === 'when' ? (when === 'weekend' ? counts.hero.nw : counts.hero.n7)
+    : counts.lists[list];
+  // First paint embeds only some rows on large or long-running lists. Its scope total can prove when it has every row.
+  const snapshotComplete = useMemo(
+    () => load.source === 'snapshot' && builtMs > 0 &&
+      applyFilters(events, EMPTY_FILTERS, builtMs, TZ).length === snapshotTotal,
+    [load.source, builtMs, events, snapshotTotal],
   );
+  const facetsKnown = load.source === 'live'
+    ? !load.truncated
+    : snapshotComplete && active === list && (mode !== 'when' || localDate(builtMs, TZ) === today);
   const listLast = listEvents.reduce<string | null>((m, e) => {
     const d = localDate(Date.parse(e.startsAt), TZ);
     return m === null || d > m ? d : m;
@@ -291,6 +297,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
   );
 
   const finder = useMemo(() => finderCounts(listEvents, filters, now, TZ), [listEvents, filters, now]);
+  const unfilteredBuildHome = load.source === 'snapshot' && !nActive && mode === 'home' && active === 'all' && builtMs > 0;
+  const facetCounts = facetsKnown ? finder : unfilteredBuildHome ? counts : null;
 
   // A3-6: the view comes from this page's own rows (the list, and the area on an area page), not the whole region.
   const view = chooseView({ load, empty, upcoming: listEvents.length, shown: shown.length });
@@ -332,10 +340,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
         now={now}
         tz={TZ}
         onShow7d={() => setF({ ...filters, when: '7d' })}
-        onClear={() => {
-          searchRef.current?.reset('');
-          setF(EMPTY_FILTERS);
-        }}
+        onClear={clearFilters}
         onClearSearch={() => {
           searchRef.current?.reset('');
           setF({ ...filtersRef.current, q: '' });
@@ -384,6 +389,8 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
             filters={filters}
             searchRef={searchRef}
             counts={model.known ? finder : null}
+            areaCounts={facetCounts?.areas ?? null}
+            showAreas={mode !== 'area'}
             minDate={today}
             maxDate={addDays(today, DATE_WINDOW_DAYS)}
             tz={TZ}
@@ -407,7 +414,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       </div>
 
       <div className="wrap cols">
-        <Rail counts={railCounts} filters={filters} known={model.known} onChange={setF} areas={mode !== 'area'} />
+        <Rail counts={facetCounts} filters={filters} onChange={setF} onClear={clearFilters} areas={mode !== 'area'} />
         <div className="col">
           {refreshNotice(load, empty) && (
             <p className="notice" role="status">
@@ -422,7 +429,7 @@ export default function ListApp({ list, initialSnapshot, counts, picks, mode = '
       </div>
 
       <FilterButton count={nActive} hidden={view !== 'list' || finderInView} onClick={() => setSheet(true)} />
-      {sheet && <FilterSheet state={filters} resultCount={shown.length} onChange={setF} onClose={() => setSheet(false)} areas={mode !== 'area'} />}
+      {sheet && <FilterSheet state={filters} counts={facetCounts} resultCount={shown.length} onChange={setF} onClear={clearFilters} onClose={() => setSheet(false)} areas={mode !== 'area'} />}
       {selected && (
         <EventSheet
           event={selected}

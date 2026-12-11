@@ -99,11 +99,11 @@ describe('A3-7 area pages mark no tile as the current page', () => {
 });
 
 describe('A3-8 the phone filter sheet omits Area on area pages', () => {
-  const render = (areas?: boolean) => renderToString(createElement(FilterControls, { state: EMPTY_FILTERS, onChange: () => {}, ...(areas === undefined ? {} : { areas }) }));
-  it('areas={false}: no Area fieldset; the default keeps it', () => {
-    expect(render(false)).not.toContain('<legend>Area</legend>');
-    expect(render(false)).toContain('<legend>Kind</legend>');
-    expect(render()).toContain('<legend>Area</legend>');
+  const render = (areas?: boolean) => renderToString(createElement(FilterControls, { state: EMPTY_FILTERS, counts: null, onChange: () => {}, ...(areas === undefined ? {} : { areas }) }));
+  it('areas={false}: Kind opens first and the Area control is omitted', () => {
+    expect(render(false)).not.toContain('>Area</strong>');
+    expect(render(false)).toContain('>Kind</strong>');
+    expect(render()).toContain('>Area</strong>');
   });
 });
 

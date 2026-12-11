@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import WhenRow, { whenLabel } from '@/components/filters/WhenRow';
-import { CalendarIcon, ChevDownIcon, SearchIcon, XIcon } from '@/components/list/icons';
+import { CalendarIcon, ChevDownIcon, FilterIcon, SearchIcon, XIcon } from '@/components/list/icons';
 import { CATEGORY_LABELS } from '@/lib/categories';
 import { AREAS, AREA_LABELS, AREA_SHORT, cleanQuery, type FilterState } from '@/lib/filters/state';
 import { chipAreas, type FinderCounts } from './finderCounts';
@@ -17,6 +17,9 @@ interface Props {
   searchRef?: Ref<FinderSearch>;
   /** null = counts unknown (empty snapshot, live not loaded): none are shown. */
   counts: FinderCounts | null;
+  /** Incomplete snapshots cannot establish that an area has no matches. */
+  areaCounts?: Record<string, number> | null;
+  showAreas?: boolean;
   minDate: string;
   maxDate: string;
   tz: string;
@@ -56,6 +59,8 @@ export default function FinderBar({
   filters,
   searchRef,
   counts,
+  areaCounts = counts?.areas ?? null,
+  showAreas = true,
   minDate,
   maxDate,
   tz,
@@ -154,7 +159,7 @@ export default function FinderBar({
     <section ref={section} className={`find${whenOpen ? ' open' : ''}`} aria-label="Find an event">
       <div className="srow-p">
         {search('search')}
-        {showWhen && (
+        {showWhen ? (
           <button type="button" className="whenbtn" aria-expanded={whenOpen} aria-controls="find-panel" onClick={() => onToggleWhen?.()}>
             <span className="ic">
               <CalendarIcon />
@@ -163,6 +168,10 @@ export default function FinderBar({
             <span className="cv">
               <ChevDownIcon />
             </span>
+          </button>
+        ) : (
+          <button type="button" className="finder-filters-btn" aria-haspopup="dialog" onClick={onMore}>
+            <FilterIcon /> Filters
           </button>
         )}
       </div>
@@ -209,14 +218,14 @@ export default function FinderBar({
             <button type="button" className="chip" aria-pressed={filters.kids} onClick={() => onChange({ ...filters, kids: !filters.kids })}>
               Kids{num(counts?.kids)}
             </button>
-            {chipAreas(counts?.areas ?? {}, filters.areas).map((a) => (
+            {showAreas && chipAreas(areaCounts, filters.areas).map((a) => (
               <button key={a} type="button" className="chip" aria-pressed={filters.areas.includes(a)} onClick={() => toggleArea(a)}>
                 {AREA_SHORT[a]}
-                {num(counts?.areas[a])}
+                {num(areaCounts?.[a])}
               </button>
             ))}
             <button type="button" className="chip" aria-haspopup="dialog" onClick={onMore}>
-              More areas
+              {showAreas ? 'More areas' : 'More filters'}
             </button>
           </div>
         </div>

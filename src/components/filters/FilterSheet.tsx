@@ -1,38 +1,35 @@
 'use client';
 
 import Sheet from '@/components/ui/Sheet';
-import { XIcon } from '@/components/list/icons';
-import { EMPTY_FILTERS, type FilterState } from '@/lib/filters/state';
-import FilterControls from './FilterControls';
+import type { FacetCounts } from '@/components/home/finderCounts';
+import type { FilterState } from '@/lib/filters/state';
+import FilterControls, { ClearFilters, LandAcknowledgement } from './FilterControls';
 
 interface Props {
   state: FilterState;
+  counts: FacetCounts | null;
   resultCount: number;
   onChange(next: FilterState): void;
+  onClear(): void;
   onClose(): void;
-  /** false on area pages (SEO A3-8): no Area group. */
+  /** A scoped area page already pins the area. */
   areas?: boolean;
 }
 
-export default function FilterSheet({ state, resultCount, onChange, onClose, areas = true }: Props) {
+export default function FilterSheet({ state, counts, resultCount, onChange, onClear, onClose, areas = true }: Props) {
   return (
     <Sheet label="Filters" onClose={onClose}>
-      <div className="sheet-in">
-        <div className="sheet-h">
+      <div className="sheet-in filter-sheet">
+        <div className="filter-heading">
           <h2 className="etitle">Filters</h2>
-          <button type="button" className="iconbtn x" aria-label="Close filters" onClick={onClose}>
-            <XIcon />
-          </button>
+          <ClearFilters state={state} onClear={onClear} />
+          <button type="button" className="filter-close" aria-label="Close filters" onClick={onClose}>Close</button>
         </div>
-        <FilterControls state={state} onChange={onChange} areas={areas} />
-        <div className="eacts end">
-          <button type="button" className="btn ghost" onClick={() => onChange(EMPTY_FILTERS)}>
-            Clear all
-          </button>
-          <button type="button" className="btn primary" onClick={onClose}>
-            Show {resultCount} {resultCount === 1 ? 'event' : 'events'}
-          </button>
-        </div>
+        <FilterControls state={state} counts={counts} onChange={onChange} areas={areas} />
+        <button type="button" className="btn primary filter-show" onClick={onClose}>
+          Show {resultCount} {resultCount === 1 ? 'event' : 'events'}
+        </button>
+        <LandAcknowledgement />
       </div>
     </Sheet>
   );
