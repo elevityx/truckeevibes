@@ -188,16 +188,70 @@ test('AC-UB-06 Manage frequency radiogroup', async ({ page }) => {
   if ((page.viewportSize()?.width ?? 1280) < 760) expect(await noOverflow(page)).toBe(true);
 });
 
-test('Confirm reads intent.prefs from the stored challenge shape', async ({ page }) => {
-  await page.route(MANAGE, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ ok: true, masked: 'a•••@example.test', intent: { kind: 'subscribe', prefs: { weekly: false, monthly: true } } }),
-    }),
+test('AC-UB5-04 one-step confirm lands on manage with welcome status', async ({ page }) => {
+  const posts: { op: string }[] = [];
+  await page.route(MANAGE, (route) => {
+    const req = route.request();
+    if (req.method() === 'GET') {
+      const auth = req.headers().authorization ?? '';
+      if (auth.includes('Nl t=')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            purpose: 'prefs',
+            masked: 'a•••@example.test',
+            status: 'active',
+            prefs: { weekly: true, monthly: true },
+            paused_until: null,
+          }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          masked: 'a•••@example.test',
+          intent: { kind: 'subscribe', prefs: { weekly: true, monthly: true } },
+        }),
+      });
+    }
+    if (req.method() === 'POST') {
+      const body = JSON.parse(req.postData() ?? '{}') as { op: string };
+      posts.push(body);
+      if (body.op === 'confirm') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, prefs_token: 'prefs-tok' }),
+        });
+      }
+    }
+    return route.fulfill({ status: 400, body: '{}' });
+  });
+  await page.route('**/rest/v1/rpc/public_nl_next_sends', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ weekly: null, monthly: null }) }),
   );
-  await page.goto(`${BASE}/newsletter/confirm/#c=abc`);
-  await expect(page.getByText('Monthly picks', { exact: true })).toBeVisible();
+  await page.goto(`${BASE}/newsletter/confirm/#c=fake`);
+  await expect(page).toHaveURL(/\/newsletter\/manage\/?$/);
+  await expect(page.getByRole('status').filter({ hasText: /^You're in\./ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Change what I get' })).toBeVisible();
+  expect(posts.filter((p) => p.op === 'confirm')).toHaveLength(1);
+});
+
+test('AC-UB5-04 confirm with JavaScript disabled sends no POST', async ({ browser }) => {
+  let postCount = 0;
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.route(MANAGE, (route) => {
+    if (route.request().method() === 'POST') postCount += 1;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+  });
+  await page.goto(`${BASE}/newsletter/confirm/#c=fake`);
+  expect(postCount).toBe(0);
+  await context.close();
 });
 
 test('Unsubscribed: an already-unsubscribed unsub token offers the fresh link, never Undo', async ({ page }) => {

@@ -1,5 +1,7 @@
 const KEY = 'nl:cred';
 
+export const JUST_CONFIRMED_KEY = 'nl:just-confirmed';
+
 export function readCred(): string | null {
   try {
     return sessionStorage.getItem(KEY);

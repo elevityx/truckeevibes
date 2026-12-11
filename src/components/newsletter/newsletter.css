@@ -51,7 +51,6 @@
 .nl-signup-close span{font-size:24px;font-weight:400;line-height:1}
 .nl-signup-lede{margin-top:var(--space-2)}
 .nl-preview-note{margin-top:var(--space-2);font-size:var(--fs-small);line-height:var(--lh-small);color:var(--ink-muted)}
-.nl-pick-list{margin-top:var(--space-4);border-top:2px solid var(--ink)}
 .field-label{display:block;margin:var(--space-4) 0 var(--space-2);font-size:var(--fs-control);font-weight:700}
 .nl-sb .field.is-error{border:2px solid var(--danger)}
 .field-error{margin-top:var(--space-2);color:var(--danger);font-size:var(--fs-small);line-height:var(--lh-small)}
@@ -74,11 +73,6 @@
 .cloudflare-note a{color:var(--ink-muted)}
 .btn.full{width:100%;min-height:48px;margin-top:var(--space-3)}
 .text-button{border:0;background:transparent;color:var(--river);font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:10px 0;min-height:44px;cursor:pointer}
-.nl-pick{padding:var(--space-3) 0;border-bottom:1px solid var(--line)}
-.nl-pick-when{font-size:12px;line-height:16px;font-weight:700;color:var(--river);letter-spacing:.04em;margin-bottom:var(--space-1)}
-.nl-pick-title{font-family:var(--font-body);font-size:16px;line-height:20px;font-weight:700;margin:0}
-.nl-pick-where{font-size:13px;line-height:17px;color:var(--ink-muted);margin-top:var(--space-1)}
-.nl-pick-free{margin-left:var(--space-2);color:var(--pine);font-weight:700;font-size:13px}
 .success-seal{display:flex;align-items:center;gap:var(--space-2);color:var(--pine);font-size:13px;font-weight:700}
 .nl-icon-check{color:var(--pine)}
 .spam-hint{margin-top:var(--space-4);font-size:var(--fs-small);color:var(--ink-muted)}
@@ -89,25 +83,18 @@
 .nl-page .nl-account h1{margin:var(--space-2) 0;font-family:var(--font-display);font-size:var(--fs-h1);line-height:var(--lh-h1);font-weight:var(--fw-h1);letter-spacing:-0.02em}
 .nl-page-card{max-width:640px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-8) var(--space-6)}
 .nl-signup-panel .nl-sb h2,.nl-signup-success h2{margin:var(--space-6) 0 var(--space-2);padding-right:0;font-family:var(--font-display);font-size:var(--fs-h1);line-height:var(--lh-h1);font-weight:var(--fw-h1);letter-spacing:-0.02em}
-.nl-confirmed-picks h3{margin:var(--space-2) 0 var(--space-4);font-family:var(--font-display);font-size:var(--fs-h2);line-height:var(--lh-h2);font-weight:800;letter-spacing:-0.02em}
 .nl-account-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:var(--space-4);margin-top:var(--space-4)}
 .nl-account-card h2,.nl-section-title{margin:0 0 var(--space-2);font-family:var(--font-display);font-size:var(--fs-h2);line-height:var(--lh-h2);font-weight:800}
 .nl-manage-section h2{margin:0 0 var(--space-2);font-family:var(--font-display);font-size:22px;line-height:26px;font-weight:700}
 .nl-signup-panel .nl-freq-fs{margin-top:var(--space-4)}
 .nl-section-btn{margin-top:var(--space-3)}
 .nl-section-err{margin-top:var(--space-2)}
-.nl-done-actions{display:flex;flex-direction:column;gap:var(--space-3);margin-top:var(--space-3)}
 .nl-fineprint{margin-top:var(--space-3)}
 .choice-receipt{margin:var(--space-6) 0;border-top:1px solid var(--line)}
 .receipt-row{padding:var(--space-3) 0;border-bottom:1px solid var(--line)}
 .receipt-row strong{display:block;font-size:16px}
 .receipt-row p{margin:var(--space-1) 0 0;font-size:var(--fs-small);color:var(--ink-muted)}
 .explanation{font-size:var(--fs-small);color:var(--ink-muted);margin:var(--space-4) 0}
-.nl-date-chip{width:48px;height:48px;border-radius:10px;background:var(--surface-raised);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}
-.nl-date-chip span{font-size:10px;font-weight:700;color:var(--river);letter-spacing:.05em}
-.nl-date-chip b{font-family:var(--font-display);font-size:22px;font-weight:800}
-.next-send{display:flex;align-items:center;gap:var(--space-4);padding:var(--space-4) 0;margin:var(--space-4) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.nl-confirmed-picks{margin-top:var(--space-6);padding:var(--space-4);background:var(--ground);border-top:1px solid var(--line)}
 .nl-status{color:var(--pine);font-weight:700}
 .nl-manage-section{margin-top:var(--space-6)}
 .nl-delete-rule{border:0;border-top:2px solid var(--line-strong);margin:var(--space-8) 0 var(--space-4)}
