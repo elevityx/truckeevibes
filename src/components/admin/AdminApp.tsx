@@ -74,19 +74,23 @@ export default function AdminApp() {
 
   const recovered = useCallback(async () => {
     window.history.replaceState(null, '', '/admin/');
+    const hadFactor = recovery?.kind === 'ready' && recovery.factorId !== null;
     setRecovery(null);
     setRecoveryVerified(false);
-    setNotice('Password changed. Sign in with your new password and your authenticator code.');
+    setNotice(hadFactor
+      ? 'Password changed. Sign in with your new password and your authenticator code.'
+      : 'Password changed. Sign in with your new password.');
     setScreen('login');
-  }, []);
+  }, [recovery]);
 
   const leaveRecovery = useCallback(async () => {
     await cancelAdminRecovery().catch(() => {});
     window.history.replaceState(null, '', '/admin/');
     setRecovery(null);
     setRecoveryVerified(false);
-    setScreen('login');
-  }, []);
+    setScreen('loading');
+    await decide();
+  }, [decide]);
 
   const signOut = useCallback(async () => {
     try {
@@ -120,9 +124,30 @@ export default function AdminApp() {
     case 'setup':
       return <div className="adm"><SetupScreen onDone={decide} onSignOut={signOut} /></div>;
     case 'recovery':
-      return recovery?.kind === 'ready' ? <div className="adm"><RecoveryScreen email={recovery.email} factorId={recovery.factorId} verified={recoveryVerified} onVerified={() => setRecoveryVerified(true)} onDone={() => void recovered()} onCancel={() => void leaveRecovery()} /></div> : null;
+      return recovery?.kind === 'ready' ? (
+        <div className="adm">
+          <RecoveryScreen
+            email={recovery.email}
+            factorId={recovery.factorId}
+            verified={recoveryVerified}
+            onVerified={() => setRecoveryVerified(true)}
+            onDone={() => void recovered()}
+            onCancel={() => void leaveRecovery()}
+          />
+        </div>
+      ) : null;
     case 'recovery_error':
-      return <div className="adm"><div className="login"><div className="login-card"><h2 className="disp">Reset link unavailable</h2><p className="err" role="alert">{recovery?.kind === 'invalid' ? recovery.message : 'This reset link is unavailable.'}</p><button className="btn ghost" type="button" onClick={() => void leaveRecovery()}>Back to sign in</button></div></div></div>;
+      return (
+        <div className="adm">
+          <div className="login">
+            <div className="login-card">
+              <h2 className="disp">Reset link unavailable</h2>
+              <p className="err" role="alert">{recovery?.kind === 'invalid' ? recovery.message : 'This reset link is unavailable.'}</p>
+              <button className="btn ghost" type="button" onClick={() => void leaveRecovery()}>Back to sign in</button>
+            </div>
+          </div>
+        </div>
+      );
     case 'not_admin':
       return <div className="adm"><NotAdminScreen userId={userId} onSignOut={signOut} /></div>;
     case 'console':

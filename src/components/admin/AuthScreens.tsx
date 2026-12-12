@@ -34,8 +34,14 @@ export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void; noti
   const [reset, setReset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [forgot, setForgot] = useState(false);
-  const [requested, setRequested] = useState(false);
+  const [mode, setMode] = useState<'login' | 'forgot' | 'requested'>('login');
+
+  function switchMode(next: 'login' | 'forgot' | 'requested') {
+    setMode(next);
+    setToken('');
+    setReset((n) => n + 1);
+    setErr('');
+  }
 
   async function submit(ev: React.FormEvent) {
     ev.preventDefault();
@@ -61,7 +67,7 @@ export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void; noti
     setErr('');
     try {
       await adminRequestPasswordReset(email.trim(), token);
-      setRequested(true);
+      switchMode('requested');
     } catch (e) {
       setErr(errText(e));
       setToken('');
@@ -71,9 +77,31 @@ export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void; noti
     }
   }
 
-  if (requested) return <Card title="Check your email"><p className="ok" role="status">If that address has an account, a password reset link is on its way.</p><button className="btn ghost" type="button" onClick={() => { setRequested(false); setForgot(false); }}>Back to sign in</button></Card>;
+  if (mode === 'requested') {
+    return (
+      <Card title="Check your email">
+        <p className="ok" role="status">If that address has an account, a password reset link is on its way.</p>
+        <button className="btn ghost" type="button" onClick={() => switchMode('login')}>Back to sign in</button>
+      </Card>
+    );
+  }
 
-  if (forgot) return <Card title="Reset your password"><form onSubmit={requestReset} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}><label className="lbl">Email<input className="field" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label><Turnstile onToken={setToken} onExpire={() => setToken('')} resetKey={reset} />{err && <p className="err" role="alert">{err}</p>}<button className="btn primary" type="submit" disabled={busy || !token || !email}>{busy ? 'Sending…' : 'Send reset link'}</button><button className="btn ghost" type="button" onClick={() => setForgot(false)}>Back to sign in</button></form></Card>;
+  if (mode === 'forgot') {
+    return (
+      <Card title="Reset your password">
+        <form onSubmit={requestReset} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <label className="lbl">
+            Email
+            <input className="field" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </label>
+          <Turnstile onToken={setToken} onExpire={() => setToken('')} resetKey={reset} />
+          {err && <p className="err" role="alert">{err}</p>}
+          <button className="btn primary" type="submit" disabled={busy || !token || !email}>{busy ? 'Sending…' : 'Send reset link'}</button>
+          <button className="btn ghost" type="button" onClick={() => switchMode('login')}>Back to sign in</button>
+        </form>
+      </Card>
+    );
+  }
 
   return (
     <Card title="Back office">
@@ -93,7 +121,7 @@ export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void; noti
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
         <button className="btn ghost" type="button" onClick={onSignUp}>Create an account</button>
-        <button className="btn ghost" type="button" onClick={() => setForgot(true)}>Forgot password?</button>
+        <button className="btn ghost" type="button" onClick={() => switchMode('forgot')}>Forgot password?</button>
       </form>
     </Card>
   );

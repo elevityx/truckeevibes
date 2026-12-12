@@ -3,15 +3,15 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { verifyFactor, finish } = vi.hoisted(() => ({ verifyFactor: vi.fn(), finish: vi.fn() }));
+const { verifyFactor, finish, requestReset } = vi.hoisted(() => ({ verifyFactor: vi.fn(), finish: vi.fn(), requestReset: vi.fn() }));
 vi.mock('@/lib/data/adminRecovery', () => ({ verifyAdminRecoveryFactor: verifyFactor, finishAdminRecovery: finish }));
 vi.mock('@/lib/data', async () => {
   const errors = await vi.importActual<typeof import('@/lib/data/errors')>('@/lib/data/errors');
-  return { ...errors, adminChangePassword: vi.fn() };
+  return { ...errors, adminChangePassword: vi.fn(), adminRequestPasswordReset: requestReset, adminSignIn: vi.fn() };
 });
-vi.mock('@/components/ui/Turnstile', () => ({ default: () => null }));
+vi.mock('@/components/ui/Turnstile', () => ({ default: ({ onToken, resetKey }: { onToken(token: string): void; resetKey: number }) => <button type="button" data-reset-key={resetKey} onClick={() => onToken('synthetic-captcha')}>Pass synthetic captcha</button> }));
 
-import { RecoveryScreen } from './AuthScreens';
+import { LoginScreen, RecoveryScreen } from './AuthScreens';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLElement;
@@ -22,6 +22,7 @@ beforeEach(() => {
   root = createRoot(host);
   verifyFactor.mockReset().mockResolvedValue(undefined);
   finish.mockReset().mockResolvedValue(undefined);
+  requestReset.mockReset().mockResolvedValue(undefined);
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -55,5 +56,28 @@ describe('RecoveryScreen', () => {
     await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(verifyFactor).toHaveBeenCalledWith('factor-a', '123456');
     expect(verified).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('LoginScreen reset request', () => {
+  it('clears the captcha after request success and when switching forms', async () => {
+    await act(async () => root.render(<LoginScreen onDone={vi.fn()} onSignUp={vi.fn()} />));
+    const click = async (label: string) => {
+      const button = [...host.querySelectorAll('button')].find((b) => b.textContent === label)!;
+      await act(async () => button.click());
+    };
+    await click('Pass synthetic captcha');
+    await click('Forgot password?');
+    expect(host.querySelector('[data-reset-key]')?.getAttribute('data-reset-key')).toBe('1');
+    const email = host.querySelector('input[type="email"]') as HTMLInputElement;
+    await act(async () => change(email, 'intended@example.test'));
+    await click('Pass synthetic captcha');
+    await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(requestReset).toHaveBeenCalledWith('intended@example.test', 'synthetic-captcha');
+    await click('Back to sign in');
+    expect((host.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+    await click('Forgot password?');
+    expect((host.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(host.querySelector('[data-reset-key]')?.getAttribute('data-reset-key')).toBe('4');
   });
 });
