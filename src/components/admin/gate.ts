@@ -1,4 +1,4 @@
-export type AdminScreen = 'login' | 'mfa' | 'setup' | 'not_admin' | 'recovery' | 'console' | 'signup';
+export type AdminScreen = 'login' | 'mfa' | 'setup' | 'not_admin' | 'recovery' | 'recovery_error' | 'console' | 'signup';
 
 export interface AuthState {
   /** A non-anonymous session exists. A visitor's anonymous session counts as false. */
@@ -7,11 +7,6 @@ export interface AuthState {
   next: 'aal1' | 'aal2' | null;
   /** adminWhoami result; only meaningful (and only asked) at aal2. */
   isAdmin: boolean | null;
-  /**
-   * Arrived from a password-reset email (/admin/?recovery=1). That session's amr is an email code, so is_admin is false
-   * even for a real admin: show the set-a-new-password screen instead of "not an admin".
-   */
-  recovery?: boolean;
 }
 
 /**
@@ -21,7 +16,7 @@ export interface AuthState {
  */
 export function decideScreen(s: AuthState): AdminScreen {
   if (!s.hasUser || s.current === null) return 'login';
-  if (s.current === 'aal2') return s.isAdmin === true ? 'console' : s.recovery ? 'recovery' : 'not_admin';
+  if (s.current === 'aal2') return s.isAdmin === true ? 'console' : 'not_admin';
   // aal1
   if (s.next === 'aal2') return 'mfa';
   return 'setup';
@@ -48,7 +43,7 @@ export const CONFIRMED_NOTICE = 'Email confirmed. Sign in with your password and
 
 /**
  * Decide the back-office screen. A `?confirmed=1` arrival (the email-confirmation link) signs out first: that
- * session's amr is not `password`, so it must never reach whoami, exactly like recovery.
+ * session's amr is not `password`, so it must never reach whoami.
  */
 export async function resolveScreen(deps: GateDeps, search: string): Promise<Resolved> {
   const params = new URLSearchParams(search);
@@ -58,7 +53,6 @@ export async function resolveScreen(deps: GateDeps, search: string): Promise<Res
   }
   const hasUser = await deps.hasUserSession();
   if (!hasUser) return { screen: 'login', factorId: '', userId: null };
-  const recovery = params.get('recovery') === '1';
   const { current, next } = await deps.aal();
   let isAdmin: boolean | null = null;
   let factorId = '';
@@ -70,7 +64,7 @@ export async function resolveScreen(deps: GateDeps, search: string): Promise<Res
     // A verified factor means a challenge is needed even if `next` was not reported.
     if (f) return { screen: 'mfa', factorId, userId: null };
   }
-  const screen = decideScreen({ hasUser, current, next, isAdmin, recovery });
+  const screen = decideScreen({ hasUser, current, next, isAdmin });
   const userId = screen === 'not_admin' ? await deps.userId().catch(() => null) : null;
   return { screen, factorId, userId };
 }
