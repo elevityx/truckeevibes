@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Turnstile from '@/components/ui/Turnstile';
 import {
   adminChangePassword,
+  adminRequestPasswordReset,
   adminEnrollTotp,
   adminSignIn,
   adminSignUp,
@@ -11,6 +12,7 @@ import {
   toDataError,
   userMessage,
 } from '@/lib/data';
+import { finishAdminRecovery, verifyAdminRecoveryFactor } from '@/lib/data/adminRecovery';
 
 const errText = (e: unknown) => userMessage(toDataError(e));
 
@@ -32,6 +34,8 @@ export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void; noti
   const [reset, setReset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [forgot, setForgot] = useState(false);
+  const [requested, setRequested] = useState(false);
 
   async function submit(ev: React.FormEvent) {
     ev.preventDefault();
@@ -51,6 +55,26 @@ export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void; noti
     }
   }
 
+  async function requestReset(ev: React.FormEvent) {
+    ev.preventDefault();
+    setBusy(true);
+    setErr('');
+    try {
+      await adminRequestPasswordReset(email.trim(), token);
+      setRequested(true);
+    } catch (e) {
+      setErr(errText(e));
+      setToken('');
+      setReset((n) => n + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (requested) return <Card title="Check your email"><p className="ok" role="status">If that address has an account, a password reset link is on its way.</p><button className="btn ghost" type="button" onClick={() => { setRequested(false); setForgot(false); }}>Back to sign in</button></Card>;
+
+  if (forgot) return <Card title="Reset your password"><form onSubmit={requestReset} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}><label className="lbl">Email<input className="field" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label><Turnstile onToken={setToken} onExpire={() => setToken('')} resetKey={reset} />{err && <p className="err" role="alert">{err}</p>}<button className="btn primary" type="submit" disabled={busy || !token || !email}>{busy ? 'Sending…' : 'Send reset link'}</button><button className="btn ghost" type="button" onClick={() => setForgot(false)}>Back to sign in</button></form></Card>;
+
   return (
     <Card title="Back office">
       {notice && <p className="ok" role="status">{notice}</p>}
@@ -69,6 +93,7 @@ export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void; noti
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
         <button className="btn ghost" type="button" onClick={onSignUp}>Create an account</button>
+        <button className="btn ghost" type="button" onClick={() => setForgot(true)}>Forgot password?</button>
       </form>
     </Card>
   );
@@ -189,7 +214,7 @@ export function MfaScreen({ factorId, onDone, onSignOut }: { factorId: string; o
   );
 }
 
-export function PasswordForm({ onChanged, title = 'Change password' }: { onChanged?(): void; title?: string } = {}) {
+export function PasswordForm({ onChanged, title = 'Change password', changePassword = adminChangePassword }: { onChanged?(): void; title?: string; changePassword?(pw: string): Promise<void> } = {}) {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
@@ -202,7 +227,7 @@ export function PasswordForm({ onChanged, title = 'Change password' }: { onChang
     setBusy(true);
     setMsg(null);
     try {
-      await adminChangePassword(pw);
+      await changePassword(pw);
       setPw('');
       setPw2('');
       setMsg({ ok: true, text: 'Password changed.' });
@@ -305,14 +330,37 @@ export function SetupScreen({ onDone, onSignOut }: { onDone(): void; onSignOut()
 }
 
 /** After a password-reset email: set the new password, then sign in normally (password + authenticator). */
-export function RecoveryScreen({ onDone, onSignOut }: { onDone(): void; onSignOut(): void }) {
+export function RecoveryScreen({ email, factorId, verified, onVerified, onDone, onCancel }: { email: string; factorId: string | null; verified: boolean; onVerified(): void; onDone(): void; onCancel(): void }) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  async function verify(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (!factorId || code.length !== 6) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await verifyAdminRecoveryFactor(factorId, code);
+      onVerified();
+    } catch (e) {
+      setErr(errText(e));
+      setCode('');
+    } finally { setBusy(false); }
+  }
+
   return (
     <Card title="Reset your password">
-      <p className="fine">
-        Choose a new password. Then sign in with it and your authenticator code to open the back office.
-      </p>
-      <PasswordForm title="New password" onChanged={onDone} />
-      <button className="btn ghost" type="button" onClick={onSignOut}>Cancel and sign out</button>
+      <p className="fine">Resetting the password for <strong>{email}</strong>.</p>
+      {factorId && !verified ? (
+        <form onSubmit={verify} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <p className="fine">Enter the code from this account&apos;s authenticator app.</p>
+          <TotpInput value={code} onChange={setCode} />
+          {err && <p className="err" role="alert">{err}</p>}
+          <button className="btn primary" type="submit" disabled={busy || code.length !== 6}>Verify code</button>
+        </form>
+      ) : <PasswordForm title="New password" changePassword={finishAdminRecovery} onChanged={onDone} />}
+      <button className="btn ghost" type="button" onClick={onCancel}>Cancel</button>
     </Card>
   );
 }

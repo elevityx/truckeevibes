@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const auth = {
   signUp: vi.fn(),
   getUser: vi.fn(),
+  resetPasswordForEmail: vi.fn(),
 };
 vi.mock('@/lib/supabase/client', () => ({ getSupabase: () => ({ auth }) }));
 
@@ -13,6 +14,17 @@ import { DataError } from './types';
 beforeEach(() => {
   auth.signUp.mockReset();
   auth.getUser.mockReset();
+  auth.resetPasswordForEmail.mockReset();
+});
+
+describe('adminRequestPasswordReset', () => {
+  it('sends a marked recovery redirect with captcha and no account enumeration in the UI contract', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({ error: null });
+    await admin.adminRequestPasswordReset('person@example.test', 'captcha');
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('person@example.test', {
+      captchaToken: 'captcha', redirectTo: expect.stringMatching(/\/admin\/\?recovery=1$/),
+    });
+  });
 });
 
 describe('adminSignUp', () => {

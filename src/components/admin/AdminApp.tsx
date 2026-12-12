@@ -12,6 +12,7 @@ import {
   userMessage,
 } from '@/lib/data';
 import { supabaseConfigured } from '@/config/public-env';
+import { cancelAdminRecovery, startAdminRecovery, type RecoveryStart } from '@/lib/data/adminRecovery';
 import { resolveScreen, type AdminScreen } from './gate';
 import { LoginScreen, MfaScreen, NotAdminScreen, RecoveryScreen, SetupScreen, SignUpScreen } from './AuthScreens';
 import Console from './Console';
@@ -26,6 +27,8 @@ export default function AdminApp() {
   /** Notice on the login screen (after a password reset). */
   const [notice, setNotice] = useState('');
   const [userId, setUserId] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<RecoveryStart | null>(null);
+  const [recoveryVerified, setRecoveryVerified] = useState(false);
 
   const decide = useCallback(async () => {
     if (!supabaseConfigured()) {
@@ -56,21 +59,34 @@ export default function AdminApp() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => void decide(), 0);
+    const t = setTimeout(() => {
+      if (!supabaseConfigured()) return void decide();
+      void startAdminRecovery(window.location, (url) => window.history.replaceState(null, '', url)).then((result) => {
+        if (result.kind === 'none') void decide();
+        else {
+          setRecovery(result);
+          setScreen(result.kind === 'ready' ? 'recovery' : 'recovery_error');
+        }
+      });
+    }, 0);
     return () => clearTimeout(t);
   }, [decide]);
 
-  // Recovery done: drop the email-code session and the ?recovery flag, then a normal password + authenticator sign-in.
   const recovered = useCallback(async () => {
-    try {
-      await adminSignOut();
-    } catch {
-      /* fall through */
-    }
     window.history.replaceState(null, '', '/admin/');
+    setRecovery(null);
+    setRecoveryVerified(false);
     setNotice('Password changed. Sign in with your new password and your authenticator code.');
-    await decide();
-  }, [decide]);
+    setScreen('login');
+  }, []);
+
+  const leaveRecovery = useCallback(async () => {
+    await cancelAdminRecovery().catch(() => {});
+    window.history.replaceState(null, '', '/admin/');
+    setRecovery(null);
+    setRecoveryVerified(false);
+    setScreen('login');
+  }, []);
 
   const signOut = useCallback(async () => {
     try {
@@ -104,7 +120,9 @@ export default function AdminApp() {
     case 'setup':
       return <div className="adm"><SetupScreen onDone={decide} onSignOut={signOut} /></div>;
     case 'recovery':
-      return <div className="adm"><RecoveryScreen onDone={() => void recovered()} onSignOut={signOut} /></div>;
+      return recovery?.kind === 'ready' ? <div className="adm"><RecoveryScreen email={recovery.email} factorId={recovery.factorId} verified={recoveryVerified} onVerified={() => setRecoveryVerified(true)} onDone={() => void recovered()} onCancel={() => void leaveRecovery()} /></div> : null;
+    case 'recovery_error':
+      return <div className="adm"><div className="login"><div className="login-card"><h2 className="disp">Reset link unavailable</h2><p className="err" role="alert">{recovery?.kind === 'invalid' ? recovery.message : 'This reset link is unavailable.'}</p><button className="btn ghost" type="button" onClick={() => void leaveRecovery()}>Back to sign in</button></div></div></div>;
     case 'not_admin':
       return <div className="adm"><NotAdminScreen userId={userId} onSignOut={signOut} /></div>;
     case 'console':

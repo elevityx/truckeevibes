@@ -18,6 +18,18 @@ export async function adminSignIn(email: string, password: string, captchaToken:
   }
 }
 
+export async function adminRequestPasswordReset(email: string, captchaToken: string): Promise<void> {
+  try {
+    const { error } = await getSupabase().auth.resetPasswordForEmail(email, {
+      captchaToken,
+      redirectTo: `${publicEnv.siteUrl}/admin/?recovery=1`,
+    });
+    if (error) throw error;
+  } catch (e) {
+    throw toDataError(e);
+  }
+}
+
 export async function adminAal(): Promise<{ current: 'aal1' | 'aal2' | null; next: 'aal1' | 'aal2' | null }> {
   try {
     const { data, error } = await getSupabase().auth.mfa.getAuthenticatorAssuranceLevel();
