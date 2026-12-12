@@ -3,11 +3,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { verifyFactor, finish, requestReset } = vi.hoisted(() => ({ verifyFactor: vi.fn(), finish: vi.fn(), requestReset: vi.fn() }));
+const { verifyFactor, finish, requestReset, signIn } = vi.hoisted(() => ({ verifyFactor: vi.fn(), finish: vi.fn(), requestReset: vi.fn(), signIn: vi.fn() }));
 vi.mock('@/lib/data/adminRecovery', () => ({ verifyAdminRecoveryFactor: verifyFactor, finishAdminRecovery: finish }));
 vi.mock('@/lib/data', async () => {
   const errors = await vi.importActual<typeof import('@/lib/data/errors')>('@/lib/data/errors');
-  return { ...errors, adminChangePassword: vi.fn(), adminRequestPasswordReset: requestReset, adminSignIn: vi.fn() };
+  return { ...errors, adminChangePassword: vi.fn(), adminRequestPasswordReset: requestReset, adminSignIn: signIn };
 });
 vi.mock('@/components/ui/Turnstile', () => ({ default: ({ onToken, resetKey }: { onToken(token: string): void; resetKey: number }) => <button type="button" data-reset-key={resetKey} onClick={() => onToken('synthetic-captcha')}>Pass synthetic captcha</button> }));
 
@@ -23,6 +23,7 @@ beforeEach(() => {
   verifyFactor.mockReset().mockResolvedValue(undefined);
   finish.mockReset().mockResolvedValue(undefined);
   requestReset.mockReset().mockResolvedValue(undefined);
+  signIn.mockReset().mockResolvedValue(undefined);
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -71,6 +72,21 @@ describe('RecoveryScreen', () => {
     expect(verifyFactor).toHaveBeenCalledTimes(1);
     await act(async () => release());
   });
+
+  it('sends one password mutation for rapid repeat submits', async () => {
+    let release!: () => void;
+    finish.mockImplementation(() => new Promise<void>((resolve) => { release = resolve; }));
+    await act(async () => root.render(<RecoveryScreen email="intended@example.test" factorId={null} verified={false} onVerified={vi.fn()} onDone={vi.fn()} onCancel={vi.fn()} />));
+    const inputs = host.querySelectorAll('input[type="password"]');
+    await act(async () => { change(inputs[0] as HTMLInputElement, 'a-long-new-password'); change(inputs[1] as HTMLInputElement, 'a-long-new-password'); });
+    const form = host.querySelector('form')!;
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(finish).toHaveBeenCalledTimes(1);
+    await act(async () => release());
+  });
 });
 
 describe('LoginScreen reset request', () => {
@@ -110,5 +126,25 @@ describe('LoginScreen reset request', () => {
     });
     expect(requestReset).toHaveBeenCalledTimes(1);
     await act(async () => release());
+  });
+
+  it('sends one sign-in request and consumes its captcha before the gate resolves', async () => {
+    let releaseGate!: () => void;
+    const onDone = vi.fn(() => new Promise<void>((resolve) => { releaseGate = resolve; }));
+    await act(async () => root.render(<LoginScreen onDone={onDone} onSignUp={vi.fn()} />));
+    const email = host.querySelector('input[type="email"]') as HTMLInputElement;
+    const password = host.querySelector('input[type="password"]') as HTMLInputElement;
+    await act(async () => { change(email, 'intended@example.test'); change(password, 'old-password'); });
+    await act(async () => (host.querySelector('[data-reset-key]') as HTMLButtonElement).click());
+    const form = host.querySelector('form')!;
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect((host.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => releaseGate());
   });
 });

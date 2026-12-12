@@ -27,7 +27,7 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void; notice?: string; onSignUp(): void }) {
+export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void | Promise<void>; notice?: string; onSignUp(): void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [token, setToken] = useState('');
@@ -46,18 +46,22 @@ export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void; noti
 
   async function submit(ev: React.FormEvent) {
     ev.preventDefault();
-    if (busy) return;
+    if (requestInFlight.current || busy || !token || !email.trim() || !password) return;
+    requestInFlight.current = true;
     setBusy(true);
     setErr('');
     try {
       await adminSignIn(email.trim(), password, token);
-      onDone();
+      setToken('');
+      setReset((n) => n + 1);
+      await onDone();
     } catch (e) {
       const d = toDataError(e);
       setErr(d.code === 'auth_failed' ? 'That email and password did not work.' : userMessage(d));
       setToken('');
       setReset((n) => n + 1);
     } finally {
+      requestInFlight.current = false;
       setBusy(false);
     }
   }
@@ -251,11 +255,14 @@ export function PasswordForm({ onChanged, title = 'Change password', changePassw
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const changeInFlight = useRef(false);
 
   async function submit(ev: React.FormEvent) {
     ev.preventDefault();
+    if (changeInFlight.current || busy) return;
     if (pw.length < 12) return setMsg({ ok: false, text: 'Use at least 12 characters.' });
     if (pw !== pw2) return setMsg({ ok: false, text: 'The two passwords do not match.' });
+    changeInFlight.current = true;
     setBusy(true);
     setMsg(null);
     try {
@@ -267,6 +274,7 @@ export function PasswordForm({ onChanged, title = 'Change password', changePassw
     } catch (e) {
       setMsg({ ok: false, text: errText(e) });
     } finally {
+      changeInFlight.current = false;
       setBusy(false);
     }
   }
