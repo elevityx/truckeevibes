@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Turnstile from '@/components/ui/Turnstile';
 import {
   adminChangePassword,
@@ -35,6 +35,7 @@ export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void; noti
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [mode, setMode] = useState<'login' | 'forgot' | 'requested'>('login');
+  const requestInFlight = useRef(false);
 
   function switchMode(next: 'login' | 'forgot' | 'requested') {
     setMode(next);
@@ -63,6 +64,8 @@ export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void; noti
 
   async function requestReset(ev: React.FormEvent) {
     ev.preventDefault();
+    if (requestInFlight.current || busy || !token || !email.trim()) return;
+    requestInFlight.current = true;
     setBusy(true);
     setErr('');
     try {
@@ -73,6 +76,7 @@ export function LoginScreen({ onDone, notice, onSignUp }: { onDone(): void; noti
       setToken('');
       setReset((n) => n + 1);
     } finally {
+      requestInFlight.current = false;
       setBusy(false);
     }
   }
@@ -362,10 +366,12 @@ export function RecoveryScreen({ email, factorId, verified, onVerified, onDone, 
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const verifyInFlight = useRef(false);
 
   async function verify(ev: React.FormEvent) {
     ev.preventDefault();
-    if (!factorId || code.length !== 6) return;
+    if (verifyInFlight.current || busy || !factorId || code.length !== 6) return;
+    verifyInFlight.current = true;
     setBusy(true);
     setErr('');
     try {
@@ -374,7 +380,10 @@ export function RecoveryScreen({ email, factorId, verified, onVerified, onDone, 
     } catch (e) {
       setErr(errText(e));
       setCode('');
-    } finally { setBusy(false); }
+    } finally {
+      verifyInFlight.current = false;
+      setBusy(false);
+    }
   }
 
   return (

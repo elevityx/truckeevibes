@@ -57,6 +57,20 @@ describe('RecoveryScreen', () => {
     expect(verifyFactor).toHaveBeenCalledWith('factor-a', '123456');
     expect(verified).toHaveBeenCalledTimes(1);
   });
+
+  it('sends one authenticator challenge for rapid repeat submits', async () => {
+    let release!: () => void;
+    verifyFactor.mockImplementation(() => new Promise<void>((resolve) => { release = resolve; }));
+    await act(async () => root.render(<RecoveryScreen email="intended@example.test" factorId="factor-a" verified={false} onVerified={vi.fn()} onDone={vi.fn()} onCancel={vi.fn()} />));
+    await act(async () => change(host.querySelector('input[inputmode="numeric"]') as HTMLInputElement, '123456'));
+    const form = host.querySelector('form')!;
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(verifyFactor).toHaveBeenCalledTimes(1);
+    await act(async () => release());
+  });
 });
 
 describe('LoginScreen reset request', () => {
@@ -79,5 +93,22 @@ describe('LoginScreen reset request', () => {
     await click('Forgot password?');
     expect((host.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
     expect(host.querySelector('[data-reset-key]')?.getAttribute('data-reset-key')).toBe('4');
+  });
+
+  it('sends one reset email for rapid repeat submits', async () => {
+    let release!: () => void;
+    requestReset.mockImplementation(() => new Promise<void>((resolve) => { release = resolve; }));
+    await act(async () => root.render(<LoginScreen onDone={vi.fn()} onSignUp={vi.fn()} />));
+    const forgot = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Forgot password?')!;
+    await act(async () => forgot.click());
+    await act(async () => change(host.querySelector('input[type="email"]') as HTMLInputElement, 'intended@example.test'));
+    await act(async () => (host.querySelector('[data-reset-key]') as HTMLButtonElement).click());
+    const form = host.querySelector('form')!;
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(requestReset).toHaveBeenCalledTimes(1);
+    await act(async () => release());
   });
 });

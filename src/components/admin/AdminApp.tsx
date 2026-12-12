@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   adminAal,
   adminHasUserSession,
@@ -29,6 +29,7 @@ export default function AdminApp() {
   const [userId, setUserId] = useState<string | null>(null);
   const [recovery, setRecovery] = useState<RecoveryStart | null>(null);
   const [recoveryVerified, setRecoveryVerified] = useState(false);
+  const recoveryStart = useRef<Promise<RecoveryStart> | null>(null);
 
   const decide = useCallback(async () => {
     if (!supabaseConfigured()) {
@@ -59,17 +60,21 @@ export default function AdminApp() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => {
-      if (!supabaseConfigured()) return void decide();
-      void startAdminRecovery(window.location, (url) => window.history.replaceState(null, '', url)).then((result) => {
+    let active = true;
+    if (!supabaseConfigured()) {
+      void Promise.resolve().then(() => { if (active) void decide(); });
+    } else {
+      recoveryStart.current ??= startAdminRecovery(window.location, (url) => window.history.replaceState(null, '', url));
+      void recoveryStart.current.then((result) => {
+        if (!active) return;
         if (result.kind === 'none') void decide();
         else {
           setRecovery(result);
           setScreen(result.kind === 'ready' ? 'recovery' : 'recovery_error');
         }
       });
-    }, 0);
-    return () => clearTimeout(t);
+    }
+    return () => { active = false; };
   }, [decide]);
 
   const recovered = useCallback(async () => {
