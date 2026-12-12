@@ -250,7 +250,7 @@ export function MfaScreen({ factorId, onDone, onSignOut }: { factorId: string; o
   );
 }
 
-export function PasswordForm({ onChanged, title = 'Change password', changePassword = adminChangePassword }: { onChanged?(): void; title?: string; changePassword?(pw: string): Promise<void> } = {}) {
+export function PasswordForm({ onChanged, onBusyChange, title = 'Change password', changePassword = adminChangePassword }: { onChanged?(): void; onBusyChange?(busy: boolean): void; title?: string; changePassword?(pw: string): Promise<void> } = {}) {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
@@ -263,6 +263,7 @@ export function PasswordForm({ onChanged, title = 'Change password', changePassw
     if (pw.length < 12) return setMsg({ ok: false, text: 'Use at least 12 characters.' });
     if (pw !== pw2) return setMsg({ ok: false, text: 'The two passwords do not match.' });
     changeInFlight.current = true;
+    onBusyChange?.(true);
     setBusy(true);
     setMsg(null);
     try {
@@ -275,6 +276,7 @@ export function PasswordForm({ onChanged, title = 'Change password', changePassw
       setMsg({ ok: false, text: errText(e) });
     } finally {
       changeInFlight.current = false;
+      onBusyChange?.(false);
       setBusy(false);
     }
   }
@@ -373,13 +375,21 @@ export function SetupScreen({ onDone, onSignOut }: { onDone(): void; onSignOut()
 export function RecoveryScreen({ email, factorId, verified, onVerified, onDone, onCancel }: { email: string; factorId: string | null; verified: boolean; onVerified(): void; onDone(): void; onCancel(): void }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [passwordBusy, setPasswordBusy] = useState(false);
   const [err, setErr] = useState('');
   const verifyInFlight = useRef(false);
+  const cancelBlocked = useRef(false);
+
+  function passwordBusyChanged(value: boolean) {
+    cancelBlocked.current = value;
+    setPasswordBusy(value);
+  }
 
   async function verify(ev: React.FormEvent) {
     ev.preventDefault();
     if (verifyInFlight.current || busy || !factorId || code.length !== 6) return;
     verifyInFlight.current = true;
+    cancelBlocked.current = true;
     setBusy(true);
     setErr('');
     try {
@@ -390,6 +400,7 @@ export function RecoveryScreen({ email, factorId, verified, onVerified, onDone, 
       setCode('');
     } finally {
       verifyInFlight.current = false;
+      cancelBlocked.current = false;
       setBusy(false);
     }
   }
@@ -404,8 +415,8 @@ export function RecoveryScreen({ email, factorId, verified, onVerified, onDone, 
           {err && <p className="err" role="alert">{err}</p>}
           <button className="btn primary" type="submit" disabled={busy || code.length !== 6}>Verify code</button>
         </form>
-      ) : <PasswordForm title="New password" changePassword={finishAdminRecovery} onChanged={onDone} />}
-      <button className="btn ghost" type="button" onClick={onCancel}>Cancel</button>
+      ) : <PasswordForm title="New password" changePassword={finishAdminRecovery} onBusyChange={passwordBusyChanged} onChanged={onDone} />}
+      <button className="btn ghost" type="button" disabled={busy || passwordBusy} onClick={() => { if (!cancelBlocked.current) onCancel(); }}>Cancel</button>
     </Card>
   );
 }

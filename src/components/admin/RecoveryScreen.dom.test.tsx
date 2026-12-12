@@ -62,7 +62,8 @@ describe('RecoveryScreen', () => {
   it('sends one authenticator challenge for rapid repeat submits', async () => {
     let release!: () => void;
     verifyFactor.mockImplementation(() => new Promise<void>((resolve) => { release = resolve; }));
-    await act(async () => root.render(<RecoveryScreen email="intended@example.test" factorId="factor-a" verified={false} onVerified={vi.fn()} onDone={vi.fn()} onCancel={vi.fn()} />));
+    const cancel = vi.fn();
+    await act(async () => root.render(<RecoveryScreen email="intended@example.test" factorId="factor-a" verified={false} onVerified={vi.fn()} onDone={vi.fn()} onCancel={cancel} />));
     await act(async () => change(host.querySelector('input[inputmode="numeric"]') as HTMLInputElement, '123456'));
     const form = host.querySelector('form')!;
     await act(async () => {
@@ -70,13 +71,18 @@ describe('RecoveryScreen', () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(verifyFactor).toHaveBeenCalledTimes(1);
+    const cancelButton = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!;
+    expect(cancelButton.disabled).toBe(true);
+    await act(async () => cancelButton.click());
+    expect(cancel).not.toHaveBeenCalled();
     await act(async () => release());
   });
 
   it('sends one password mutation for rapid repeat submits', async () => {
     let release!: () => void;
     finish.mockImplementation(() => new Promise<void>((resolve) => { release = resolve; }));
-    await act(async () => root.render(<RecoveryScreen email="intended@example.test" factorId={null} verified={false} onVerified={vi.fn()} onDone={vi.fn()} onCancel={vi.fn()} />));
+    const cancel = vi.fn();
+    await act(async () => root.render(<RecoveryScreen email="intended@example.test" factorId={null} verified={false} onVerified={vi.fn()} onDone={vi.fn()} onCancel={cancel} />));
     const inputs = host.querySelectorAll('input[type="password"]');
     await act(async () => { change(inputs[0] as HTMLInputElement, 'a-long-new-password'); change(inputs[1] as HTMLInputElement, 'a-long-new-password'); });
     const form = host.querySelector('form')!;
@@ -85,6 +91,10 @@ describe('RecoveryScreen', () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(finish).toHaveBeenCalledTimes(1);
+    const cancelButton = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!;
+    expect(cancelButton.disabled).toBe(true);
+    await act(async () => cancelButton.click());
+    expect(cancel).not.toHaveBeenCalled();
     await act(async () => release());
   });
 });

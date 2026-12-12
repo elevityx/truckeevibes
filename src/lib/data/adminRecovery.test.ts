@@ -118,4 +118,16 @@ describe('isolated back-office recovery', () => {
     await cancelAdminRecovery();
     expect(getSupabase).not.toHaveBeenCalled();
   });
+
+  it('retains the verified user ID if cancellation races a successful password update', async () => {
+    let release!: () => void;
+    auth.updateUser.mockImplementation(() => new Promise((resolve) => { release = () => resolve({ error: null }); }));
+    ordinaryAuth.getSession.mockResolvedValue({ data: { session: { user: { id: 'recovered-user' } } }, error: null });
+    await startAdminRecovery(url('?recovery=1', valid), replace);
+    const updating = finishAdminRecovery('long-new-password');
+    await cancelAdminRecovery();
+    release();
+    await expect(updating).resolves.toBeUndefined();
+    expect(ordinaryAuth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
 });

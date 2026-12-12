@@ -75,14 +75,16 @@ export async function verifyAdminRecoveryFactor(factorId: string, code: string):
 }
 
 export async function finishAdminRecovery(password: string): Promise<void> {
-  const { error } = await client().auth.updateUser({ password });
-  if (error) throw error;
+  const current = client();
   const updatedUserId = recoveryUserId;
-  await cancelAdminRecovery().catch(() => {});
+  const { error } = await current.auth.updateUser({ password });
+  if (error) throw error;
+  if (recoveryClient === current) await cancelAdminRecovery().catch(() => {});
   // The provider revokes other sessions server-side. Remove only a matching cached browser session.
   if (updatedUserId) {
     try {
       const ordinary = getSupabase().auth;
+      // The SDK may clear an already expired ordinary session while reading it; use its public API.
       const { data } = await ordinary.getSession();
       if (data.session?.user.id === updatedUserId) await ordinary.signOut({ scope: 'local' });
     } catch {
