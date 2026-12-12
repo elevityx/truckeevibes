@@ -1,16 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { auth, createClient } = vi.hoisted(() => {
+const { auth, ordinaryAuth, createClient, getSupabase } = vi.hoisted(() => {
 const auth = {
   setSession: vi.fn(),
   mfa: { listFactors: vi.fn(), challengeAndVerify: vi.fn() },
   updateUser: vi.fn(),
   signOut: vi.fn(),
 };
+const ordinaryAuth = { getSession: vi.fn(), signOut: vi.fn() };
 const createClient = vi.fn(() => ({ auth }));
-return { auth, createClient };
+const getSupabase = vi.fn(() => ({ auth: ordinaryAuth }));
+return { auth, ordinaryAuth, createClient, getSupabase };
 });
 vi.mock('@supabase/supabase-js', () => ({ createClient }));
+vi.mock('@/lib/supabase/client', () => ({ getSupabase }));
 vi.mock('@/config/public-env', () => ({ publicEnv: { supabaseUrl: 'https://example.supabase.co', supabaseKey: 'public-key' } }));
 
 import { cancelAdminRecovery, finishAdminRecovery, startAdminRecovery, verifyAdminRecoveryFactor } from './adminRecovery';
@@ -22,18 +25,20 @@ const valid = '#access_token=access&refresh_token=refresh&type=recovery';
 beforeEach(async () => {
   await cancelAdminRecovery();
   vi.clearAllMocks();
-  auth.setSession.mockResolvedValue({ data: { user: { email: 'intended@example.test', is_anonymous: false } }, error: null });
+  auth.setSession.mockResolvedValue({ data: { user: { id: 'recovered-user', email: 'intended@example.test', is_anonymous: false } }, error: null });
   auth.mfa.listFactors.mockResolvedValue({ data: { totp: [] }, error: null });
   auth.mfa.challengeAndVerify.mockResolvedValue({ error: null });
   auth.updateUser.mockResolvedValue({ error: null });
   auth.signOut.mockResolvedValue({ error: null });
+  ordinaryAuth.getSession.mockResolvedValue({ data: { session: null }, error: null });
+  ordinaryAuth.signOut.mockResolvedValue({ error: null });
 });
 
 describe('isolated back-office recovery', () => {
   it('accepts only marked recovery callbacks, strips credentials before calling auth and never broadcasts or persists', async () => {
     auth.setSession.mockImplementation(() => {
       expect(replace).toHaveBeenCalledWith('/admin/?recovery=1');
-      return { data: { user: { email: 'intended@example.test' } }, error: null };
+      return { data: { user: { id: 'recovered-user', email: 'intended@example.test' } }, error: null };
     });
     expect(await startAdminRecovery(url('?recovery=1', valid), replace)).toEqual({ kind: 'ready', email: 'intended@example.test', factorId: null });
     expect(createClient).toHaveBeenCalledWith('https://example.supabase.co', 'public-key', { auth: {
@@ -78,5 +83,39 @@ describe('isolated back-office recovery', () => {
     expect(result).toEqual({ kind: 'invalid', message: expect.stringContaining('cannot verify') });
     expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(auth.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('clears only a matching ordinary local session after a successful update', async () => {
+    ordinaryAuth.getSession.mockResolvedValue({ data: { session: { user: { id: 'recovered-user' } } }, error: null });
+    await startAdminRecovery(url('?recovery=1', valid), replace);
+    await finishAdminRecovery('long-new-password');
+    expect(ordinaryAuth.signOut).toHaveBeenCalledOnce();
+    expect(ordinaryAuth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('preserves a different account’s ordinary session', async () => {
+    ordinaryAuth.getSession.mockResolvedValue({ data: { session: { user: { id: 'someone-else' } } }, error: null });
+    await startAdminRecovery(url('?recovery=1', valid), replace);
+    await finishAdminRecovery('long-new-password');
+    expect(ordinaryAuth.signOut).not.toHaveBeenCalled();
+  });
+
+  it('leaves a missing ordinary session alone', async () => {
+    await startAdminRecovery(url('?recovery=1', valid), replace);
+    await finishAdminRecovery('long-new-password');
+    expect(ordinaryAuth.signOut).not.toHaveBeenCalled();
+  });
+
+  it('keeps password-update success when ordinary local cleanup fails', async () => {
+    ordinaryAuth.getSession.mockResolvedValue({ data: { session: { user: { id: 'recovered-user' } } }, error: null });
+    ordinaryAuth.signOut.mockRejectedValue(new Error('offline'));
+    await startAdminRecovery(url('?recovery=1', valid), replace);
+    await expect(finishAdminRecovery('long-new-password')).resolves.toBeUndefined();
+  });
+
+  it('does not inspect or change an ordinary session on cancel', async () => {
+    await startAdminRecovery(url('?recovery=1', valid), replace);
+    await cancelAdminRecovery();
+    expect(getSupabase).not.toHaveBeenCalled();
   });
 });

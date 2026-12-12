@@ -1,8 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { publicEnv } from '@/config/public-env';
+import { getSupabase } from '@/lib/supabase/client';
 
 type RecoveryClient = Pick<SupabaseClient, 'auth'>;
 let recoveryClient: RecoveryClient | null = null;
+let recoveryUserId: string | null = null;
 
 function client(): RecoveryClient {
   if (!recoveryClient) {
@@ -45,7 +47,7 @@ export async function startAdminRecovery(
       access_token: fragment.get('access_token')!,
       refresh_token: fragment.get('refresh_token')!,
     });
-    if (error || !data.user || data.user.is_anonymous || !data.user.email) {
+    if (error || !data.user?.id || data.user.is_anonymous || !data.user.email) {
       await cancelAdminRecovery().catch(() => {});
       return invalid;
     }
@@ -59,6 +61,7 @@ export async function startAdminRecovery(
       await cancelAdminRecovery().catch(() => {});
       return { kind: 'invalid', message: 'This account uses an authenticator method this reset screen cannot verify. Contact the site operator for help.' };
     }
+    recoveryUserId = data.user.id;
     return { kind: 'ready', email: data.user.email, factorId: factor?.id ?? null };
   } catch {
     await cancelAdminRecovery().catch(() => {});
@@ -74,11 +77,23 @@ export async function verifyAdminRecoveryFactor(factorId: string, code: string):
 export async function finishAdminRecovery(password: string): Promise<void> {
   const { error } = await client().auth.updateUser({ password });
   if (error) throw error;
+  const updatedUserId = recoveryUserId;
   await cancelAdminRecovery().catch(() => {});
+  // The provider revokes other sessions server-side. Remove only a matching cached browser session.
+  if (updatedUserId) {
+    try {
+      const ordinary = getSupabase().auth;
+      const { data } = await ordinary.getSession();
+      if (data.session?.user.id === updatedUserId) await ordinary.signOut({ scope: 'local' });
+    } catch {
+      // Password mutation succeeded; local-session cleanup is best effort.
+    }
+  }
 }
 
 export async function cancelAdminRecovery(): Promise<void> {
   const current = recoveryClient;
   recoveryClient = null;
+  recoveryUserId = null;
   if (current) await current.auth.signOut({ scope: 'local' });
 }
