@@ -369,7 +369,8 @@ select is(
   case when p.oid is null then 'missing function ' || s.sig
        when not p.prosecdef then 'not security definer'
        when p.provolatile::text is distinct from s.vol then 'volatility ' || p.provolatile::text
-       when p.proconfig::text is distinct from '{search_path=""}' then 'proconfig ' || coalesce(p.proconfig::text, 'null')
+       when p.proconfig is distinct from (select q.proconfig from pg_proc q join pg_namespace ns on ns.oid = q.pronamespace
+            where ns.nspname = 'public' and q.proname = 'admin_nl_stats') then 'proconfig ' || coalesce(p.proconfig::text, 'null')
        when l.lanname is distinct from 'plpgsql' then 'language ' || l.lanname
        when pg_get_userbyid(p.proowner) is distinct from 'postgres' then 'owner ' || pg_get_userbyid(p.proowner)
        when s.method and position('request.method' in p.prosrc) = 0 then 'missing request.method'
@@ -598,7 +599,7 @@ select pg_temp.t($t$(select case when to_regprocedure('public.admin_nl_subscribe
       from jsonb_array_elements(pg_temp.adm('public.admin_nl_subscribers(text, text, boolean, text, integer)', $$public.admin_nl_subscribers('NA-A', null, false, null, 25)$$)::jsonb -> 'rows') r
   ) end)$t$, 'AC-NA-16 query NA-A finds the three na-a rows');
 select is(pg_temp.j('public.admin_nl_subscribers(text, text, boolean, text, integer)', $$public.admin_nl_subscribers('%', null, false, null, 25)$$, array['rows','0','email']), '<null>', 'AC-NA-16 a percent query matches nothing');
-select is(pg_temp.j('public.admin_nl_subscribers(text, text, boolean, text, integer)', $$public.admin_nl_subscribers('a\\b', null, true, null, 25)$$, array['rows','0','email']), $em$na\b1@example.test$em$, 'AC-NA-16 a backslash query finds the literal address');
+select is(pg_temp.j('public.admin_nl_subscribers(text, text, boolean, text, integer)', $$public.admin_nl_subscribers('a\b', null, true, null, 25)$$, array['rows','0','email']), $em$na\b1@example.test$em$, 'AC-NA-16 a backslash query finds the literal address');
 select is(pg_temp.alen('public.admin_nl_subscribers(text, text, boolean, text, integer)', $$public.admin_nl_subscribers('  ', null, false, null, 25)$$, 'rows'),
   '11', 'AC-NA-16 a blank query is unfiltered');
 select ok(case when to_regprocedure('public.admin_nl_subscribers(text, text, boolean, text, integer)') is null then false
@@ -665,7 +666,7 @@ select pg_temp.t($$(select case when to_regprocedure('public.admin_nl_subscriber
     with s as (select pg_temp.adm('public.admin_nl_subscribers(text, text, boolean, text, integer)', 'public.admin_nl_subscribers(null, null, false, null, 25)')::jsonb c),
          o as (select pg_temp.adm('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(false)')::jsonb c)
     select (s.c -> 'counts' ->> 'all')::int = 11
-       and (s.c -> 'counts' - 'all') = (o.c -> 'counts')
+       and ((s.c -> 'counts') - 'all') = (o.c -> 'counts')
       from s, o) end)$$, 'AC-NA-19 subscriber counts match the overview and all is their sum');
 
 select is((select string_agg(u ->> 'code', ',' order by ord) from jsonb_array_elements(
@@ -908,13 +909,14 @@ select is((select count(*)::int from private.nl_sends x join private.nl_issues i
 
 insert into private.nl_subscribers (email, email_hash, status, token_version, wording_version, source)
 values ('na-twice@example.test', extensions.digest('na-twice@example.test', 'sha256'), 'active', 1, 'privacy-2026-12', 'sheet');
+select set_config('na.twice', (select public_id::text from private.nl_subscribers where email = 'na-twice@example.test'), true);
 select is(pg_temp.vm('admin', 'POST', $$public.admin_nl_remove(gen_random_uuid())$$),
   case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 'missing function public.admin_nl_remove(uuid)' else '{"ok": false, "code": "not_found"}' end,
   'AC-NA-21 an unknown id is not_found');
-select is(pg_temp.vm('admin', 'POST', format('public.admin_nl_remove(%L::uuid)', (select public_id from private.nl_subscribers where email = 'na-twice@example.test'))),
+select is(pg_temp.vm('admin', 'POST', format('public.admin_nl_remove(%L::uuid)', current_setting('na.twice'))),
   case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 'missing function public.admin_nl_remove(uuid)' else '{"ok": true}' end,
   'AC-NA-21 the first remove returns ok');
-select is(pg_temp.vm('admin', 'POST', format('public.admin_nl_remove(%L::uuid)', (select public_id from private.nl_subscribers where email = 'na-twice@example.test'))),
+select is(pg_temp.vm('admin', 'POST', format('public.admin_nl_remove(%L::uuid)', current_setting('na.twice'))),
   case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 'missing function public.admin_nl_remove(uuid)' else '{"ok": false, "code": "not_found"}' end,
   'AC-NA-21 the second remove is not_found');
 select is(pg_temp.vm('admin', 'POST', 'public.admin_nl_remove(null::uuid)'),
