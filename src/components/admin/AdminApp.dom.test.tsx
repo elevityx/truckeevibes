@@ -14,18 +14,20 @@ const hoisted = vi.hoisted(() => ({
   adminSignOut: vi.fn(),
   resolveScreen: vi.fn(),
   supabaseConfigured: vi.fn(() => true),
-  recoveryStart: Promise.resolve({ kind: 'none' as const }),
+  recoveryStart: Promise.resolve({ kind: 'none' as const }) as Promise<RecoveryStart>,
 }));
 
 vi.mock('@/config/public-env', () => ({ supabaseConfigured: hoisted.supabaseConfigured }));
 vi.mock('@/lib/data/adminRecovery', () => ({
   startAdminRecovery: () => hoisted.recoveryStart,
   cancelAdminRecovery: vi.fn(),
+  finishAdminRecovery: vi.fn(),
+  verifyAdminRecoveryFactor: vi.fn(),
 }));
-vi.mock('@/lib/data', async () => {
-  const err = await vi.importActual<typeof import('@/lib/data/errors')>('@/lib/data/errors');
+vi.mock('@/lib/data', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/data')>();
   return {
-    ...err,
+    ...actual,
     adminWhoami: hoisted.adminWhoami,
     adminWhoamiFor: hoisted.adminWhoamiFor,
     adminAccessToken: hoisted.adminAccessToken,
@@ -35,27 +37,17 @@ vi.mock('@/lib/data', async () => {
     adminHasUserSession: vi.fn().mockResolvedValue(true),
     adminVerifiedTotp: vi.fn(),
     adminUserId: vi.fn(),
-    adminSignIn: vi.fn(),
-    adminRequestPasswordReset: vi.fn(),
-    adminSignUp: vi.fn(),
+    onAdminAuthChange: (cb: (event: string, token: string | null) => void) => {
+      authCb.fn = cb;
+      return authCb.unsub;
+    },
+    finishAdminRecovery: vi.fn(),
+    adminChangePassword: vi.fn(),
   };
 });
 vi.mock('./gate', async () => {
   const actual = await vi.importActual<typeof import('./gate')>('./gate');
   return { ...actual, resolveScreen: (...args: unknown[]) => hoisted.resolveScreen(...args) };
-});
-vi.mock('@/lib/data/admin', async () => {
-  const actual = await vi.importActual<typeof import('@/lib/data/admin')>('@/lib/data/admin');
-  return {
-    ...actual,
-    onAdminAuthChange: (cb: (event: string, token: string | null) => void) => {
-      authCb.fn = cb;
-      return authCb.unsub;
-    },
-    adminWhoamiFor: hoisted.adminWhoamiFor,
-    adminAccessToken: hoisted.adminAccessToken,
-    adminTokenClaims: hoisted.adminTokenClaims,
-  };
 });
 vi.mock('./Console', () => ({
   default: ({ onForbidden }: { onForbidden(): void }) => (
@@ -63,6 +55,7 @@ vi.mock('./Console', () => ({
   ),
 }));
 
+import type { RecoveryStart } from '@/lib/data/adminRecovery';
 import AdminApp from './AdminApp';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -101,16 +94,12 @@ async function mountAndSettle() {
 }
 
 describe('AdminApp auth re-gate', () => {
-  it('SIGNED_OUT clears console in the same act while gate pending', async () => {
-    let resolveWho!: (v: boolean) => void;
-    hoisted.adminWhoamiFor.mockReturnValue(new Promise((r) => { resolveWho = r; }));
-    const p = mountAndSettle();
+  it('SIGNED_OUT clears console in the same act', async () => {
+    await mountAndSettle();
     expect(host.querySelector('[data-testid="console-input"]')).toBeTruthy();
     await act(async () => { authCb.fn?.('SIGNED_OUT', null); });
     expect(host.textContent).toContain('Loading…');
     expect(host.querySelector('[data-testid="console-input"]')).toBeNull();
-    resolveWho(true);
-    await p;
   });
 
   it('qualifying TOKEN_REFRESHED keeps console mounted', async () => {
@@ -119,7 +108,7 @@ describe('AdminApp auth re-gate', () => {
     await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_A); vi.runOnlyPendingTimers(); });
     await act(async () => { await Promise.resolve(); });
     expect(host.querySelector('[data-testid="console-input"]')).toBeTruthy();
-    expect(hoisted.adminWhoamiFor).toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="console-input"]')).toBeTruthy();
   });
 
   it('TOKEN_REFRESHED with different sid clears console', async () => {

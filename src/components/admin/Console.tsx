@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import JobsTab from './JobsTab';
+import NewsletterTab from './NewsletterTab';
 import QueueTab from './QueueTab';
 import SourcesTab from './SourcesTab';
 
@@ -12,9 +13,9 @@ interface Props {
   onSignOut(): void;
 }
 
-type Tab = 'queue' | 'sources' | 'jobs';
+type Tab = 'queue' | 'sources' | 'jobs' | 'newsletter';
 
-/** Console: the review queue, the source health board and the Jobs panel. All tabs stay mounted so state survives a tab switch. */
+/** Console: the review queue, the source health board, the Jobs panel and the Newsletter tab. All tabs stay mounted so state survives a tab switch. */
 export default function Console({ onForbidden, onSignOut }: Props) {
   const [tab, setTab] = useState<Tab>('queue');
   const [open, setOpen] = useState<number | null>(null);
@@ -37,6 +38,9 @@ export default function Console({ onForbidden, onSignOut }: Props) {
           <button className="tab" role="tab" id="tab-jobs" aria-selected={tab === 'jobs'} aria-controls="pane-jobs" type="button" onClick={() => setTab('jobs')}>
             Jobs
           </button>
+          <button className="tab" role="tab" id="tab-newsletter" aria-selected={tab === 'newsletter'} aria-controls="pane-newsletter" type="button" onClick={() => setTab('newsletter')}>
+            Newsletter
+          </button>
         </div>
         <div role="tabpanel" id="pane-queue" aria-labelledby="tab-queue" hidden={tab !== 'queue'}>
           <QueueTab onForbidden={onForbidden} onCount={setOpen} />
@@ -46,6 +50,9 @@ export default function Console({ onForbidden, onSignOut }: Props) {
         </div>
         <div role="tabpanel" id="pane-jobs" aria-labelledby="tab-jobs" hidden={tab !== 'jobs'}>
           <JobsTab onForbidden={onForbidden} active={tab === 'jobs'} />
+        </div>
+        <div role="tabpanel" id="pane-newsletter" aria-labelledby="tab-newsletter" hidden={tab !== 'newsletter'}>
+          <NewsletterTab onForbidden={onForbidden} active={tab === 'newsletter'} />
         </div>
       </div>
     </div>
