@@ -10,11 +10,13 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
+import { assertLocalStack } from './lib/local-stack-guard.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const DEFAULT_DB_URL = 'postgresql://postgres@127.0.0.1:55422/postgres';
 const DB_URL = process.env.DB_URL ?? DEFAULT_DB_URL;
+assertLocalStack({ dbUrl: DB_URL });
 const sfx = randomBytes(4).toString('hex');
 const WORKER = '00000000-0000-4000-8000-00000000c001';
 
@@ -1248,7 +1250,7 @@ const NA_PWTOTP = JSON.stringify({
 
 async function requireRemoveFn() {
   const r = await q(obs, `select to_regprocedure('public.admin_nl_remove(uuid)')::text as p`);
-  assert.equal(r.rows[0].p, 'public.admin_nl_remove(uuid)', 'missing function public.admin_nl_remove(uuid)');
+  assert.equal(r.rows[0].p, 'admin_nl_remove(uuid)', 'missing function public.admin_nl_remove(uuid)');
 }
 
 async function naAdminUp() {
@@ -1357,7 +1359,9 @@ n2test('AC-NA-23 (c) version bumped while waiting', { timeout: 60_000 }, async (
     await naAdminUp();
     sub = await naActive('c', 'unsubscribed');
     const secret = sec(92301);
-    const subRes = await q(obs, `select public.svc_nl_subscribe($1, '{"weekly":true,"monthly":true}'::jsonb, 'sheet', null, $2) as r`, [sub.email, secret]);
+    const subTx = await serviceTx(N3_NOW);
+    const subRes = await q(subTx.c, `select public.svc_nl_subscribe($1, '{"weekly":true,"monthly":true}'::jsonb, 'sheet', null, $2) as r`, [sub.email, secret]);
+    await finishTx(subTx, 'commit');
     assert.equal(subRes.rows[0].r.act, 'confirm');
     const C = await serviceTx(N3_NOW);
     const confirmed = await q(C.c, `select public.svc_nl_confirm($1) as r`, [secret]);
