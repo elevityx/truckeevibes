@@ -20,7 +20,10 @@ export default function NlIssues({ onForbidden, active = true }: { onForbidden()
     setLoading(true);
     setErr(null);
     try {
-      await gated(gate.current, () => adminNlIssues(includeTests, null), (v) => setData(v));
+      await gated(gate.current, () => adminNlIssues(includeTests, null), (v) => {
+        setData(v);
+        setOpen((prev) => prev ?? v.history[0]?.code ?? null);
+      });
     } catch (e) {
       const de = toDataError(e);
       if (de.code === 'forbidden') onForbidden();

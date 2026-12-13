@@ -40,6 +40,8 @@ export default function AdminApp() {
   const consoleOn = useRef(false);
   const gatedOn = useRef<AdminSessionClaims | null>(null);
   const quietDeadline = useRef<number | null>(null);
+  const quietTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const confirming = useRef(false);
   const aborts = useRef(new Map<number, AbortController>());
   const runRef = useRef<(g: number, expectedToken?: string) => Promise<void>>(async () => {});
 
@@ -49,12 +51,11 @@ export default function AdminApp() {
     return ac.signal;
   }, []);
 
-  const finishQuietCheck = useCallback((g: number) => {
-    if (g === gen.current) quietDeadline.current = null;
-  }, []);
-
-  const armQuietDeadline = useCallback(() => {
-    if (quietDeadline.current == null) quietDeadline.current = Date.now() + 5000;
+  const clearQuietTimer = useCallback(() => {
+    if (quietTimer.current != null) {
+      clearTimeout(quietTimer.current);
+      quietTimer.current = null;
+    }
   }, []);
 
   const quietDeadlineExpired = useCallback(() => quietDeadline.current != null && Date.now() > quietDeadline.current, []);
@@ -64,10 +65,27 @@ export default function AdminApp() {
     consoleOn.current = false;
     gatedOn.current = null;
     quietDeadline.current = null;
+    clearQuietTimer();
     for (const ac of aborts.current.values()) ac.abort();
     aborts.current.clear();
     flushSync(() => setScreen('loading'));
-  }, []);
+  }, [clearQuietTimer]);
+
+  const armQuietDeadline = useCallback(() => {
+    if (quietDeadline.current != null) return;
+    quietDeadline.current = Date.now() + 5000;
+    clearQuietTimer();
+    quietTimer.current = setTimeout(() => {
+      if (quietDeadline.current != null && Date.now() >= quietDeadline.current) invalidate();
+    }, 5000);
+  }, [clearQuietTimer, invalidate]);
+
+  const finishQuietCheck = useCallback((g: number) => {
+    if (g === gen.current) {
+      quietDeadline.current = null;
+      clearQuietTimer();
+    }
+  }, [clearQuietTimer]);
 
   const failClosed = useCallback((g: number) => {
     if (g !== gen.current) return;
@@ -96,11 +114,13 @@ export default function AdminApp() {
         return;
       }
       const search = window.location.search;
+      confirming.current = new URLSearchParams(search).get('confirmed') === '1';
       if (await consumeConfirmationOnce(search, g, () => gen.current, {
         signOut: adminSignOut,
         stripConfirmedUrl: () => window.history.replaceState(null, '', '/admin/'),
         onNotice: () => setNotice(CONFIRMED_NOTICE),
       })) {
+        confirming.current = false;
         if (g !== gen.current) return;
         consoleOn.current = false;
         gatedOn.current = null;
@@ -109,6 +129,7 @@ export default function AdminApp() {
         setScreen('login');
         return;
       }
+      confirming.current = false;
       if (g !== gen.current) return;
       const token = await adminAccessToken();
       if (g !== gen.current) return;
@@ -174,6 +195,7 @@ export default function AdminApp() {
     if (screen === 'recovery' || screen === 'recovery_error') return;
     return onAdminAuthChange((event, token) => {
       if (event === 'INITIAL_SESSION') return;
+      if (confirming.current) return;
       if (!consoleOn.current && pending.current === 0) return;
       const g = gatedOn.current;
       const claims = adminTokenClaims(token);
