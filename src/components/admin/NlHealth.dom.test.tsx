@@ -4,8 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const adminNlHealth = vi.fn();
-const adminNlStats = vi.fn();
+const { adminNlHealth, adminNlStats } = vi.hoisted(() => ({ adminNlHealth: vi.fn(), adminNlStats: vi.fn() }));
 vi.mock('@/lib/data', async () => {
   const actual = await vi.importActual<typeof import('@/lib/data/errors')>('@/lib/data/errors');
   return { ...actual, adminNlHealth, adminNlStats };
@@ -40,7 +39,7 @@ describe('NlHealth', () => {
         key: 'budget:2031-06-16', kind: 'budget', createdAt: '2031-06-15T12:00:00Z',
         ownerEmailedAt: '2031-06-15T13:00:00Z', queuedAt: null, detail: { demand: 90, limit: 100 },
       }],
-      worker: { leaseUntil: '2031-06-15T19:02:00Z', retentionDay: null, issuesRetentionDay: null },
+      worker: { leaseUntil: '2031-06-15T19:02:00Z', retentionDay: null, issuesRetentionDay: '2031-06-14' },
       otherMailSeen: { utcDay: 2, month: 3 },
     });
     adminNlStats.mockResolvedValue({

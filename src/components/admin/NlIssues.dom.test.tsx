@@ -4,8 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const adminNlIssues = vi.fn();
-const adminNlIssue = vi.fn();
+const { adminNlIssues, adminNlIssue } = vi.hoisted(() => ({ adminNlIssues: vi.fn(), adminNlIssue: vi.fn() }));
 vi.mock('@/lib/data', async () => {
   const actual = await vi.importActual<typeof import('@/lib/data/errors')>('@/lib/data/errors');
   return { ...actual, adminNlIssues, adminNlIssue };
@@ -48,6 +47,13 @@ describe('NlIssues', () => {
         code: 'W-2031-05-19', kind: 'weekly', status: 'skipped', rehearsal: false, skipReason: 'thin',
         periodStart: '2031-05-19', periodEnd: '2031-05-26', sendAt: '2031-05-19T01:00:00Z', sentAt: null,
         picksCount: 0, inHorizon: true, outcome: null, delivery: null, unsubEstimate: null,
+      }, {
+        code: 'W-2031-06-02', kind: 'weekly', status: 'sent', rehearsal: false, skipReason: null,
+        periodStart: '2031-06-02', periodEnd: '2031-06-09', sendAt: '2031-06-02T12:00:00Z', sentAt: '2031-06-02T12:05:00Z',
+        picksCount: 2, inHorizon: true,
+        outcome: { accepted: 10, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
+        delivery: { reports: 'ok', delivered: 10, bounced: 0, complained: 0 },
+        unsubEstimate: null,
       }],
       nextCursor: null,
     });
@@ -61,6 +67,7 @@ describe('NlIssues', () => {
     expect(host.textContent).not.toContain('Nobody was emailed');
     await act(async () => heads[1].dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(host.textContent).toContain('Nobody was emailed');
+    await act(async () => heads[2].dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(host.textContent).toContain('Click counts are off');
   });
 
@@ -69,7 +76,7 @@ describe('NlIssues', () => {
       asOf: 'x',
       upcoming: [{
         code: 'W-2031-06-23', kind: 'weekly', status: 'locked', stage: 'primary', rehearsal: false,
-        periodStart: '2031-06-23', periodEnd: '2031-06-30', draftAt: 'x', lockAt: 'x', sendAt: 'x', fbSendAt: '2031-06-23T14:00:00Z',
+        periodStart: '2031-06-23', periodEnd: '2031-06-30', draftAt: '2031-06-22T11:00:00Z', lockAt: '2031-06-23T10:00:00Z', sendAt: '2031-06-23T12:00:00Z', fbSendAt: '2031-06-23T14:00:00Z',
         picksCount: 2,
       }],
       history: [], nextCursor: 'c',

@@ -23,11 +23,6 @@ vi.mock('@/lib/data', async () => {
   };
 });
 
-vi.mock('./NlOverview', () => ({ default: (p: { onRefresh(): void }) => <button type="button" data-testid="ov-refresh" onClick={p.onRefresh}>ov</button> }));
-vi.mock('./NlSubscribers', () => ({ default: () => <div data-testid="subs" /> }));
-vi.mock('./NlIssues', () => ({ default: (p: { onRefresh(): void }) => <button type="button" data-testid="iss-refresh" onClick={p.onRefresh}>iss</button> }));
-vi.mock('./NlHealth', () => ({ default: (p: { onRefresh(): void }) => <button type="button" data-testid="hl-refresh" onClick={p.onRefresh}>hl</button> }));
-
 import NewsletterTab from './NewsletterTab';
 import { DataError } from '@/lib/data/types';
 
@@ -39,7 +34,10 @@ const overviewPayload = {
   asOf: '2031-06-15T19:00:00Z',
   counts: { active: 1, paused: 0, pending: 0, unsubscribed: 0, suppressed: 0 },
   cadence: { both: 1, weeklyOnly: 0, monthlyOnly: 0, neither: 0 },
-  weeklySignups: [{ weekStart: '2031-06-09', n: 1 }],
+  weeklySignups: [
+    '2031-03-24', '2031-03-31', '2031-04-07', '2031-04-14', '2031-04-21', '2031-04-28',
+    '2031-05-05', '2031-05-12', '2031-05-19', '2031-05-26', '2031-06-02', '2031-06-09',
+  ].map((weekStart, i) => ({ weekStart, n: i === 11 ? 1 : 0 })),
   switches: { enrollOpen: true, sendOn: false },
   next: null,
 };
@@ -53,7 +51,7 @@ beforeEach(() => {
   adminNlSubscribers.mockReset();
   adminNlIssues.mockReset().mockResolvedValue({ asOf: 'x', upcoming: [], history: [], nextCursor: null });
   adminNlHealth.mockReset().mockResolvedValue({
-    asOf: 'x', failures: [], applyErrors: [], alerts: [], worker: { leaseUntil: null, retentionDay: null, issuesRetentionDay: null },
+    asOf: '2031-06-15T19:00:00Z', failures: [], applyErrors: [], alerts: [], worker: { leaseUntil: null, retentionDay: null, issuesRetentionDay: null },
     otherMailSeen: { utcDay: 0, month: 0 },
   });
   adminNlStats.mockReset().mockResolvedValue({
@@ -100,7 +98,10 @@ describe('NewsletterTab loading', () => {
   it('Refresh retriggers the section loader', async () => {
     await render(true);
     await clickSection('Issues');
-    await act(async () => (host.querySelector('[data-testid="iss-refresh"]') as HTMLButtonElement).click());
+    const refresh = [...host.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Refresh' && !b.closest('[hidden]'),
+    )!;
+    await act(async () => refresh.click());
     await act(async () => { vi.runOnlyPendingTimers(); });
     expect(adminNlIssues).toHaveBeenCalledTimes(2);
   });

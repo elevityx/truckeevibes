@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const adminNlOverview = vi.fn();
+const { adminNlOverview } = vi.hoisted(() => ({ adminNlOverview: vi.fn() }));
 vi.mock('@/lib/data', async () => {
   const actual = await vi.importActual<typeof import('@/lib/data/errors')>('@/lib/data/errors');
   return { ...actual, adminNlOverview };
@@ -58,7 +58,10 @@ describe('NlOverview', () => {
     adminNlOverview.mockResolvedValue({
       asOf: 'x', counts: { active: 0, paused: 0, pending: 0, unsubscribed: 0, suppressed: 0 },
       cadence: { both: 0, weeklyOnly: 0, monthlyOnly: 0, neither: 0 },
-      weeklySignups: Array.from({ length: 12 }, (_, i) => ({ weekStart: `2031-03-${String(10 + i).padStart(2, '0')}`, n: 0 })),
+      weeklySignups: [
+        '2031-03-24', '2031-03-31', '2031-04-07', '2031-04-14', '2031-04-21', '2031-04-28',
+        '2031-05-05', '2031-05-12', '2031-05-19', '2031-05-26', '2031-06-02', '2031-06-09',
+      ].map((weekStart) => ({ weekStart, n: 0 })),
       switches: { enrollOpen: false, sendOn: false }, next: null,
     });
     await act(async () => root.render(<NlOverview onForbidden={vi.fn()} />));

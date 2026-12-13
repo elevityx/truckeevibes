@@ -70,6 +70,7 @@ function inputSearch(value: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   setter.call(input, value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
 async function mount() {
@@ -86,8 +87,11 @@ describe('privacy (AC-NA-55)', () => {
     inputSearch('gm');
     await act(async () => { vi.advanceTimersByTime(400); });
     expect(adminNlSubscribers).not.toHaveBeenCalled();
-    inputSearch('gmail');
-    await act(async () => { vi.advanceTimersByTime(300); });
+    await act(async () => {
+      inputSearch('gmail');
+      vi.advanceTimersByTime(300);
+    });
+    await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); });
     expect(adminNlSubscribers).toHaveBeenCalledWith(expect.objectContaining({ query: 'gmail' }));
   });
 
@@ -148,7 +152,7 @@ describe('Remove (AC-NA-44)', () => {
     expect(host.textContent).toContain('They can sign up again.');
     const cancel = [...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Cancel')!;
     expect(document.activeElement).toBe(cancel);
-    await act(async () => [...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove')!.click());
+    await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove') as HTMLButtonElement).click());
     await act(async () => { await Promise.resolve(); });
     expect(host.textContent).toContain('Removed person@example.test.');
     expect(adminNlRemove).toHaveBeenCalledWith(PID);
@@ -166,7 +170,7 @@ describe('Remove (AC-NA-44)', () => {
     await act(async () => (host.querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click());
     expect(host.textContent).toContain("It stays blocked, so it can't sign up again.");
     adminNlRemove.mockRejectedValue(new DataError('forbidden'));
-    await act(async () => [...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove')!.click());
+    await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove') as HTMLButtonElement).click());
     await act(async () => { await Promise.resolve(); });
     expect(onForbidden).toHaveBeenCalled();
   });
@@ -199,7 +203,7 @@ describe('ordering (AC-NA-56)', () => {
     const loadMore = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Load 25 more'));
     await act(async () => loadMore?.click());
     const activeChip = [...host.querySelectorAll('.fb')].find((b) => b.textContent?.startsWith('Active'))!;
-    await act(async () => activeChip.click());
+    await act(async () => (activeChip as HTMLButtonElement).click());
     await act(async () => { vi.runOnlyPendingTimers(); });
     resolvePage(page([row({ email: 'stale-page@example.test' })]));
     await act(async () => { await Promise.resolve(); });
