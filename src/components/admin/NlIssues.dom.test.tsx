@@ -61,13 +61,33 @@ describe('NlIssues', () => {
     await act(async () => { vi.runOnlyPendingTimers(); });
     expect(host.textContent).toContain('Moved to the backup send.');
     expect(host.textContent).toContain('Picks not chosen yet');
-    const heads = host.querySelectorAll('.nl-ihead');
-    await act(async () => heads[0].dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(host.textContent).toMatch(/Skipped: fewer than 3 picks were ready\./);
     expect(host.textContent).not.toContain('Nobody was emailed');
+    const heads = host.querySelectorAll('.nl-ihead');
     await act(async () => heads[1].dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(host.textContent).toContain('Nobody was emailed');
     await act(async () => heads[2].dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(host.textContent).toContain('Click counts are off');
+  });
+
+  it('AC-NA-46 newest sent issue starts open with clicks-off note visible without a click', async () => {
+    adminNlIssues.mockResolvedValue({
+      asOf: '2031-06-15T19:00:00Z',
+      upcoming: [],
+      history: [{
+        code: 'W-2031-06-16', kind: 'weekly', status: 'sent', rehearsal: false, skipReason: null,
+        periodStart: '2031-06-16', periodEnd: '2031-06-23', sendAt: '2031-06-16T01:00:00Z', sentAt: '2031-06-16T01:05:00Z',
+        picksCount: 2, inHorizon: true,
+        outcome: { accepted: 1, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
+        delivery: { reports: 'some', delivered: 1, bounced: 0, complained: 0 },
+        unsubEstimate: null,
+      }],
+      nextCursor: 'older',
+    });
+    await act(async () => root.render(<NlIssues onForbidden={vi.fn()} />));
+    await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); });
+    const head = host.querySelector('.nl-ihead')!;
+    expect(head.getAttribute('aria-expanded')).toBe('true');
     expect(host.textContent).toContain('Click counts are off');
   });
 
