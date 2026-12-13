@@ -1236,3 +1236,177 @@ n2test('Amendment N3a-2 #1: a later replay event never waits while the replay ho
       await n3Cleanup(fx);
     }
   });
+
+// ----------------------------------------------------------------------------------------------------------------------
+// AC-NA-23 (#255): staff Remove versus the reader's own delete, a version bump, and a held prepare.
+// ----------------------------------------------------------------------------------------------------------------------
+const NA_ADMIN = 'e1590000-0000-4000-a000-000000000001';
+const NA_PWTOTP = JSON.stringify({
+  sub: NA_ADMIN, role: 'authenticated', is_anonymous: false, aal: 'aal2',
+  amr: [{ method: 'totp', timestamp: 1791564301 }, { method: 'password', timestamp: 1791564300 }],
+});
+
+async function requireRemoveFn() {
+  const r = await q(obs, `select to_regprocedure('public.admin_nl_remove(uuid)')::text as p`);
+  assert.equal(r.rows[0].p, 'public.admin_nl_remove(uuid)', 'missing function public.admin_nl_remove(uuid)');
+}
+
+async function naAdminUp() {
+  await q(obs, `insert into auth.users (id, aud, role, email) values ($1, 'authenticated', 'authenticated', 'na-conc-admin@example.test') on conflict (id) do nothing`, [NA_ADMIN]);
+  await q(obs, `insert into public.admins (user_id, note) values ($1, 'na concurrency') on conflict (user_id) do nothing`, [NA_ADMIN]);
+}
+
+async function naAdminDown() {
+  await q(obs, `delete from public.admins where user_id = $1`, [NA_ADMIN]);
+  await q(obs, `delete from auth.users where id = $1`, [NA_ADMIN]);
+}
+
+async function adminTx(clock) {
+  const tx = await openTx(clock);
+  await q(tx.c, `select set_config('request.jwt.claims', $1, true)`, [NA_PWTOTP]);
+  await q(tx.c, `set local role authenticated`);
+  return tx;
+}
+
+async function naActive(tag, status = 'active') {
+  const email = `na-conc-${tag}-${sfx}@example.test`;
+  await q(obs, `insert into private.nl_subscribers (email, email_hash, status, source, token_version, wording_version)
+      values ($1, extensions.digest($1, 'sha256'), $2, 'sheet', 1, 'privacy-2026-12')`, [email, status]);
+  return { email, pid: await publicIdOf(email) };
+}
+
+async function naForget(email) {
+  if (!email) return;
+  await q(obs, `delete from private.nl_sends where subscriber_id in (select id from private.nl_subscribers where email = $1)`, [email]);
+  await q(obs, `delete from private.nl_outbox where subscriber_id in (select id from private.nl_subscribers where email = $1)
+      or challenge_id in (select id from private.nl_challenges where email_hash = extensions.digest($1, 'sha256'))`, [email]);
+  await q(obs, `delete from private.nl_challenges where email_hash = extensions.digest($1, 'sha256')`, [email]);
+  await q(obs, `delete from private.nl_subscribers where email = $1`, [email]);
+  const c = mk();
+  await c.connect();
+  try {
+    await c.query('begin');
+    await c.query(`select set_config('nl.retention', 'on', true)`);
+    await c.query(`delete from private.nl_consent_log where email_hash = extensions.digest($1, 'sha256')`, [email]);
+    await c.query('commit');
+  } finally {
+    await c.end();
+  }
+}
+
+function consentDeletes(email) {
+  return q(obs, `select count(*)::int n from private.nl_consent_log where email_hash = extensions.digest($1, 'sha256') and action = 'delete'`, [email]);
+}
+
+n2test('AC-NA-23 (a) self-delete holds, staff waits', { timeout: 60_000 }, async () => {
+  let sub;
+  try {
+    await requireRemoveFn();
+    await naAdminUp();
+    sub = await naActive('a');
+    const D = await deleteHoldingSubscriber(sub.pid);
+    const S = await adminTx(N3_NOW);
+    const sRes = q(S.c, `select public.admin_nl_remove($1::uuid) as r`, [sub.pid]).then((r) => r.rows[0].r, (err) => ({ err }));
+    await waitBlocked(S.pid);
+    const dRes = await q(D.c, `select public.svc_nl_delete($1::uuid, 1, $2::timestamptz) as r`, [sub.pid, N3_EXP])
+      .then((r) => r.rows[0].r, (err) => ({ err }));
+    await finishTx(D, dRes.err ? 'rollback' : 'commit');
+    const s = await sRes;
+    await finishTx(S, 'commit');
+    assert.equal(dRes.err, undefined, dRes.err?.message);
+    assert.equal(s.err, undefined, s.err?.message);
+    assert.deepEqual(s, { ok: false, code: 'not_found' });
+    assert.equal((await consentDeletes(sub.email)).rows[0].n, 1);
+  } finally {
+    await closeAll();
+    await naForget(sub?.email);
+    await naAdminDown();
+  }
+});
+
+n2test('AC-NA-23 (b) staff holds, self-delete waits', { timeout: 60_000 }, async () => {
+  let sub;
+  try {
+    await requireRemoveFn();
+    await naAdminUp();
+    sub = await naActive('b');
+    const S = await adminTx(N3_NOW);
+    const held = await q(S.c, `select public.admin_nl_remove($1::uuid) as r`, [sub.pid]);
+    assert.deepEqual(held.rows[0].r, { ok: true });
+    const D = await serviceTx(N3_NOW);
+    const dRes = q(D.c, `select public.svc_nl_delete($1::uuid, 1, $2::timestamptz) as r`, [sub.pid, N3_EXP])
+      .then((r) => r.rows[0].r, (err) => ({ err }));
+    await waitBlocked(D.pid);
+    await finishTx(S, 'commit');
+    const d = await dRes;
+    await finishTx(D, 'commit');
+    assert.equal(d.err, undefined, d.err?.message);
+    assert.deepEqual(d, { ok: false, code: 'gone' });
+    assert.equal((await consentDeletes(sub.email)).rows[0].n, 1);
+  } finally {
+    await closeAll();
+    await naForget(sub?.email);
+    await naAdminDown();
+  }
+});
+
+n2test('AC-NA-23 (c) version bumped while waiting', { timeout: 60_000 }, async () => {
+  let sub;
+  try {
+    await requireRemoveFn();
+    await naAdminUp();
+    sub = await naActive('c', 'unsubscribed');
+    const secret = sec(92301);
+    const subRes = await q(obs, `select public.svc_nl_subscribe($1, '{"weekly":true,"monthly":true}'::jsonb, 'sheet', null, $2) as r`, [sub.email, secret]);
+    assert.equal(subRes.rows[0].r.act, 'confirm');
+    const C = await serviceTx(N3_NOW);
+    const confirmed = await q(C.c, `select public.svc_nl_confirm($1) as r`, [secret]);
+    assert.equal(confirmed.rows[0].r.ok, true);
+    assert.equal(confirmed.rows[0].r.version, 2);
+    const S = await adminTx(N3_NOW);
+    const sRes = q(S.c, `select public.admin_nl_remove($1::uuid) as r`, [sub.pid]).then((r) => r.rows[0].r, (err) => ({ err }));
+    await waitBlocked(S.pid);
+    await finishTx(C, 'commit');
+    const s = await sRes;
+    await finishTx(S, 'commit');
+    assert.equal(s.err, undefined, s.err?.message);
+    assert.deepEqual(s, { ok: true });
+    assert.equal((await q(obs, `select count(*)::int n from private.nl_subscribers where email = $1`, [sub.email])).rows[0].n, 0);
+  } finally {
+    await closeAll();
+    await naForget(sub?.email);
+    await naAdminDown();
+  }
+});
+
+n2test('AC-NA-23 (d) staff remove vs a running prepare', { timeout: 60_000 }, async () => {
+  let fx;
+  try {
+    await requireRemoveFn();
+    await naAdminUp();
+    fx = await n3Setup('na', 1);
+    const rowId = await n3Ready(fx, fx.emails[0]);
+    assert.equal(await n3Store(rowId), true);
+    const pid = await publicIdOf(fx.emails[0]);
+    const B = await serviceTx(N3_NOW);
+    const go = await q(B.c, `select public.svc_nl_prepare($1, $2::uuid) as r`, [`nl:${rowId}`, N3W]);
+    assert.deepEqual(go.rows[0].r, { go: true });
+    const S = await adminTx(N3_NOW);
+    const sRes = q(S.c, `select public.admin_nl_remove($1::uuid) as r`, [pid]).then((r) => r.rows[0].r, (err) => ({ err }));
+    await waitBlocked(S.pid);
+    await finishTx(B, 'commit');
+    const s = await sRes;
+    await finishTx(S, 'commit');
+    assert.equal(s.err, undefined, s.err?.message);
+    assert.deepEqual(s, { ok: true });
+    const row = await q(obs, `select state, subscriber_id, payload_text, gate_ok_hash from private.nl_sends where id = $1`, [rowId]);
+    assert.equal(row.rows[0].state, 'attempting');
+    assert.equal(row.rows[0].subscriber_id, null);
+    assert.equal(row.rows[0].payload_text, null);
+    assert.equal(row.rows[0].gate_ok_hash, null);
+  } finally {
+    await closeAll();
+    await n3Cleanup(fx);
+    await naAdminDown();
+  }
+});

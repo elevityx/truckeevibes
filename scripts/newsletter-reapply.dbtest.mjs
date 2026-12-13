@@ -284,3 +284,32 @@ test('(d) #192 AC24: replaying the newsletter migrations through 20261207000400 
     assert.equal(sig.rows[0].v.split(',').length, 12);
   });
 });
+
+test('(e) AC-NA-09 inventory includes 20261211000500_newsletter_admin.sql', () => {
+  assert.ok(nlFiles.includes('20261211000500_newsletter_admin.sql'),
+    'missing migration 20261211000500_newsletter_admin.sql from the replay list');
+});
+
+test('AC-NA-09 authenticated admin_nl_* grants', async () => {
+  await inTx(async (c) => {
+    const auth = await c.query(`select coalesce(json_agg(p.proname order by p.proname collate "C"), '[]'::json) v
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.proname like 'admin\\_nl\\_%' escape '\\'
+         and has_function_privilege('authenticated', p.oid, 'EXECUTE')`);
+    assert.deepEqual(auth.rows[0].v, ['admin_nl_health', 'admin_nl_issue', 'admin_nl_issues', 'admin_nl_overview', 'admin_nl_remove', 'admin_nl_stats', 'admin_nl_subscribers']);
+    const anon = await c.query(`select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.proname like 'admin\\_nl\\_%' escape '\\'
+         and has_function_privilege('anon', p.oid, 'EXECUTE')`);
+    assert.equal(anon.rows[0].n, 0);
+  });
+});
+
+test('AC-NA-09 seed preserves a consent row and a sent snapshot', async () => {
+  await inTx(async (c) => {
+    await seedReplayState(c, { n2: N2 });
+    const consent = await c.query(`select count(*)::int n from private.nl_consent_log where email_hash = extensions.digest($1, 'sha256')`, [SEED_EMAIL]);
+    assert.equal(consent.rows[0].n, 1, 'missing seeded consent row');
+    const snap = await c.query(`select count(*)::int n from private.nl_sent_snapshots where issue_id in (select id from private.nl_issues where code = 'W-2030-01-07-R1')`);
+    assert.equal(snap.rows[0].n, 1, 'missing seeded sent snapshot');
+  });
+});
