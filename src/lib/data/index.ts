@@ -7,3 +7,4 @@ export * from './adminQueue';
 export * from './adminJobs';
 export * from './newsletter';
 export * from './regularNights';
+export * from './adminNewsletter';

@@ -128,9 +128,14 @@ describe('adminTokenClaims (AC-NA-53)', () => {
 describe('adminWhoamiFor (AC-NA-53)', () => {
   it('sends the bearer and abort signal to rpc', async () => {
     const signal = new AbortController().signal;
-    const chain = { setHeader: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockReturnThis() };
+    const chain = {
+      setHeader: vi.fn().mockReturnThis(),
+      abortSignal: vi.fn().mockReturnThis(),
+      then(onF: (v: { data: boolean; error: null }) => void) {
+        onF({ data: true, error: null });
+      },
+    };
     rpc.mockReturnValue(chain);
-    chain.abortSignal.mockResolvedValue({ data: true, error: null });
     await expect(admin.adminWhoamiFor('tok-abc', signal)).resolves.toBe(true);
     expect(rpc).toHaveBeenCalledWith('admin_whoami');
     expect(chain.setHeader).toHaveBeenCalledWith('Authorization', 'Bearer tok-abc');
