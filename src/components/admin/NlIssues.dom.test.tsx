@@ -1,0 +1,95 @@
+// @vitest-environment happy-dom
+// AC-NA-46, 31: Issues layout, chips, skip bodies, picks.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const adminNlIssues = vi.fn();
+const adminNlIssue = vi.fn();
+vi.mock('@/lib/data', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/data/errors')>('@/lib/data/errors');
+  return { ...actual, adminNlIssues, adminNlIssue };
+});
+
+import NlIssues from './NlIssues';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let host: HTMLElement;
+let root: Root;
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  vi.useFakeTimers();
+  adminNlIssues.mockReset();
+  adminNlIssue.mockReset();
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+describe('NlIssues', () => {
+  it('upcoming backup send, history chips, skip without nobody emailed when expired', async () => {
+    adminNlIssues.mockResolvedValue({
+      asOf: '2031-06-15T19:00:00Z',
+      upcoming: [{
+        code: 'M-2031-07', kind: 'monthly', status: 'proposed', stage: 'fallback', rehearsal: false,
+        periodStart: '2031-07-01', periodEnd: '2031-08-01', draftAt: '2031-06-28T11:30:00Z',
+        lockAt: '2031-07-01T18:00:00Z', sendAt: '2031-07-02T19:00:00Z', fbSendAt: null, picksCount: 0,
+      }],
+      history: [{
+        code: 'W-2031-02-24', kind: 'weekly', status: 'skipped', rehearsal: false, skipReason: 'thin',
+        periodStart: '2031-02-24', periodEnd: '2031-03-03', sendAt: '2031-02-24T01:00:00Z', sentAt: null,
+        picksCount: 0, inHorizon: false, outcome: null, delivery: null, unsubEstimate: null,
+      }, {
+        code: 'W-2031-05-19', kind: 'weekly', status: 'skipped', rehearsal: false, skipReason: 'thin',
+        periodStart: '2031-05-19', periodEnd: '2031-05-26', sendAt: '2031-05-19T01:00:00Z', sentAt: null,
+        picksCount: 0, inHorizon: true, outcome: null, delivery: null, unsubEstimate: null,
+      }],
+      nextCursor: null,
+    });
+    await act(async () => root.render(<NlIssues onForbidden={vi.fn()} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(host.textContent).toContain('Moved to the backup send.');
+    expect(host.textContent).toContain('Picks not chosen yet');
+    const heads = host.querySelectorAll('.nl-ihead');
+    await act(async () => heads[0].dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(host.textContent).toMatch(/Skipped: fewer than 3 picks were ready\./);
+    expect(host.textContent).not.toContain('Nobody was emailed');
+    await act(async () => heads[1].dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(host.textContent).toContain('Nobody was emailed');
+    expect(host.textContent).toContain('Click counts are off');
+  });
+
+  it('Show picks loads detail once', async () => {
+    adminNlIssues.mockResolvedValue({
+      asOf: 'x',
+      upcoming: [{
+        code: 'W-2031-06-23', kind: 'weekly', status: 'locked', stage: 'primary', rehearsal: false,
+        periodStart: '2031-06-23', periodEnd: '2031-06-30', draftAt: 'x', lockAt: 'x', sendAt: 'x', fbSendAt: '2031-06-23T14:00:00Z',
+        picksCount: 2,
+      }],
+      history: [], nextCursor: 'c',
+    });
+    adminNlIssue.mockResolvedValue({
+      code: 'W-2031-06-23', status: 'locked',
+      picks: [{
+        letter: 'A', title: 'Show', startsAt: null, startDay: null, allDay: true, timeKnown: false,
+        venueName: 'Hall', areaLabel: null, urlClass: null, chosenBy: 'owner', contentClass: 'event', headline: false, free: true,
+      }],
+      clicks: { state: 'off' },
+    });
+    await act(async () => root.render(<NlIssues onForbidden={vi.fn()} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(host.textContent).toContain('Backup send');
+    const btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show picks')!;
+    await act(async () => btn.click());
+    await act(async () => { await Promise.resolve(); });
+    expect(adminNlIssue).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain('—');
+    expect(host.textContent).toContain('Free');
+  });
+});
