@@ -361,10 +361,11 @@ export async function adminNlIssue(code: string): Promise<NlIssueDetail> {
   const data = await call('admin_nl_issue', { p_code: code });
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new DataError('unknown');
   const d = data as Raw;
+  const issue = d.issue && typeof d.issue === 'object' && !Array.isArray(d.issue) ? d.issue as Raw : {};
   const clicks = d.clicks && typeof d.clicks === 'object' ? d.clicks as Raw : { state: 'off' };
   return {
-    code: String(d.code ?? code),
-    status: String(d.status ?? ''),
+    code: String(issue.code ?? code),
+    status: String(issue.status ?? ''),
     picks: arr<Raw>(d.picks).map(mapPick),
     clicks: { state: clicks.state === 'off' ? 'off' : 'off' },
   };
@@ -378,14 +379,14 @@ export async function adminNlHealth(): Promise<NlHealth> {
   const om = d.other_mail_seen && typeof d.other_mail_seen === 'object' ? d.other_mail_seen as Raw : {};
   return {
     asOf: String(d.as_of ?? ''),
-    failures: arr<Raw>(d.failures).map((f) => ({
+    failures: arr<Raw>(d.failures_30d).map((f) => ({
       path: f.path === 'issue' ? 'issue' : 'confirm',
       state: f.state === 'ambiguous' ? 'ambiguous' : 'failed',
       errorCode: String(f.error_code ?? ''),
       n: num(f.n),
       lastAt: String(f.last_at ?? ''),
     })),
-    applyErrors: arr<Raw>(d.apply_errors).map((e) => ({ code: String(e.code ?? ''), n: num(e.n) })),
+    applyErrors: arr<Raw>(d.apply_errors_30d).map((e) => ({ code: String(e.code ?? ''), n: num(e.n) })),
     alerts: arr<Raw>(d.alerts).map((a) => ({
       key: String(a.key ?? ''),
       kind: String(a.kind ?? ''),

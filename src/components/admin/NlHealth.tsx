@@ -72,15 +72,17 @@ export default function NlHealth({ onForbidden, active = true }: { onForbidden()
   const clean = cleanupState(health.worker.retentionDay, health.worker.issuesRetentionDay, todayPacificFromIso(health.asOf));
 
   const failRow = (label: string, path: 'confirm' | 'issue') => {
-    const row = health.failures.find((f) => f.path === path);
-    if (!row) return <p className="nl-hrow"><span className="hdot green" /><strong>{label}</strong> · none</p>;
-    const amb = row.state === 'ambiguous' ? ' (acceptance unknown)' : '';
-    return (
-      <div>
-        <p className="nl-hrow"><span className="hdot amber" /><strong>{label}</strong> · <code>{row.errorCode}</code> · {row.n}{amb}</p>
-        <p className="fine">Last {nlWhen(row.lastAt)}.</p>
-      </div>
-    );
+    const rows = health.failures.filter((f) => f.path === path);
+    if (rows.length === 0) return <p key={path} className="nl-hrow"><span className="hdot green" /><strong>{label}</strong> · none</p>;
+    return rows.map((row) => {
+      const amb = row.state === 'ambiguous' ? ' (acceptance unknown)' : '';
+      return (
+        <div key={`${path}:${row.state}:${row.errorCode}`}>
+          <p className="nl-hrow"><span className="hdot amber" /><strong>{label}</strong> · <code>{row.errorCode}</code> · {row.n}{amb}</p>
+          <p className="fine">Last {nlWhen(row.lastAt)}.</p>
+        </div>
+      );
+    });
   };
 
   return (
@@ -112,7 +114,9 @@ export default function NlHealth({ onForbidden, active = true }: { onForbidden()
           <p className="nl-hrow"><span className="hdot green" /><strong>Delivery reports</strong> · none failed to apply</p>
         ) : (
           <>
-            <p className="nl-hrow"><span className="hdot amber" /><strong>Delivery reports</strong> · <code>{health.applyErrors[0]?.code}</code> · {health.applyErrors[0]?.n} failed to apply</p>
+            {health.applyErrors.map((e) => (
+              <p key={e.code} className="nl-hrow"><span className="hdot amber" /><strong>Delivery reports</strong> · <code>{e.code}</code> · {e.n} failed to apply</p>
+            ))}
             {stats.providerBacklog > 0 && <p className="fine">{stats.providerBacklog} waiting to apply</p>}
           </>
         )}

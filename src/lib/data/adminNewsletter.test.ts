@@ -136,8 +136,8 @@ describe('adminNlHealth and adminNlStats', () => {
     rpc.mockResolvedValue({
       data: {
         as_of: 'x',
-        failures: [{ path: 'confirm', state: 'failed', error_code: 'http_422', n: 2, last_at: '2031-06-12T08:41:00Z' }],
-        apply_errors: [], alerts: [], worker: { lease_until: null, retention_day: null, issues_retention_day: null },
+        failures_30d: [{ path: 'confirm', state: 'failed', error_code: 'http_422', n: 2, last_at: '2031-06-12T08:41:00Z' }],
+        apply_errors_30d: [], alerts: [], worker: { lease_until: null, retention_day: null, issues_retention_day: null },
         other_mail_seen: { utc_day: 0, month: 0 },
       },
       error: null,
