@@ -42,7 +42,10 @@ async function inTx(fn) {
 
 const SNAP = {
   categories: `select coalesce(md5(string_agg(row_to_json(c)::text, '|' order by c.slug)), '-') h from public.categories c`,
-  summaries: `select coalesce(md5(string_agg(e.id::text || ':' || coalesce(e.summary, '-'), '|' order by e.id)), '-') h from public.events e`,
+  // Exclude committed synthetic fixtures left behind by concurrency harnesses (`dedupe-busy`, `newsletter-concurrency`)
+  // that insert literal summaries bypassing template_summary(e).
+  summaries: `select coalesce(md5(string_agg(e.id::text || ':' || coalesce(e.summary, '-'), '|' order by e.id)), '-') h from public.events e
+      where e.slug not like 'busy-%' and e.slug not like 'nl-ev-%'`,
   functions: `select coalesce(md5(string_agg(p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')|' || pg_get_function_result(p.oid) || '|' || md5(p.prosrc)
         || '|' || p.prosecdef || '|' || p.provolatile::text || '|' || coalesce(array_to_string(p.proconfig, ','), '-'), E'\n' order by p.proname, p.oid)), '-') h, count(*)::int n
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname = any($1)`,

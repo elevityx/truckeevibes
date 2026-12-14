@@ -1,0 +1,54 @@
+'use client';
+
+import { useState } from 'react';
+import NlHealth from './NlHealth';
+import NlIssues from './NlIssues';
+import NlOverview from './NlOverview';
+import NlSubscribers from './NlSubscribers';
+
+type Section = 'overview' | 'subs' | 'issues' | 'health';
+
+const LABELS: Record<Section, string> = {
+  overview: 'Overview',
+  subs: 'Subscribers',
+  issues: 'Issues',
+  health: 'Health',
+};
+
+export default function NewsletterTab({ onForbidden, active }: { onForbidden(): void; active: boolean }) {
+  const [section, setSection] = useState<Section>('overview');
+  const [seen, setSeen] = useState<Section[]>([]);
+  if (active && !seen.includes(section)) {
+    setSeen((prev) => (prev.includes(section) ? prev : [...prev, section]));
+  }
+
+  return (
+    <div className="panel nl">
+      <div className="nl-sections" role="group" aria-label="Newsletter sections">
+        {(Object.keys(LABELS) as Section[]).map((s) => (
+          <button
+            key={s}
+            type="button"
+            className="fb"
+            aria-pressed={section === s}
+            onClick={() => setSection(s)}
+          >
+            {LABELS[s]}
+          </button>
+        ))}
+      </div>
+      {seen.includes('overview') && (
+        <div hidden={section !== 'overview'}><NlOverview onForbidden={onForbidden} active={active} /></div>
+      )}
+      {seen.includes('subs') && (
+        <div hidden={section !== 'subs'}><NlSubscribers onForbidden={onForbidden} active={active && section === 'subs'} /></div>
+      )}
+      {seen.includes('issues') && (
+        <div hidden={section !== 'issues'}><NlIssues onForbidden={onForbidden} active={active && section === 'issues'} /></div>
+      )}
+      {seen.includes('health') && (
+        <div hidden={section !== 'health'}><NlHealth onForbidden={onForbidden} active={active && section === 'health'} /></div>
+      )}
+    </div>
+  );
+}

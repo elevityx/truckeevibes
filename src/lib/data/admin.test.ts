@@ -5,16 +5,29 @@ const auth = {
   signUp: vi.fn(),
   getUser: vi.fn(),
   resetPasswordForEmail: vi.fn(),
+  getSession: vi.fn(),
+  onAuthStateChange: vi.fn(),
 };
-vi.mock('@/lib/supabase/client', () => ({ getSupabase: () => ({ auth }) }));
+const rpc = vi.fn();
+vi.mock('@/lib/supabase/client', () => ({ getSupabase: () => ({ auth, rpc }) }));
 
 import * as admin from './admin';
 import { DataError } from './types';
+
+function jwt(payload: Record<string, unknown>): string {
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64(payload)}.sig`;
+}
+
+const PWTOTP = [{ method: 'totp', timestamp: 1 }, { method: 'password', timestamp: 0 }];
 
 beforeEach(() => {
   auth.signUp.mockReset();
   auth.getUser.mockReset();
   auth.resetPasswordForEmail.mockReset();
+  auth.getSession.mockReset();
+  auth.onAuthStateChange.mockReset();
+  rpc.mockReset();
 });
 
 describe('adminRequestPasswordReset', () => {
@@ -90,5 +103,72 @@ describe('data barrel', () => {
     const idx = await import('./index');
     expect(typeof idx.adminSignUp).toBe('function');
     expect(typeof idx.adminUserId).toBe('function');
+  });
+});
+
+describe('adminTokenClaims (AC-NA-53)', () => {
+  it('accepts qualifying aal2 password+totp tokens with session_id and sub', () => {
+    const token = jwt({
+      session_id: 'sid-1', sub: 'user-1', aal: 'aal2', is_anonymous: false, amr: PWTOTP,
+    });
+    expect(admin.adminTokenClaims(token)).toEqual({ sid: 'sid-1', sub: 'user-1' });
+  });
+
+  it('rejects missing IDs, aal1, anonymous, string-only amr and malformed tokens', () => {
+    expect(admin.adminTokenClaims(jwt({ sub: 'u', aal: 'aal2', is_anonymous: false, amr: PWTOTP }))).toBeNull();
+    expect(admin.adminTokenClaims(jwt({ session_id: 's', aal: 'aal2', is_anonymous: false, amr: PWTOTP }))).toBeNull();
+    expect(admin.adminTokenClaims(jwt({ session_id: 's', sub: 'u', aal: 'aal1', is_anonymous: false, amr: [{ method: 'password', timestamp: 0 }] }))).toBeNull();
+    expect(admin.adminTokenClaims(jwt({ session_id: 's', sub: 'u', aal: 'aal2', is_anonymous: true, amr: PWTOTP }))).toBeNull();
+    expect(admin.adminTokenClaims(jwt({ session_id: 's', sub: 'u', aal: 'aal2', is_anonymous: false, amr: ['password', 'totp'] }))).toBeNull();
+    expect(admin.adminTokenClaims('not-a-jwt')).toBeNull();
+    expect(admin.adminTokenClaims(null)).toBeNull();
+  });
+
+  it('rejects a token whose is_anonymous claim is missing, null or not the boolean false (AC-NA-53)', () => {
+    const base = { session_id: 'sid-1', sub: 'user-1', aal: 'aal2', amr: PWTOTP };
+    expect(admin.adminTokenClaims(jwt(base))).toBeNull();
+    expect(admin.adminTokenClaims(jwt({ ...base, is_anonymous: null }))).toBeNull();
+    expect(admin.adminTokenClaims(jwt({ ...base, is_anonymous: 'false' }))).toBeNull();
+    expect(admin.adminTokenClaims(jwt({ ...base, is_anonymous: 0 }))).toBeNull();
+  });
+
+  it('rejects a qualifying token that is missing the password method (AC-NA-53)', () => {
+    expect(admin.adminTokenClaims(jwt({
+      session_id: 'sid-1', sub: 'user-1', aal: 'aal2', is_anonymous: false,
+      amr: [{ method: 'totp', timestamp: 1 }],
+    }))).toBeNull();
+  });
+});
+
+describe('adminWhoamiFor (AC-NA-53)', () => {
+  it('sends the bearer and abort signal to rpc', async () => {
+    const signal = new AbortController().signal;
+    const chain = {
+      setHeader: vi.fn().mockReturnThis(),
+      abortSignal: vi.fn().mockReturnThis(),
+      then(onF: (v: { data: boolean; error: null }) => void) {
+        onF({ data: true, error: null });
+      },
+    };
+    rpc.mockReturnValue(chain);
+    await expect(admin.adminWhoamiFor('tok-abc', signal)).resolves.toBe(true);
+    expect(rpc).toHaveBeenCalledWith('admin_whoami');
+    expect(chain.setHeader).toHaveBeenCalledWith('Authorization', 'Bearer tok-abc');
+    expect(chain.abortSignal).toHaveBeenCalledWith(signal);
+  });
+});
+
+describe('onAdminAuthChange (AC-NA-53)', () => {
+  it('forwards events with access tokens and unsubscribes', () => {
+    const cb = vi.fn();
+    const sub = { unsubscribe: vi.fn() };
+    auth.onAuthStateChange.mockImplementation((handler: (ev: string, sess: { access_token: string } | null) => void) => {
+      handler('SIGNED_IN', { access_token: 'at' });
+      return { data: { subscription: sub } };
+    });
+    const off = admin.onAdminAuthChange(cb);
+    expect(cb).toHaveBeenCalledWith('SIGNED_IN', 'at');
+    off();
+    expect(sub.unsubscribe).toHaveBeenCalled();
   });
 });

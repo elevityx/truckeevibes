@@ -127,15 +127,16 @@ select is(pg_temp.fn_list('anon', 'public'),
         'public_nl_enroll_open()', 'public_nl_latest_picks()', 'public_nl_next_sends()'],
   'anon EXECUTE is exactly the four W1 reads + list_regular_nights() + public_nl_* reads (Newsletter N1 + UI-B2 + Regular nights: 8)');
 select is(pg_temp.fn_list('authenticated', 'public'),
-  (select array_agg(x order by x) from unnest(array[
+  (select array_agg(x order by x collate "C") from unnest(array[
      'admin_add_suppression(text, text, text)', 'admin_card_open(uuid)', 'admin_forget_not_duplicate(uuid, uuid)', 'admin_decide_card(uuid, text, text, integer)', 'admin_jobs(integer)', 'admin_list_sources()',
      'admin_log_activity(text, integer)', 'admin_merge_events(uuid, uuid)', 'admin_owner_minutes_7d()', 'admin_queue(text, integer)', 'admin_set_event_status(uuid, text, text)',
      'admin_set_force_due(text, boolean)', 'admin_set_read_request(text, boolean)', 'admin_set_source_enabled(text, boolean)', 'admin_set_source_trust(text, text)', 'admin_source_health()', 'admin_unlock_field(uuid, text)', 'admin_unmerge_event(uuid)',
-     'admin_nl_stats()', 'admin_update_event(uuid, jsonb)', 'admin_whoami()', 'api_events_v1(text, text, integer, date, date, text[], text[], integer, text)',
+     'admin_nl_health()', 'admin_nl_issue(text)', 'admin_nl_issues(boolean, text, integer)', 'admin_nl_overview(boolean)', 'admin_nl_remove(uuid)', 'admin_nl_stats()', 'admin_nl_subscribers(text, text, boolean, text, integer)',
+     'admin_update_event(uuid, jsonb)', 'admin_whoami()', 'api_events_v1(text, text, integer, date, date, text[], text[], integer, text)',
      'list_event_pages()', 'list_events(integer)', 'list_regular_nights()', 'list_sources_public()',
      'public_nl_enroll_open()', 'public_nl_latest_picks()', 'public_nl_next_sends()']) x),
-  'authenticated EXECUTE is the eight public reads + the M0 and M1 admin RPCs (exact, Newsletter N1 + UI-B2 + Duplicate Guard + Regular nights: 29)');
-select is(cardinality(pg_temp.fn_list('authenticated', 'public')), 29, 'AC-W1-17 / Sources V2 / Newsletter N1 / UI-B2 / Duplicate Guard / Regular nights: authenticated EXECUTE count is 29');
+  'authenticated EXECUTE is the eight public reads + the M0 and M1 admin RPCs (exact, Newsletter N1 + UI-B2 + Duplicate Guard + Regular nights + Newsletter admin tab: 35)');
+select is(cardinality(pg_temp.fn_list('authenticated', 'public')), 35, 'AC-W1-17 / Sources V2 / Newsletter N1 / UI-B2 / Duplicate Guard / Regular nights / Newsletter admin tab: authenticated EXECUTE count is 35');
 select is(pg_temp.fn_list('service_role', 'public'),
   -- collate "C": the have side sorts format(proname, ...) text, which inherits proname's C collation
   (select array_agg(x order by x collate "C") from unnest(array[

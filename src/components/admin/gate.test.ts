@@ -73,29 +73,29 @@ const resolve = (deps: unknown, search: string) =>
 describe('AdminScreen type and resolveScreen (AC-M0-17)', () => {
   it('exports resolveScreen', () => expect(typeof (gate as Record<string, unknown>).resolveScreen).toBe('function'));
 
-  it('fresh account: ?confirmed=1 signs out and shows login with the confirmed notice, never touching whoami', async () => {
-    const { st, deps, calls } = fakeBackend();
-    st.session = { userId: st.userId, amr: ['otp'] }; // the email-link session
-    const r = await resolve(deps, '?confirmed=1');
+  it('consumeConfirmationOnce on ?confirmed=1 signs out once and sets the notice without whoami', async () => {
+    const { deps } = fakeBackend();
+    let noticed = false;
+  const g = 1;
+    const done = await gate.consumeConfirmationOnce('?confirmed=1', g, () => g, {
+      signOut: deps.signOut,
+      stripConfirmedUrl: () => undefined,
+      onNotice: () => { noticed = true; },
+    });
+    expect(done).toBe(true);
     expect(deps.signOut).toHaveBeenCalledTimes(1);
-    expect(r.screen).toBe('login');
-    expect(r.notice).toMatch(/Email confirmed\. Sign in with your password and set up your authenticator\./);
-    expect(deps.whoami).not.toHaveBeenCalled();
-    expect(calls[0]).toBe('signOut');
-  });
-
-  it('?confirmed=1 signs out even an aal2 admin session (email-link session must never reach whoami)', async () => {
-    const { st, deps } = fakeBackend();
-    Object.assign(st, { session: { userId: st.userId, amr: ['otp'] }, factor: true, aal2: true, admin: true });
-    const r = await resolve(deps, '?confirmed=1');
-    expect(r.screen).toBe('login');
+    expect(noticed).toBe(true);
     expect(deps.whoami).not.toHaveBeenCalled();
   });
 
   it('full sign-up path: login -> setup -> not_admin with the user id -> console', async () => {
     const { st, deps } = fakeBackend();
     st.session = { userId: st.userId, amr: ['otp'] };
-    expect((await resolve(deps, '?confirmed=1')).screen).toBe('login');
+    await gate.consumeConfirmationOnce('?confirmed=1', 1, () => 1, {
+      signOut: deps.signOut,
+      stripConfirmedUrl: () => undefined,
+      onNotice: () => undefined,
+    });
     expect((await resolve(deps, '')).screen).toBe('login'); // signed out
 
     st.session = { userId: st.userId, amr: ['password'] }; // password sign-in: aal1, no factor
@@ -104,7 +104,8 @@ describe('AdminScreen type and resolveScreen (AC-M0-17)', () => {
     Object.assign(st, { factor: true, aal2: true }); // TOTP enrolled and verified
     const na = await resolve(deps, '');
     expect(na.screen).toBe('not_admin');
-    expect(na.userId).toBe('user-1234');
+    expect(na.userId).toBeNull();
+    expect(deps.userId).not.toHaveBeenCalled();
 
     st.admin = true; // conductor inserts the admins row
     const c = await resolve(deps, '');
@@ -127,7 +128,41 @@ describe('AdminScreen type and resolveScreen (AC-M0-17)', () => {
     expect(deps.signOut).not.toHaveBeenCalled();
   });
 
+  it('a clean-URL run joins an in-progress confirmation sign-out and does not return early (AC-NA-49o)', async () => {
+    let release: () => void = () => {};
+    const signOut = vi.fn(() => new Promise<void>((r) => { release = r; }));
+    const notice = vi.fn();
+    const strip = vi.fn();
+    const deps = { signOut, stripConfirmedUrl: strip, onNotice: notice };
+    const first = gate.consumeConfirmationOnce('?confirmed=1', 1, () => 1, deps);
+    let settled = false;
+    const second = gate.consumeConfirmationOnce('', 2, () => 2, deps).then((v) => {
+      settled = true;
+      return v;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(strip).toHaveBeenCalledTimes(1);
+    expect(notice).toHaveBeenCalledTimes(1);
+    release();
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(true);
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
   it('the pure decideScreen is unchanged (signup is a local UI state, never decided)', () => {
     expect(decideScreen({ hasUser: false, current: null, next: null, isAdmin: null })).toBe('login');
+  });
+
+  it('resolveScreen does not await userId() after whoami() denies access', async () => {
+    const { st, deps } = fakeBackend();
+    Object.assign(st, { session: { userId: st.userId, amr: ['password'] }, factor: true, aal2: true, admin: false });
+    deps.userId.mockImplementation(() => new Promise<string | null>(() => {}));
+    const r = await resolve(deps, '');
+    expect(r.screen).toBe('not_admin');
+    expect(r.userId).toBeNull();
+    expect(deps.userId).not.toHaveBeenCalled();
   });
 });
