@@ -14,6 +14,14 @@ describe('admin.css newsletter block', () => {
     expect(NL_BLOCK).toContain('.adm .nl .nl-cards{display:none}');
   });
 
+  it('#281 budget meter segments use the mockup colors', () => {
+    expect(NL_BLOCK).toContain('.adm .nl .nl-meter-bar{display:flex; height:16px; border-radius:8px; overflow:hidden; background:var(--surface-2)}');
+    expect(NL_BLOCK).toContain('.adm .nl .nl-seg-issue{background:var(--accent)}');
+    expect(NL_BLOCK).toContain('.adm .nl .nl-seg-confirm{background:var(--ok)}');
+    expect(NL_BLOCK).toContain('.adm .nl .nl-seg-report{background:#8fb3e8}');
+    expect(NL_BLOCK).toContain('.adm .nl .nl-seg-held{background:#55688a}');
+  });
+
   it('every new selector starts with .adm .nl and uses integer min-heights only', () => {
     const lines = NL_BLOCK.split('\n').filter((l) => l.includes('min-height') && l.includes('.adm .nl'));
     expect(lines.length).toBeGreaterThan(0);
