@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import NlHealth from './NlHealth';
 import NlIssues from './NlIssues';
 import NlOverview from './NlOverview';
@@ -17,23 +17,10 @@ const LABELS: Record<Section, string> = {
 
 export default function NewsletterTab({ onForbidden, active }: { onForbidden(): void; active: boolean }) {
   const [section, setSection] = useState<Section>('overview');
-  const [everOpened, setEverOpened] = useState<Set<Section>>(() => new Set());
-
-  const opened = useMemo(() => {
-    const o = new Set(everOpened);
-    if (active) o.add(section);
-    return o;
-  }, [everOpened, active, section]);
-
-  const select = (s: Section) => {
-    setSection(s);
-    setEverOpened((prev) => {
-      if (prev.has(s)) return prev;
-      const next = new Set(prev);
-      next.add(s);
-      return next;
-    });
-  };
+  const [seen, setSeen] = useState<Section[]>([]);
+  if (active && !seen.includes(section)) {
+    setSeen((prev) => (prev.includes(section) ? prev : [...prev, section]));
+  }
 
   return (
     <div className="panel nl">
@@ -44,22 +31,22 @@ export default function NewsletterTab({ onForbidden, active }: { onForbidden(): 
             type="button"
             className="fb"
             aria-pressed={section === s}
-            onClick={() => select(s)}
+            onClick={() => setSection(s)}
           >
             {LABELS[s]}
           </button>
         ))}
       </div>
-      {opened.has('overview') && (
+      {seen.includes('overview') && (
         <div hidden={section !== 'overview'}><NlOverview onForbidden={onForbidden} active={active} /></div>
       )}
-      {opened.has('subs') && (
+      {seen.includes('subs') && (
         <div hidden={section !== 'subs'}><NlSubscribers onForbidden={onForbidden} active={active && section === 'subs'} /></div>
       )}
-      {opened.has('issues') && (
+      {seen.includes('issues') && (
         <div hidden={section !== 'issues'}><NlIssues onForbidden={onForbidden} active={active && section === 'issues'} /></div>
       )}
-      {opened.has('health') && (
+      {seen.includes('health') && (
         <div hidden={section !== 'health'}><NlHealth onForbidden={onForbidden} active={active && section === 'health'} /></div>
       )}
     </div>

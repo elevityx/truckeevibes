@@ -56,7 +56,8 @@ export function nlPeriod(kind: 'weekly' | 'monthly', start: string, endExclusive
   const last = addDaysYmd(endExclusive, -1);
   const s = nlYmd(start);
   const e = nlYmd(last);
-  return s === e || start === last ? `Weekly · ${s}` : `Weekly · ${s}–${e.replace(/^\w+ /, '')}`;
+  const endLabel = start.slice(0, 7) === last.slice(0, 7) ? e.replace(/^\w+ /, '') : e;
+  return s === e || start === last ? `Weekly · ${s}` : `Weekly · ${s}–${endLabel}`;
 }
 
 export function pickWhen(p: NlPick): string {

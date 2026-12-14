@@ -16,33 +16,35 @@ export default function NlIssues({ onForbidden, active = true }: { onForbidden()
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const load = useCallback(async () => {
+  const loadList = useCallback(async (tests: boolean, cursor: string | null) => {
     setLoading(true);
     setErr(null);
     try {
-      await gated(gate.current, () => adminNlIssues(includeTests, null), (v) => {
-        setData(v);
-        setOpen((prev) => prev ?? v.history[0]?.code ?? null);
+      await gated(gate.current, () => adminNlIssues(tests, cursor), (v) => {
+        if (cursor) {
+          setData((prev) => (prev ? { ...v, history: [...prev.history, ...v.history], upcoming: prev.upcoming } : v));
+        } else {
+          setData(v);
+          setOpen((prev) => prev ?? v.history[0]?.code ?? null);
+        }
       });
     } catch (e) {
       const de = toDataError(e);
       if (de.code === 'forbidden') onForbidden();
-      else setErr(de.code);
+      else if (!cursor) setErr(de.code);
     } finally {
       setLoading(false);
     }
-  }, [includeTests, onForbidden]);
+  }, [onForbidden]);
 
-  const loadMore = async () => {
+  const loadMore = () => {
     if (!data?.nextCursor) return;
-    try {
-      await gated(gate.current, () => adminNlIssues(includeTests, data.nextCursor), (v) => {
-        setData((prev) => (prev ? { ...v, history: [...prev['history'], ...v['history']], upcoming: prev.upcoming } : v));
-      });
-    } catch (e) {
-      const de = toDataError(e);
-      if (de.code === 'forbidden') onForbidden();
-    }
+    void loadList(includeTests, data.nextCursor);
+  };
+
+  const rememberDetail = (code: string, detail: NlIssueDetail | null) => {
+    if (!detail || !Array.isArray(detail.picks)) return;
+    setPicks((p) => ({ ...p, [code]: detail }));
   };
 
   const togglePicks = async (code: string) => {
@@ -50,19 +52,43 @@ export default function NlIssues({ onForbidden, active = true }: { onForbidden()
       setShowPicks((s) => ({ ...s, [code]: false }));
       return;
     }
-    if (!picks[code]) {
-      const detail = await adminNlIssue(code);
-      setPicks((p) => ({ ...p, [code]: detail }));
+    try {
+      if (!picks[code]) rememberDetail(code, await adminNlIssue(code));
+      setShowPicks((s) => ({ ...s, [code]: true }));
+    } catch (e) {
+      const de = toDataError(e);
+      if (de.code === 'forbidden') onForbidden();
+      else setErr(de.code);
     }
-    setShowPicks((s) => ({ ...s, [code]: true }));
   };
 
   useEffect(() => {
     if (!active || loaded.current) return;
-    loaded.current = true;
-    const t = setTimeout(() => void load(), 0);
+    const t = setTimeout(() => {
+      loaded.current = true;
+      void loadList(false, null);
+    }, 0);
     return () => clearTimeout(t);
-  }, [active, load]);
+  }, [active, loadList]);
+
+  useEffect(() => {
+    if (!open || !data || picks[open]) return;
+    const row = data.history.find((h) => h.code === open);
+    if (!row || row.picksCount === 0) return;
+    let gone = false;
+    void (async () => {
+      try {
+        const detail = await adminNlIssue(open);
+        if (!gone && detail && Array.isArray(detail.picks)) setPicks((p) => ({ ...p, [open]: detail }));
+      } catch (e) {
+        if (gone) return;
+        const de = toDataError(e);
+        if (de.code === 'forbidden') onForbidden();
+        else setErr(de.code);
+      }
+    })();
+    return () => { gone = true; };
+  }, [open, data, picks, onForbidden]);
 
   useEffect(() => () => gate.current.invalidate(), []);
 
@@ -95,7 +121,6 @@ export default function NlIssues({ onForbidden, active = true }: { onForbidden()
               <span className="L">{p.letter}</span>
               <div><strong>{p.title ?? 'Event no longer listed'}</strong>{p.free ? <span className="pill nl-ok">Free</span> : null}
                 <p className="fine">{pickWhen(p)} · {p.venueName ?? p.areaLabel ?? '—'}</p></div>
-              <span className="ck">—</span>
             </li>
           ))}</ul>
         )}
@@ -103,30 +128,39 @@ export default function NlIssues({ onForbidden, active = true }: { onForbidden()
     );
   };
 
-  const historyBody = (h: NlHistoryIssue) => {
-    if (h.status === 'skipped') {
-      return (
+  const pickList = (code: string) => picks[code] ? (
+    <ul className="nl-picks">{picks[code].picks.map((p) => (
+      <li key={p.letter}>
+        <span className="L">{p.letter}</span>
+        <div><strong>{p.title ?? 'Event no longer listed'}</strong>{p.free ? <span className="pill nl-ok">Free</span> : null}
+          <p className="fine">{pickWhen(p)} · {p.venueName ?? p.areaLabel ?? '—'}</p></div>
+        <span className="ck">—</span>
+      </li>
+    ))}</ul>
+  ) : null;
+
+  const historyBody = (h: NlHistoryIssue) => (
+    <>
+      {h.status === 'skipped' && (
         <p>{skipSentence(h.skipReason)}{h.inHorizon && h.outcome === null ? ' Nobody was emailed.' : ''}{' '}
           {h.skipReason && <>Reason code <code>{h.skipReason}</code>.</>}</p>
-      );
-    }
-    if (h.picksCount > 0) {
-      return (
+      )}
+      {h.picksCount > 0 && (
         <>
           <p className="sec-h">{h.picksCount} picks</p>
           <p className="nl-off-note"><b>Click counts are off.</b> They start after the privacy page update, if you approve it.</p>
+          {pickList(h.code)}
         </>
-      );
-    }
-    return null;
-  };
+      )}
+    </>
+  );
 
   if (loading && !data) return <p className="fine" role="status">Loading…</p>;
   if (err) {
     return (
       <>
         <p className="err" role="alert">{`Couldn't load (${err}).`}</p>
-        <button className="btn ghost sm" type="button" onClick={() => void load()}>Retry</button>
+        <button className="btn ghost sm" type="button" onClick={() => void loadList(includeTests, null)}>Retry</button>
       </>
     );
   }
@@ -136,9 +170,17 @@ export default function NlIssues({ onForbidden, active = true }: { onForbidden()
     <>
       <div className="nl-bar">
         <p className="fine">Updated {nlClock(data.asOf)}</p>
-        <button className="btn ghost sm" type="button" onClick={() => { loaded.current = false; void load(); }}>Refresh</button>
+        <button className="btn ghost sm" type="button" onClick={() => void loadList(includeTests, null)}>Refresh</button>
       </div>
-      <label className="nl-check"><input type="checkbox" checked={includeTests} onChange={(e) => { setIncludeTests(e.target.checked); loaded.current = false; void load(); }} /> Show rehearsal issues</label>
+      <label className="nl-check"><input type="checkbox" checked={includeTests} onChange={(e) => {
+        const next = e.target.checked;
+        setIncludeTests(next);
+        gate.current.invalidate();
+        setOpen(null);
+        setPicks({});
+        setShowPicks({});
+        void loadList(next, null);
+      }} /> Show rehearsal issues</label>
       <p className="sec-h">Coming up</p>
       <div className="nl-two">{data.upcoming.length ? data.upcoming.map(upcomingCard) : <p className="fine">No issue scheduled yet.</p>}</div>
       <p className="sec-h">Sent</p>

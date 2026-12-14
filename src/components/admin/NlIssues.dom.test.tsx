@@ -117,7 +117,7 @@ describe('NlIssues', () => {
     await act(async () => btn.click());
     await act(async () => { await Promise.resolve(); });
     expect(adminNlIssue).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain('—');
+    expect(host.textContent).toContain('Show');
     expect(host.textContent).toContain('Free');
   });
 
@@ -149,6 +149,8 @@ describe('NlIssues', () => {
     expect(adminNlIssue).toHaveBeenCalledWith('W-2031-06-02');
     expect(host.textContent).toContain('Sent show');
 
+    await act(async () => root.unmount());
+    root = createRoot(host);
     adminNlIssue.mockReset().mockRejectedValue(new DataError('forbidden'));
     const onForbidden = vi.fn();
     await act(async () => root.render(<NlIssues onForbidden={onForbidden} />));

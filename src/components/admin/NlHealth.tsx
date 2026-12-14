@@ -46,8 +46,10 @@ export default function NlHealth({ onForbidden, active = true }: { onForbidden()
 
   useEffect(() => {
     if (!active || loaded.current) return;
-    loaded.current = true;
-    const t = setTimeout(() => void load(), 0);
+    const t = setTimeout(() => {
+      loaded.current = true;
+      void load();
+    }, 0);
     return () => clearTimeout(t);
   }, [active, load]);
 
