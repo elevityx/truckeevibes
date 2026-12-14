@@ -53,7 +53,7 @@ describe('NlIssues', () => {
         periodStart: '2031-06-02', periodEnd: '2031-06-09', sendAt: '2031-06-02T12:00:00Z', sentAt: '2031-06-02T12:05:00Z',
         picksCount: 2, inHorizon: true,
         outcome: { accepted: 10, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
-        delivery: { reports: 'ok', delivered: 10, bounced: 0, complained: 0 },
+        delivery: { reports: 'some', delivered: 10, bounced: 0, complained: 0 },
         unsubEstimate: null,
       }],
       nextCursor: null,
@@ -130,7 +130,7 @@ describe('NlIssues', () => {
         periodStart: '2031-06-02', periodEnd: '2031-06-09', sendAt: '2031-06-02T12:00:00Z', sentAt: '2031-06-02T12:05:00Z',
         picksCount: 1, inHorizon: true,
         outcome: { accepted: 1, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
-        delivery: { reports: 'ok', delivered: 1, bounced: 0, complained: 0 },
+        delivery: { reports: 'some', delivered: 1, bounced: 0, complained: 0 },
         unsubEstimate: null,
       }],
       nextCursor: null,
@@ -169,5 +169,218 @@ describe('NlIssues', () => {
     await act(async () => { vi.runOnlyPendingTimers(); });
     expect(adminNlIssues).toHaveBeenCalledWith(true, null);
     expect(adminNlIssues.mock.calls.some((c) => c[0] === false)).toBe(false);
+  });
+
+  it('surfaces load-more errors and lets Retry request the same cursor', async () => {
+    adminNlIssues
+      .mockResolvedValueOnce({
+        asOf: '2031-06-15T19:00:00Z',
+        upcoming: [],
+        history: [{
+          code: 'W-2031-06-16', kind: 'weekly', status: 'sent', rehearsal: false, skipReason: null,
+          periodStart: '2031-06-16', periodEnd: '2031-06-23', sendAt: '2031-06-16T01:00:00Z', sentAt: '2031-06-16T01:05:00Z',
+          picksCount: 0, inHorizon: true,
+          outcome: { accepted: 1, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
+          delivery: { reports: 'some', delivered: 1, bounced: 0, complained: 0 },
+          unsubEstimate: null,
+        }],
+        nextCursor: '2031-06-16T01:00:00.000000Z|W-2031-06-16',
+      })
+      .mockRejectedValueOnce(new DataError('network'))
+      .mockResolvedValueOnce({
+        asOf: '2031-06-15T19:00:00Z',
+        upcoming: [],
+        history: [{
+          code: 'W-2031-06-09', kind: 'weekly', status: 'sent', rehearsal: false, skipReason: null,
+          periodStart: '2031-06-09', periodEnd: '2031-06-16', sendAt: '2031-06-09T01:00:00Z', sentAt: '2031-06-09T01:05:00Z',
+          picksCount: 0, inHorizon: true,
+          outcome: { accepted: 1, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
+          delivery: { reports: 'some', delivered: 1, bounced: 0, complained: 0 },
+          unsubEstimate: null,
+        }],
+        nextCursor: null,
+      });
+    await act(async () => root.render(<NlIssues onForbidden={vi.fn()} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    const more = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show 10 older') as HTMLButtonElement;
+    await act(async () => more.click());
+    await act(async () => { await Promise.resolve(); });
+    expect(host.textContent).toContain("Couldn't load (network).");
+    expect(host.textContent).toContain('W-2031-06-16');
+    const retry = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Retry') as HTMLButtonElement;
+    expect(retry).toBeTruthy();
+    await act(async () => retry.click());
+    await act(async () => { await Promise.resolve(); });
+    expect(host.textContent).toContain('W-2031-06-09');
+  });
+
+  it('clears nextCursor immediately on rehearsal toggle so stale paging cannot supersede page one', async () => {
+    let resolvePage1!: (v: unknown) => void;
+    adminNlIssues
+      .mockResolvedValueOnce({
+        asOf: '2031-06-15T19:00:00Z',
+        upcoming: [],
+        history: [{
+          code: 'W-2031-06-16', kind: 'weekly', status: 'sent', rehearsal: false, skipReason: null,
+          periodStart: '2031-06-16', periodEnd: '2031-06-23', sendAt: '2031-06-16T01:00:00Z', sentAt: '2031-06-16T01:05:00Z',
+          picksCount: 0, inHorizon: true,
+          outcome: { accepted: 1, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
+          delivery: { reports: 'some', delivered: 1, bounced: 0, complained: 0 },
+          unsubEstimate: null,
+        }],
+        nextCursor: 'old-cursor',
+      })
+      .mockReturnValueOnce(new Promise((r) => { resolvePage1 = r; }));
+    await act(async () => root.render(<NlIssues onForbidden={vi.fn()} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    const moreBefore = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show 10 older');
+    expect(moreBefore).toBeTruthy();
+    const box = host.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    await act(async () => box.click());
+    expect([...host.querySelectorAll('button')].find((b) => b.textContent === 'Show 10 older')).toBeUndefined();
+    expect(adminNlIssues).toHaveBeenLastCalledWith(true, null);
+    resolvePage1({ asOf: '2031-06-15T19:00:00Z', upcoming: [], history: [], nextCursor: null });
+    await act(async () => { await Promise.resolve(); });
+  });
+
+  it('propagates forbidden when a history card is collapsed while its detail read is pending', async () => {
+    let rejectDetail!: (e: unknown) => void;
+    adminNlIssues.mockResolvedValue({
+      asOf: '2031-06-15T19:00:00Z',
+      upcoming: [],
+      history: [{
+        code: 'W-2031-06-02', kind: 'weekly', status: 'sent', rehearsal: false, skipReason: null,
+        periodStart: '2031-06-02', periodEnd: '2031-06-09', sendAt: '2031-06-02T12:00:00Z', sentAt: '2031-06-02T12:05:00Z',
+        picksCount: 1, inHorizon: true,
+        outcome: { accepted: 1, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
+        delivery: { reports: 'some', delivered: 1, bounced: 0, complained: 0 },
+        unsubEstimate: null,
+      }],
+      nextCursor: null,
+    });
+    adminNlIssue.mockReturnValue(new Promise((_, rej) => { rejectDetail = rej; }));
+    const onForbidden = vi.fn();
+    await act(async () => root.render(<NlIssues onForbidden={onForbidden} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(adminNlIssue).toHaveBeenCalledTimes(1);
+    const head = host.querySelector('.nl-ihead') as HTMLButtonElement;
+    await act(async () => head.click());
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    rejectDetail(new DataError('forbidden'));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(onForbidden).toHaveBeenCalledTimes(1);
+  });
+
+  it('refetches picks from the sent snapshot after Refresh when a previously opened draft is sent', async () => {
+    adminNlIssues
+      .mockResolvedValueOnce({
+        asOf: '2031-06-15T19:00:00Z',
+        upcoming: [{
+          code: 'W-2031-06-23', kind: 'weekly', status: 'proposed', stage: 'primary', rehearsal: false,
+          periodStart: '2031-06-23', periodEnd: '2031-06-30', draftAt: '2031-06-22T11:00:00Z',
+          lockAt: '2031-06-23T10:00:00Z', sendAt: '2031-06-23T12:00:00Z', fbSendAt: null, picksCount: 1,
+        }],
+        history: [],
+        nextCursor: null,
+      })
+      .mockResolvedValueOnce({
+        asOf: '2031-06-23T13:00:00Z',
+        upcoming: [],
+        history: [{
+          code: 'W-2031-06-23', kind: 'weekly', status: 'sent', rehearsal: false, skipReason: null,
+          periodStart: '2031-06-23', periodEnd: '2031-06-30', sendAt: '2031-06-23T12:00:00Z', sentAt: '2031-06-23T12:05:00Z',
+          picksCount: 1, inHorizon: true,
+          outcome: { accepted: 5, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
+          delivery: { reports: 'some', delivered: 5, bounced: 0, complained: 0 },
+          unsubEstimate: null,
+        }],
+        nextCursor: null,
+      });
+    adminNlIssue
+      .mockResolvedValueOnce({
+        code: 'W-2031-06-23', status: 'proposed',
+        picks: [{
+          letter: 'A', title: 'Draft Pick Title', startsAt: null, startDay: '2031-06-24', allDay: true, timeKnown: false,
+          venueName: 'Hall', areaLabel: null, urlClass: null, chosenBy: 'sql', contentClass: 'editorial', headline: false, free: false,
+        }],
+        clicks: { state: 'off' },
+      })
+      .mockResolvedValueOnce({
+        code: 'W-2031-06-23', status: 'sent',
+        picks: [{
+          letter: 'A', title: 'Sent Frozen Title', startsAt: null, startDay: '2031-06-24', allDay: true, timeKnown: false,
+          venueName: 'Hall', areaLabel: null, urlClass: null, chosenBy: 'owner', contentClass: 'editorial', headline: false, free: false,
+        }],
+        clicks: { state: 'off' },
+      });
+    await act(async () => root.render(<NlIssues onForbidden={vi.fn()} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    const showBtn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show picks') as HTMLButtonElement;
+    await act(async () => showBtn.click());
+    await act(async () => { await Promise.resolve(); });
+    expect(host.textContent).toContain('Draft Pick Title');
+    const refresh = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Refresh') as HTMLButtonElement;
+    await act(async () => refresh.click());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(adminNlIssue).toHaveBeenCalledTimes(2);
+    expect(host.textContent).toContain('Sent Frozen Title');
+    expect(host.textContent).not.toContain('Draft Pick Title');
+  });
+
+  it('deduplicates in-flight togglePicks calls and ignores stale responses after Refresh or unmount', async () => {
+    let resolveDraft!: (v: unknown) => void;
+    adminNlIssues
+      .mockResolvedValueOnce({
+        asOf: '2031-06-15T19:00:00Z',
+        upcoming: [{
+          code: 'W-2031-06-23', kind: 'weekly', status: 'proposed', stage: 'primary', rehearsal: false,
+          periodStart: '2031-06-23', periodEnd: '2031-06-30', draftAt: '2031-06-22T11:00:00Z',
+          lockAt: '2031-06-23T10:00:00Z', sendAt: '2031-06-23T12:00:00Z', fbSendAt: null, picksCount: 1,
+        }],
+        history: [],
+        nextCursor: null,
+      })
+      .mockResolvedValueOnce({
+        asOf: '2031-06-23T13:00:00Z',
+        upcoming: [],
+        history: [{
+          code: 'W-2031-06-23', kind: 'weekly', status: 'sent', rehearsal: false, skipReason: null,
+          periodStart: '2031-06-23', periodEnd: '2031-06-30', sendAt: '2031-06-23T12:00:00Z', sentAt: '2031-06-23T12:05:00Z',
+          picksCount: 1, inHorizon: true,
+          outcome: { accepted: 5, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
+          delivery: { reports: 'some', delivered: 5, bounced: 0, complained: 0 },
+          unsubEstimate: null,
+        }],
+        nextCursor: null,
+      });
+    adminNlIssue
+      .mockReturnValueOnce(new Promise((r) => { resolveDraft = r; }))
+      .mockResolvedValueOnce({
+        code: 'W-2031-06-23', status: 'sent',
+        picks: [{
+          letter: 'A', title: 'Sent Pick', startsAt: null, startDay: '2031-06-24', allDay: true, timeKnown: false,
+          venueName: 'Hall', areaLabel: null, urlClass: null, chosenBy: 'owner', contentClass: 'editorial', headline: false, free: false,
+        }],
+        clicks: { state: 'off' },
+      });
+    await act(async () => root.render(<NlIssues onForbidden={vi.fn()} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    const showBtn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show picks') as HTMLButtonElement;
+    await act(async () => { showBtn.click(); showBtn.click(); });
+    expect(adminNlIssue).toHaveBeenCalledTimes(1);
+    const refresh = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Refresh') as HTMLButtonElement;
+    await act(async () => refresh.click());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    resolveDraft({
+      code: 'W-2031-06-23', status: 'proposed',
+      picks: [{
+        letter: 'A', title: 'Stale Draft Pick', startsAt: null, startDay: '2031-06-24', allDay: true, timeKnown: false,
+        venueName: 'Hall', areaLabel: null, urlClass: null, chosenBy: 'sql', contentClass: 'editorial', headline: false, free: false,
+      }],
+      clicks: { state: 'off' },
+    });
+    await act(async () => { await Promise.resolve(); });
+    expect(host.textContent).toContain('Sent Pick');
+    expect(host.textContent).not.toContain('Stale Draft Pick');
   });
 });
