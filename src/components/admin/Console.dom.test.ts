@@ -105,3 +105,37 @@ describe('AC-SV2-35 Console: the Jobs tab', () => {
     expect(stub('jobs')).toBe('jobs active=false');
   });
 });
+
+describe('Back-office sidebar', () => {
+  it('keeps navigation in the sidebar and the same panels in the workspace', async () => {
+    await mount();
+    const sidebar = box.querySelector('aside')!;
+    const workspace = box.querySelector('main')!;
+    const menu = sidebar.querySelector<HTMLButtonElement>('[aria-expanded]')!;
+    const queue = workspace.querySelector('#pane-queue');
+    expect(sidebar.querySelectorAll('[role="tab"]')).toHaveLength(4);
+    expect(workspace.querySelectorAll('[role="tabpanel"]')).toHaveLength(4);
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => { menu.click(); });
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => { sidebar.querySelector<HTMLButtonElement>('#tab-jobs')!.click(); });
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    expect(workspace.querySelector('[role="tabpanel"]:not([hidden])')?.id).toBe('pane-jobs');
+    expect(workspace.querySelector('#pane-queue')).toBe(queue);
+  });
+
+  it('supports keyboard navigation through the vertical menu', async () => {
+    await mount();
+    const key = async (id: string, value: string) => {
+      await act(async () => {
+        box.querySelector(id)!.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true }));
+      });
+    };
+    await key('#tab-queue', 'End');
+    expect(document.activeElement?.id).toBe('tab-newsletter');
+    expect(box.querySelector('[role="tab"][tabindex="0"]')?.id).toBe('tab-newsletter');
+    await key('#tab-newsletter', 'ArrowDown');
+    expect(document.activeElement?.id).toBe('tab-queue');
+    expect(box.querySelector('[role="tabpanel"]:not([hidden])')?.id).toBe('pane-queue');
+  });
+});
