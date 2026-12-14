@@ -15,6 +15,7 @@ const hoisted = vi.hoisted(() => ({
   adminAccessToken: vi.fn(),
   adminWhoami: vi.fn(),
   adminSignOut: vi.fn(),
+  adminUserId: vi.fn(),
   resolveScreen: vi.fn(),
   supabaseConfigured: vi.fn(() => true),
   recoveryStart: Promise.resolve({ kind: 'none' as const }) as Promise<RecoveryStart>,
@@ -41,7 +42,7 @@ vi.mock('@/lib/data', async (importOriginal) => {
     adminAal: vi.fn().mockResolvedValue({ current: 'aal2', next: null }),
     adminHasUserSession: vi.fn().mockResolvedValue(true),
     adminVerifiedTotp: vi.fn(),
-    adminUserId: vi.fn(),
+    adminUserId: hoisted.adminUserId,
     onAdminAuthChange: (cb: (event: string, token: string | null) => void) => {
       authCb.fn = cb;
       authCb.binds++;
@@ -106,6 +107,7 @@ beforeEach(() => {
   hoisted.adminWhoamiFor.mockReset().mockResolvedValue(true);
   hoisted.adminWhoami.mockResolvedValue(true);
   hoisted.adminSignOut.mockReset().mockImplementation(() => new Promise((r) => setTimeout(r, 1000)));
+  hoisted.adminUserId.mockReset().mockResolvedValue('u1');
   hoisted.resolveScreen.mockReset().mockImplementation(async (deps: { whoami(): Promise<boolean> }) => {
     await deps.whoami();
     return consoleResolved;
@@ -475,6 +477,57 @@ describe('AC-NA-49 auth re-gate', () => {
     await mountAndSettle();
     expect(authCb.binds).toBe(1);
     expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
+  });
+
+  it('quiet deadline expiry discovered after resolveScreen schedules a fresh gate instead of stranding Loading', async () => {
+    await mountAndSettle();
+    let resolveQuiet!: (v: typeof consoleResolved) => void;
+    let calls = 0;
+    hoisted.resolveScreen.mockImplementation(() => {
+      calls++;
+      if (calls === 1) return new Promise((r) => { resolveQuiet = r; });
+      return Promise.resolve(consoleResolved);
+    });
+    const nowSpy = vi.spyOn(Date, 'now');
+    const base = Date.now();
+    nowSpy.mockReturnValue(base);
+    try {
+      await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_A); });
+      await flushDeferredGate();
+      expect(calls).toBe(1);
+      // Advance Date.now() past the 5 s deadline before the 5 s timer fires
+      nowSpy.mockReturnValue(base + 5500);
+      resolveQuiet(consoleResolved);
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      expectConsoleGoneSameAct();
+      // Fresh gate must have been scheduled and resolve out of Loading…
+      await act(async () => { vi.advanceTimersByTime(0); await Promise.resolve(); await Promise.resolve(); });
+      expect(calls).toBe(2);
+      expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
+      expect(host.textContent).not.toContain('Loading…');
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('unmounts Console immediately when whoami denies, before adminUserId resolves', async () => {
+    await mountAndSettle();
+    const realGate = await vi.importActual<typeof import('./gate')>('./gate');
+    let resolveUid!: (v: string | null) => void;
+    hoisted.adminUserId.mockImplementation(() => new Promise((r) => { resolveUid = r; }));
+    hoisted.adminWhoamiFor.mockResolvedValue(false);
+    hoisted.resolveScreen.mockImplementation((deps: Parameters<typeof realGate.resolveScreen>[0], search: string) =>
+      realGate.resolveScreen(deps, search),
+    );
+    await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_A); });
+    await flushDeferredGate();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    // Console must be gone and NotAdminScreen visible while adminUserId is still pending
+    expect(host.querySelector('[data-testid="console-stub"]')).toBeNull();
+    expect(host.textContent).toContain("isn't an admin yet");
+    resolveUid('uid-late');
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host.textContent).toContain('uid-late');
   });
 });
 

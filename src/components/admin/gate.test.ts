@@ -104,7 +104,8 @@ describe('AdminScreen type and resolveScreen (AC-M0-17)', () => {
     Object.assign(st, { factor: true, aal2: true }); // TOTP enrolled and verified
     const na = await resolve(deps, '');
     expect(na.screen).toBe('not_admin');
-    expect(na.userId).toBe('user-1234');
+    expect(na.userId).toBeNull();
+    expect(deps.userId).not.toHaveBeenCalled();
 
     st.admin = true; // conductor inserts the admins row
     const c = await resolve(deps, '');
@@ -153,5 +154,15 @@ describe('AdminScreen type and resolveScreen (AC-M0-17)', () => {
 
   it('the pure decideScreen is unchanged (signup is a local UI state, never decided)', () => {
     expect(decideScreen({ hasUser: false, current: null, next: null, isAdmin: null })).toBe('login');
+  });
+
+  it('resolveScreen does not await userId() after whoami() denies access', async () => {
+    const { st, deps } = fakeBackend();
+    Object.assign(st, { session: { userId: st.userId, amr: ['password'] }, factor: true, aal2: true, admin: false });
+    deps.userId.mockImplementation(() => new Promise<string | null>(() => {}));
+    const r = await resolve(deps, '');
+    expect(r.screen).toBe('not_admin');
+    expect(r.userId).toBeNull();
+    expect(deps.userId).not.toHaveBeenCalled();
   });
 });
