@@ -27,6 +27,7 @@ export const NL_MIGRATIONS = [
   '20261210000100_newsletter_public_picks.sql',
   '20261211000100_newsletter_view_free.sql',
   '20261211000300_newsletter_confirm_again.sql',
+  '20261211000450_nl_fresh_partial_dormant.sql',
   '20261211000500_newsletter_admin.sql',
 ];
 const nlFiles = NL_MIGRATIONS.slice();

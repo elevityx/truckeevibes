@@ -337,8 +337,8 @@ select is(pg_temp.q($$private.nl_fresh('2026-12-07 01:00:00+00')$$)::numeric, 0.
 update public.source_runs set items_found = 3, items_invalid = 1, items_suppressed = 1
  where source_id = (select id from t_src where n = 5) and status = 'partial';
 select is(pg_temp.q($$private.nl_fresh('2026-12-07 01:00:00+00')$$)::numeric, 1.000, 'AC-N2-04b a partial run with a valid item inside cadence + 1 h counts as fresh');
-update public.source_runs set items_found = 2 where source_id = (select id from t_src where n = 5) and status = 'partial';
-select is(pg_temp.q($$private.nl_fresh('2026-12-07 01:00:00+00')$$)::numeric, 0.900, 'AC-N2-04b a partial run whose items were all invalid or suppressed does not count');
+update public.source_runs set items_found = 2, calendar_coverage = 'empty'::daterange where source_id = (select id from t_src where n = 5) and status = 'partial';
+select is(pg_temp.q($$private.nl_fresh('2026-12-07 01:00:00+00')$$)::numeric, 0.900, 'AC-N2-04b a partial run whose items were all invalid or suppressed (coverage empty) does not count');
 update public.source_runs set items_found = 0, calendar_coverage = daterange('2026-12-07', '2026-12-14')
  where source_id = (select id from t_src where n = 5) and status = 'partial';
 select is(pg_temp.q($$private.nl_fresh('2026-12-07 01:00:00+00')$$)::numeric, 1.000, 'AC-N2-04b a partial run with non-empty coverage counts');
