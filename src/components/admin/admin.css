@@ -189,9 +189,19 @@
 .adm .nl .nl-stats{display:flex; flex-wrap:wrap; gap:6px}
 .adm .nl .nl-picks{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px}
 .adm .nl .nl-picks li{display:grid; grid-template-columns:30px minmax(0,1fr); gap:8px; align-items:start}
-.adm .nl .nl-picks .L{font-weight:800; text-align:center}
+.adm .nl .nl-picks .L{font-family:var(--font-display); font-weight:800; font-size:15px; width:26px; height:26px; border-radius:50%; display:inline-grid; place-items:center; background:var(--text); color:var(--surface)}
 .adm .nl .nl-picks .ck{grid-column:2; text-align:left; color:var(--muted)}
 .adm .nl .nl-meter{display:flex; flex-direction:column; gap:6px}
+.adm .nl .nl-meter-head{display:flex; justify-content:space-between; gap:12px; align-items:baseline}
+.adm .nl .nl-meter-bar{display:flex; height:16px; border-radius:8px; overflow:hidden; background:var(--surface-2)}
+.adm .nl .nl-meter-bar span{display:block; height:100%}
+.adm .nl .nl-seg-issue{background:var(--accent)}
+.adm .nl .nl-seg-confirm{background:var(--ok)}
+.adm .nl .nl-seg-report{background:#8fb3e8}
+.adm .nl .nl-seg-held{background:#55688a}
+.adm .nl .nl-meter-legend{list-style:none; margin:0; padding:0; display:flex; flex-direction:row; flex-wrap:wrap; gap:4px 16px; font-size:13.5px}
+.adm .nl .nl-meter-legend li{display:flex; gap:10px; align-items:center}
+.adm .nl .nl-meter-legend i{width:12px; height:12px; border-radius:3px; flex:none}
 .adm .nl .nl-hrow{display:flex; gap:8px; align-items:center; margin:0}
 .adm .nl .pill.nl-ok{color:var(--ok); border-color:var(--ok)}
 .adm .nl .pill.nl-warn{color:var(--accent); border-color:var(--accent)}

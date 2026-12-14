@@ -19,6 +19,37 @@ function monthName(ymd: string): string {
   return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1];
 }
 
+function reportLabel(n: number): string {
+  return n === 1 ? 'Daily report' : 'Daily reports';
+}
+
+function segWidth(n: number, limit: number): string {
+  if (limit <= 0 || n <= 0) return '0%';
+  return `${(n / limit) * 100}%`;
+}
+
+function BudgetMeter({ title, limit, parts }: {
+  title: string;
+  limit: number;
+  parts: { key: string; label: string; n: number; seg: string }[];
+}) {
+  const sum = parts.reduce((s, p) => s + p.n, 0);
+  return (
+    <div className="nl-meter">
+      <div className="nl-meter-head">
+        <b>{title}</b>
+        <span><strong>{sum.toLocaleString('en-US')}</strong> of {limit.toLocaleString('en-US')}</span>
+      </div>
+      <div className="nl-meter-bar">
+        {parts.map((p) => <span key={p.key} className={p.seg} title={p.label} style={{ width: segWidth(p.n, limit) }} />)}
+      </div>
+      <ul className="nl-meter-legend">
+        {parts.map((p) => <li key={p.key}><i className={p.seg} />{p.label} <b>{p.n.toLocaleString('en-US')}</b></li>)}
+      </ul>
+    </div>
+  );
+}
+
 export default function NlHealth({ onForbidden, active = true }: { onForbidden(): void; active?: boolean }) {
   const gate = useRef(createRequestGate());
   const loaded = useRef(false);
@@ -66,8 +97,6 @@ export default function NlHealth({ onForbidden, active = true }: { onForbidden()
   }
   if (!health || !stats) return null;
 
-  const daySum = stats.budget.dayUsed.confirm + stats.budget.dayUsed.report + stats.budget.dayUsed.issue + stats.budget.otherSendersDay;
-  const monthSum = stats.budget.monthUsed.confirm + stats.budget.monthUsed.report + stats.budget.monthUsed.issue + stats.budget.otherSendersMonth;
   const asOfMs = Date.parse(health.asOf);
   const nowMs = Number.isFinite(asOfMs) ? asOfMs : 0;
   const sender = senderState(health.worker.leaseUntil, nowMs);
@@ -96,16 +125,27 @@ export default function NlHealth({ onForbidden, active = true }: { onForbidden()
       <div className="card">
         <h3 className="nl-h3">Email budget (Resend free plan, shared with TruckeeLights)</h3>
         <p className="fine">Estimate: TruckeeLights&apos; own sends aren&apos;t counted, only the reserve we hold back for them.</p>
-        <div className="nl-meter">
-          <p className="sec-h">Today (UTC)</p>
-          <p>Issues {stats.budget.dayUsed.issue}, Confirm emails {stats.budget.dayUsed.confirm}, Daily report {stats.budget.dayUsed.report}, Held back for TruckeeLights {stats.budget.otherSendersDay}</p>
-          <p><strong>{daySum}</strong> of {stats.budget.limitDay}</p>
-        </div>
+        <BudgetMeter
+          title="Today (UTC)"
+          limit={stats.budget.limitDay}
+          parts={[
+            { key: 'issue', label: 'Issues', n: stats.budget.dayUsed.issue, seg: 'nl-seg-issue' },
+            { key: 'confirm', label: 'Confirm emails', n: stats.budget.dayUsed.confirm, seg: 'nl-seg-confirm' },
+            { key: 'report', label: reportLabel(stats.budget.dayUsed.report), n: stats.budget.dayUsed.report, seg: 'nl-seg-report' },
+            { key: 'held', label: 'Held back for TruckeeLights', n: stats.budget.otherSendersDay, seg: 'nl-seg-held' },
+          ]}
+        />
         <p className="fine">Other mail seen today by our webhook: {health.otherMailSeen.utcDay}. TruckeeLights sends that skip our webhook are missed.</p>
-        <div className="nl-meter">
-          <p className="sec-h">{monthName(stats.budget.utcDay)} (UTC)</p>
-          <p><strong>{monthSum.toLocaleString()}</strong> of {stats.budget.limitMonth.toLocaleString()}</p>
-        </div>
+        <BudgetMeter
+          title={`${monthName(stats.budget.utcDay)} (UTC)`}
+          limit={stats.budget.limitMonth}
+          parts={[
+            { key: 'issue', label: 'Issues', n: stats.budget.monthUsed.issue, seg: 'nl-seg-issue' },
+            { key: 'confirm', label: 'Confirm emails', n: stats.budget.monthUsed.confirm, seg: 'nl-seg-confirm' },
+            { key: 'report', label: reportLabel(stats.budget.monthUsed.report), n: stats.budget.monthUsed.report, seg: 'nl-seg-report' },
+            { key: 'held', label: 'Held back for TruckeeLights', n: stats.budget.otherSendersMonth, seg: 'nl-seg-held' },
+          ]}
+        />
         <p className="fine">Other mail seen this month: {health.otherMailSeen.month}.</p>
       </div>
       <div className="card">

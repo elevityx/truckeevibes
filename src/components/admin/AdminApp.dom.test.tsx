@@ -60,15 +60,35 @@ vi.mock('./gate', async () => {
   };
 });
 vi.mock('@/components/ui/Turnstile', () => ({ default: () => null }));
-vi.mock('./Console', () => ({
-  default: ({ onForbidden, onSignOut }: { onForbidden(): void; onSignOut(): void }) => (
-    <div data-testid="console-stub">
-      <input data-testid="console-input" defaultValue="keep" />
-      <button type="button" data-testid="forbidden" onClick={() => onForbidden()}>forbidden</button>
-      <button type="button" data-testid="sign-out" onClick={() => onSignOut()}>sign out</button>
-    </div>
-  ),
-}));
+vi.mock('./Console', async () => {
+  const React = await import('react');
+  return {
+    default: function ConsoleStub({
+      onForbidden,
+      onSignOut,
+      quietNonce = 0,
+      quietPass = 0,
+    }: {
+      onForbidden(): void;
+      onSignOut(): void;
+      quietNonce?: number;
+      quietPass?: number;
+    }) {
+      const [tab, setTab] = React.useState('queue');
+      const [section, setSection] = React.useState('overview');
+      return (
+        <div data-testid="console-stub" data-quiet={String(quietNonce)} data-pass={String(quietPass)}>
+          <button type="button" id="tab-newsletter" data-selected={tab === 'newsletter' ? '1' : '0'} onClick={() => setTab('newsletter')}>Newsletter</button>
+          <button type="button" data-testid="sec-subs" aria-pressed={section === 'subs'} onClick={() => setSection('subs')}>Subscribers</button>
+          <span data-testid="place">{tab}/{section}</span>
+          <input data-testid="console-input" defaultValue="keep" />
+          <button type="button" data-testid="forbidden" onClick={() => onForbidden()}>forbidden</button>
+          <button type="button" data-testid="sign-out" onClick={() => onSignOut()}>sign out</button>
+        </div>
+      );
+    },
+  };
+});
 
 import type { RecoveryStart } from '@/lib/data/adminRecovery';
 import AdminApp from './AdminApp';
@@ -153,10 +173,16 @@ describe('AC-NA-49 auth re-gate', () => {
     await act(async () => { await Promise.resolve(); });
   });
 
-  it('(b) SIGNED_IN clears console in the same act', async () => {
+  it('(b) SIGNED_IN with the same sub keeps the console and re-gates quietly', async () => {
     await mountAndSettle();
+    const before = hoisted.adminWhoamiFor.mock.calls.length;
     await act(async () => { authCb.fn?.('SIGNED_IN', TOKEN_A); });
-    expectConsoleGoneSameAct();
+    expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
+    expect(host.textContent).not.toContain('Loading…');
+    await flushDeferredGate();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(hoisted.adminWhoamiFor.mock.calls.length).toBeGreaterThan(before);
+    expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
   });
 
   it('(c) qualifying TOKEN_REFRESHED keeps console and typed state; background not_admin clears', async () => {
@@ -184,10 +210,23 @@ describe('AC-NA-49 auth re-gate', () => {
     expect(host.querySelector('[data-testid="console-stub"]')).toBeNull();
   });
 
-  it('(c2) TOKEN_REFRESHED with different sid clears in the same act', async () => {
+  it('(c2) same-sub different session_id keeps the tab and Newsletter section', async () => {
     await mountAndSettle();
-    await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_OTHER_SID); });
-    expectConsoleGoneSameAct();
+    const input = host.querySelector('[data-testid="console-input"]') as HTMLInputElement;
+    await act(async () => { input.value = 'queue-draft'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => { (host.querySelector('#tab-newsletter') as HTMLButtonElement).click(); });
+    await act(async () => { (host.querySelector('[data-testid="sec-subs"]') as HTMLButtonElement).click(); });
+    expect(host.querySelector('[data-testid="place"]')?.textContent).toBe('newsletter/subs');
+    hoisted.adminAccessToken.mockResolvedValue(TOKEN_OTHER_SID);
+    await act(async () => { authCb.fn?.('SIGNED_IN', TOKEN_OTHER_SID); });
+    expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
+    expect(host.querySelector('[data-testid="place"]')?.textContent).toBe('newsletter/subs');
+    expect((host.querySelector('[data-testid="console-input"]') as HTMLInputElement).value).toBe('queue-draft');
+    expect(host.querySelector('[data-testid="console-stub"]')?.getAttribute('data-quiet')).toBe('1');
+    await flushDeferredGate();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host.querySelector('[data-testid="place"]')?.textContent).toBe('newsletter/subs');
+    expect(host.querySelector('[data-testid="console-stub"]')?.getAttribute('data-pass')).toBe('1');
   });
 
   it('(c2) TOKEN_REFRESHED with undecodable token clears in the same act', async () => {
@@ -224,16 +263,20 @@ describe('AC-NA-49 auth re-gate', () => {
     expectConsoleGoneSameAct();
   });
 
-  it('(d) USER_UPDATED clears console in the same act', async () => {
+  it('(d) USER_UPDATED with the same sub keeps the console; a different sub clears', async () => {
     await mountAndSettle();
     await act(async () => { authCb.fn?.('USER_UPDATED', TOKEN_A); });
+    expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
+    expect(host.textContent).not.toContain('Loading…');
+    await act(async () => { authCb.fn?.('USER_UPDATED', TOKEN_OTHER_SUB); });
     expectConsoleGoneSameAct();
   });
 
-  it('(d) MFA_CHALLENGE_VERIFIED clears console in the same act', async () => {
+  it('(d) MFA_CHALLENGE_VERIFIED with the same sub keeps the console', async () => {
     await mountAndSettle();
     await act(async () => { authCb.fn?.('MFA_CHALLENGE_VERIFIED', TOKEN_A); });
-    expectConsoleGoneSameAct();
+    expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
+    expect(host.textContent).not.toContain('Loading…');
   });
 
   it('(e) auth event while the first gate is pending drops that answer and re-gates', async () => {
@@ -375,6 +418,21 @@ describe('AC-NA-49 auth re-gate', () => {
     expect(hoisted.adminSignOut).toHaveBeenCalledTimes(1);
     expect(hoisted.adminWhoamiFor.mock.calls.length).toBe(whoamiDuring);
     expect(host.textContent).toContain(CONFIRMED_NOTICE);
+  });
+
+  it('a quiet-gate error clears the console in the same tick', async () => {
+    await mountAndSettle();
+    let rejectToken!: (err: Error) => void;
+    hoisted.adminAccessToken.mockReturnValue(new Promise((_, rej) => { rejectToken = rej; }));
+    await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_A); });
+    expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(0); });
+    await act(async () => {
+      rejectToken(new Error('boom'));
+      await Promise.resolve();
+      expect(host.querySelector('[data-testid="console-stub"]')).toBeNull();
+      expect(host.textContent).toContain('Something went wrong');
+    });
   });
 
   it('a failed quiet check stays on the error screen when the five-second timer elapses', async () => {

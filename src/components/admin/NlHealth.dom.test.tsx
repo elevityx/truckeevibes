@@ -62,6 +62,45 @@ describe('NlHealth', () => {
     expect(host.textContent).toContain('off');
   });
 
+  it('#281 draws a four-segment meter for today and for the month', async () => {
+    adminNlHealth.mockResolvedValue({
+      asOf: '2031-06-15T19:00:00Z',
+      failures: [],
+      applyErrors: [],
+      alerts: [],
+      worker: { leaseUntil: null, retentionDay: '2031-06-15', issuesRetentionDay: '2031-06-15' },
+      otherMailSeen: { utcDay: 2, month: 41 },
+    });
+    adminNlStats.mockResolvedValue({
+      budget: {
+        utcDay: '2031-06-15', limitDay: 100, limitMonth: 3000, otherSendersDay: 5, otherSendersMonth: 90,
+        dayUsed: { confirm: 4, report: 1, issue: 0 }, monthUsed: { confirm: 36, report: 17, issue: 19 },
+      },
+      providerBacklog: 0,
+    });
+    await act(async () => root.render(<NlHealth onForbidden={vi.fn()} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    const bars = [...host.querySelectorAll('.nl-meter-bar')];
+    expect(bars).toHaveLength(2);
+    for (const bar of bars) expect(bar.querySelectorAll('span')).toHaveLength(4);
+    expect(bars[0].querySelector('.nl-seg-issue')?.getAttribute('style')).toContain('width: 0%');
+    expect(bars[0].querySelector('.nl-seg-confirm')?.getAttribute('style')).toContain('width: 4%');
+    expect(bars[1].querySelector('.nl-seg-issue')?.getAttribute('style')).toContain('width: 0.6333333333333333%');
+    expect(host.textContent).toContain('Today (UTC)');
+    expect(host.textContent).toContain('June (UTC)');
+    expect(host.textContent).toContain('Issues');
+    expect(host.textContent).toContain('Confirm emails');
+    expect(host.textContent).toContain('Daily report');
+    expect(host.textContent).toContain('Daily reports');
+    expect(host.textContent).toContain('Held back for TruckeeLights');
+    expect(host.textContent).toMatch(/10 of 100/);
+    expect(host.textContent).toMatch(/162 of 3,000/);
+    expect(host.textContent).toContain('19');
+    expect(host.textContent).toContain('36');
+    expect(host.textContent).toContain('17');
+    expect(host.textContent).toContain('90');
+  });
+
   it('renders every failure group and a backlog with no apply error', async () => {
     adminNlHealth.mockResolvedValue({
       asOf: '2031-06-15T19:00:00Z',
