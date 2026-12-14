@@ -221,6 +221,7 @@ describe('hide, remove and paging races (AC-NA-55, AC-NA-56)', () => {
       inputSearch('gmail');
       vi.advanceTimersByTime(300);
     });
+    await act(async () => { vi.runOnlyPendingTimers(); });
     expect(adminNlSubscribers).toHaveBeenCalledTimes(1);
     await act(async () => {
       inputSearch('gm');
@@ -255,7 +256,9 @@ describe('hide, remove and paging races (AC-NA-55, AC-NA-56)', () => {
   });
 
   it('after Remove commits, a queued Load more does not request another page', async () => {
-    adminNlSubscribers.mockResolvedValue(page([row()], { next_cursor: 'c-1', counts: { ...emptyCounts, all: 2, active: 2 } }));
+    adminNlSubscribers
+      .mockResolvedValueOnce(page([row()], { next_cursor: 'c-1', counts: { ...emptyCounts, all: 2, active: 2 } }))
+      .mockResolvedValue(page([], { counts: emptyCounts }));
     let resolveRemove!: (v: unknown) => void;
     adminNlRemove.mockReturnValue(new Promise((r) => { resolveRemove = r; }));
     await showPeople();
@@ -269,7 +272,8 @@ describe('hide, remove and paging races (AC-NA-55, AC-NA-56)', () => {
     if (more) await act(async () => more.click());
     const paging = adminNlSubscribers.mock.calls.slice(before).filter((c) => c[0].cursor);
     expect(paging).toHaveLength(0);
-    expect(host.textContent).not.toContain('person@example.test');
+    expect(host.querySelector('table')?.textContent ?? '').not.toContain('person@example.test');
+    expect(host.querySelector('.nl-scard')).toBeNull();
   });
 });
 
@@ -284,7 +288,7 @@ describe('subscriber controls (AC-NA-44, AC-NA-55)', () => {
     await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
     await act(async () => { vi.runOnlyPendingTimers(); });
     expect(host.querySelector('.nl-bar')?.textContent).toContain('Updated');
-    expect(host.querySelector('.nl-scard .pill')?.textContent).toBe('test');
+    expect([...host.querySelectorAll('.nl-scard .pill')].some((p) => p.textContent === 'test')).toBe(true);
     await act(async () => (host.querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click());
     const confirm = host.querySelector('.confirm')!;
     const table = host.querySelector('table')!;

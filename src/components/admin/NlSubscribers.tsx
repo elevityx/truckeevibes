@@ -5,10 +5,30 @@ import {
   adminNlRemove, adminNlSubscribers, toDataError,
   type NlRemoveResult, type NlStatus, type NlSubscriberPage, type NlSubscriberRow,
 } from '@/lib/data';
-import { createRequestGate, gated } from './requestGate';
-import { getsLabel, isBlocked, nlDate, nlWhen, statusPill } from './nlAdmin';
+import { createRequestGate } from './requestGate';
+import { getsLabel, isBlocked, nlClock, nlDate, nlWhen, statusPill } from './nlAdmin';
 
 type Chip = NlStatus | 'all';
+
+interface ListSnap {
+  applied: string;
+  chip: Chip;
+  includeTests: boolean;
+  listActive: boolean;
+}
+
+function snapKey(s: ListSnap): string {
+  return `${s.applied}|${s.chip}|${s.includeTests}|${s.listActive}`;
+}
+
+const CHIPS = ['all', 'active', 'paused', 'pending', 'unsubscribed', 'suppressed'] as const;
+
+function chipLabel(c: Chip): string {
+  if (c === 'all') return 'All';
+  if (c === 'pending') return 'Waiting to confirm';
+  if (c === 'suppressed') return 'Blocked';
+  return c.charAt(0).toUpperCase() + c.slice(1);
+}
 
 export default function NlSubscribers({ onForbidden, active = true }: { onForbidden(): void; active?: boolean }) {
   const gate = useRef(createRequestGate());
@@ -20,6 +40,7 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
   const [rows, setRows] = useState<NlSubscriberRow[]>([]);
   const [counts, setCounts] = useState<NlSubscriberPage['counts'] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [asOf, setAsOf] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<NlSubscriberRow | null>(null);
@@ -27,63 +48,113 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
   const [removeErr, setRemoveErr] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const viewGen = useRef(0);
+  const canPageRef = useRef(false);
+  const cursorRef = useRef<string | null>(null);
+  const removingRef = useRef(false);
+  const onForbiddenRef = useRef(onForbidden);
+  const stateRef = useRef<ListSnap>({ applied: '', chip: 'all', includeTests: false, listActive: false });
 
   const listActive = shown || applied.length >= 3;
+  const activeRef = useRef(active);
+  useEffect(() => { activeRef.current = active; }, [active]);
 
-  const filterKey = () => `${applied}|${chip}|${includeTests}|${listActive}`;
+  useEffect(() => { onForbiddenRef.current = onForbidden; }, [onForbidden]);
+  useEffect(() => {
+    stateRef.current = { applied, chip, includeTests, listActive };
+  }, [applied, chip, includeTests, listActive]);
+
+  const clearToast = useCallback(() => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = null;
+    setToast(null);
+  }, []);
+
+  const showToast = useCallback((text: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(text);
+    toastTimer.current = setTimeout(() => {
+      toastTimer.current = null;
+      if (mounted.current) setToast(null);
+    }, 4000);
+  }, []);
 
   const clearList = useCallback(() => {
     setRows([]);
     setCounts(null);
     setCursor(null);
+    cursorRef.current = null;
+    setAsOf(null);
+    canPageRef.current = false;
   }, []);
 
   const hideList = useCallback(() => {
+    viewGen.current++;
     if (debounce.current) clearTimeout(debounce.current);
+    debounce.current = null;
     gate.current.invalidate();
+    canPageRef.current = false;
+    stateRef.current = { ...stateRef.current, applied: '', listActive: false };
     setShown(false);
     setInput('');
     setApplied('');
     clearList();
     setRemoveTarget(null);
-    setToast(null);
     setRemoveErr(null);
-  }, [clearList]);
+    setErr(null);
+    clearToast();
+  }, [clearList, clearToast]);
 
   const loadPage = useCallback(async (append: boolean, cur: string | null) => {
-    if (!listActive || !active) return;
-    const status = chip === 'all' ? null : chip;
-    if (!append) setCursor(null);
+    const snap = stateRef.current;
+    if (!snap.listActive) return;
+    if (append && (!canPageRef.current || !cur)) return;
+    const key = snapKey(snap);
+    const gen = viewGen.current;
+    const status = snap.chip === 'all' ? null : snap.chip;
+    if (!append) canPageRef.current = false;
     setLoading(true);
     setErr(null);
-    const key = filterKey();
+    const token = gate.current.begin();
     try {
-      await gated(gate.current, () => adminNlSubscribers({
-        query: applied,
+      const page = await adminNlSubscribers({
+        query: snap.applied,
         status,
-        includeTests,
-        cursor: cur,
-      }), (page) => {
-        if (key !== filterKey()) return;
-        setCounts(page.counts);
-        setCursor(page.nextCursor);
-        setRows((prev) => (append ? [...prev, ...page.rows] : page.rows));
+        includeTests: snap.includeTests,
+        cursor: append ? cur : null,
       });
+      if (!mounted.current || !gate.current.isCurrent(token) || viewGen.current !== gen) return;
+      if (snapKey(stateRef.current) !== key || !stateRef.current.listActive) return;
+      setAsOf(page.asOf);
+      setCounts(page.counts);
+      setCursor(page.nextCursor);
+      cursorRef.current = page.nextCursor;
+      if (!append) canPageRef.current = page.nextCursor != null;
+      setRows((prev) => (append ? [...prev, ...page.rows] : page.rows));
     } catch (e) {
       if (!mounted.current) return;
       const de = toDataError(e);
-      if (de.code === 'forbidden') onForbidden();
-      else setErr(de.code);
+      if (de.code === 'forbidden') {
+        onForbiddenRef.current();
+        return;
+      }
+      if (!gate.current.isCurrent(token) || viewGen.current !== gen) return;
+      setErr(de.code);
     } finally {
-      if (mounted.current) setLoading(false);
+      if (mounted.current && gate.current.isCurrent(token)) setLoading(false);
     }
-  }, [active, applied, chip, includeTests, listActive, onForbidden]);
+  }, []);
 
   const reloadFirst = useCallback(() => {
     gate.current.invalidate();
+    canPageRef.current = false;
+    cursorRef.current = null;
     setCursor(null);
+    if (!stateRef.current.listActive) return;
+    setLoading(true);
     void loadPage(false, null);
   }, [loadPage]);
 
@@ -92,20 +163,39 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
   }, [removeTarget]);
 
   useEffect(() => {
+    if (!removeTarget) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || removingRef.current) return;
+      setRemoveTarget(null);
+      setRemoveErr(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [removeTarget]);
+
+  useEffect(() => {
+    const g = gate.current;
     mounted.current = true;
     return () => {
       mounted.current = false;
-      gate.current.invalidate();
+      g.invalidate();
       if (debounce.current) clearTimeout(debounce.current);
+      if (toastTimer.current) clearTimeout(toastTimer.current);
     };
   }, []);
 
   useEffect(() => {
-    if (!listActive || !active) return;
-    gate.current.invalidate();
-    const t = setTimeout(() => void loadPage(false, null), 0);
+    const g = gate.current;
+    if (!listActive) {
+      g.invalidate();
+      canPageRef.current = false;
+      return;
+    }
+    g.invalidate();
+    canPageRef.current = false;
+    const t = setTimeout(() => { if (activeRef.current) void loadPage(false, null); }, 0);
     return () => clearTimeout(t);
-  }, [applied, chip, includeTests, listActive, active, loadPage]);
+  }, [applied, chip, includeTests, listActive, loadPage]);
 
   const onInput = (v: string) => {
     setInput(v);
@@ -113,39 +203,61 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
     debounce.current = setTimeout(() => {
       const t = v.trim();
       setApplied(t);
-      if (!shown && t.length < 3) clearList();
+      if (!shown && t.length < 3) {
+        viewGen.current++;
+        gate.current.invalidate();
+        clearList();
+      } else if (shown || t.length >= 3) {
+        canPageRef.current = false;
+        cursorRef.current = null;
+        setCursor(null);
+      }
     }, 300);
   };
 
   const runRemove = async () => {
-    if (!removeTarget) return;
+    if (!removeTarget || removingRef.current) return;
+    const target = removeTarget;
+    const gen = viewGen.current;
+    removingRef.current = true;
     setRemoving(true);
     setRemoveErr(null);
-    gate.current.invalidate();
-    const pid = removeTarget.publicId;
-    setRows((r) => r.filter((x) => x.publicId !== pid));
-    setCursor(null);
     try {
-      const res: NlRemoveResult = await adminNlRemove(pid);
+      const res: NlRemoveResult = await adminNlRemove(target.publicId);
       if (!mounted.current) return;
+      if (viewGen.current !== gen || !stateRef.current.listActive) {
+        setRemoveTarget(null);
+        return;
+      }
+      gate.current.invalidate();
+      canPageRef.current = false;
+      cursorRef.current = null;
+      setCursor(null);
+      setCounts(null);
+      setRows((r) => r.filter((x) => x.publicId !== target.publicId));
       setRemoveTarget(null);
-      setToast(res.ok ? `Removed ${removeTarget.email}.` : 'Already removed');
-      setTimeout(() => { if (mounted.current) setToast(null); }, 4000);
-      reloadFirst();
+      showToast(res.ok ? `Removed ${target.email}.` : 'Already removed');
+      setLoading(true);
+      void loadPage(false, null);
     } catch (e) {
       if (!mounted.current) return;
       const de = toDataError(e);
-      if (de.code === 'forbidden') onForbidden();
-      else setRemoveErr(de.code);
+      if (de.code === 'forbidden') {
+        onForbiddenRef.current();
+        return;
+      }
+      if (viewGen.current !== gen) return;
+      setRemoveErr(de.code);
     } finally {
-      setRemoving(false);
+      removingRef.current = false;
+      if (mounted.current) setRemoving(false);
     }
   };
 
   const chipCount = (c: Chip) => {
-    if (!counts) return '';
+    if (!counts || !listActive) return '';
     const n = c === 'all' ? counts.all : counts[c];
-    return counts ? ` ${n}` : '';
+    return ` ${n}`;
   };
 
   const summary = () => {
@@ -156,28 +268,62 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
     return `Showing ${shownN} of ${total}. Newest first.`;
   };
 
-  const renderRow = (r: NlSubscriberRow) => {
-    const st = statusPill(r);
-    return (
-      <tr key={r.publicId}>
-        <td className="nl-em">{r.email}{r.source ? <span className="nl-sub">via {r.source}</span> : null}</td>
-        <td><span className={`pill nl-${st.tone === 'ok' ? 'ok' : st.tone === 'warn' ? 'warn' : st.tone === 'bad' ? 'bad' : 'dim'}`}>{st.text}</span>{r.test ? <span className="pill">test</span> : null}</td>
-        <td>{nlDate(r.signedUpAt)}</td>
-        <td>{getsLabel(r)}</td>
-        <td>{r.lastAcceptedAt ? nlWhen(r.lastAcceptedAt) : '—'}</td>
-        <td><button type="button" className="btn ghost sm" aria-label={`Remove ${r.email}`} onClick={() => setRemoveTarget(r)}>Remove</button></td>
-      </tr>
-    );
-  };
+  const toneClass = (tone: string) => (tone === 'ok' || tone === 'warn' || tone === 'bad' || tone === 'dim' ? tone : 'dim');
+
+  const dialog = removeTarget ? (
+    <div className="confirm" role="alertdialog" aria-label="Confirm remove">
+      <p><b>Remove {removeTarget.email}?</b></p>
+      <p>
+        This erases the address and choices, the same as the reader&apos;s own &quot;Delete my email&quot;. The consent record is kept.{' '}
+        {isBlocked(removeTarget) ? "It stays blocked, so it can't sign up again." : 'They can sign up again.'}
+      </p>
+      {removeErr && <p className="err" role="alert">{`Couldn't remove (${removeErr}).`}</p>}
+      <div className="row">
+        <button type="button" className="btn alt" disabled={removing} onClick={() => void runRemove()}>{removing ? 'Removing…' : removeErr ? 'Retry' : 'Remove'}</button>
+        <button type="button" className="btn ghost" disabled={removing} onClick={() => { setRemoveTarget(null); setRemoveErr(null); }} ref={cancelRef}>Cancel</button>
+      </div>
+    </div>
+  ) : null;
+
+  const chips = (
+    <div className="filters" role="group" aria-label="Status filter">
+      {CHIPS.map((c) => (
+        <button key={c} type="button" className="fb" aria-pressed={chip === c} onClick={() => {
+          if (!listActive) return;
+          canPageRef.current = false;
+          cursorRef.current = null;
+          setCursor(null);
+          setChip(c);
+        }}>
+          {chipLabel(c)}{chipCount(c)}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <>
+      {listActive && asOf && (
+        <div className="nl-bar">
+          <p className="fine">Updated {nlClock(asOf)}</p>
+          <button className="btn ghost sm" type="button" onClick={reloadFirst}>Refresh</button>
+        </div>
+      )}
       <div className="toolbar">
         <label className="lbl">Search by email
           <input className="field" type="search" placeholder="Part of an address, e.g. gmail" autoComplete="off" spellCheck={false} value={input} onChange={(e) => onInput(e.target.value)} onInput={(e) => onInput(e.currentTarget.value)} />
         </label>
-        <label className="nl-check"><input type="checkbox" checked={includeTests} onChange={(e) => setIncludeTests(e.target.checked)} /> Show test addresses</label>
+        <label className="nl-check"><input type="checkbox" checked={includeTests} onChange={(e) => {
+          if (listActive) {
+            canPageRef.current = false;
+            cursorRef.current = null;
+            setCursor(null);
+          }
+          setIncludeTests(e.target.checked);
+        }} /> Show test addresses</label>
       </div>
+      {chips}
+      {dialog}
       {!listActive ? (
         <>
           <p className="nl-off-note">Addresses stay hidden until you search. Type at least 3 characters of an address, or show the newest 25.</p>
@@ -186,13 +332,6 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
       ) : (
         <>
           <button type="button" className="btn ghost sm" onClick={hideList}>Hide list</button>
-          <div className="filters" role="group" aria-label="Status filter">
-            {(['all', 'active', 'paused', 'pending', 'unsubscribed', 'suppressed'] as const).map((c) => (
-              <button key={c} type="button" className="fb" aria-pressed={chip === c} onClick={() => setChip(c)}>
-                {c === 'all' ? 'All' : c === 'pending' ? 'Waiting to confirm' : c === 'suppressed' ? 'Blocked' : c.charAt(0).toUpperCase() + c.slice(1)}{chipCount(c)}
-              </button>
-            ))}
-          </div>
           {loading && rows.length === 0 && <p className="fine" role="status">Loading…</p>}
           {err && (
             <>
@@ -200,8 +339,8 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
               <button className="btn ghost sm" type="button" onClick={reloadFirst}>Retry</button>
             </>
           )}
-          {rows.length === 0 && !loading && !err && (
-            <p className="fine">{applied === '' && chip === 'all' && counts?.all === 0 ? 'No subscribers yet.' : 'No subscribers match. Clear the search or pick another status.'}</p>
+          {!loading && !err && counts && rows.length === 0 && (
+            <p className="fine">{applied === '' && chip === 'all' && counts.all === 0 ? 'No subscribers yet.' : 'No subscribers match. Clear the search or pick another status.'}</p>
           )}
           {rows.length > 0 && (
             <>
@@ -214,7 +353,21 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
                       <th><span className="sr-only">Action</span></th>
                     </tr>
                   </thead>
-                  <tbody>{rows.map(renderRow)}</tbody>
+                  <tbody>
+                    {rows.map((r) => {
+                      const st = statusPill(r);
+                      return (
+                        <tr key={r.publicId}>
+                          <td className="nl-em">{r.email}{r.source ? <span className="nl-sub">via {r.source}</span> : null}</td>
+                          <td><span className={`pill nl-${toneClass(st.tone)}`}>{st.text}</span>{r.test ? <span className="pill">test</span> : null}</td>
+                          <td>{nlDate(r.signedUpAt)}</td>
+                          <td>{getsLabel(r)}</td>
+                          <td>{r.lastAcceptedAt ? nlWhen(r.lastAcceptedAt) : '—'}</td>
+                          <td><button type="button" className="btn ghost sm" aria-label={`Remove ${r.email}`} onClick={() => setRemoveTarget(r)}>Remove</button></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
                 </table>
               </div>
               <ul className="nl-cards">
@@ -226,7 +379,8 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
                         <strong>{r.email}</strong>
                         <button type="button" className="btn ghost sm" aria-label={`Remove ${r.email}`} onClick={() => setRemoveTarget(r)}>Remove</button>
                       </div>
-                      <span className={`pill nl-${st.tone}`}>{st.text}</span>
+                      <span className={`pill nl-${toneClass(st.tone)}`}>{st.text}</span>
+                      {r.test ? <span className="pill">test</span> : null}
                       <dl>
                         <dt>Signed up</dt><dd>{nlDate(r.signedUpAt)} · via {r.source}</dd>
                         <dt>Gets</dt><dd>{getsLabel(r)}</dd>
@@ -236,25 +390,11 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
                   );
                 })}
               </ul>
-              {cursor && <button type="button" className="btn ghost sm nl-more" onClick={() => void loadPage(true, cursor)}>Load 25 more</button>}
+              {cursor ? <button type="button" className="btn ghost sm nl-more" onClick={() => void loadPage(true, cursor)}>Load 25 more</button> : null}
             </>
           )}
           <p className="fine">&quot;Last accepted by Resend&quot; is when our email provider took the issue for delivery. Remove erases the address and choices, the same as the reader&apos;s own &quot;Delete my email&quot;. The consent record is kept.</p>
         </>
-      )}
-      {removeTarget && (
-        <div className="confirm" role="alertdialog" aria-label="Confirm remove">
-          <p><b>Remove {removeTarget.email}?</b></p>
-          <p>
-            This erases the address and choices, the same as the reader&apos;s own &quot;Delete my email&quot;. The consent record is kept.{' '}
-            {isBlocked(removeTarget) ? "It stays blocked, so it can't sign up again." : 'They can sign up again.'}
-          </p>
-          {removeErr && <p className="err" role="alert">{`Couldn't remove (${removeErr}).`}</p>}
-          <div className="row">
-            <button type="button" className="btn alt" disabled={removing} onClick={() => void (removeErr ? runRemove() : runRemove())}>{removing ? 'Removing…' : removeErr ? 'Retry' : 'Remove'}</button>
-            <button type="button" className="btn ghost" disabled={removing} onClick={() => { setRemoveTarget(null); setRemoveErr(null); }} ref={cancelRef}>Cancel</button>
-          </div>
-        </div>
       )}
       <div className="toasts" aria-live="polite">{toast ? <div className="toast" role="status">{toast}</div> : null}</div>
     </>
