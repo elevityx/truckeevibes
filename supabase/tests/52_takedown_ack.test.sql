@@ -731,6 +731,13 @@ grant execute on function public.svc_takedown_ack_event(text, text, uuid, text) 
 -- Food & drink S3 (#192): later migration 20261209000200_regular_nights.sql adds this public read; the re-run snapshot is taken after all migrations, so the pasted body must restore it (same as 51_takedown_act).
 grant execute on function public.list_regular_nights() to anon, authenticated;
 grant execute on function public.public_nl_latest_picks() to anon, authenticated;
+-- Newsletter admin tab (#255): later migration 20261211000500_newsletter_admin.sql adds these six staff-only grants; the re-run snapshot is taken after all migrations, so the pasted body must restore them (same as 51_takedown_act).
+grant execute on function public.admin_nl_overview(boolean) to authenticated;
+grant execute on function public.admin_nl_subscribers(text, text, boolean, text, integer) to authenticated;
+grant execute on function public.admin_nl_remove(uuid) to authenticated;
+grant execute on function public.admin_nl_issues(boolean, text, integer) to authenticated;
+grant execute on function public.admin_nl_issue(text) to authenticated;
+grant execute on function public.admin_nl_health() to authenticated;
 $mig$::text as body;
 select ok(position('RERUN-BODY' in (select body from _td_mig)) = 0
       and position('takedown_ack_queue' in (select body from _td_mig)) > 0

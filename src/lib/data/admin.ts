@@ -144,3 +144,67 @@ export async function adminUserId(): Promise<string | null> {
     throw toDataError(e);
   }
 }
+
+export interface AdminSessionClaims { sid: string; sub: string }
+
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const pad = part.length % 4 === 0 ? '' : '='.repeat(4 - (part.length % 4));
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/') + pad;
+    const json = typeof Buffer !== 'undefined'
+      ? Buffer.from(b64, 'base64').toString('utf8')
+      : decodeURIComponent(escape(globalThis.atob(b64)));
+    return JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function amrHasMethod(amr: unknown, method: string): boolean {
+  if (!Array.isArray(amr)) return false;
+  return amr.some((x) => x && typeof x === 'object' && (x as { method?: string }).method === method);
+}
+
+/** Decode locally. Authorization stays in the database (private.is_admin()). */
+export function adminTokenClaims(accessToken: string | null | undefined): AdminSessionClaims | null {
+  if (!accessToken) return null;
+  const p = decodeJwtPayload(accessToken);
+  if (!p) return null;
+  const sid = p.session_id;
+  const sub = p.sub;
+  if (typeof sid !== 'string' || !sid || typeof sub !== 'string' || !sub) return null;
+  if (p.is_anonymous === true) return null;
+  if (p.aal !== 'aal2') return null;
+  if (!amrHasMethod(p.amr, 'password') || !amrHasMethod(p.amr, 'totp')) return null;
+  return { sid, sub };
+}
+
+export async function adminAccessToken(): Promise<string | null> {
+  try {
+    const { data, error } = await getSupabase().auth.getSession();
+    if (error) throw error;
+    return data.session?.access_token ?? null;
+  } catch (e) {
+    throw toDataError(e);
+  }
+}
+
+export async function adminWhoamiFor(token: string, signal: AbortSignal): Promise<boolean> {
+  try {
+    const { data, error } = await getSupabase().rpc('admin_whoami')
+      .setHeader('Authorization', `Bearer ${token}`)
+      .abortSignal(signal);
+    if (error) throw error;
+    return data === true;
+  } catch (e) {
+    throw toDataError(e);
+  }
+}
+
+/** Pass the event and the token supplied with it synchronously. */
+export function onAdminAuthChange(cb: (event: string, token: string | null) => void): () => void {
+  const { data } = getSupabase().auth.onAuthStateChange((ev, s) => cb(ev, s?.access_token ?? null));
+  return () => data.subscription.unsubscribe();
+}

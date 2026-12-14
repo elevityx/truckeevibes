@@ -150,3 +150,64 @@
 .adm .toast .btn{flex:none}
 .adm .toast .btn{min-height:38px; padding:0 14px; font-size:14px; background:var(--surface); color:var(--text); border-color:var(--surface)}
 @media (prefers-reduced-motion: reduce){ .adm .qcard{transition:none} }
+
+/* Newsletter tab (#255). Mobile first: cards below 720 px, tables from 720 px. Existing tokens only; every rule scoped .adm .nl. */
+.adm .nl .nl-sections{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px}
+.adm .nl .nl-bar{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; justify-content:space-between}
+.adm .nl .nl-h3{margin:0; font-size:17px; font-weight:800}
+.adm .nl .nl-tiles{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+.adm .nl .nl-tile.lead{grid-column:1 / -1}
+.adm .nl .nl-tile{display:flex; flex-direction:column; gap:4px; padding:12px 14px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface)}
+.adm .nl .nl-tile .n{font-family:var(--font-display); font-size:28px; font-weight:800; line-height:1}
+.adm .nl .nl-tile .k{font-weight:700}
+.adm .nl .nl-tile .s{font-size:13.5px; color:var(--muted)}
+.adm .nl .nl-two,.adm .nl .nl-upc{display:grid; grid-template-columns:1fr; gap:16px}
+.adm .nl .nl-bars{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px}
+.adm .nl .nl-bars .w{display:grid; grid-template-columns:72px 1fr 32px; gap:8px; align-items:center}
+.adm .nl .nl-bars .track{height:10px; border-radius:999px; background:var(--surface-2); overflow:hidden}
+.adm .nl .nl-bars .fill{display:block; height:100%; background:var(--accent)}
+.adm .nl .nl-bars .fill.part{opacity:.55}
+.adm .nl .nl-split{display:flex; flex-direction:column; gap:8px}
+.adm .nl .nl-legend{display:flex; justify-content:space-between; gap:12px; font-size:15px}
+.adm .nl .nl-legend .v{font-variant-numeric:tabular-nums; font-weight:700}
+.adm .nl .nl-check{display:flex; gap:8px; align-items:center; min-height:44px; font-size:14.5px}
+.adm .nl .nl-off-note{margin:0; padding:12px 14px; border-radius:var(--radius); background:var(--surface-2); border:1px solid var(--line)}
+.adm .nl .nl-cards{display:flex; flex-direction:column; gap:10px; list-style:none; margin:0; padding:0}
+.adm .nl .nl-scard{border:1px solid var(--line); border-radius:var(--radius); padding:12px 14px; background:var(--surface); display:flex; flex-direction:column; gap:8px}
+.adm .nl .nl-scard .top{display:flex; justify-content:space-between; gap:8px; align-items:flex-start}
+.adm .nl .nl-scard dl{display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0; font-size:14.5px}
+.adm .nl .nl-em{overflow-wrap:anywhere; max-width:260px; font-weight:700}
+.adm .nl .nl-sub{display:block; font-size:12px; font-weight:400; color:var(--muted)}
+.adm .nl .nl-more{margin-top:8px}
+.adm .nl .nl-kv{display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0; font-size:14.5px}
+.adm .nl .nl-ilist{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px}
+.adm .nl .nl-ihead{width:100%; display:flex; flex-wrap:wrap; gap:8px; align-items:center; border:1px solid var(--line); border-radius:var(--radius); padding:10px 12px; background:var(--surface); text-align:left; font:inherit; cursor:pointer; min-height:44px}
+.adm .nl .nl-ihead .code{font-weight:800}
+.adm .nl .nl-ihead .t{flex:1 1 200px; font-size:14px; color:var(--muted)}
+.adm .nl .nl-ihead .chev{margin-left:auto}
+.adm .nl .nl-ibody{padding:10px 12px 14px}
+.adm .nl .nl-stats{display:flex; flex-wrap:wrap; gap:6px}
+.adm .nl .nl-picks{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px}
+.adm .nl .nl-picks li{display:grid; grid-template-columns:30px minmax(0,1fr); gap:8px; align-items:start}
+.adm .nl .nl-picks .L{font-weight:800; text-align:center}
+.adm .nl .nl-picks .ck{grid-column:2; text-align:left; color:var(--muted)}
+.adm .nl .nl-meter{display:flex; flex-direction:column; gap:6px}
+.adm .nl .nl-hrow{display:flex; gap:8px; align-items:center; margin:0}
+.adm .nl .pill.nl-ok{color:var(--ok); border-color:var(--ok)}
+.adm .nl .pill.nl-warn{color:var(--accent-2); border-color:var(--accent-2)}
+.adm .nl .pill.nl-bad{color:var(--danger); border-color:var(--danger)}
+.adm .nl .pill.nl-dim{color:var(--muted)}
+.adm .nl .card{display:flex; flex-direction:column; gap:12px; min-width:0}
+.adm .nl .fb,.adm .nl .btn.sm{min-height:44px}
+.adm .nl .tbl-wrap{display:none}
+@media (min-width:600px){.adm .nl .nl-tiles{grid-template-columns:repeat(3,minmax(0,1fr))} .adm .nl .nl-tile.lead{grid-column:auto}}
+@media (min-width:900px){.adm .nl .nl-tiles{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media (min-width:720px){
+  .adm .nl .nl-two{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+  .adm .nl .nl-upc{grid-template-columns:1fr 1fr; gap:12px}
+  .adm .nl .tbl-wrap{display:block}
+  .adm .nl .nl-cards{display:none}
+  .adm .nl .nl-picks li{grid-template-columns:30px minmax(0,1fr) 80px}
+  .adm .nl .nl-picks .ck{grid-column:auto; text-align:right}
+}
+.adm .nl table{min-width:0}

@@ -41,16 +41,32 @@ export interface Resolved {
 
 export const CONFIRMED_NOTICE = 'Email confirmed. Sign in with your password and set up your authenticator.';
 
+let confirmSignOut: Promise<void> | null = null;
+
+/** `?confirmed=1`: strip the query synchronously, share one sign-out, show login with the notice. */
+export async function consumeConfirmationOnce(
+  search: string,
+  gen: number,
+  readGen: () => number,
+  deps: { signOut(): Promise<void>; stripConfirmedUrl(): void; onNotice(): void },
+): Promise<boolean> {
+  if (new URLSearchParams(search).get('confirmed') !== '1') return false;
+  deps.stripConfirmedUrl();
+  deps.onNotice();
+  confirmSignOut ??= deps.signOut();
+  try {
+    await confirmSignOut;
+  } finally {
+    confirmSignOut = null;
+  }
+  return gen === readGen();
+}
+
 /**
- * Decide the back-office screen. A `?confirmed=1` arrival (the email-confirmation link) signs out first: that
- * session's amr is not `password`, so it must never reach whoami.
+ * Decide the back-office screen.
  */
 export async function resolveScreen(deps: GateDeps, search: string): Promise<Resolved> {
-  const params = new URLSearchParams(search);
-  if (params.get('confirmed') === '1') {
-    await deps.signOut();
-    return { screen: 'login', factorId: '', userId: null, notice: CONFIRMED_NOTICE };
-  }
+  void search;
   const hasUser = await deps.hasUserSession();
   if (!hasUser) return { screen: 'login', factorId: '', userId: null };
   const { current, next } = await deps.aal();

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// AC-SV2-35 (Spec_Sources_V2 §10 DOM tests): the console has a third tab, Jobs (tab-jobs / pane-jobs), mounted with the others; the
-// active prop tells SourcesTab and JobsTab which one is showing. The three tabs are stubs that render their props.
+// AC-SV2-35 (Spec_Sources_V2 §10 DOM tests) and AC-NA-40 (Spec_Newsletter_Admin §2.4): the console has four tabs
+// (tab-queue, tab-sources, tab-jobs, tab-newsletter). Jobs stays mounted with the others; the active prop tells
+// SourcesTab, JobsTab and NewsletterTab which one is showing. The four tabs are stubs that render their props.
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,9 @@ vi.mock('./SourcesTab', () => ({
 }));
 vi.mock('./JobsTab', () => ({
   default: (p: { active?: boolean }) => createElement('div', { 'data-stub': 'jobs' }, `jobs active=${String(p.active)}`),
+}));
+vi.mock('./NewsletterTab', () => ({
+  default: (p: { active?: boolean }) => createElement('div', { 'data-stub': 'newsletter' }, `newsletter active=${String(p.active)}`),
 }));
 
 import Console from './Console';
@@ -34,10 +38,10 @@ afterEach(async () => {
 });
 
 describe('AC-SV2-35 Console: the Jobs tab', () => {
-  it('has three tabs, all panels mounted; Jobs starts inactive', async () => {
+  it('has four tabs, all panels mounted; Jobs and Newsletter start inactive', async () => {
     await mount();
     const tabs = [...box.querySelectorAll('[role="tab"]')];
-    expect(tabs.map((t) => t.id)).toEqual(['tab-queue', 'tab-sources', 'tab-jobs']);
+    expect(tabs.map((t) => t.id)).toEqual(['tab-queue', 'tab-sources', 'tab-jobs', 'tab-newsletter']);
     const jobsTab = box.querySelector('#tab-jobs')!;
     expect(jobsTab.textContent).toBe('Jobs');
     expect(jobsTab.getAttribute('aria-controls')).toBe('pane-jobs');
@@ -50,6 +54,16 @@ describe('AC-SV2-35 Console: the Jobs tab', () => {
     expect(stub('jobs')).toBe('jobs active=false');
     expect(stub('sources')).toBe('sources active=false');
     expect(stub('queue')).toBe('queue stub');
+    const nlTab = box.querySelector('#tab-newsletter')!;
+    expect(nlTab.textContent).toBe('Newsletter');
+    expect(nlTab.getAttribute('aria-controls')).toBe('pane-newsletter');
+    expect(nlTab.getAttribute('aria-selected')).toBe('false');
+    const nlPane = box.querySelector<HTMLElement>('#pane-newsletter');
+    expect(nlPane, 'pane-newsletter').not.toBeNull();
+    expect(nlPane!.getAttribute('role')).toBe('tabpanel');
+    expect(nlPane!.getAttribute('aria-labelledby')).toBe('tab-newsletter');
+    expect(nlPane!.hidden).toBe(true);
+    expect(stub('newsletter')).toBe('newsletter active=false');
   });
 
   it('clicking Jobs selects it, shows pane-jobs, and passes active true to Jobs and false to Sources', async () => {
@@ -64,10 +78,30 @@ describe('AC-SV2-35 Console: the Jobs tab', () => {
     expect(box.querySelector<HTMLElement>('#pane-sources')!.hidden).toBe(true);
     expect(stub('jobs')).toBe('jobs active=true');
     expect(stub('sources')).toBe('sources active=false');
+    expect(stub('newsletter')).toBe('newsletter active=false');
+    expect(box.querySelector<HTMLElement>('#pane-newsletter')!.hidden).toBe(true);
 
     await act(async () => { box.querySelector<HTMLButtonElement>('#tab-sources')!.click(); });
     expect(stub('jobs')).toBe('jobs active=false');
     expect(stub('sources')).toBe('sources active=true');
+    expect(stub('newsletter')).toBe('newsletter active=false');
     expect(box.querySelector('[data-stub="jobs"]'), 'Jobs stays mounted').not.toBeNull();
+    expect(box.querySelector('[data-stub="newsletter"]'), 'Newsletter stays mounted').not.toBeNull();
+  });
+
+  it('clicking Newsletter shows pane-newsletter and passes active true, false to Sources and Jobs', async () => {
+    await mount();
+    const nl = box.querySelector<HTMLButtonElement>('#tab-newsletter');
+    expect(nl, 'tab-newsletter button').not.toBeNull();
+    await act(async () => { nl!.click(); });
+    expect(box.querySelector('#tab-newsletter')!.getAttribute('aria-selected')).toBe('true');
+    expect(box.querySelector('#tab-jobs')!.getAttribute('aria-selected')).toBe('false');
+    expect(box.querySelector('#tab-sources')!.getAttribute('aria-selected')).toBe('false');
+    expect(box.querySelector<HTMLElement>('#pane-newsletter')!.hidden).toBe(false);
+    expect(box.querySelector<HTMLElement>('#pane-jobs')!.hidden).toBe(true);
+    expect(box.querySelector<HTMLElement>('#pane-sources')!.hidden).toBe(true);
+    expect(stub('newsletter')).toBe('newsletter active=true');
+    expect(stub('sources')).toBe('sources active=false');
+    expect(stub('jobs')).toBe('jobs active=false');
   });
 });

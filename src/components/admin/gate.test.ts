@@ -73,29 +73,29 @@ const resolve = (deps: unknown, search: string) =>
 describe('AdminScreen type and resolveScreen (AC-M0-17)', () => {
   it('exports resolveScreen', () => expect(typeof (gate as Record<string, unknown>).resolveScreen).toBe('function'));
 
-  it('fresh account: ?confirmed=1 signs out and shows login with the confirmed notice, never touching whoami', async () => {
-    const { st, deps, calls } = fakeBackend();
-    st.session = { userId: st.userId, amr: ['otp'] }; // the email-link session
-    const r = await resolve(deps, '?confirmed=1');
+  it('consumeConfirmationOnce on ?confirmed=1 signs out once and sets the notice without whoami', async () => {
+    const { deps } = fakeBackend();
+    let noticed = false;
+  const g = 1;
+    const done = await gate.consumeConfirmationOnce('?confirmed=1', g, () => g, {
+      signOut: deps.signOut,
+      stripConfirmedUrl: () => undefined,
+      onNotice: () => { noticed = true; },
+    });
+    expect(done).toBe(true);
     expect(deps.signOut).toHaveBeenCalledTimes(1);
-    expect(r.screen).toBe('login');
-    expect(r.notice).toMatch(/Email confirmed\. Sign in with your password and set up your authenticator\./);
-    expect(deps.whoami).not.toHaveBeenCalled();
-    expect(calls[0]).toBe('signOut');
-  });
-
-  it('?confirmed=1 signs out even an aal2 admin session (email-link session must never reach whoami)', async () => {
-    const { st, deps } = fakeBackend();
-    Object.assign(st, { session: { userId: st.userId, amr: ['otp'] }, factor: true, aal2: true, admin: true });
-    const r = await resolve(deps, '?confirmed=1');
-    expect(r.screen).toBe('login');
+    expect(noticed).toBe(true);
     expect(deps.whoami).not.toHaveBeenCalled();
   });
 
   it('full sign-up path: login -> setup -> not_admin with the user id -> console', async () => {
     const { st, deps } = fakeBackend();
     st.session = { userId: st.userId, amr: ['otp'] };
-    expect((await resolve(deps, '?confirmed=1')).screen).toBe('login');
+    await gate.consumeConfirmationOnce('?confirmed=1', 1, () => 1, {
+      signOut: deps.signOut,
+      stripConfirmedUrl: () => undefined,
+      onNotice: () => undefined,
+    });
     expect((await resolve(deps, '')).screen).toBe('login'); // signed out
 
     st.session = { userId: st.userId, amr: ['password'] }; // password sign-in: aal1, no factor

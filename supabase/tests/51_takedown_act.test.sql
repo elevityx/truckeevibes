@@ -1804,6 +1804,13 @@ grant execute on function public.admin_forget_not_duplicate(uuid, uuid) to authe
 -- Food & drink S3 (#192): later migration 20261209000200_regular_nights.sql adds this public read; the re-run snapshot is taken after all migrations, so the pasted body must restore it.
 grant execute on function public.list_regular_nights() to anon, authenticated;
 grant execute on function public.public_nl_latest_picks() to anon, authenticated;
+-- Newsletter admin tab (#255): later migration 20261211000500_newsletter_admin.sql adds these six staff-only grants; the re-run snapshot is taken after all migrations, so the pasted body must restore them.
+grant execute on function public.admin_nl_overview(boolean) to authenticated;
+grant execute on function public.admin_nl_subscribers(text, text, boolean, text, integer) to authenticated;
+grant execute on function public.admin_nl_remove(uuid) to authenticated;
+grant execute on function public.admin_nl_issues(boolean, text, integer) to authenticated;
+grant execute on function public.admin_nl_issue(text) to authenticated;
+grant execute on function public.admin_nl_health() to authenticated;
 $mig$::text as body;
 select ok(position('RERUN-BODY' in (select body from _td2_mig)) = 0
       and position('private.takedown_actions' in (select body from _td2_mig)) > 0
