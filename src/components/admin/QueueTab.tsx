@@ -534,7 +534,7 @@ export default function QueueTab({ onForbidden, onCount }: { onForbidden(): void
     </ul>
   );
   return (
-    <div className="panel" ref={rootRef}>
+    <div className="panel queue-panel" ref={rootRef}>
       <div className="qtop">
         <h1 className="adm-title">Review queue <span className="pill">{n} open</span></h1>
         <div className="adm-queue-meta">

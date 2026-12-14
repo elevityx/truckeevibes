@@ -39,16 +39,16 @@ export default function NewsletterTab({ onForbidden, active }: { onForbidden(): 
         ))}
       </div>
       {seen.includes('overview') && (
-        <div hidden={section !== 'overview'}><NlOverview onForbidden={onForbidden} active={active} /></div>
+        <div className="nl-body" hidden={section !== 'overview'}><NlOverview onForbidden={onForbidden} active={active} /></div>
       )}
       {seen.includes('subs') && (
-        <div hidden={section !== 'subs'}><NlSubscribers onForbidden={onForbidden} active={active && section === 'subs'} /></div>
+        <div className="nl-body" hidden={section !== 'subs'}><NlSubscribers onForbidden={onForbidden} active={active && section === 'subs'} /></div>
       )}
       {seen.includes('issues') && (
-        <div hidden={section !== 'issues'}><NlIssues onForbidden={onForbidden} active={active && section === 'issues'} /></div>
+        <div className="nl-body" hidden={section !== 'issues'}><NlIssues onForbidden={onForbidden} active={active && section === 'issues'} /></div>
       )}
       {seen.includes('health') && (
-        <div hidden={section !== 'health'}><NlHealth onForbidden={onForbidden} active={active && section === 'health'} /></div>
+        <div className="nl-body" hidden={section !== 'health'}><NlHealth onForbidden={onForbidden} active={active && section === 'health'} /></div>
       )}
     </div>
   );
