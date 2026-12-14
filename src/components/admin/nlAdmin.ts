@@ -10,7 +10,7 @@ function clock(w: ReturnType<typeof wallClock>): string {
 }
 
 export function nlWhen(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso || !Number.isFinite(Date.parse(iso))) return '—';
   const w = wallClock(Date.parse(iso), PT);
   return `${dayLabel(iso, PT)}, ${clock(w)}`;
 }
@@ -26,7 +26,7 @@ export function nlClock(iso: string): string {
 }
 
 export function nlDate(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso || !Number.isFinite(Date.parse(iso))) return '—';
   const w = wallClock(Date.parse(iso), PT);
   return monthDay(`${w.year}-${String(w.month).padStart(2, '0')}-${String(w.day).padStart(2, '0')}`);
 }
@@ -137,7 +137,7 @@ export function historyChips(h: NlHistoryIssue): { text: string; tone: '' | 'ok'
     { text: `${o.accepted} accepted`, tone: '' },
   ];
   if (o.unknown > 0) chips.push({ text: `${o.unknown} acceptance unknown`, tone: 'warn' });
-  if (o.failed > 0) chips.push({ text: `${o.failed} failed`, tone: 'bad' });
+  chips.push({ text: `${o.failed} failed`, tone: o.failed > 0 ? 'bad' : '' });
   chips.push({ text: `${o.skipped} skipped`, tone: '' });
   if (o.inFlight > 0) chips.push({ text: `${o.inFlight} still sending`, tone: 'warn' });
   const d = h.delivery;
@@ -145,8 +145,8 @@ export function historyChips(h: NlHistoryIssue): { text: string; tone: '' | 'ok'
     if (d.reports === 'none_yet') chips.push({ text: 'No delivery reports yet', tone: '' });
     else {
       chips.push({ text: `${d.delivered} delivered`, tone: 'ok' });
-      if (d.bounced > 0) chips.push({ text: `${d.bounced} bounced`, tone: 'bad' });
-      if (d.complained > 0) chips.push({ text: `${d.complained} ${d.complained === 1 ? 'complaint' : 'complaints'}`, tone: 'bad' });
+      chips.push({ text: `${d.bounced} bounced`, tone: d.bounced > 0 ? 'bad' : '' });
+      chips.push({ text: `${d.complained} ${d.complained === 1 ? 'complaint' : 'complaints'}`, tone: d.complained > 0 ? 'bad' : '' });
     }
   }
   if (h.unsubEstimate) {
@@ -225,7 +225,7 @@ export function senderState(leaseUntil: string | null, nowMs: number): { tone: '
   if (leaseUntil && Date.parse(leaseUntil) > nowMs) {
     return { tone: 'amber', text: 'working', fine: `Holding a send lease until ${nlClock(leaseUntil)}.` };
   }
-  return { tone: 'green', text: 'idle', fine: 'Not holding a send lease.' };
+  return { tone: 'green', text: 'idle', fine: 'Not holding a send lease' };
 }
 
 export function plural(n: number, one: string, many: string): string {

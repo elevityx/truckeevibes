@@ -196,11 +196,11 @@ export default function NlIssues({ onForbidden, active = true }: { onForbidden()
                   <span className="code">{h.code}</span>
                   <span className="t">{nlPeriod(h.kind, h.periodStart, h.periodEnd)} · {sub}</span>
                   <span className={`pill nl-${st.tone}`}>{st.text}</span>
+                  <span className="nl-stats">{historyChips(h).map((c) => <span key={c.text} className={`pill nl-${c.tone || 'dim'}`}>{c.text}</span>)}</span>
                   <span className="chev">{expanded ? '▴' : '▾'}</span>
                 </button>
                 {expanded && (
                   <div className="nl-ibody">
-                    <div className="nl-stats">{historyChips(h).map((c) => <span key={c.text} className={`pill nl-${c.tone || 'dim'}`}>{c.text}</span>)}</div>
                     {historyBody(h)}
                   </div>
                 )}

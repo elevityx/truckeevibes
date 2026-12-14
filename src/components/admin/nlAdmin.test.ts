@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { NlHistoryIssue, NlPick } from '@/lib/data/adminNewsletter';
 import {
   alertDetail, alertLabel, cleanupState, getsLabel, historyChips, issueStatusPill, nlAt, nlClock, nlPeriod,
-  nlWhen, nlYmd, pickWhen, skipSentence, senderState, statusPill, weekBars,
+  nlDate, nlWhen, nlYmd, pickWhen, skipSentence, senderState, statusPill, weekBars,
 } from './nlAdmin';
 
 describe('nlWhen and nlAt', () => {
@@ -74,6 +74,17 @@ describe('historyChips', () => {
     expect(chips).toContain('1 still sending');
     expect(chips.some((t) => t.includes('until M-2031-06'))).toBe(true);
     expect(historyChips({ ...base, unsubEstimate: { n: 2, untilCode: null } }).some((t) => t.text.includes('so far'))).toBe(true);
+    const zeros = historyChips({
+      ...base,
+      outcome: { accepted: 1, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
+      delivery: { delivered: 1, bounced: 0, complained: 0, reports: 'some' },
+    }).map((c) => c.text);
+    expect(zeros).toContain('0 failed');
+    expect(zeros).toContain('0 bounced');
+    expect(zeros).toContain('0 complaints');
+    expect(nlWhen('not-a-date')).toBe('—');
+    expect(nlDate('not-a-date')).toBe('—');
+    expect(senderState(null, Date.now()).fine).toBe('Not holding a send lease');
   });
 });
 
