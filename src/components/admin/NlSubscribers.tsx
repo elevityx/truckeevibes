@@ -236,9 +236,17 @@ export default function NlSubscribers({
     void loadPage(false, null);
   }, [loadPage]);
 
+  useLayoutEffect(() => {
+    activeRef.current = active;
+  }, [active]);
+
   useEffect(() => {
     if (quietPass === 0) return;
     if (!stateRef.current.listActive) return;
+    if (!activeRef.current) {
+      needsLoadRef.current = true;
+      return;
+    }
     reloadFirst();
   }, [quietPass, reloadFirst]);
 

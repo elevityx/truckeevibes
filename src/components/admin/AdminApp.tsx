@@ -221,11 +221,16 @@ export default function AdminApp() {
       }
     } catch (e) {
       if (g !== gen.current) return;
+      const wasConsole = consoleOn.current;
       dropQuiet();
       consoleOn.current = false;
       gatedOn.current = null;
-      setError(userMessage(toDataError(e)));
-      setScreen('error');
+      const apply = () => {
+        setError(userMessage(toDataError(e)));
+        setScreen('error');
+      };
+      if (wasConsole) flushSync(apply);
+      else apply();
     } finally {
       pending.current--;
       aborts.current.delete(g);
