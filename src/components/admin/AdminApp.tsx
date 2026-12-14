@@ -35,6 +35,7 @@ export default function AdminApp() {
   const [recoveryVerified, setRecoveryVerified] = useState(false);
   const [quietNonce, setQuietNonce] = useState(0);
   const [quietPass, setQuietPass] = useState(0);
+  const [quietPending, setQuietPending] = useState(false);
   const recoveryStart = useRef<Promise<RecoveryStart> | null>(null);
 
   const gen = useRef(0);
@@ -78,6 +79,7 @@ export default function AdminApp() {
   const dropQuiet = useCallback(() => {
     quietDeadline.current = null;
     clearQuietTimer();
+    setQuietPending(false);
   }, [clearQuietTimer]);
 
   const quietDeadlineExpired = useCallback(() => quietDeadline.current != null && Date.now() > quietDeadline.current, []);
@@ -90,7 +92,10 @@ export default function AdminApp() {
     clearQuietTimer();
     for (const ac of aborts.current.values()) ac.abort();
     aborts.current.clear();
-    flushSync(() => setScreen('loading'));
+    flushSync(() => {
+      setQuietPending(false);
+      setScreen('loading');
+    });
   }, [clearQuietTimer]);
 
   const scheduleRun = useCallback((g: number, expectedToken?: string) => {
@@ -122,6 +127,7 @@ export default function AdminApp() {
     if (g === gen.current) {
       quietDeadline.current = null;
       clearQuietTimer();
+      setQuietPending(false);
     }
   }, [clearQuietTimer]);
 
@@ -246,7 +252,10 @@ export default function AdminApp() {
       if (event !== 'SIGNED_OUT' && consoleOn.current && bound && claims && token && claims.sub === bound.sub) {
         const ticket = ++gen.current;
         armQuietDeadline();
-        flushSync(() => setQuietNonce((n) => n + 1));
+        flushSync(() => {
+          setQuietPending(true);
+          setQuietNonce((n) => n + 1);
+        });
         scheduleRun(ticket, token);
         return;
       }
@@ -361,6 +370,6 @@ export default function AdminApp() {
     case 'not_admin':
       return <div className="adm"><NotAdminScreen userId={userId} onSignOut={signOut} /></div>;
     case 'console':
-      return <Console onForbidden={redecide} onSignOut={signOut} quietNonce={quietNonce} quietPass={quietPass} />;
+      return <Console onForbidden={redecide} onSignOut={signOut} quietNonce={quietNonce} quietPass={quietPass} quietPending={quietPending} />;
   }
 }
