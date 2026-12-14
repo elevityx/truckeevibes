@@ -64,6 +64,8 @@ describe('NlOverview', () => {
     expect(host.textContent).toContain('Sending on');
     expect(host.textContent).toContain('Next issue: W-2031-06-16');
     expect(host.textContent).toContain('Sun Jun 15 at 6:00 pm');
+    expect(host.textContent).toContain('Includes people who later unsubscribed or deleted their address.');
+    expect(host.textContent).toContain('The current week is still filling.');
     expect(host.textContent).toContain('Rehearsal addresses and rehearsal issues');
     expect(host.textContent).toContain('* this week so far');
   });

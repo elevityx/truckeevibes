@@ -1195,5 +1195,22 @@ select is(pg_temp.vm('admin', 'POST', format('public.admin_nl_remove(%L::uuid)',
   'AC-NA-20 remove na-s1 returns ok');
 select is((select count(*)::int from private.nl_suppressions where email_hash = extensions.digest('na-s1@example.test', 'sha256')), 1, 'AC-NA-20 the suppression tombstone is kept');
 
+-- #282: a rehearsal subscriber whose hash is not on the rehearsal list, in an otherwise empty week.
+insert into private.nl_subscribers (public_id, email, email_hash, status, token_version, wording_version, source, created_at, rehearsal)
+values ('a1590000-0000-4000-a000-0000000000f1', 'na-flag@example.test', extensions.digest('na-flag@example.test', 'sha256'),
+        'active', 1, 'privacy-2026-12', 'sheet', '2031-04-08 19:00:00+00', true);
+insert into private.nl_consent_log (email_hash, action, wording_version, source, at)
+values (extensions.digest('na-flag@example.test', 'sha256'), 'grant', 'privacy-2026-12', 'sheet', '2031-04-08 19:00:00+00');
+select is((select coalesce((w ->> 'n')::int, -1) from jsonb_array_elements(
+            case when pg_temp.adm('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(false)') like '{%'
+                 then pg_temp.adm('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(false)')::jsonb -> 'weekly_signups'
+                 else '[]'::jsonb end) w where w ->> 'week_start' = '2031-04-07'),
+  0, '#282 weekly bars exclude a rehearsal=true subscriber whose hash is outside rehearsal_hashes');
+select is((select coalesce((w ->> 'n')::int, -1) from jsonb_array_elements(
+            case when pg_temp.adm('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(true)') like '{%'
+                 then pg_temp.adm('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(true)')::jsonb -> 'weekly_signups'
+                 else '[]'::jsonb end) w where w ->> 'week_start' = '2031-04-07'),
+  1, '#282 include_tests still counts that rehearsal subscriber');
+
 select * from finish();
 rollback;
