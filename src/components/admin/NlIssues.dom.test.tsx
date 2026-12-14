@@ -383,4 +383,43 @@ describe('NlIssues', () => {
     expect(host.textContent).toContain('Sent Pick');
     expect(host.textContent).not.toContain('Stale Draft Pick');
   });
+
+  it('shows the pending sent-detail picks after the card is collapsed and reopened', async () => {
+    let resolveDetail!: (v: unknown) => void;
+    adminNlIssues.mockResolvedValue({
+      asOf: '2031-06-15T19:00:00Z',
+      upcoming: [],
+      history: [{
+        code: 'W-2031-06-02', kind: 'weekly', status: 'sent', rehearsal: false, skipReason: null,
+        periodStart: '2031-06-02', periodEnd: '2031-06-09', sendAt: '2031-06-02T12:00:00Z', sentAt: '2031-06-02T12:05:00Z',
+        picksCount: 1, inHorizon: true,
+        outcome: { accepted: 1, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
+        delivery: { reports: 'some', delivered: 1, bounced: 0, complained: 0 },
+        unsubEstimate: null,
+      }],
+      nextCursor: null,
+    });
+    adminNlIssue.mockReturnValue(new Promise((res) => { resolveDetail = res; }));
+    await act(async () => root.render(<NlIssues onForbidden={vi.fn()} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(adminNlIssue).toHaveBeenCalledTimes(1);
+    const head = () => host.querySelector('.nl-ihead') as HTMLButtonElement;
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    await act(async () => head().click());
+    expect(head().getAttribute('aria-expanded')).toBe('false');
+    await act(async () => head().click());
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(host.textContent).toContain('1 picks');
+    resolveDetail({
+      code: 'W-2031-06-02', status: 'sent',
+      picks: [{
+        letter: 'A', title: 'Held Pick', startsAt: null, startDay: '2031-06-03', allDay: true, timeKnown: false,
+        venueName: 'Hall', areaLabel: null, urlClass: null, chosenBy: 'rule', contentClass: 'event', headline: false, free: false,
+      }],
+      clicks: { state: 'off' },
+    });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host.querySelectorAll('.nl-picks li')).toHaveLength(1);
+    expect(host.textContent).toContain('Held Pick');
+  });
 });

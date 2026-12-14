@@ -133,7 +133,7 @@ export default function NlIssues({ onForbidden, active = true }: { onForbidden()
     void (async () => {
       try {
         const detail = await adminNlIssue(row.code);
-        if (!gone && mounted.current && listGen.current === gen && detail && Array.isArray(detail.picks)) {
+        if (mounted.current && listGen.current === gen && detail && Array.isArray(detail.picks)) {
           setPicks((p) => ({ ...p, [key]: detail }));
         }
       } catch (e) {
