@@ -531,6 +531,8 @@ select is(pg_temp.j('public.admin_nl_overview(boolean)', 'public.admin_nl_overvi
 select is(pg_temp.j('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(false)', array['counts','suppressed']), '1', 'AC-NA-11 counts.suppressed is 1');
 select is(pg_temp.j('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(true)', array['counts','active']), '6', 'AC-NA-11 include_tests active is 6');
 select is(pg_temp.j('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(true)', array['counts','unsubscribed']), '4', 'AC-NA-11 include_tests unsubscribed is 4');
+select pg_temp.t($$(select (select sum(v::int) from jsonb_each_text(pg_temp.adm('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(false)')::jsonb -> 'counts') t(k, v)) = 11)$$,
+  'AC-NA-11 the five non-test counts sum to 11');
 
 select is(pg_temp.j('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(false)', array['cadence','both']), '3', 'AC-NA-12 cadence.both is 3');
 select is(pg_temp.j('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(false)', array['cadence','weekly_only']), '1', 'AC-NA-12 cadence.weekly_only is 1');
@@ -587,6 +589,13 @@ select is(pg_temp.j('public.admin_nl_subscribers(text, text, boolean, text, inte
 select is(pg_temp.j('public.admin_nl_subscribers(text, text, boolean, text, integer)', 'public.admin_nl_subscribers(null, null, false, null, 25)', array['rows','3','monthly']), 'false', 'AC-NA-15 na_x1 monthly comes from the challenge');
 select is(pg_temp.j('public.admin_nl_subscribers(text, text, boolean, text, integer)', 'public.admin_nl_subscribers(null, null, false, null, 25)', array['rows','1','block_reason']), 'bounce', 'AC-NA-15 na-s1 block_reason is bounce');
 select is(pg_temp.j('public.admin_nl_subscribers(text, text, boolean, text, integer)', 'public.admin_nl_subscribers(null, null, false, null, 25)', array['rows','8','last_accepted_at']), '2031-06-09T01:00:05Z', 'AC-NA-15 na-a1 last_accepted_at');
+select pg_temp.t($$(select (select jsonb_agg(k order by k) from jsonb_object_keys(pg_temp.adm('public.admin_nl_subscribers(text, text, boolean, text, integer)', 'public.admin_nl_subscribers(null, null, false, null, 25)')::jsonb) k)
+    = '["as_of","counts","next_cursor","rows"]'::jsonb)$$,
+  'AC-NA-15 subscriber page keys are exact');
+select pg_temp.t($$(select bool_and((select jsonb_agg(k order by k) from jsonb_object_keys(r) k)
+      = '["block_reason","confirmed_at","email","last_accepted_at","monthly","paused_until","public_id","signed_up_at","source","status","test","weekly"]'::jsonb)
+    from jsonb_array_elements(pg_temp.adm('public.admin_nl_subscribers(text, text, boolean, text, integer)', 'public.admin_nl_subscribers(null, null, false, null, 25)')::jsonb -> 'rows') r)$$,
+  'AC-NA-15 every subscriber row has the exact 12 keys');
 select pg_temp.t($$(select case when to_regprocedure('public.admin_nl_subscribers(text, text, boolean, text, integer)') is null then false else (
     select bool_and((r ->> 'test')::boolean) from jsonb_array_elements(pg_temp.adm('public.admin_nl_subscribers(text, text, boolean, text, integer)', 'public.admin_nl_subscribers(null, null, true, null, 25)')::jsonb -> 'rows') r
      where r ->> 'email' in ('na-t1@example.test', 'na-rh@example.test')
@@ -625,7 +634,7 @@ select is(pg_temp.alen('public.admin_nl_subscribers(text, text, boolean, text, i
   '3', 'AC-NA-17 status unsubscribed is 3 rows');
 select is(pg_temp.j('public.admin_nl_subscribers(text, text, boolean, text, integer)', $$public.admin_nl_subscribers(null, 'suppressed', false, null, 25)$$, array['rows','0','email']), 'na-s1@example.test', 'AC-NA-17 status suppressed is na-s1');
 select is(pg_temp.vm('admin', 'POST', $$public.admin_nl_subscribers(null, 'bogus', false, null, 25)$$),
-  case when to_regprocedure('public.admin_nl_subscribers(text, text, boolean, text, integer)') is null then 'missing function public.admin_nl_subscribers(text, text, boolean, text, integer)' else 'ERR:22023|invalid_input|status' end,
+  'ERR:22023|invalid_input|status',
   'AC-NA-17 bogus status is invalid_input');
 
 create function pg_temp.walk_subs(p_limit int) returns text language plpgsql as $$
@@ -655,25 +664,28 @@ select is(pg_temp.alen('public.admin_nl_subscribers(text, text, boolean, text, i
 select is(pg_temp.alen('public.admin_nl_subscribers(text, text, boolean, text, integer)', 'public.admin_nl_subscribers(null, null, false, null, null)', 'rows'),
   '11', 'AC-NA-18 a null limit uses the default page');
 select is(pg_temp.vm('admin', 'POST', $$public.admin_nl_subscribers(null, null, false, 'nope', 25)$$),
-  case when to_regprocedure('public.admin_nl_subscribers(text, text, boolean, text, integer)') is null then 'missing function public.admin_nl_subscribers(text, text, boolean, text, integer)' else 'ERR:22023|invalid_input|cursor' end,
+  'ERR:22023|invalid_input|cursor',
   'AC-NA-18 cursor nope is invalid_input');
 select is(pg_temp.vm('admin', 'POST', $$public.admin_nl_subscribers(null, null, false, '2031-02-30T00:00:00.000000Z|a1590000-0000-4000-a000-000000000001', 25)$$),
-  case when to_regprocedure('public.admin_nl_subscribers(text, text, boolean, text, integer)') is null then 'missing function public.admin_nl_subscribers(text, text, boolean, text, integer)' else 'ERR:22023|invalid_input|cursor' end,
+  'ERR:22023|invalid_input|cursor',
   'AC-NA-18 an impossible cursor date is invalid_input');
 
 select pg_temp.t($$(select case when to_regprocedure('public.admin_nl_subscribers(text, text, boolean, text, integer)') is null
   or to_regprocedure('public.admin_nl_overview(boolean)') is null then false else (
     with s as (select pg_temp.adm('public.admin_nl_subscribers(text, text, boolean, text, integer)', 'public.admin_nl_subscribers(null, null, false, null, 25)')::jsonb c),
-         o as (select pg_temp.adm('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(false)')::jsonb c)
+         o as (select pg_temp.adm('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(false)')::jsonb c),
+         st as (select pg_temp.adm('public.admin_nl_subscribers(text, text, boolean, text, integer)', 'public.admin_nl_subscribers(null, null, true, null, 25)')::jsonb c),
+         ot as (select pg_temp.adm('public.admin_nl_overview(boolean)', 'public.admin_nl_overview(true)')::jsonb c)
     select (s.c -> 'counts' ->> 'all')::int = 11
        and ((s.c -> 'counts') - 'all') = (o.c -> 'counts')
-      from s, o) end)$$, 'AC-NA-19 subscriber counts match the overview and all is their sum');
+       and (st.c -> 'counts' ->> 'all')::int = (select sum(v::int) from jsonb_each_text(ot.c -> 'counts') t(k, v))
+       and ((st.c -> 'counts') - 'all') = (ot.c -> 'counts')
+      from s, o, st, ot) end)$$, 'AC-NA-19 subscriber counts match the overview for both test settings and all is their sum');
 
 select is((select string_agg(u ->> 'code', ',' order by ord) from jsonb_array_elements(
     case when pg_temp.adm('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)') like '{%'
          then pg_temp.adm('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)')::jsonb -> 'upcoming' else '[]'::jsonb end) with ordinality t(u, ord)),
-  case when to_regprocedure('public.admin_nl_issues(boolean, text, integer)') is null then 'missing function public.admin_nl_issues(boolean, text, integer)'
-       else 'W-2031-06-16,W-2031-06-23,M-2031-07' end,
+  'W-2031-06-16,W-2031-06-23,M-2031-07',
   'AC-NA-24 upcoming order is U1, U3, U2');
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['upcoming','0','fb_send_at']), '2031-06-16T14:00:00Z', 'AC-NA-24 U1 fb_send_at');
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['upcoming','0','picks_count']), '0', 'AC-NA-24 U1 picks_count is 0');
@@ -691,8 +703,7 @@ select pg_temp.t($$(select case when to_regprocedure('public.admin_nl_issues(boo
 select is((select string_agg(h ->> 'code', ',' order by ord) from jsonb_array_elements(
     case when pg_temp.adm('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)') like '{%'
          then pg_temp.adm('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)')::jsonb -> 'history' else '[]'::jsonb end) with ordinality t(h, ord)),
-  case when to_regprocedure('public.admin_nl_issues(boolean, text, integer)') is null then 'missing function public.admin_nl_issues(boolean, text, integer)'
-       else 'M-2031-06,W-2031-06-09,W-2031-06-02,M-2031-05,W-2031-05-26,W-2031-05-19,W-2031-05-12,W-2031-04-28,W-2031-04-21,W-2031-03-17,W-2031-03-16,W-2031-03-03,W-2031-02-24' end,
+  'M-2031-06,W-2031-06-09,W-2031-06-02,M-2031-05,W-2031-05-26,W-2031-05-19,W-2031-05-12,W-2031-04-28,W-2031-04-21,W-2031-03-17,W-2031-03-16,W-2031-03-03,W-2031-02-24',
   'AC-NA-25 history order');
 select pg_temp.t($$(select case when to_regprocedure('public.admin_nl_issues(boolean, text, integer)') is null then false else
     position('W-2031-06-09-R1' in pg_temp.adm('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)')) = 0
@@ -708,12 +719,23 @@ select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.ad
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','8','outcome','unknown']), '2', 'AC-NA-25 I12 unknown is 2');
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','5','in_horizon']), 'true', 'AC-NA-25 I6 is in horizon');
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','5','outcome']), '<null>', 'AC-NA-25 I6 outcome is null');
+select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','5','delivery']), '<null>', 'AC-NA-25 I6 delivery is null');
+select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','5','unsub_estimate']), '<null>', 'AC-NA-25 I6 unsub_estimate is null');
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','6','outcome']), '<null>', 'AC-NA-25 I7 outcome is null');
+select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','6','delivery']), '<null>', 'AC-NA-25 I7 delivery is null');
+select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','6','unsub_estimate']), '<null>', 'AC-NA-25 I7 unsub_estimate is null');
+select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','4','unsub_estimate']), '<null>', 'AC-NA-25 I5 skipped unsub_estimate is null');
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','6','send_at']), '2031-05-12T14:00:00Z', 'AC-NA-25 I7 send_at is the fallback send');
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','9','in_horizon']), 'true', 'AC-NA-25 I8 is in horizon');
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','10','in_horizon']), 'false', 'AC-NA-25 I9 is outside the horizon');
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','10','outcome']), '<null>', 'AC-NA-25 I9 outcome is null');
+select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','10','delivery']), '<null>', 'AC-NA-25 I9 delivery is null');
+select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','10','unsub_estimate']), '<null>', 'AC-NA-25 I9 unsub_estimate is null');
+select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','11','outcome']), '<null>', 'AC-NA-25 I10 outcome is null');
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','11','delivery']), '<null>', 'AC-NA-25 I10 delivery is null');
+select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','11','unsub_estimate']), '<null>', 'AC-NA-25 I10 unsub_estimate is null');
+select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','12','outcome']), '<null>', 'AC-NA-25 I13 outcome is null');
+select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','12','delivery']), '<null>', 'AC-NA-25 I13 delivery is null');
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','12','unsub_estimate']), '<null>', 'AC-NA-25 I13 unsub_estimate is null');
 
 select is(pg_temp.j('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 20)', array['history','1','delivery','delivered']), '2', 'AC-NA-26 I1 delivered is 2');
@@ -765,7 +787,7 @@ select ok(case when to_regprocedure('public.admin_nl_issues(boolean, text, integ
   jsonb_array_length(pg_temp.adm('public.admin_nl_issues(boolean, text, integer)', 'public.admin_nl_issues(false, null, 99)')::jsonb -> 'history') <= 20 end,
   'AC-NA-29 limit 99 clamps to at most 20');
 select is(pg_temp.vm('admin', 'POST', $$public.admin_nl_issues(false, 'x', 10)$$),
-  case when to_regprocedure('public.admin_nl_issues(boolean, text, integer)') is null then 'missing function public.admin_nl_issues(boolean, text, integer)' else 'ERR:22023|invalid_input|cursor' end,
+  'ERR:22023|invalid_input|cursor',
   'AC-NA-29 cursor x is invalid_input');
 
 select is(pg_temp.j('public.admin_nl_issue(text)', $$public.admin_nl_issue('W-2031-06-09')$$, array['picks','0','title']), 'Na Sent A', 'AC-NA-30 I1 pick A is the frozen title');
@@ -786,10 +808,10 @@ select is(pg_temp.j('public.admin_nl_issue(text)', $$public.admin_nl_issue('M-20
 select is(pg_temp.j('public.admin_nl_issue(text)', $$public.admin_nl_issue('M-2031-07')$$, array['picks','2','chosen_by']), 'sql', 'AC-NA-30 U2 pick C chosen_by is sql');
 select is(pg_temp.j('public.admin_nl_issue(text)', $$public.admin_nl_issue('W-2031-06-09')$$, array['clicks','state']), 'off', 'AC-NA-30 clicks are off');
 select is(pg_temp.vm('admin', 'POST', $$public.admin_nl_issue('W-2099-01-05')$$),
-  case when to_regprocedure('public.admin_nl_issue(text)') is null then 'missing function public.admin_nl_issue(text)' else 'ERR:P0002|not_found|' end,
+  'ERR:P0002|not_found|',
   'AC-NA-30 an unknown code is not_found');
 select is(pg_temp.vm('admin', 'POST', $$public.admin_nl_issue('bad')$$),
-  case when to_regprocedure('public.admin_nl_issue(text)') is null then 'missing function public.admin_nl_issue(text)' else 'ERR:22023|invalid_input|code' end,
+  'ERR:22023|invalid_input|code',
   'AC-NA-30 a bad code is invalid_input');
 select pg_temp.t($$(select case when to_regprocedure('public.admin_nl_issue(text)') is null then false else (
     select bool_and((select jsonb_agg(k order by k) from jsonb_object_keys(p) k)
@@ -819,6 +841,19 @@ select is(pg_temp.j('public.admin_nl_health()', 'public.admin_nl_health()', arra
 
 select is(pg_temp.alen('public.admin_nl_health()', 'public.admin_nl_health()', 'alerts'),
   '30', 'AC-NA-33 alerts keeps the newest 30');
+select pg_temp.t($$(select (
+    with a as (
+      select ord, (el ->> 'created_at')::timestamptz as created_at, el ->> 'key' as k
+        from jsonb_array_elements(pg_temp.adm('public.admin_nl_health()', 'public.admin_nl_health()')::jsonb -> 'alerts') with ordinality t(el, ord)
+    ),
+    expected as (
+      select row_number() over (order by x.created_at desc, x.dedupe_key) as ord, x.dedupe_key as k
+        from private.nl_alerts x
+       order by x.created_at desc, x.dedupe_key
+       limit 30
+    )
+    select count(*) = 30 and bool_and(a.k = expected.k) from a join expected using (ord)))$$,
+  'AC-NA-33 alerts are ordered newest first with dedupe_key tiebreak');
 select pg_temp.t($$(select case when to_regprocedure('public.admin_nl_health()') is null then false else (
     select (a -> 'detail')::text from jsonb_array_elements(pg_temp.adm('public.admin_nl_health()', 'public.admin_nl_health()')::jsonb -> 'alerts') a
      where a ->> 'key' = 'no_sweep:w-2031-05-12') = '{"code": "W-2031-05-12"}' end)$$, 'AC-NA-33 no_sweep detail keeps only the code');
@@ -975,8 +1010,8 @@ select is((select count(*)::int from private.nl_subscribers where email = 'na-rm
 select is((select count(*)::int from private.nl_prefs where subscriber_id = current_setting('na.rm1')::uuid), 0, 'AC-NA-20 prefs are gone');
 select is((select count(*)::int from private.nl_outbox where subscriber_id = current_setting('na.rm1')::uuid), 0, 'AC-NA-20 outbox rows are gone');
 select is((select count(*)::int from private.nl_challenges where email_hash = extensions.digest('na-rm1@example.test', 'sha256')), 0, 'AC-NA-20 challenges are gone');
-select is((select count(*)::int from private.nl_sends x join private.nl_issues i on i.id = x.issue_id
-            where i.code = 'W-2031-06-09' and x.subscriber_id = current_setting('na.rm1')::uuid), 0, 'AC-NA-20 the queued send is gone');
+select is((select count(*)::int from private.nl_sends where id = (select id from na_sid where label = 'rmq')),
+  0, 'AC-NA-20 the queued send row is deleted');
 select is((select source || ' ' || wording_version from private.nl_consent_log
             where email_hash = extensions.digest('na-rm1@example.test', 'sha256') and action = 'delete'),
   'sheet privacy-2026-12', 'AC-NA-20 the consent delete keeps source and wording');
@@ -991,16 +1026,16 @@ insert into private.nl_subscribers (email, email_hash, status, token_version, wo
 values ('na-twice@example.test', extensions.digest('na-twice@example.test', 'sha256'), 'active', 1, 'privacy-2026-12', 'sheet');
 select set_config('na.twice', (select public_id::text from private.nl_subscribers where email = 'na-twice@example.test'), true);
 select is(pg_temp.vm('admin', 'POST', $$public.admin_nl_remove(gen_random_uuid())$$),
-  case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 'missing function public.admin_nl_remove(uuid)' else '{"ok": false, "code": "not_found"}' end,
+  '{"ok": false, "code": "not_found"}',
   'AC-NA-21 an unknown id is not_found');
 select is(pg_temp.vm('admin', 'POST', format('public.admin_nl_remove(%L::uuid)', current_setting('na.twice'))),
-  case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 'missing function public.admin_nl_remove(uuid)' else '{"ok": true}' end,
+  '{"ok": true}',
   'AC-NA-21 the first remove returns ok');
 select is(pg_temp.vm('admin', 'POST', format('public.admin_nl_remove(%L::uuid)', current_setting('na.twice'))),
-  case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 'missing function public.admin_nl_remove(uuid)' else '{"ok": false, "code": "not_found"}' end,
+  '{"ok": false, "code": "not_found"}',
   'AC-NA-21 the second remove is not_found');
 select is(pg_temp.vm('admin', 'POST', 'public.admin_nl_remove(null::uuid)'),
-  case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 'missing function public.admin_nl_remove(uuid)' else 'ERR:22023|invalid_input|public_id' end,
+  'ERR:22023|invalid_input|public_id',
   'AC-NA-21 null is invalid_input public_id');
 
 -- AC-NA-22. Prod Remove shape, then a lost step-11 acknowledgement recovered by address and fingerprint.
@@ -1068,7 +1103,7 @@ select is((select count(*)::int from private.nl_outbox o
            where s.email = 'na-prod-shape@example.test' and o.kind = 'confirm' and o.state = 'awaiting_payload'),
   1, 'AC-NA-22 one awaiting_payload confirm outbox row');
 select is(pg_temp.vm('admin', 'POST', format('public.admin_nl_remove(%L::uuid)', (select public_id from private.nl_subscribers where email = 'na-prod-shape@example.test'))),
-  case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 'missing function public.admin_nl_remove(uuid)' else '{"ok": true}' end,
+  '{"ok": true}',
   'AC-NA-22 remove returns ok');
 select is((select count(*)::int from private.nl_subscribers where email = 'na-prod-shape@example.test'), 0, 'AC-NA-22 the subscriber is gone');
 select is((select count(*)::int from private.nl_challenges where email_hash = extensions.digest('na-prod-shape@example.test', 'sha256')), 0, 'AC-NA-22 the challenge is gone');
@@ -1156,7 +1191,7 @@ select is((select count(*)::int from private.nl_outbox o join private.nl_subscri
 select is((select count(*)::int from private.nl_consent_log where email_hash = extensions.digest('na-prod-changed@example.test', 'sha256') and action = 'delete'), 0, 'AC-NA-22 a changed subscriber writes no consent delete');
 
 select is(pg_temp.vm('admin', 'POST', format('public.admin_nl_remove(%L::uuid)', (select public_id from private.nl_subscribers where email = 'na-s1@example.test'))),
-  case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 'missing function public.admin_nl_remove(uuid)' else '{"ok": true}' end,
+  '{"ok": true}',
   'AC-NA-20 remove na-s1 returns ok');
 select is((select count(*)::int from private.nl_suppressions where email_hash = extensions.digest('na-s1@example.test', 'sha256')), 1, 'AC-NA-20 the suppression tombstone is kept');
 

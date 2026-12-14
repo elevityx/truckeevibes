@@ -60,17 +60,57 @@ async function callRpc(method, name, { token, query = '', body, bearer = true } 
   return { status: res.status, text, headers: res.headers };
 }
 
-function closedDenial(status, text, label) {
+function allowedDenialsFor(fnName, paramNames = []) {
+  const exact401 = {
+    status: 401,
+    body: {
+      code: '42501',
+      details: null,
+      hint: null,
+      message: `permission denied for function ${fnName}`,
+    },
+  };
+  const sig = paramNames.join(', ');
+  const detailWord = paramNames.length === 1 ? 'parameter' : 'parameters';
+  const exact404 = {
+    status: 404,
+    body: {
+      code: 'PGRST202',
+      details: paramNames.length
+        ? `Searched for the function public.${fnName} with ${detailWord} ${sig}, but no matches were found in the schema cache.`
+        : `Searched for the function public.${fnName} without parameters, but no matches were found in the schema cache.`,
+      hint: null,
+      message: `Could not find the function public.${fnName}(${sig}) in the schema cache`,
+    },
+  };
+  return [exact401, exact404];
+}
+
+const ALLOWED_DENIALS = {
+  'POST admin_nl_overview': allowedDenialsFor('admin_nl_overview', []),
+  'POST admin_nl_subscribers': allowedDenialsFor('admin_nl_subscribers', ['p_query']),
+  'POST admin_nl_remove': allowedDenialsFor('admin_nl_remove', ['p_public_id']),
+  'POST admin_nl_issues': allowedDenialsFor('admin_nl_issues', []),
+  'POST admin_nl_issue': allowedDenialsFor('admin_nl_issue', ['p_code']),
+  'POST admin_nl_health': allowedDenialsFor('admin_nl_health', []),
+  'GET admin_nl_subscribers': allowedDenialsFor('admin_nl_subscribers', ['p_query']),
+};
+
+function sameEnvelope(a, b) {
+  const keys = Object.keys(a).sort();
+  if (keys.length !== 4 || keys.join(',') !== 'code,details,hint,message') return false;
+  return a.code === b.code && a.details === b.details && a.hint === b.hint && a.message === b.message;
+}
+
+function closedDenial(op, status, text) {
+  const allowed = ALLOWED_DENIALS[op];
+  if (!allowed) assert.fail(`${op}: unknown_operation`);
   let body;
-  try { body = JSON.parse(text); } catch { assert.fail(`${label} body is not json`); }
-  assert.deepEqual(Object.keys(body).sort(), ['code', 'details', 'hint', 'message'], label);
-  assert.equal(JSON.stringify(body).includes('@'), false, `${label} leaks an address`);
-  assert.equal(body.details, null, `${label} details`);
-  assert.equal(body.hint, null, `${label} hint`);
-  assert.equal(typeof body.message, 'string', label);
-  assert.equal(/\d/.test(body.message), false, `${label} message`);
-  const allowed = (status === 401 && body.code === '42501') || (status === 404 && body.code === 'PGRST202');
-  assert.equal(allowed, true, `${label} status ${status} code ${body.code}`);
+  try { body = JSON.parse(text); } catch { assert.fail(`${op}: invalid_denial_json`); }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) assert.fail(`${op}: unexpected_denial`);
+  if (JSON.stringify(body).includes('@')) assert.fail(`${op}: unexpected_denial`);
+  const matched = allowed.some((entry) => entry.status === status && sameEnvelope(body, entry.body));
+  if (!matched) assert.fail(`${op}: unexpected_denial`);
   return body;
 }
 
@@ -205,8 +245,10 @@ test('AC-NA-06 real PostgREST sets request.method and gates the staff functions'
     };
     for (const name of FNS) {
       const res = await callRpc('POST', name, { body: anonBodies[name], bearer: false });
-      closedDenial(res.status, res.text, `anon POST ${name}`);
+      closedDenial(`POST ${name}`, res.status, res.text);
     }
+    const anonGet = await callRpc('GET', 'admin_nl_subscribers', { query: '?p_query=x', bearer: false });
+    closedDenial('GET admin_nl_subscribers', anonGet.status, anonGet.text);
 
     const aal1 = await signup();
     const overview = await callRpc('POST', 'admin_nl_overview', { token: aal1, body: { p_include_tests: false } });
@@ -265,4 +307,23 @@ test('AC-NA-06 real PostgREST sets request.method and gates the staff functions'
     await db.query(`drop table if exists public.nladmin_probe_hits`);
     await db.query(`notify pgrst, 'reload schema'`);
   }
+});
+
+test('AC-NA-06 closedDenial rejects arbitrary messages, extra keys and leaks with fixed diagnostics', () => {
+  const errOf = (fn) => {
+    try { fn(); return ''; } catch (e) { return e instanceof Error ? e.message : String(e); }
+  };
+  const bogusMsg = errOf(() => closedDenial('POST admin_nl_overview', 401, JSON.stringify({
+    code: '42501', details: null, hint: null, message: 'arbitrary text without digits or at',
+  })));
+  assert.equal(bogusMsg, 'POST admin_nl_overview: unexpected_denial');
+  const extraKey = errOf(() => closedDenial('POST admin_nl_overview', 401, JSON.stringify({
+    code: '42501', details: null, hint: null, message: 'permission denied for function admin_nl_overview', rows: [],
+  })));
+  assert.equal(extraKey, 'POST admin_nl_overview: unexpected_denial');
+  const wrongCode = errOf(() => closedDenial('POST admin_nl_overview', 401, JSON.stringify({
+    code: 'SECRET_CODE', details: null, hint: null, message: 'permission denied for function admin_nl_overview',
+  })));
+  assert.equal(wrongCode, 'POST admin_nl_overview: unexpected_denial');
+  assert.equal(wrongCode.includes('SECRET_CODE'), false);
 });
