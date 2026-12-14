@@ -1,6 +1,6 @@
 // AC-NA-57: the local-stack guard refuses anything that is not this repo's loopback stack.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -157,12 +157,16 @@ describe('AC-NA-57 local stack guard', () => {
   it('AC-NA-57 a healthy status does not start a reset aimed at another target', () => {
     const dir = mkdtempSync(join(tmpdir(), 'nladm-guard-'));
     const spy = join(dir, 'spy');
-    const fake = join(dir, 'supabase');
+    const fakeBin = join(dir, 'bin');
+    const fake = join(fakeBin, 'supabase');
+    mkdirSync(join(dir, 'supabase'), { recursive: true });
+    mkdirSync(fakeBin, { recursive: true });
+    writeFileSync(join(dir, 'supabase', 'config.toml'), 'project_id = "truckeevibes"\n[api]\nport = 55421\n[db]\nport = 55422\n');
     writeFileSync(fake, '#!/bin/sh\nif [ "$1" = status ]; then echo DB_URL=postgresql://postgres@127.0.0.1:55422/postgres; echo API_URL=http://127.0.0.1:55421; exit 0; fi\necho ran > "$SPY"\nexit 0\n');
     chmodSync(fake, 0o755);
     const env = {
       ...process.env,
-      PATH: `${dir}:${process.env.PATH}`,
+      PATH: `${fakeBin}:${process.env.PATH}`,
       SPY: spy,
       DB_URL: 'postgresql://postgres@127.0.0.1:55422/postgres',
       API_URL: 'http://127.0.0.1:55421',
@@ -173,6 +177,47 @@ describe('AC-NA-57 local stack guard', () => {
       });
       expect(linked.status).not.toBe(0);
       expect(existsSync(spy)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('AC-NA-57 refuses a different local project on the same ports across all five entry points and T0 preflight', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nladm-wrongproj-'));
+    const spy = join(dir, 'spy');
+    const fakeBin = join(dir, 'bin');
+    mkdirSync(join(dir, 'supabase'), { recursive: true });
+    mkdirSync(fakeBin, { recursive: true });
+    writeFileSync(join(dir, 'supabase', 'config.toml'), 'project_id = "otherproject"\n[api]\nport = 55421\n[db]\nport = 55422\n');
+    writeFileSync(
+      join(fakeBin, 'supabase'),
+      '#!/bin/sh\nif [ "$1" = status ]; then echo DB_URL=postgresql://postgres@127.0.0.1:55422/postgres; echo API_URL=http://127.0.0.1:55421; exit 0; fi\necho ran >> "$SPY"\nexit 0\n',
+    );
+    chmodSync(join(fakeBin, 'supabase'), 0o755);
+    writeFileSync(join(fakeBin, 'node-spy'), '#!/bin/sh\necho ran >> "$SPY"\nexit 0\n');
+    chmodSync(join(fakeBin, 'node-spy'), 0o755);
+    const env = {
+      ...process.env,
+      PATH: `${fakeBin}:${process.env.PATH}`,
+      SPY: spy,
+      DB_URL: 'postgresql://postgres@127.0.0.1:55422/postgres',
+      API_URL: 'http://127.0.0.1:55421',
+    };
+    const commands = [
+      ['--aggregate'], // T0 preflight
+      ['--exec', 'supabase', 'db', 'reset'],
+      ['--exec', 'supabase', 'test', 'db', 'supabase/tests/59_newsletter_admin.test.sql'],
+      ['--exec', 'node', '--test', '--test-concurrency=1', 'scripts/newsletter-concurrency.dbtest.mjs'],
+      ['--exec', 'node', '--test', '--test-concurrency=1', 'scripts/newsletter-reapply.dbtest.mjs'],
+      ['--exec', 'node', '--test', 'scripts/newsletter-admin-rest.dbtest.mjs'],
+    ];
+    try {
+      for (const argv of commands) {
+        const res = spawnSync(process.execPath, [GUARD, ...argv], { cwd: dir, env, encoding: 'utf8' });
+        expect(res.status, argv.join(' ')).not.toBe(0);
+        expect(res.stderr, argv.join(' ')).toContain('not_local_stack: status');
+        expect(existsSync(spy), argv.join(' ')).toBe(false);
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
