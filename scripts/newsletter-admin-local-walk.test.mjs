@@ -105,4 +105,75 @@ describe('local walk session file and cleanup ledger', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('attaches a send only to an issue id this run inserted, and cleanup leaves a conflicting fixed code alone', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nladm-walk-own-'));
+    const foreign = 'W-2098-12-07';
+    try {
+      const conflictFile = join(dir, 'conflict.json');
+      const conflictQueries = [];
+      await runSeedWithLedger({
+        async query(sql, params) {
+          conflictQueries.push({ sql, params });
+          if (sql.includes('insert into private.nl_issues') && sql.includes(foreign)) return { rows: [], rowCount: 0 };
+          if (sql.includes('insert into private.nl_issues') && sql.includes('W-2020-06-01')) {
+            return { rows: [{ id: '11111111-1111-4111-8111-111111111111', code: 'W-2020-06-01' }], rowCount: 1 };
+          }
+          if (sql.includes('insert into private.nl_issues') && sql.includes('W-2098-06-09')) {
+            return { rows: [{ id: '22222222-2222-4222-8222-222222222222', code: 'W-2098-06-09' }], rowCount: 1 };
+          }
+          if (sql.includes('from private.nl_sends') || sql.includes('insert into private.nl_sends')) {
+            return { rows: [{ id: 'older-send-on-foreign-issue' }], rowCount: 1 };
+          }
+          return { rows: [], rowCount: 1 };
+        },
+      }, { stamp: '20990101000000c0de', ledgerFile: conflictFile, staffFn: async () => {} });
+      const conflictLedger = JSON.parse(readFileSync(conflictFile, 'utf8'));
+      expect(conflictLedger.codes ?? []).not.toContain(foreign);
+      expect(conflictLedger.issueIds ?? []).not.toContain('older-send-on-foreign-issue');
+      expect(conflictQueries.some((q) => q.sql.includes('nl_sends') && (q.sql.includes(foreign) || JSON.stringify(q.params ?? []).includes(foreign)))).toBe(false);
+      expect(conflictQueries.some((q) => JSON.stringify(q.params ?? []).includes('older-send-on-foreign-issue'))).toBe(false);
+      const conflictClean = [];
+      await forgetWalk({
+        async query(sql, params) {
+          conflictClean.push({ sql, params });
+          return { rows: [], rowCount: 0 };
+        },
+      }, conflictLedger);
+      expect(conflictClean.some((q) => JSON.stringify(q.params ?? []).includes(foreign))).toBe(false);
+
+      const ownedFile = join(dir, 'owned.json');
+      const ownedQueries = [];
+      await runSeedWithLedger({
+        async query(sql, params) {
+          ownedQueries.push({ sql, params });
+          if (sql.includes('insert into private.nl_issues') && sql.includes(foreign)) {
+            return { rows: [{ id: '33333333-3333-4333-8333-333333333333', code: foreign }], rowCount: 1 };
+          }
+          if (sql.includes('insert into private.nl_issues')) return { rows: [], rowCount: 0 };
+          if (sql.includes('insert into private.nl_sends')) return { rows: [{ id: '44444444-4444-4444-8444-444444444444' }], rowCount: 1 };
+          if (sql.includes('from private.nl_sends')) return { rows: [{ id: 'older-send-on-foreign-issue' }], rowCount: 1 };
+          return { rows: [], rowCount: 1 };
+        },
+      }, { stamp: '20990101000000c0df', ledgerFile: ownedFile, staffFn: async () => {} });
+      const owned = JSON.parse(readFileSync(ownedFile, 'utf8'));
+      expect(owned.issueIds).toEqual(['33333333-3333-4333-8333-333333333333']);
+      expect(owned.sendIds).toEqual(['44444444-4444-4444-8444-444444444444']);
+      const sendInsert = ownedQueries.find((q) => q.sql.includes('insert into private.nl_sends'));
+      expect(sendInsert?.params?.[0]).toBe('33333333-3333-4333-8333-333333333333');
+      const provider = ownedQueries.find((q) => q.sql.includes('insert into private.nl_provider_events'));
+      expect(provider?.params?.[1]).toBe('nl:44444444-4444-4444-8444-444444444444');
+      const ownedClean = [];
+      await forgetWalk({
+        async query(sql, params) {
+          ownedClean.push({ sql, params });
+          return { rows: [], rowCount: 0 };
+        },
+      }, owned);
+      expect(ownedClean.some((q) => q.sql.includes('delete from private.nl_issues') && JSON.stringify(q.params).includes('33333333-3333-4333-8333-333333333333'))).toBe(true);
+      expect(ownedClean.some((q) => q.sql.includes('delete from private.nl_sends') && JSON.stringify(q.params).includes('44444444-4444-4444-8444-444444444444'))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

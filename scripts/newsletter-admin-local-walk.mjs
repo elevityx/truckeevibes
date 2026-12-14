@@ -70,7 +70,14 @@ export async function forgetWalk(db, ledger) {
   await db.query(`delete from private.nl_consent_log where email_hash in (select extensions.digest(e, 'sha256') from unnest($1::text[]) e)`, [emails]);
   await db.query(`delete from private.nl_suppressions where email_hash in (select extensions.digest(e, 'sha256') from unnest($1::text[]) e)`, [emails]);
   await db.query(`delete from private.nl_provider_events where svix_id = any($1::text[])`, [ledger.svixIds ?? []]);
-  await db.query(`delete from private.nl_issues where code = any($1::text[])`, [ledger.codes ?? []]);
+  if (ledger.sendIds?.length) {
+    await db.query(`delete from private.nl_sends where id = any($1::uuid[])`, [ledger.sendIds]);
+  }
+  if (ledger.issueIds?.length) {
+    await db.query(`delete from private.nl_issues where id = any($1::uuid[])`, [ledger.issueIds]);
+  } else {
+    await db.query(`delete from private.nl_issues where code = any($1::text[])`, [ledger.codes ?? []]);
+  }
   await db.query(`delete from private.nl_alerts where dedupe_key = any($1::text[])`, [ledger.alertKeys ?? []]);
   if (ledger.budgetOwned && ledger.budgetDay) {
     await db.query(`delete from private.nl_mail_budget where period_kind = 'day' and period = $1::date and class = 'issue' and used = 3`, [ledger.budgetDay]);
@@ -116,31 +123,44 @@ async function seed(db, stamp, ledger, ledgerFile) {
       fb_lock_at, fb_send_at, fb_cutoff_at, status, revision, materialized_at)
     values ('weekly', 'W-2098-12-07', false, '2098-12-07', '2098-12-14', '2098-12-05 12:00Z', '2098-12-07 01:00Z', '2098-12-07 02:00Z',
       '2098-12-07 06:00Z', '2098-12-07 14:00Z', '2098-12-07 15:00Z', '2098-12-07 19:00Z', 'sent', 1, '2098-12-07 01:30Z')
-    on conflict (code) do nothing returning code`,
+    on conflict (code) do nothing returning id, code`,
     `insert into private.nl_issues (kind, code, rehearsal, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
       fb_lock_at, fb_send_at, fb_cutoff_at, status, revision)
     values ('weekly', 'W-2020-06-01', false, '2020-06-01', '2020-06-08', '2020-05-30 12:00Z', '2020-06-01 01:00Z', '2020-06-01 02:00Z',
       '2020-06-01 06:00Z', '2020-06-01 14:00Z', '2020-06-01 15:00Z', '2020-06-01 19:00Z', 'sent', 1)
-    on conflict (code) do nothing returning code`,
+    on conflict (code) do nothing returning id, code`,
     `insert into private.nl_issues (kind, code, rehearsal, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
       fb_lock_at, fb_send_at, fb_cutoff_at, status, revision, skip_reason)
     values ('weekly', 'W-2098-06-09', false, '2098-06-09', '2098-06-16', '2098-06-07 12:00Z', '2098-06-09 01:00Z', '2098-06-09 02:00Z',
       '2098-06-09 06:00Z', '2098-06-09 14:00Z', '2098-06-09 15:00Z', '2098-06-09 19:00Z', 'skipped', 1, 'thin')
-    on conflict (code) do nothing returning code`,
+    on conflict (code) do nothing returning id, code`,
   ];
+  const owned = [];
   for (const sql of issueSqls) {
     const ins = await db.query(sql);
-    if (ins.rows?.[0]?.code) {
-      ledger.codes.push(ins.rows[0].code);
+    const row = ins.rows?.[0];
+    if (row?.id && row?.code) {
+      ledger.issueIds.push(row.id);
+      ledger.codes.push(row.code);
+      owned.push(row);
       flushLedger(ledgerFile, ledger);
     }
   }
-  await db.query(`insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, payload_text, gate_ok_hash)
-    select i.id, s.id, 1, 'ambiguous', 1, null, null from private.nl_issues i, private.nl_subscribers s
-     where i.code = 'W-2098-12-07' and s.email = $1`, [emails[0]]);
-  const send = await db.query(`select x.id from private.nl_sends x join private.nl_issues i on i.id = x.issue_id where i.code = 'W-2098-12-07'`);
-  await db.query(`insert into private.nl_provider_events (svix_id, type, email_hashes, send_ref, received_at)
-    values ($1, 'email.sent', '{}', $2, now())`, [`nawalk${stamp.slice(-10)}`, `nl:${send.rows[0].id}`]);
+  const sent = owned.find((row) => row.code === 'W-2098-12-07');
+  if (sent) {
+    const sendIns = await db.query(`insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, payload_text, gate_ok_hash)
+      select $1::uuid, s.id, 1, 'ambiguous', 1, null, null
+        from private.nl_subscribers s
+       where s.email = $2
+      returning id`, [sent.id, emails[0]]);
+    const sendId = sendIns.rows?.[0]?.id;
+    if (sendId) {
+      ledger.sendIds.push(sendId);
+      flushLedger(ledgerFile, ledger);
+      await db.query(`insert into private.nl_provider_events (svix_id, type, email_hashes, send_ref, received_at)
+        values ($1, 'email.sent', '{}', $2, now())`, [`nawalk${stamp.slice(-10)}`, `nl:${sendId}`]);
+    }
+  }
   const budgetDay = new Date().toISOString().slice(0, 10);
   const budgetIns = await db.query(`insert into private.nl_mail_budget (period_kind, period, class, used) values ('day', $1::date, 'issue', 3)
     on conflict (period_kind, period, class) do nothing returning period::text`, [budgetDay]);
@@ -161,6 +181,8 @@ export async function runSeedWithLedger(db, { stamp = defaultStamp, ledgerFile, 
   const ledger = {
     emails,
     codes: [],
+    issueIds: [],
+    sendIds: [],
     svixIds: [`nawalk${stamp.slice(-10)}`],
     alertKeys: [1, 2, 3, 4, 5].map((n) => `na_walk_${stamp}_${n}`),
     budgetOwned: false,
