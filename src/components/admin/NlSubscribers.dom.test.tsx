@@ -531,6 +531,32 @@ describe('subscriber controls (AC-NA-44, AC-NA-55)', () => {
   });
 });
 
+describe('#280 quiet gate clears rows and keeps the search', () => {
+  it('drops addresses when the quiet gate starts and reloads the same search after it passes', async () => {
+    adminNlSubscribers
+      .mockResolvedValueOnce(page([row()]))
+      .mockResolvedValueOnce(page([row()]))
+      .mockResolvedValueOnce(page([row({ email: 'reloaded@example.test' })]));
+    const onForbidden = vi.fn();
+    await act(async () => root.render(<NlSubscribers onForbidden={onForbidden} quietNonce={0} quietPass={0} />));
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    await act(async () => { inputSearch('uniq'); vi.advanceTimersByTime(300); });
+    await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); });
+    expect(host.textContent).toContain('person@example.test');
+    const callsBefore = adminNlSubscribers.mock.calls.length;
+    await act(async () => root.render(<NlSubscribers onForbidden={onForbidden} quietNonce={1} quietPass={0} />));
+    expect(host.textContent).not.toContain('person@example.test');
+    expect((host.querySelector('input[type="search"]') as HTMLInputElement).value).toBe('uniq');
+    expect(adminNlSubscribers.mock.calls.length).toBe(callsBefore);
+    await act(async () => root.render(<NlSubscribers onForbidden={onForbidden} quietNonce={1} quietPass={1} />));
+    await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); });
+    expect(adminNlSubscribers.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ query: 'uniq' }));
+    expect(host.textContent).toContain('reloaded@example.test');
+    expect((host.querySelector('input[type="search"]') as HTMLInputElement).value).toBe('uniq');
+  });
+});
+
 describe('ordering (AC-NA-56)', () => {
   it('filter change clears cursor and ignores stale load-more', async () => {
     let resolvePage!: (v: unknown) => void;
