@@ -151,4 +151,28 @@ describe('AC-NA-57 local stack guard', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('AC-NA-57 a healthy status does not start a reset aimed at another target', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nladm-guard-'));
+    const spy = join(dir, 'spy');
+    const fake = join(dir, 'supabase');
+    writeFileSync(fake, '#!/bin/sh\nif [ "$1" = status ]; then echo DB_URL=postgresql://postgres@127.0.0.1:55422/postgres; echo API_URL=http://127.0.0.1:55421; exit 0; fi\necho ran > "$SPY"\nexit 0\n');
+    chmodSync(fake, 0o755);
+    const env = {
+      ...process.env,
+      PATH: `${dir}:${process.env.PATH}`,
+      SPY: spy,
+      DB_URL: 'postgresql://postgres@127.0.0.1:55422/postgres',
+      API_URL: 'http://127.0.0.1:55421',
+    };
+    try {
+      const linked = spawnSync(process.execPath, [GUARD, '--exec', 'supabase', 'db', 'reset', '--linked'], {
+        cwd: dir, env, encoding: 'utf8',
+      });
+      expect(linked.status).not.toBe(0);
+      expect(existsSync(spy)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
