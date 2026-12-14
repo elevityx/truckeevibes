@@ -189,6 +189,111 @@ describe('unmount while pending (AC-NA-50)', () => {
   });
 });
 
+describe('hide, remove and paging races (AC-NA-55, AC-NA-56)', () => {
+  async function showPeople() {
+    await mount();
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
+    await act(async () => { vi.runOnlyPendingTimers(); });
+  }
+
+  it('Hide during a pending Remove drops the address, the toast and any further list read', async () => {
+    let resolveRemove!: (v: unknown) => void;
+    adminNlSubscribers.mockResolvedValue(page([row()], { counts: { ...emptyCounts, all: 1, active: 1 } }));
+    adminNlRemove.mockReturnValue(new Promise((r) => { resolveRemove = r; }));
+    await showPeople();
+    const calls = adminNlSubscribers.mock.calls.length;
+    await act(async () => (host.querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click());
+    await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove') as HTMLButtonElement).click());
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Hide list')!.click());
+    resolveRemove({ ok: true });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host.textContent).toContain('Addresses stay hidden until you search');
+    expect(host.textContent).not.toContain('Removed person@example.test');
+    expect(host.textContent).not.toContain('person@example.test');
+    expect(adminNlSubscribers.mock.calls.length).toBe(calls);
+  });
+
+  it('clearing a search below 3 characters drops an in-flight read and does not paint', async () => {
+    let resolveSearch!: (v: unknown) => void;
+    adminNlSubscribers.mockReturnValue(new Promise((r) => { resolveSearch = r; }));
+    await mount();
+    await act(async () => {
+      inputSearch('gmail');
+      vi.advanceTimersByTime(300);
+    });
+    expect(adminNlSubscribers).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      inputSearch('gm');
+      vi.advanceTimersByTime(300);
+    });
+    resolveSearch(page([row()]));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host.textContent).toContain('Addresses stay hidden until you search');
+    expect(host.textContent).not.toContain('person@example.test');
+    expect(adminNlSubscribers).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed Remove keeps the row and a filter change reloads the new key', async () => {
+    adminNlSubscribers.mockResolvedValue(page([row()], { next_cursor: 'c-1', counts: { ...emptyCounts, all: 2, active: 2 } }));
+    adminNlRemove.mockRejectedValueOnce(new DataError('unknown'));
+    await showPeople();
+    await act(async () => (host.querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click());
+    await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove') as HTMLButtonElement).click());
+    await act(async () => { await Promise.resolve(); });
+    expect(host.textContent).toContain('person@example.test');
+    expect(host.textContent).toContain("Couldn't remove (unknown).");
+    expect(host.querySelector('.nl-more')).toBeTruthy();
+
+    adminNlRemove.mockReturnValue(new Promise(() => {}));
+    await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Retry') as HTMLButtonElement).click());
+    const before = adminNlSubscribers.mock.calls.length;
+    await act(async () => ([...host.querySelectorAll('.fb')].find((b) => b.textContent?.startsWith('Active')) as HTMLButtonElement).click());
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    const during = adminNlSubscribers.mock.calls.slice(before);
+    expect(during.length).toBeGreaterThan(0);
+    expect(during.every((c) => c[0].status === 'active')).toBe(true);
+  });
+
+  it('after Remove commits, a queued Load more does not request another page', async () => {
+    adminNlSubscribers.mockResolvedValue(page([row()], { next_cursor: 'c-1', counts: { ...emptyCounts, all: 2, active: 2 } }));
+    let resolveRemove!: (v: unknown) => void;
+    adminNlRemove.mockReturnValue(new Promise((r) => { resolveRemove = r; }));
+    await showPeople();
+    await act(async () => (host.querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click());
+    await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove') as HTMLButtonElement).click());
+    expect(host.querySelector('.nl-more')).toBeTruthy();
+    resolveRemove({ ok: true });
+    await act(async () => { await Promise.resolve(); });
+    const more = host.querySelector('.nl-more') as HTMLButtonElement | null;
+    const before = adminNlSubscribers.mock.calls.length;
+    if (more) await act(async () => more.click());
+    const paging = adminNlSubscribers.mock.calls.slice(before).filter((c) => c[0].cursor);
+    expect(paging).toHaveLength(0);
+    expect(host.textContent).not.toContain('person@example.test');
+  });
+});
+
+describe('subscriber controls (AC-NA-44, AC-NA-55)', () => {
+  it('shows Updated and Refresh, status chips while hidden, Escape cancel, the dialog above the list, and the phone test pill', async () => {
+    adminNlSubscribers.mockResolvedValue(page([row({ test: true })], { counts: { ...emptyCounts, all: 1, active: 1 } }));
+    await mount();
+    const chips = host.querySelector('[aria-label="Status filter"]');
+    expect(chips).toBeTruthy();
+    await act(async () => ([...chips!.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Active')) as HTMLButtonElement).click());
+    expect(adminNlSubscribers).not.toHaveBeenCalled();
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(host.querySelector('.nl-bar')?.textContent).toContain('Updated');
+    expect(host.querySelector('.nl-scard .pill')?.textContent).toBe('test');
+    await act(async () => (host.querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click());
+    const confirm = host.querySelector('.confirm')!;
+    const table = host.querySelector('table')!;
+    expect(confirm.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(host.querySelector('.confirm')).toBeNull();
+  });
+});
+
 describe('ordering (AC-NA-56)', () => {
   it('filter change clears cursor and ignores stale load-more', async () => {
     let resolvePage!: (v: unknown) => void;
