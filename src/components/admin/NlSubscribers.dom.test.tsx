@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // AC-NA-43, 44, 48, 50, 55, 56: subscribers privacy, debounce, remove, ordering.
 import { act } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -553,6 +554,52 @@ describe('#280 quiet gate clears rows and keeps the search', () => {
     await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); });
     expect(adminNlSubscribers.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ query: 'uniq' }));
     expect(host.textContent).toContain('reloaded@example.test');
+    expect((host.querySelector('input[type="search"]') as HTMLInputElement).value).toBe('uniq');
+  });
+
+  it('holds subscriber rows cleared while a search debounce fires before the quiet gate passes', async () => {
+    let resolveInFlight!: (v: unknown) => void;
+    adminNlSubscribers
+      .mockResolvedValueOnce(page([row()]))
+      .mockImplementationOnce(() => new Promise((r) => { resolveInFlight = r; }))
+      .mockResolvedValue(page([row({ email: 'reloaded@example.test' })]));
+    const onForbidden = vi.fn();
+    await act(async () => root.render(<NlSubscribers onForbidden={onForbidden} quietPending={false} />));
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
+    await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); });
+    expect(host.textContent).toContain('person@example.test');
+    await act(async () => (host.querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click());
+    expect(host.querySelector('.confirm')?.textContent).toContain('person@example.test');
+    await act(async () => { inputSearch('uniq'); });
+    const refresh = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Refresh') as HTMLButtonElement;
+    await act(async () => refresh.click());
+    expect(adminNlSubscribers).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      flushSync(() => {
+        root.render(<NlSubscribers onForbidden={onForbidden} quietNonce={1} quietPending />);
+      });
+      expect(host.textContent).not.toContain('person@example.test');
+      expect(host.querySelector('.confirm')).toBeNull();
+      expect(host.querySelector('.toast')).toBeNull();
+      expect((host.querySelector('input[type="search"]') as HTMLInputElement).value).toBe('uniq');
+      resolveInFlight(page([row({ email: 'sneak@example.test' })]));
+      vi.advanceTimersByTime(300);
+    });
+    await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); await Promise.resolve(); });
+    expect(host.textContent).not.toContain('example.test');
+    expect(adminNlSubscribers).toHaveBeenCalledTimes(2);
+
+    await act(async () => ([...host.querySelectorAll('.fb')].find((b) => b.textContent?.startsWith('Active')) as HTMLButtonElement).click());
+    await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); await Promise.resolve(); });
+    expect(host.textContent).not.toContain('example.test');
+    expect(adminNlSubscribers).toHaveBeenCalledTimes(2);
+
+    await act(async () => root.render(<NlSubscribers onForbidden={onForbidden} quietNonce={1} quietPending={false} quietPass={1} />));
+    await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); await Promise.resolve(); });
+    expect(adminNlSubscribers.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ query: 'uniq' }));
+    expect(host.textContent).toContain('reloaded@example.test');
+    expect(host.textContent).not.toContain('sneak@example.test');
     expect((host.querySelector('input[type="search"]') as HTMLInputElement).value).toBe('uniq');
   });
 });
