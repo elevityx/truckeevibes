@@ -127,6 +127,30 @@ describe('AdminScreen type and resolveScreen (AC-M0-17)', () => {
     expect(deps.signOut).not.toHaveBeenCalled();
   });
 
+  it('a clean-URL run joins an in-progress confirmation sign-out and does not return early (AC-NA-49o)', async () => {
+    let release: () => void = () => {};
+    const signOut = vi.fn(() => new Promise<void>((r) => { release = r; }));
+    const notice = vi.fn();
+    const strip = vi.fn();
+    const deps = { signOut, stripConfirmedUrl: strip, onNotice: notice };
+    const first = gate.consumeConfirmationOnce('?confirmed=1', 1, () => 1, deps);
+    let settled = false;
+    const second = gate.consumeConfirmationOnce('', 2, () => 2, deps).then((v) => {
+      settled = true;
+      return v;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(strip).toHaveBeenCalledTimes(1);
+    expect(notice).toHaveBeenCalledTimes(1);
+    release();
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(true);
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
   it('the pure decideScreen is unchanged (signup is a local UI state, never decided)', () => {
     expect(decideScreen({ hasUser: false, current: null, next: null, isAdmin: null })).toBe('login');
   });

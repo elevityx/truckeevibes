@@ -123,6 +123,21 @@ describe('adminTokenClaims (AC-NA-53)', () => {
     expect(admin.adminTokenClaims('not-a-jwt')).toBeNull();
     expect(admin.adminTokenClaims(null)).toBeNull();
   });
+
+  it('rejects a token whose is_anonymous claim is missing, null or not the boolean false (AC-NA-53)', () => {
+    const base = { session_id: 'sid-1', sub: 'user-1', aal: 'aal2', amr: PWTOTP };
+    expect(admin.adminTokenClaims(jwt(base))).toBeNull();
+    expect(admin.adminTokenClaims(jwt({ ...base, is_anonymous: null }))).toBeNull();
+    expect(admin.adminTokenClaims(jwt({ ...base, is_anonymous: 'false' }))).toBeNull();
+    expect(admin.adminTokenClaims(jwt({ ...base, is_anonymous: 0 }))).toBeNull();
+  });
+
+  it('rejects a qualifying token that is missing the password method (AC-NA-53)', () => {
+    expect(admin.adminTokenClaims(jwt({
+      session_id: 'sid-1', sub: 'user-1', aal: 'aal2', is_anonymous: false,
+      amr: [{ method: 'totp', timestamp: 1 }],
+    }))).toBeNull();
+  });
 });
 
 describe('adminWhoamiFor (AC-NA-53)', () => {

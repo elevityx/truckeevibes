@@ -4,7 +4,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const authCb = { fn: null as ((event: string, token: string | null) => void) | null, unsub: vi.fn() };
+const authCb = {
+  fn: null as ((event: string, token: string | null) => void) | null,
+  unsub: vi.fn(),
+  binds: 0,
+};
 
 const hoisted = vi.hoisted(() => ({
   adminWhoamiFor: vi.fn(),
@@ -40,6 +44,7 @@ vi.mock('@/lib/data', async (importOriginal) => {
     adminUserId: vi.fn(),
     onAdminAuthChange: (cb: (event: string, token: string | null) => void) => {
       authCb.fn = cb;
+      authCb.binds++;
       return authCb.unsub;
     },
     finishAdminRecovery: vi.fn(),
@@ -83,6 +88,8 @@ const TOKEN_OTHER_SID = jwt({ session_id: 'sid-other', sub: 'sub-a', aal: 'aal2'
 const TOKEN_AAL1 = jwt({ session_id: 'sid-a', sub: 'sub-a', aal: 'aal1', is_anonymous: false, amr: [{ method: 'password', timestamp: 0 }] });
 const TOKEN_NO_TOTP = jwt({ session_id: 'sid-a', sub: 'sub-a', aal: 'aal2', is_anonymous: false, amr: [{ method: 'password', timestamp: 0 }] });
 const TOKEN_ANON = jwt({ session_id: 'sid-a', sub: 'sub-a', aal: 'aal2', is_anonymous: true, amr: AMR });
+const TOKEN_NO_ANON = jwt({ session_id: 'sid-a', sub: 'sub-a', aal: 'aal2', amr: AMR });
+const TOKEN_OTHER_SUB = jwt({ session_id: 'sid-a', sub: 'sub-other', aal: 'aal2', is_anonymous: false, amr: AMR });
 
 const consoleResolved = { screen: 'console' as const, factorId: '', userId: 'u1' };
 const notAdminResolved = { screen: 'not_admin' as const, factorId: '', userId: 'u1' };
@@ -94,6 +101,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   authCb.fn = null;
   authCb.unsub.mockClear();
+  authCb.binds = 0;
   hoisted.adminAccessToken.mockReset().mockResolvedValue(TOKEN_A);
   hoisted.adminWhoamiFor.mockReset().mockResolvedValue(true);
   hoisted.adminWhoami.mockResolvedValue(true);
@@ -108,7 +116,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   vi.useRealTimers();
-  await act(async () => root.unmount());
+  try { await act(async () => root.unmount()); } catch { /* this test may already have unmounted */ }
   host.remove();
 });
 
@@ -189,6 +197,18 @@ describe('AC-NA-49 auth re-gate', () => {
   it('(c2) TOKEN_REFRESHED with aal1 same ids clears in the same act', async () => {
     await mountAndSettle();
     await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_AAL1); });
+    expectConsoleGoneSameAct();
+  });
+
+  it('(c2) TOKEN_REFRESHED missing is_anonymous clears in the same act', async () => {
+    await mountAndSettle();
+    await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_NO_ANON); });
+    expectConsoleGoneSameAct();
+  });
+
+  it('(c2) TOKEN_REFRESHED with a different sub clears in the same act', async () => {
+    await mountAndSettle();
+    await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_OTHER_SUB); });
     expectConsoleGoneSameAct();
   });
 
@@ -352,6 +372,108 @@ describe('AC-NA-49 auth re-gate', () => {
     expect(hoisted.adminSignOut).toHaveBeenCalledTimes(1);
     expect(hoisted.adminWhoamiFor.mock.calls.length).toBe(whoamiDuring);
     expect(host.textContent).toContain(CONFIRMED_NOTICE);
+  });
+
+  it('a failed quiet check stays on the error screen when the five-second timer elapses', async () => {
+    await mountAndSettle();
+    hoisted.adminAccessToken.mockRejectedValue(new Error('boom'));
+    await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_A); });
+    await flushDeferredGate();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host.textContent).toContain('Something went wrong');
+    await act(async () => { vi.advanceTimersByTime(5001); await Promise.resolve(); });
+    expect(host.textContent).toContain('Something went wrong');
+    expect(host.textContent).not.toContain('Loading…');
+  });
+
+  it('a hung quiet check expires at five seconds even with a second refresh at four, and starts a fresh gate', async () => {
+    await mountAndSettle();
+    const pending: Array<(v: typeof consoleResolved) => void> = [];
+    hoisted.resolveScreen.mockImplementation(() => new Promise((r) => { pending.push(r); }));
+    await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_A); });
+    await flushDeferredGate();
+    await act(async () => { vi.advanceTimersByTime(4000); });
+    await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_A); });
+    await flushDeferredGate();
+    expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(999); });
+    expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
+    const callsBeforeExpiry = hoisted.resolveScreen.mock.calls.length;
+    await act(async () => { vi.advanceTimersByTime(2); await Promise.resolve(); await Promise.resolve(); });
+    expectConsoleGoneSameAct();
+    expect(hoisted.resolveScreen.mock.calls.length).toBeGreaterThan(callsBeforeExpiry);
+    pending[0]?.(consoleResolved);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host.querySelector('[data-testid="console-stub"]')).toBeNull();
+  });
+
+  it('SIGNED_OUT during confirmation invalidates the ticket and still never calls whoami', async () => {
+    history.replaceState(null, '', '/admin/?confirmed=1');
+    let resolveOut: () => void = () => {};
+    const timeouts = vi.spyOn(globalThis, 'setTimeout');
+    hoisted.adminSignOut.mockImplementation(() => {
+      queueMicrotask(() => authCb.fn?.('SIGNED_OUT', null));
+      return new Promise<void>((r) => { resolveOut = r; });
+    });
+    await act(async () => root.render(<AdminApp />));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const scheduled = timeouts.mock.calls.filter((c) => c[1] === 0).length;
+    expect(scheduled).toBeGreaterThan(0);
+    expect(hoisted.adminWhoamiFor).not.toHaveBeenCalled();
+    resolveOut();
+    await act(async () => { vi.advanceTimersByTime(0); await Promise.resolve(); await Promise.resolve(); });
+    expect(hoisted.adminSignOut).toHaveBeenCalledTimes(1);
+    expect(hoisted.adminWhoamiFor).not.toHaveBeenCalled();
+    expect(host.textContent).toContain(CONFIRMED_NOTICE);
+    timeouts.mockRestore();
+  });
+
+  it('unmount aborts an in-flight whoami and does not start a scheduled gate', async () => {
+    await mountAndSettle();
+    let signal: AbortSignal | undefined;
+    hoisted.adminWhoamiFor.mockImplementation((_t: string, s: AbortSignal) => {
+      signal = s;
+      return new Promise(() => {});
+    });
+    hoisted.resolveScreen.mockImplementation(async (deps: { whoami(): Promise<boolean> }) => {
+      await deps.whoami();
+      return consoleResolved;
+    });
+    await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_A); });
+    await flushDeferredGate();
+    expect(signal?.aborted).toBe(false);
+    const calls = hoisted.adminWhoamiFor.mock.calls.length;
+    await act(async () => { root.unmount(); });
+    await act(async () => { vi.advanceTimersByTime(0); await Promise.resolve(); });
+    expect(signal?.aborted).toBe(true);
+    expect(hoisted.adminWhoamiFor.mock.calls.length).toBe(calls);
+    hoisted.adminWhoamiFor.mockClear();
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await mountAndSettle();
+    hoisted.resolveScreen.mockImplementation(() => new Promise(() => {}));
+    await act(async () => { authCb.fn?.('SIGNED_OUT', null); });
+    const callsAfterSchedule = hoisted.adminWhoamiFor.mock.calls.length;
+    await act(async () => { root.unmount(); });
+    await act(async () => { vi.advanceTimersByTime(0); await Promise.resolve(); });
+    expect(hoisted.adminWhoamiFor.mock.calls.length).toBe(callsAfterSchedule);
+  });
+
+  it('an auth event while a gate is only scheduled is not ignored', async () => {
+    await mountAndSettle();
+    const timeouts = vi.spyOn(globalThis, 'setTimeout');
+    await act(async () => { authCb.fn?.('SIGNED_OUT', null); });
+    const afterSchedule = timeouts.mock.calls.length;
+    await act(async () => { authCb.fn?.('USER_UPDATED', TOKEN_A); });
+    expect(timeouts.mock.calls.length).toBeGreaterThan(afterSchedule);
+    timeouts.mockRestore();
+  });
+
+  it('reaching the console does not resubscribe the auth listener', async () => {
+    await mountAndSettle();
+    expect(authCb.binds).toBe(1);
+    expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
   });
 });
 
