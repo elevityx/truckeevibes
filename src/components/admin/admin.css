@@ -236,6 +236,14 @@
 }
 .adm-shell .filters .fb, .adm-shell .btn.ghost { min-height: 44px; border-width: 1px; border-radius: var(--radius-md); }
 .adm-shell .btn.ghost { border-color: var(--line-strong); }
+.adm-shell .filters {
+  align-self: flex-start; max-width: 100%; padding: 3px; gap: 2px;
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface);
+}
+.adm-shell .filters .fb { border-color: transparent; border-radius: var(--radius-chip-sm); }
+.adm-shell .filters .fb:not([aria-pressed="true"]) { color: var(--ink-muted); }
+.adm-queue-meta > span + span { border-inline-start: 1px solid var(--line); padding-inline-start: 10px; }
+.adm-queue-meta { column-gap: 10px; }
 .adm-shell .qhead { align-items: center; padding: var(--space-4); }
 .adm-shell .qhead .qt { order: -1; flex: 1; gap: 3px; }
 .adm-shell .qhead .pill { background: var(--wash); color: var(--ink); border: 0; border-radius: var(--radius-sm); }
@@ -257,7 +265,10 @@
   .adm-shell .adm-sign-out { border-color: transparent; }
 }
 @media (max-width: 480px) {
-  .adm-shell .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adm-shell .qtop { column-gap: 8px; }
+  .adm-shell .qtop .adm-title { font-size: var(--fs-h2); gap: 6px; }
+  .adm-shell .qtop > button { padding-inline: 12px; }
+  .adm-shell .filters { align-self: stretch; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .adm-shell .filters .fb { padding-inline: 6px; }
 }
 
