@@ -15,12 +15,14 @@ interface Props {
   quietNonce?: number;
   /** Bumps when that quiet gate still returns the console. Subscriber rows reload. */
   quietPass?: number;
+  /** True until that quiet gate passes. Subscriber rows stay hidden and do not load. */
+  quietPending?: boolean;
 }
 
 type Tab = 'queue' | 'sources' | 'jobs' | 'newsletter';
 
 /** Console: the review queue, the source health board, the Jobs panel and the Newsletter tab. All tabs stay mounted so state survives a tab switch. */
-export default function Console({ onForbidden, onSignOut, quietNonce = 0, quietPass = 0 }: Props) {
+export default function Console({ onForbidden, onSignOut, quietNonce = 0, quietPass = 0, quietPending = false }: Props) {
   const [tab, setTab] = useState<Tab>('queue');
   const [open, setOpen] = useState<number | null>(null);
   return (
@@ -56,7 +58,7 @@ export default function Console({ onForbidden, onSignOut, quietNonce = 0, quietP
           <JobsTab onForbidden={onForbidden} active={tab === 'jobs'} />
         </div>
         <div role="tabpanel" id="pane-newsletter" aria-labelledby="tab-newsletter" hidden={tab !== 'newsletter'}>
-          <NewsletterTab onForbidden={onForbidden} active={tab === 'newsletter'} quietNonce={quietNonce} quietPass={quietPass} />
+          <NewsletterTab onForbidden={onForbidden} active={tab === 'newsletter'} quietNonce={quietNonce} quietPass={quietPass} quietPending={quietPending} />
         </div>
       </div>
     </div>
