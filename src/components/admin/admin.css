@@ -189,7 +189,7 @@
 .adm .nl .nl-stats{display:flex; flex-wrap:wrap; gap:6px}
 .adm .nl .nl-picks{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px}
 .adm .nl .nl-picks li{display:grid; grid-template-columns:30px minmax(0,1fr); gap:8px; align-items:start}
-.adm .nl .nl-picks .L{font-weight:800; text-align:center}
+.adm .nl .nl-picks .L{font-family:var(--font-display); font-weight:800; font-size:15px; width:26px; height:26px; border-radius:50%; display:inline-grid; place-items:center; background:var(--text); color:var(--surface)}
 .adm .nl .nl-picks .ck{grid-column:2; text-align:left; color:var(--muted)}
 .adm .nl .nl-meter{display:flex; flex-direction:column; gap:6px}
 .adm .nl .nl-meter-head{display:flex; justify-content:space-between; gap:12px; align-items:baseline}
