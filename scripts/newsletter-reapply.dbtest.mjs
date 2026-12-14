@@ -29,6 +29,7 @@ export const NL_MIGRATIONS = [
   '20261211000300_newsletter_confirm_again.sql',
   '20261211000450_nl_fresh_partial_dormant.sql',
   '20261211000500_newsletter_admin.sql',
+  '20261214000100_newsletter_admin_overview_fix.sql',
 ];
 const nlFiles = NL_MIGRATIONS.slice();
 const NL_TEXTS = nlFiles.map((f) => readFileSync(join(dir, f), 'utf8'));
