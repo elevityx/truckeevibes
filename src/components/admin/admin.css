@@ -194,7 +194,7 @@
 .adm .nl .nl-meter{display:flex; flex-direction:column; gap:6px}
 .adm .nl .nl-hrow{display:flex; gap:8px; align-items:center; margin:0}
 .adm .nl .pill.nl-ok{color:var(--ok); border-color:var(--ok)}
-.adm .nl .pill.nl-warn{color:var(--accent-2); border-color:var(--accent-2)}
+.adm .nl .pill.nl-warn{color:var(--accent); border-color:var(--accent)}
 .adm .nl .pill.nl-bad{color:var(--danger); border-color:var(--danger)}
 .adm .nl .pill.nl-dim{color:var(--muted)}
 .adm .nl .card{display:flex; flex-direction:column; gap:12px; min-width:0}
