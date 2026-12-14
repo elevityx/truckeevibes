@@ -63,8 +63,10 @@ export default function JobsTab({ onForbidden, active }: { onForbidden(): void; 
   // Load once, on the first show.
   useEffect(() => {
     if (!active || loaded.current) return;
-    loaded.current = true;
-    const t = setTimeout(() => void load(false), 0);
+    const t = setTimeout(() => {
+      loaded.current = true;
+      void load(false);
+    }, 0);
     return () => clearTimeout(t);
   }, [active, load]);
 

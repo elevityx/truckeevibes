@@ -101,6 +101,21 @@ describe('AC-SV2-35 Jobs tab: loads once, on the first show', () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  it('loads on return if navigation canceled the first scheduled load', async () => {
+    await render(false);
+    vi.useFakeTimers();
+    const show = (active: boolean) => act(() => {
+      root!.render(createElement(JobsTab, { onForbidden, active }));
+    });
+    show(true);
+    show(false);
+    expect(adminJobs).not.toHaveBeenCalled();
+    show(true);
+    await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+    expect(adminJobs).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   it('the first active=true loads adminJobs(10) and the reader once each; toggling active again does not reload', async () => {
     await render(false);
     await render(true);

@@ -40,8 +40,10 @@
   border-right: 1px solid var(--line);
 }
 .adm-sidebar-head { padding: 0 8px 20px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
-.adm-identity { display: grid; gap: 2px; }
-.adm-identity .lock { width: fit-content; }
+.adm-identity { display: grid; min-width: 0; gap: 2px; }
+.adm-identity .lock { width: fit-content; max-width: 100%; }
+.adm-identity .wm { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.adm-identity .wm b { display: inline-block; }
 .adm-identity > span {
   margin-inline-start: 38px;
   color: var(--ink-muted);
@@ -72,7 +74,7 @@
 @media (max-width: 767px) {
   .adm.adm-shell { display: block; }
   .adm-sidebar { position: static; height: auto; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .adm-sidebar-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0; margin: 0; border: 0; }
+  .adm-sidebar-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 0; margin: 0; border: 0; }
   .adm .adm-menu-toggle { display: inline-flex; gap: 8px; }
   .adm-menu { display: none; padding-top: 12px; }
   .adm-menu[data-open="true"] { display: flex; }
@@ -315,7 +317,7 @@
 }
 @media (max-width: 767px) {
   .adm-shell .adm-menu[data-open="true"] { padding-bottom: 8px; }
-  .adm-shell .adm-sign-out { border-color: transparent; }
+  .adm-shell .btn.adm-sign-out { border-color: transparent; }
 }
 @media (max-width: 480px) {
   .adm-shell .qtop { column-gap: 8px; }

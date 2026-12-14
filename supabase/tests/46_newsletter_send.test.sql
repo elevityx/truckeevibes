@@ -601,7 +601,8 @@ select is(pg_temp.sv(format($$public.svc_nl_confirm('\x%s'::bytea)$$, encode(ext
   'AC-N3-05(d) confirm -> token_version 2');
 select is((select action from private.nl_consent_log where email_hash = private.nl_hash('ro@example.test') order by id desc limit 1), 'regrant', 'AC-N3-05(d) consent regrant');
 delete from private.nl_sends where id = pg_temp.rid('W-2026-12-14', 'ro@example.test');
-insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord) values (pg_temp.iid('W-2026-12-14'), pg_temp.sid('ro@example.test'), 1, 'queued', 50);
+insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, not_before)
+  values (pg_temp.iid('W-2026-12-14'), pg_temp.sid('ro@example.test'), 1, 'queued', 50, current_setting('nl.now')::timestamptz);
 create temp table rro as select pg_temp.rid('W-2026-12-14', 'ro@example.test') id;
 select is(pg_temp.claim('W-2026-12-14', current_setting('nl.w1')) ? (select id::text from rro), true, 'AC-N3-05(d) the version-1 row is claimed');
 select pg_temp.store((select id from rro), current_setting('nl.w1'), pg_temp.payload((select id from rro)));
