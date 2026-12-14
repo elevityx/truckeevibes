@@ -1388,6 +1388,10 @@ n2test('AC-NA-23 (d) staff remove vs a running prepare', { timeout: 60_000 }, as
   try {
     await requireRemoveFn();
     await naAdminUp();
+    await q(obs, `update private.nl_settings set limit_day = 100, other_senders_day = 5, confirm_cap_day = 15 where id = 1`);
+    await q(obs, `delete from private.nl_mail_budget where period_kind = 'day' and period = '2033-01-03'::date`);
+    await q(obs, `delete from private.nl_mail_budget where period_kind = 'month' and period = '2033-01-01'::date`);
+    await q(obs, `delete from private.nl_mail_reservations where utc_day = '2033-01-03'::date`);
     fx = await n3Setup('na', 1);
     const rowId = await n3Ready(fx, fx.emails[0]);
     assert.equal(await n3Store(rowId), true);
@@ -1411,6 +1415,7 @@ n2test('AC-NA-23 (d) staff remove vs a running prepare', { timeout: 60_000 }, as
   } finally {
     await closeAll();
     await n3Cleanup(fx);
+    await q(obs, `delete from private.nl_mail_budget where period_kind = 'day' and period = '2033-01-03'::date`).catch(() => {});
     await naAdminDown();
   }
 });
