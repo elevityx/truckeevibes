@@ -78,7 +78,7 @@ vi.mock('./Console', async () => {
       const [section, setSection] = React.useState('overview');
       return (
         <div data-testid="console-stub" data-quiet={String(quietNonce)} data-pass={String(quietPass)}>
-          <button type="button" id="tab-newsletter" aria-selected={tab === 'newsletter'} onClick={() => setTab('newsletter')}>Newsletter</button>
+          <button type="button" id="tab-newsletter" data-selected={tab === 'newsletter' ? '1' : '0'} onClick={() => setTab('newsletter')}>Newsletter</button>
           <button type="button" data-testid="sec-subs" aria-pressed={section === 'subs'} onClick={() => setSection('subs')}>Subscribers</button>
           <span data-testid="place">{tab}/{section}</span>
           <input data-testid="console-input" defaultValue="keep" />
