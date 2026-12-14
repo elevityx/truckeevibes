@@ -8,9 +8,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
 
-function ports() {
-  const text = readFileSync(join(ROOT, 'supabase', 'config.toml'), 'utf8');
+function readConfig(rootDir = ROOT) {
+  let text;
+  try {
+    text = readFileSync(join(rootDir, 'supabase', 'config.toml'), 'utf8');
+  } catch {
+    fail('status');
+  }
   let section = '';
+  let projectId = '';
   let api = 0;
   let db = 0;
   for (const raw of text.split('\n')) {
@@ -21,13 +27,21 @@ function ports() {
       continue;
     }
     const named = line.match(/^project_id\s*=\s*"([^"]+)"/);
-    if (named && section === '') continue;
+    if (named && section === '') {
+      projectId = named[1];
+      continue;
+    }
     const num = line.match(/^port\s*=\s*(\d+)/);
     if (!num) continue;
     if (section === 'api') api = Number(num[1]);
     if (section === 'db') db = Number(num[1]);
   }
-  if (!api || !db) throw new Error('not_local_stack: status');
+  if (!projectId || !api || !db) fail('status');
+  return { projectId, api, db };
+}
+
+function ports() {
+  const { api, db } = readConfig(ROOT);
   return { api, db };
 }
 
@@ -115,10 +129,16 @@ export function childArgvAllowed(cmd) {
 
 function aggregate() {
   const workdir = process.cwd();
+  const expected = readConfig(ROOT);
+  const target = readConfig(workdir);
+  if (target.projectId !== expected.projectId || target.api !== expected.api || target.db !== expected.db) {
+    fail('status');
+  }
   const status = spawnSync('supabase', ['status', '-o', 'env'], { cwd: workdir, encoding: 'utf8' });
   if (status.status !== 0) fail('status');
   const env = parseStatus(status.stdout);
   if (!env.DB_URL || !env.API_URL) fail('status');
+  if (env.PROJECT_ID && env.PROJECT_ID !== expected.projectId) fail('status');
   assertLocalStack({ dbUrl: env.DB_URL, apiUrl: env.API_URL });
   if (process.env.DB_URL || process.env.API_URL) {
     assertLocalStack({ dbUrl: process.env.DB_URL || env.DB_URL, apiUrl: process.env.API_URL || env.API_URL });
