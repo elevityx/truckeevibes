@@ -118,6 +118,7 @@ describe('debounce and stale reads (AC-NA-43)', () => {
     let resolveSlow!: (v: unknown) => void;
     const slow = new Promise((r) => { resolveSlow = r; });
     adminNlSubscribers
+      .mockResolvedValueOnce(page([]))
       .mockReturnValueOnce(slow)
       .mockResolvedValueOnce(page([row({ email: 'new@example.test' })], { counts: { ...emptyCounts, all: 1, active: 1 } }));
     await mount();
@@ -125,10 +126,10 @@ describe('debounce and stale reads (AC-NA-43)', () => {
     await act(async () => show.click());
     await act(async () => { vi.runOnlyPendingTimers(); });
     adminNlSubscribers.mockClear();
-    inputSearch('gma');
-    await act(async () => { vi.advanceTimersByTime(300); });
-    inputSearch('gmail');
-    await act(async () => { vi.advanceTimersByTime(300); });
+    await act(async () => { inputSearch('gma'); vi.advanceTimersByTime(300); });
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    await act(async () => { inputSearch('gmail'); vi.advanceTimersByTime(300); });
+    await act(async () => { vi.runOnlyPendingTimers(); });
     resolveSlow(page([row({ email: 'stale@example.test' })]));
     await act(async () => { await Promise.resolve(); });
     expect(host.textContent).not.toContain('stale@example.test');
@@ -294,7 +295,7 @@ describe('hide, remove and paging races (AC-NA-55, AC-NA-56)', () => {
     await act(async () => { inputSearch('ab'); });
     await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
     await act(async () => { vi.advanceTimersByTime(350); });
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); });
     expect(host.textContent).toContain('person@example.test');
     expect(host.textContent).not.toContain('Addresses stay hidden until you search');
   });

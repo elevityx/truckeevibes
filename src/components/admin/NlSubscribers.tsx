@@ -52,20 +52,22 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
   const mounted = useRef(true);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const viewGen = useRef(0);
+  const shownRef = useRef(false);
   const canPageRef = useRef(false);
   const cursorRef = useRef<string | null>(null);
+  const needsLoadRef = useRef(false);
   const removingRef = useRef(false);
   const onForbiddenRef = useRef(onForbidden);
   const stateRef = useRef<ListSnap>({ applied: '', chip: 'all', includeTests: false, listActive: false });
 
   const listActive = shown || applied.length >= 3;
   const activeRef = useRef(active);
-  useEffect(() => { activeRef.current = active; }, [active]);
 
   useEffect(() => { onForbiddenRef.current = onForbidden; }, [onForbidden]);
   useEffect(() => {
+    shownRef.current = shown;
     stateRef.current = { applied, chip, includeTests, listActive };
-  }, [applied, chip, includeTests, listActive]);
+  }, [shown, applied, chip, includeTests, listActive]);
 
   const clearToast = useCallback(() => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -91,16 +93,13 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
     canPageRef.current = false;
   }, []);
 
-  const hideList = useCallback(() => {
+  const transitionToHidden = useCallback((nextApplied: string) => {
     viewGen.current++;
-    if (debounce.current) clearTimeout(debounce.current);
-    debounce.current = null;
     gate.current.invalidate();
     canPageRef.current = false;
-    stateRef.current = { ...stateRef.current, applied: '', listActive: false };
-    setShown(false);
-    setInput('');
-    setApplied('');
+    cursorRef.current = null;
+    needsLoadRef.current = false;
+    stateRef.current = { ...stateRef.current, applied: nextApplied, listActive: false };
     clearList();
     setRemoveTarget(null);
     setRemoveErr(null);
@@ -108,14 +107,27 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
     clearToast();
   }, [clearList, clearToast]);
 
+  const hideList = useCallback(() => {
+    if (debounce.current) clearTimeout(debounce.current);
+    debounce.current = null;
+    shownRef.current = false;
+    setShown(false);
+    setInput('');
+    setApplied('');
+    transitionToHidden('');
+  }, [transitionToHidden]);
+
   const loadPage = useCallback(async (append: boolean, cur: string | null) => {
     const snap = stateRef.current;
     if (!snap.listActive) return;
-    if (append && (!canPageRef.current || !cur)) return;
+    if (append && (!canPageRef.current || !cur || cur !== cursorRef.current)) return;
     const key = snapKey(snap);
     const gen = viewGen.current;
     const status = snap.chip === 'all' ? null : snap.chip;
-    if (!append) canPageRef.current = false;
+    if (!append) {
+      canPageRef.current = false;
+      needsLoadRef.current = false;
+    }
     setLoading(true);
     setErr(null);
     const token = gate.current.begin();
@@ -132,7 +144,7 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
       setCounts(page.counts);
       setCursor(page.nextCursor);
       cursorRef.current = page.nextCursor;
-      if (!append) canPageRef.current = page.nextCursor != null;
+      canPageRef.current = page.nextCursor != null;
       setRows((prev) => (append ? [...prev, ...page.rows] : page.rows));
     } catch (e) {
       if (!mounted.current) return;
@@ -189,25 +201,45 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
     if (!listActive) {
       g.invalidate();
       canPageRef.current = false;
+      needsLoadRef.current = false;
       return;
     }
     g.invalidate();
     canPageRef.current = false;
-    const t = setTimeout(() => { if (activeRef.current) void loadPage(false, null); }, 0);
+    needsLoadRef.current = true;
+    const t = setTimeout(() => {
+      if (activeRef.current && stateRef.current.listActive && needsLoadRef.current) {
+        needsLoadRef.current = false;
+        void loadPage(false, null);
+      }
+    }, 0);
     return () => clearTimeout(t);
   }, [applied, chip, includeTests, listActive, loadPage]);
+
+  useEffect(() => {
+    activeRef.current = active;
+    if (!active || !stateRef.current.listActive || !needsLoadRef.current) return;
+    const t = setTimeout(() => {
+      if (activeRef.current && stateRef.current.listActive && needsLoadRef.current) {
+        needsLoadRef.current = false;
+        void loadPage(false, null);
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [active, loadPage]);
 
   const onInput = (v: string) => {
     setInput(v);
     if (debounce.current) clearTimeout(debounce.current);
     debounce.current = setTimeout(() => {
+      debounce.current = null;
       const t = v.trim();
+      const nextActive = shownRef.current || t.length >= 3;
       setApplied(t);
-      if (!shown && t.length < 3) {
-        viewGen.current++;
-        gate.current.invalidate();
-        clearList();
-      } else if (shown || t.length >= 3) {
+      if (!nextActive) {
+        transitionToHidden(t);
+      } else {
+        stateRef.current = { ...stateRef.current, applied: t, listActive: true };
         canPageRef.current = false;
         cursorRef.current = null;
         setCursor(null);
@@ -225,18 +257,23 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
     try {
       const res: NlRemoveResult = await adminNlRemove(target.publicId);
       if (!mounted.current) return;
-      if (viewGen.current !== gen || !stateRef.current.listActive) {
+      const sameView = viewGen.current === gen;
+      if (sameView) {
         setRemoveTarget(null);
-        return;
+        setRemoveErr(null);
       }
+      if (!stateRef.current.listActive) return;
       gate.current.invalidate();
       canPageRef.current = false;
       cursorRef.current = null;
       setCursor(null);
       setCounts(null);
       setRows((r) => r.filter((x) => x.publicId !== target.publicId));
-      setRemoveTarget(null);
-      showToast(res.ok ? `Removed ${target.email}.` : 'Already removed');
+      if (sameView) {
+        showToast(res.ok ? `Removed ${target.email}.` : 'Already removed');
+      } else {
+        setRemoveTarget((cur) => (cur?.publicId === target.publicId ? null : cur));
+      }
       setLoading(true);
       void loadPage(false, null);
     } catch (e) {
@@ -289,10 +326,12 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
     <div className="filters" role="group" aria-label="Status filter">
       {CHIPS.map((c) => (
         <button key={c} type="button" className="fb" aria-pressed={chip === c} onClick={() => {
-          if (!listActive) return;
-          canPageRef.current = false;
-          cursorRef.current = null;
-          setCursor(null);
+          stateRef.current = { ...stateRef.current, chip: c };
+          if (stateRef.current.listActive) {
+            canPageRef.current = false;
+            cursorRef.current = null;
+            setCursor(null);
+          }
           setChip(c);
         }}>
           {chipLabel(c)}{chipCount(c)}
@@ -314,12 +353,14 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
           <input className="field" type="search" placeholder="Part of an address, e.g. gmail" autoComplete="off" spellCheck={false} value={input} onChange={(e) => onInput(e.target.value)} onInput={(e) => onInput(e.currentTarget.value)} />
         </label>
         <label className="nl-check"><input type="checkbox" checked={includeTests} onChange={(e) => {
-          if (listActive) {
+          const next = e.target.checked;
+          stateRef.current = { ...stateRef.current, includeTests: next };
+          if (stateRef.current.listActive) {
             canPageRef.current = false;
             cursorRef.current = null;
             setCursor(null);
           }
-          setIncludeTests(e.target.checked);
+          setIncludeTests(next);
         }} /> Show test addresses</label>
       </div>
       {chips}
@@ -327,7 +368,11 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
       {!listActive ? (
         <>
           <p className="nl-off-note">Addresses stay hidden until you search. Type at least 3 characters of an address, or show the newest 25.</p>
-          <button type="button" className="btn ghost sm" onClick={() => setShown(true)}>Show list</button>
+          <button type="button" className="btn ghost sm" onClick={() => {
+            shownRef.current = true;
+            stateRef.current = { ...stateRef.current, listActive: true };
+            setShown(true);
+          }}>Show list</button>
         </>
       ) : (
         <>
