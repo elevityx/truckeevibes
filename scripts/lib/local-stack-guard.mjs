@@ -35,11 +35,15 @@ function fail(code) {
   throw new Error(`not_local_stack: ${code}`);
 }
 
+export function pgHost(hostname) {
+  return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
+}
+
 function hostOf(url) {
   const host = url.hostname.startsWith('[') && url.hostname.endsWith(']')
     ? url.hostname.slice(1, -1)
     : url.hostname;
-  return host;
+  return pgHost(host);
 }
 
 export function assertLocalStack({ dbUrl, apiUrl } = {}) {
@@ -85,26 +89,57 @@ function parseStatus(text) {
   return out;
 }
 
+const CONCURRENCY = ['node', '--test', '--test-concurrency=1', 'scripts/db-concurrency.dbtest.mjs', 'scripts/source-stop.dbtest.mjs', 'scripts/newsletter-concurrency.dbtest.mjs', 'scripts/dedupe-busy.dbtest.mjs', 'scripts/takedown-busy.dbtest.mjs'];
+const REAPPLY = ['node', '--test', '--test-concurrency=1', 'scripts/tahoe-donner-reapply.dbtest.mjs', 'scripts/bars-aviation-reapply.dbtest.mjs', 'scripts/newsletter-reapply.dbtest.mjs', 'scripts/categories-main-reapply.dbtest.mjs', 'scripts/food-drink-s2-reapply.dbtest.mjs', 'scripts/regular-nights-reapply.dbtest.mjs'];
+const REST = ['node', '--test', 'scripts/manifest-rest.dbtest.mjs', 'scripts/api-rest.dbtest.mjs', 'scripts/newsletter-admin-rest.dbtest.mjs'];
+
+function sameArgs(a, b) {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+/** The five package scripts, with the db:test glob already expanded to test files. No --linked or --db-url. */
+const KNOWN_NODE_TESTS = new Set([...CONCURRENCY.slice(3), ...REAPPLY.slice(3), ...REST.slice(2)]);
+
+export function childArgvAllowed(cmd) {
+  if (sameArgs(cmd, ['supabase', 'db', 'reset'])) return true;
+  if (sameArgs(cmd, CONCURRENCY) || sameArgs(cmd, REAPPLY) || sameArgs(cmd, REST)) return true;
+  if (cmd[0] === 'node' && cmd[1] === '--test') {
+    const files = cmd[2] === '--test-concurrency=1' ? cmd.slice(3) : cmd.slice(2);
+    return files.length > 0 && files.every((p) => KNOWN_NODE_TESTS.has(p));
+  }
+  if (cmd[0] === 'supabase' && cmd[1] === 'test' && cmd[2] === 'db' && cmd.length > 3) {
+    return cmd.slice(3).every((p) => /^supabase\/tests\/[A-Za-z0-9_.-]+\.test\.sql$/.test(p));
+  }
+  return false;
+}
+
 function aggregate() {
-  const { api, db } = ports();
-  const status = spawnSync('supabase', ['status', '-o', 'env'], { cwd: ROOT, encoding: 'utf8' });
+  const workdir = process.cwd();
+  const status = spawnSync('supabase', ['status', '-o', 'env'], { cwd: workdir, encoding: 'utf8' });
   if (status.status !== 0) fail('status');
   const env = parseStatus(status.stdout);
   if (!env.DB_URL || !env.API_URL) fail('status');
   assertLocalStack({ dbUrl: env.DB_URL, apiUrl: env.API_URL });
-  const dbUrl = process.env.DB_URL || `postgresql://postgres@127.0.0.1:${db}/postgres`;
-  const apiUrl = process.env.API_URL || `http://127.0.0.1:${api}`;
-  assertLocalStack({ dbUrl, apiUrl });
+  if (process.env.DB_URL || process.env.API_URL) {
+    assertLocalStack({ dbUrl: process.env.DB_URL || env.DB_URL, apiUrl: process.env.API_URL || env.API_URL });
+  }
+  if (process.env.DB_URL && process.env.DB_URL !== env.DB_URL) fail('db_url');
+  if (process.env.API_URL && process.env.API_URL !== env.API_URL) fail('api_url');
+  return { workdir, DB_URL: env.DB_URL, API_URL: env.API_URL };
 }
 
 function main() {
   const args = process.argv.slice(2);
   const execAt = args.indexOf('--exec');
   if (execAt >= 0) {
-    aggregate();
+    const checked = aggregate();
     const cmd = args.slice(execAt + 1);
-    if (cmd.length === 0) fail('status');
-    const child = spawnSync(cmd[0], cmd.slice(1), { cwd: process.cwd(), env: process.env, stdio: 'inherit' });
+    if (!childArgvAllowed(cmd)) fail('exec');
+    const child = spawnSync(cmd[0], cmd.slice(1), {
+      cwd: checked.workdir,
+      env: { ...process.env, DB_URL: checked.DB_URL, API_URL: checked.API_URL },
+      stdio: 'inherit',
+    });
     process.exit(child.status === null ? 1 : child.status);
   }
   if (args.includes('--aggregate')) {

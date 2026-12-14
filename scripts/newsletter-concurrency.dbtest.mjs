@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
-import { assertLocalStack } from './lib/local-stack-guard.mjs';
+import { assertLocalStack, pgHost } from './lib/local-stack-guard.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -23,7 +23,7 @@ const WORKER = '00000000-0000-4000-8000-00000000c001';
 const mk = () => {
   const u = new URL(DB_URL);
   return new pg.Client({
-    host: u.hostname, port: Number(u.port), database: u.pathname.slice(1) || 'postgres',
+    host: pgHost(u.hostname), port: Number(u.port), database: u.pathname.slice(1) || 'postgres',
     user: decodeURIComponent(u.username), password: decodeURIComponent(u.password) || 'postgres', connectionTimeoutMillis: 5000,
   });
 };

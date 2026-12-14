@@ -484,8 +484,8 @@ select is(
   from (values
     ('subscribers GET', 'public.admin_nl_subscribers(text, text, boolean, text, integer)', 'GET', 'public.admin_nl_subscribers(null, null, false, null, 25)', 'ERR:42501|post_only|'),
     ('subscribers HEAD', 'public.admin_nl_subscribers(text, text, boolean, text, integer)', 'HEAD', 'public.admin_nl_subscribers(null, null, false, null, 25)', 'ERR:42501|post_only|'),
-    ('remove GET', 'public.admin_nl_remove(uuid)', 'GET', $$public.admin_nl_remove('00000000-0000-4000-8000-000000000000'::uuid)$$, 'ERR:42501|post_only|'),
-    ('remove HEAD', 'public.admin_nl_remove(uuid)', 'HEAD', $$public.admin_nl_remove('00000000-0000-4000-8000-000000000000'::uuid)$$, 'ERR:42501|post_only|')
+    ('remove GET', 'public.admin_nl_remove(uuid)', 'GET', $$public.admin_nl_remove('a1590000-0000-4000-a000-000000000001'::uuid)$$, 'ERR:42501|post_only|'),
+    ('remove HEAD', 'public.admin_nl_remove(uuid)', 'HEAD', $$public.admin_nl_remove('a1590000-0000-4000-a000-000000000001'::uuid)$$, 'ERR:42501|post_only|')
   ) as s(label, sig, method, call, want);
 select is((select count(*)::int from private.nl_subscribers where email = 'na-a1@example.test'), 1, 'AC-NA-05 na-a1 still exists after GET and HEAD');
 select ok(
@@ -792,9 +792,11 @@ select is(pg_temp.vm('admin', 'POST', $$public.admin_nl_issue('bad')$$),
   case when to_regprocedure('public.admin_nl_issue(text)') is null then 'missing function public.admin_nl_issue(text)' else 'ERR:22023|invalid_input|code' end,
   'AC-NA-30 a bad code is invalid_input');
 select pg_temp.t($$(select case when to_regprocedure('public.admin_nl_issue(text)') is null then false else (
-    select bool_and((select count(*) from jsonb_object_keys(p)) = 13) from private.nl_issues i
+    select bool_and((select jsonb_agg(k order by k) from jsonb_object_keys(p) k)
+      = '["all_day","area_label","chosen_by","content_class","free","headline","letter","start_day","starts_at","time_known","title","url_class","venue_name"]'::jsonb)
+      from private.nl_issues i
       cross join lateral jsonb_array_elements(pg_temp.adm('public.admin_nl_issue(text)', format('public.admin_nl_issue(%L)', i.code))::jsonb -> 'picks') p
-  ) end)$$, 'AC-NA-30 every pick has the 13 keys');
+  ) end)$$, 'AC-NA-30 every pick has the named keys');
 
 select pg_temp.t($$(select case when to_regprocedure('public.admin_nl_issue(text)') is null then false else (
     select bool_and((d -> 'clicks') = '{"state":"off"}'::jsonb and position('click' in (d - 'clicks')::text) = 0)
@@ -832,9 +834,10 @@ select pg_temp.t($$(select case when to_regprocedure('public.admin_nl_health()')
     select (a -> 'detail') = '{"demand":90,"limit":100}'::jsonb
       from jsonb_array_elements(pg_temp.adm('public.admin_nl_health()', 'public.admin_nl_health()')::jsonb -> 'alerts') a
      where a ->> 'key' = 'budget:2031-06-16') end)$$, 'AC-NA-33 budget detail keeps demand and limit');
-select is(pg_temp.j('public.admin_nl_health()', 'public.admin_nl_health()', array['alerts']),
-  case when to_regprocedure('public.admin_nl_health()') is null then 'missing function public.admin_nl_health()' else pg_temp.j('public.admin_nl_health()', 'public.admin_nl_health()', array['alerts']) end,
-  'AC-NA-33 alerts readable');
+select ok(case when to_regprocedure('public.admin_nl_health()') is null then false else exists (
+    select 1 from jsonb_array_elements(pg_temp.adm('public.admin_nl_health()', 'public.admin_nl_health()')::jsonb -> 'alerts') a
+     where a ->> 'key' = 'budget:2031-06-16' and a ->> 'kind' = 'budget') end,
+  'AC-NA-33 alerts include budget:2031-06-16');
 select pg_temp.t($$(select case when to_regprocedure('public.admin_nl_health()') is null then false else (
     select a ->> 'kind' = 'other' and a -> 'detail' = '{}'::jsonb
       from jsonb_array_elements(pg_temp.adm('public.admin_nl_health()', 'public.admin_nl_health()')::jsonb -> 'alerts') a
@@ -965,16 +968,24 @@ insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, 
 select i.id, s.id, 1, 'sent', 9, '{"to":"na-rm1@example.test"}', extensions.digest('na-rm1-gate', 'sha256')
   from private.nl_issues i, private.nl_subscribers s
  where i.code = 'W-2031-06-02' and s.email = 'na-rm1@example.test';
+select set_config('na.rm1', (select id::text from private.nl_subscribers where email = 'na-rm1@example.test'), true);
 select is(pg_temp.vm('admin', 'POST', format('public.admin_nl_remove(%L::uuid)', (select public_id from private.nl_subscribers where email = 'na-rm1@example.test'))),
-  case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 'missing function public.admin_nl_remove(uuid)' else '{"ok": true}' end,
-  'AC-NA-20 remove na-rm1 returns ok');
-select is((select count(*)::int from private.nl_subscribers where email = 'na-rm1@example.test'),
-  case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 1 else 0 end, 'AC-NA-20 subscriber is gone');
+  '{"ok": true}', 'AC-NA-20 remove na-rm1 returns ok');
+select is((select count(*)::int from private.nl_subscribers where email = 'na-rm1@example.test'), 0, 'AC-NA-20 subscriber is gone');
+select is((select count(*)::int from private.nl_prefs where subscriber_id = current_setting('na.rm1')::uuid), 0, 'AC-NA-20 prefs are gone');
+select is((select count(*)::int from private.nl_outbox where subscriber_id = current_setting('na.rm1')::uuid), 0, 'AC-NA-20 outbox rows are gone');
+select is((select count(*)::int from private.nl_challenges where email_hash = extensions.digest('na-rm1@example.test', 'sha256')), 0, 'AC-NA-20 challenges are gone');
+select is((select count(*)::int from private.nl_sends x join private.nl_issues i on i.id = x.issue_id
+            where i.code = 'W-2031-06-09' and x.subscriber_id = current_setting('na.rm1')::uuid), 0, 'AC-NA-20 the queued send is gone');
+select is((select source || ' ' || wording_version from private.nl_consent_log
+            where email_hash = extensions.digest('na-rm1@example.test', 'sha256') and action = 'delete'),
+  'sheet privacy-2026-12', 'AC-NA-20 the consent delete keeps source and wording');
 select is((select count(*)::int from private.nl_consent_log where email_hash = extensions.digest('na-rm1@example.test', 'sha256') and action = 'delete'),
-  case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 0 else 1 end, 'AC-NA-20 one consent delete');
+  1, 'AC-NA-20 one consent delete');
 select is((select count(*)::int from private.nl_sends x join private.nl_issues i on i.id = x.issue_id
             where i.code = 'W-2031-06-02' and x.ord = 9 and x.subscriber_id is null and x.payload_text is null and x.gate_ok_hash is null),
-  case when to_regprocedure('public.admin_nl_remove(uuid)') is null then 0 else 1 end, 'AC-NA-20 the sent row is kept and cleared');
+  1, 'AC-NA-20 the sent row is kept and cleared');
+select is((select count(*)::int from private.nl_subscribers where email = 'na-a1@example.test'), 1, 'AC-NA-20 na-a1 is unchanged');
 
 insert into private.nl_subscribers (email, email_hash, status, token_version, wording_version, source)
 values ('na-twice@example.test', extensions.digest('na-twice@example.test', 'sha256'), 'active', 1, 'privacy-2026-12', 'sheet');

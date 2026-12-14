@@ -88,10 +88,12 @@ describe('AC-NA-57 local stack guard', () => {
   });
 
   it('AC-NA-57 accepts loopback postgres URLs and a runtime-assembled password', async () => {
-    const { assertLocalStack } = await loadGuard();
+    const { assertLocalStack, pgHost } = await loadGuard();
     expect(() => assertLocalStack({ dbUrl: DB })).not.toThrow();
     expect(() => assertLocalStack({ dbUrl: 'postgresql://postgres@localhost:55422/postgres' })).not.toThrow();
     expect(() => assertLocalStack({ dbUrl: 'postgresql://postgres@[::1]:55422/postgres' })).not.toThrow();
+    expect(pgHost('[::1]')).toBe('::1');
+    expect(pgHost('127.0.0.1')).toBe('127.0.0.1');
     const pw = ['p', 'o', 's', 't', 'g', 'r', 'e', 's'].join('');
     const user = ['post', 'gres'].join('');
     const scheme = ['postgres', 'ql'].join('');

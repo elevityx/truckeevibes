@@ -4,7 +4,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
 import pg from 'pg';
-import { assertLocalStack } from './lib/local-stack-guard.mjs';
+import { assertLocalStack, pgHost } from './lib/local-stack-guard.mjs';
 
 const DB_URL = process.env.DB_URL ?? 'postgresql://postgres@127.0.0.1:55422/postgres';
 const API_URL = (process.env.API_URL ?? 'http://127.0.0.1:55421').replace(/\/$/, '');
@@ -13,7 +13,7 @@ assertLocalStack({ dbUrl: DB_URL, apiUrl: API_URL });
 
 const u = new URL(DB_URL);
 const db = new pg.Client({
-  host: u.hostname, port: Number(u.port), database: u.pathname.slice(1) || 'postgres',
+  host: pgHost(u.hostname), port: Number(u.port), database: u.pathname.slice(1) || 'postgres',
   user: decodeURIComponent(u.username), password: decodeURIComponent(u.password) || 'postgres', connectionTimeoutMillis: 5000,
 });
 const sfx = randomBytes(4).toString('hex');
@@ -48,14 +48,16 @@ const authHeaders = (token) => ({
   'content-type': 'application/json',
 });
 
-async function callRpc(method, name, { token, query = '', body } = {}) {
+async function callRpc(method, name, { token, query = '', body, bearer = true } = {}) {
+  const headers = { apikey: KEY, 'content-type': 'application/json' };
+  if (bearer) headers.Authorization = `Bearer ${token ?? KEY}`;
   const res = await fetch(`${API_URL}/rest/v1/rpc/${name}${query}`, {
     method,
-    headers: authHeaders(token),
+    headers,
     body: body === undefined || method === 'GET' || method === 'HEAD' ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
-  return { status: res.status, text, length: res.headers.get('content-length') };
+  return { status: res.status, text, headers: res.headers };
 }
 
 function closedDenial(status, text, label) {
@@ -63,10 +65,10 @@ function closedDenial(status, text, label) {
   try { body = JSON.parse(text); } catch { assert.fail(`${label} body is not json`); }
   assert.deepEqual(Object.keys(body).sort(), ['code', 'details', 'hint', 'message'], label);
   assert.equal(JSON.stringify(body).includes('@'), false, `${label} leaks an address`);
-  for (const key of ['details', 'hint']) {
-    assert.ok(body[key] === null || typeof body[key] === 'string', label);
-  }
+  assert.equal(body.details, null, `${label} details`);
+  assert.equal(body.hint, null, `${label} hint`);
   assert.equal(typeof body.message, 'string', label);
+  assert.equal(/\d/.test(body.message), false, `${label} message`);
   const allowed = (status === 401 && body.code === '42501') || (status === 404 && body.code === 'PGRST202');
   assert.equal(allowed, true, `${label} status ${status} code ${body.code}`);
   return body;
@@ -137,6 +139,8 @@ after(async () => {
     await db.query(`delete from public.admins where note = $1`, [`na rest ${sfx}`]);
     await db.query(`delete from auth.users where email = $1`, [staffEmail]);
     await db.query(`drop function if exists public.nladmin_probe_method()`);
+    await db.query(`drop function if exists public.nladmin_probe_touch()`);
+    await db.query(`drop table if exists public.nladmin_probe_hits`);
     await db.query('begin');
     await db.query(`select set_config('nl.retention', 'on', true)`);
     await db.query(`delete from private.nl_consent_log where email_hash = extensions.digest($1, 'sha256')`, [rowEmail]);
@@ -170,6 +174,26 @@ test('AC-NA-06 real PostgREST sets request.method and gates the staff functions'
     const posted = await callRpc('POST', 'nladmin_probe_method', { body: {} });
     assert.equal(posted.status, 200);
     assert.equal(JSON.parse(posted.text), 'POST');
+    await db.query(`create table public.nladmin_probe_hits (n int)`);
+    await db.query(`create function public.nladmin_probe_touch() returns text language plpgsql stable security definer set search_path = '' as $$ begin insert into public.nladmin_probe_hits values (1); return 'ran'; end $$`);
+    await db.query(`grant insert on public.nladmin_probe_hits to anon`);
+    await db.query(`grant execute on function public.nladmin_probe_touch() to anon`);
+    await db.query(`notify pgrst, 'reload schema'`);
+    await waitForRpc('nladmin_probe_touch', true);
+    let headProbe = { status: 0, text: '' };
+    for (let i = 0; i < 40; i += 1) {
+      headProbe = await callRpc('HEAD', 'nladmin_probe_touch');
+      if (headProbe.status !== 404) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    const untouched = await db.query(`select count(*)::int n from public.nladmin_probe_hits`);
+    assert.equal(headProbe.status, 200, 'PostgREST answers HEAD 200 without running the function');
+    assert.equal(headProbe.text, '', 'no body');
+    assert.equal(untouched.rows[0].n, 0, 'function not executed');
+    const postProbe = await callRpc('POST', 'nladmin_probe_touch', { body: {} });
+    assert.equal(postProbe.status, 400);
+    const touched = await db.query(`select count(*)::int n from public.nladmin_probe_hits`);
+    assert.equal(touched.rows[0].n, 0);
 
     const anonBodies = {
       admin_nl_overview: {},
@@ -180,7 +204,7 @@ test('AC-NA-06 real PostgREST sets request.method and gates the staff functions'
       admin_nl_health: {},
     };
     for (const name of FNS) {
-      const res = await callRpc('POST', name, { body: anonBodies[name] });
+      const res = await callRpc('POST', name, { body: anonBodies[name], bearer: false });
       closedDenial(res.status, res.text, `anon POST ${name}`);
     }
 
@@ -216,9 +240,10 @@ test('AC-NA-06 real PostgREST sets request.method and gates the staff functions'
     assert.equal(JSON.parse(getList.text).message, 'post_only');
     assert.equal(getList.text.includes('@'), false);
     const head = await callRpc('HEAD', 'admin_nl_subscribers', { token: aal2, query: `?p_query=${encodeURIComponent(`na-rest-row-${sfx}`)}` });
-    // This PostgREST answers HEAD without running the function: 200 and an empty body. GET carries the 403.
-    assert.equal(head.status, 200);
-    assert.equal(head.text, '');
+    // Spec AC-NA-06(e) asks for 403. This PostgREST answers HEAD 200 and does not run the function (probe above: no row inserted).
+    assert.equal(head.status, 200, 'PostgREST answers HEAD 200 without running the function');
+    assert.equal(head.text, '', 'no body, function not executed');
+    assert.equal(head.headers.get('content-range'), '0-0/*');
     const getRemove = await callRpc('GET', 'admin_nl_remove', { token: aal2, query: `?p_public_id=${publicId}` });
     assert.equal(getRemove.status, 403);
     assert.equal(JSON.parse(getRemove.text).message, 'post_only');
@@ -236,6 +261,8 @@ test('AC-NA-06 real PostgREST sets request.method and gates the staff functions'
     assert.equal(gone.rows[0].n, 0);
   } finally {
     await db.query(`drop function if exists public.nladmin_probe_method()`);
+    await db.query(`drop function if exists public.nladmin_probe_touch()`);
+    await db.query(`drop table if exists public.nladmin_probe_hits`);
     await db.query(`notify pgrst, 'reload schema'`);
   }
 });

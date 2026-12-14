@@ -8,13 +8,14 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
 import { REPO_ROOT } from './_testlib.mjs';
-import { assertLocalStack } from './lib/local-stack-guard.mjs';
+import { adminNlIdentityFromDdl } from './lib/admin-nl-ddl.mjs';
+import { assertLocalStack, pgHost } from './lib/local-stack-guard.mjs';
 
 const DB_URL = process.env.DB_URL ?? 'postgresql://postgres@127.0.0.1:55422/postgres';
 assertLocalStack({ dbUrl: DB_URL });
 const u = new URL(DB_URL);
 const mk = () => new pg.Client({
-  host: u.hostname, port: Number(u.port), database: u.pathname.slice(1) || 'postgres',
+  host: pgHost(u.hostname), port: Number(u.port), database: u.pathname.slice(1) || 'postgres',
   user: decodeURIComponent(u.username), password: decodeURIComponent(u.password) || 'postgres', connectionTimeoutMillis: 5000,
 });
 const dir = join(REPO_ROOT, 'supabase', 'migrations');
@@ -28,6 +29,7 @@ export const NL_MIGRATIONS = [
   '20261211000300_newsletter_confirm_again.sql',
   '20261211000500_newsletter_admin.sql',
 ];
+const ADMIN_NL = adminNlIdentityFromDdl(dir, NL_MIGRATIONS);
 const nlFiles = NL_MIGRATIONS.slice();
 const SQL = nlFiles.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n\n');
 
@@ -191,11 +193,12 @@ async function assertGrantsAndCron(c, { requireSeed = true, n2 = false } = {}) {
        and has_function_privilege('anon', p.oid, 'EXECUTE')`);
   assert.equal(anonSvc.rows[0].n, 0);
 
-  const admin = await c.query(`select coalesce(json_agg(p.proname order by p.proname collate "C"), '[]'::json) v
+  const admin = await c.query(`select coalesce(json_agg((p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')') order by 1), '[]'::json) v
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname like 'admin\\_nl\\_%' escape '\\'
        and has_function_privilege('authenticated', p.oid, 'EXECUTE')`);
-  assert.deepEqual(admin.rows[0].v, ['admin_nl_health', 'admin_nl_issue', 'admin_nl_issues', 'admin_nl_overview', 'admin_nl_remove', 'admin_nl_stats', 'admin_nl_subscribers']);
+  assert.deepEqual(admin.rows[0].v, ADMIN_NL);
+  assert.ok(ADMIN_NL.includes('admin_nl_stats()'));
   const anonAdmin = await c.query(`select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname like 'admin\\_nl\\_%' escape '\\'
        and has_function_privilege('anon', p.oid, 'EXECUTE')`);
@@ -314,11 +317,11 @@ test('(d) #192 AC24: replaying the newsletter migrations through 20261207000400 
 
 test('AC-NA-09 authenticated admin_nl_* grants', async () => {
   await inTx(async (c) => {
-    const auth = await c.query(`select coalesce(json_agg(p.proname order by p.proname collate "C"), '[]'::json) v
+    const auth = await c.query(`select coalesce(json_agg((p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')') order by 1), '[]'::json) v
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'public' and p.proname like 'admin\\_nl\\_%' escape '\\'
          and has_function_privilege('authenticated', p.oid, 'EXECUTE')`);
-    assert.deepEqual(auth.rows[0].v, ['admin_nl_health', 'admin_nl_issue', 'admin_nl_issues', 'admin_nl_overview', 'admin_nl_remove', 'admin_nl_stats', 'admin_nl_subscribers']);
+    assert.deepEqual(auth.rows[0].v, ADMIN_NL);
     const anon = await c.query(`select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'public' and p.proname like 'admin\\_nl\\_%' escape '\\'
          and has_function_privilege('anon', p.oid, 'EXECUTE')`);
