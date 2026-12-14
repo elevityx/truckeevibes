@@ -777,13 +777,57 @@ async function n3Setup(tag, nSubs) {
   return { issueId, evIds, emails };
 }
 
+async function restoreBudgetRows(kind, period, rows) {
+  if (!rows) return;
+  const classes = rows.map((r) => r.class);
+  if (classes.length === 0) {
+    await q(obs, `delete from private.nl_mail_budget where period_kind = $1 and period = $2::date`, [kind, period]);
+    return;
+  }
+  await q(obs, `delete from private.nl_mail_budget
+    where period_kind = $1 and period = $2::date and not (class = any($3::text[]))`, [kind, period, classes]);
+  for (const row of rows) {
+    await q(obs, `update private.nl_mail_budget set used = $4
+      where period_kind = $1 and period = $2::date and class = $3`, [kind, period, row.class, row.used]);
+  }
+}
+
+async function captureNlSettings() {
+  await q(obs, `drop table if exists pg_temp.na23d_settings`);
+  await q(obs, `create temp table na23d_settings as select * from private.nl_settings where id = 1`);
+}
+
+async function restoreNlSettings() {
+  await q(obs, `update private.nl_settings s set
+      enroll_open = t.enroll_open, send_on = t.send_on, rehearsal_hashes = t.rehearsal_hashes,
+      limit_day = t.limit_day, limit_month = t.limit_month, confirm_cap_day = t.confirm_cap_day,
+      other_senders_day = t.other_senders_day, other_senders_month = t.other_senders_month,
+      budget_senders_confirmed = t.budget_senders_confirmed, send_rate_per_s = t.send_rate_per_s,
+      trust_xff = t.trust_xff, require_owner_ok = t.require_owner_ok, postal_address = t.postal_address,
+      commercial_content = t.commercial_content, content_note_accepted_at = t.content_note_accepted_at,
+      wording_version = t.wording_version, updated_at = t.updated_at,
+      weekly_send_time = t.weekly_send_time, weekly_lock_lead = t.weekly_lock_lead,
+      weekly_draft_lead = t.weekly_draft_lead, weekly_cutoff = t.weekly_cutoff,
+      weekly_fb_send = t.weekly_fb_send, weekly_fb_lock_lead = t.weekly_fb_lock_lead,
+      weekly_fb_cutoff = t.weekly_fb_cutoff, monthly_send_time = t.monthly_send_time,
+      monthly_draft_lead = t.monthly_draft_lead, monthly_lock_lead = t.monthly_lock_lead,
+      monthly_cutoff = t.monthly_cutoff, monthly_fb_send = t.monthly_fb_send,
+      monthly_fb_lock_lead = t.monthly_fb_lock_lead, monthly_fb_cutoff = t.monthly_fb_cutoff,
+      min_spacing = t.min_spacing, send_reopened_at = t.send_reopened_at
+    from pg_temp.na23d_settings t where s.id = 1`);
+  await q(obs, `update private.nl_settings s
+      set send_reopened_at = t.send_reopened_at, updated_at = t.updated_at
+    from pg_temp.na23d_settings t where s.id = 1`);
+}
+
 async function n3Cleanup(fx) {
   if (!fx) return;
   await q(obs, 'update private.nl_settings set send_on = false where id = 1');
+  await q(obs, `delete from private.nl_mail_reservations where logical_key in (
+    select 'nl:' || x.id::text from private.nl_sends x where x.issue_id = $1)`, [fx.issueId]);
   await q(obs, `delete from private.nl_issues where id = $1`, [fx.issueId]);
   await q(obs, `delete from public.events where id = any($1::uuid[])`, [fx.evIds]);
   await q(obs, `delete from private.nl_subscribers where email = any($1::text[])`, [fx.emails]);
-  await q(obs, `delete from private.nl_mail_reservations where logical_key like 'nl:%' and utc_day = '2033-01-03'`);
 }
 
 /** Materialize, then claim and store one payload for `email` (committed); returns the send row id. */
@@ -1385,15 +1429,48 @@ n2test('AC-NA-23 (c) version bumped while waiting', { timeout: 60_000 }, async (
 
 n2test('AC-NA-23 (d) staff remove vs a running prepare', { timeout: 60_000 }, async () => {
   let fx;
+  let rowId;
+  let settingsCaptured = false;
+  let monthInserted = false;
+  const witnessKey = `keep:na23d${sfx}`;
+  let witnessBefore;
+  let monthBefore;
+  let dayBudgetBefore = null;
+  let monthBudgetBefore = null;
   try {
     await requireRemoveFn();
     await naAdminUp();
-    await q(obs, `update private.nl_settings set limit_day = 100, other_senders_day = 5, confirm_cap_day = 15 where id = 1`);
-    await q(obs, `delete from private.nl_mail_budget where period_kind = 'day' and period = '2033-01-03'::date`);
-    await q(obs, `delete from private.nl_mail_budget where period_kind = 'month' and period = '2033-01-01'::date`);
-    await q(obs, `delete from private.nl_mail_reservations where utc_day = '2033-01-03'::date`);
+    await captureNlSettings();
+    settingsCaptured = true;
+    const reserved = await q(obs, `insert into private.nl_mail_reservations (logical_key, class, utc_day, at)
+      values ($1, 'report', '2033-01-03', '2033-01-03 01:02:03+00')
+      on conflict (logical_key) do nothing returning logical_key`, [witnessKey]);
+    assert.equal(reserved.rowCount, 1, 'the unrelated reservation is this case\'s witness');
+    const monthIns = await q(obs, `insert into private.nl_mail_budget (period_kind, period, class, used)
+      values ('month', '2033-01-01', 'report', 17)
+      on conflict (period_kind, period, class) do nothing returning class`);
+    monthInserted = (monthIns.rowCount ?? 0) > 0;
+    witnessBefore = (await q(obs, `select logical_key, class, utc_day::text as utc_day, at from private.nl_mail_reservations where logical_key = $1`, [witnessKey])).rows[0];
+    monthBefore = (await q(obs, `select period_kind, period::text as period, class, used from private.nl_mail_budget
+      where period_kind = 'month' and period = '2033-01-01' and class = 'report'`)).rows[0];
+    dayBudgetBefore = (await q(obs, `select class, used from private.nl_mail_budget
+      where period_kind = 'day' and period = '2033-01-03' order by class`)).rows;
+    monthBudgetBefore = (await q(obs, `select class, used from private.nl_mail_budget
+      where period_kind = 'month' and period = '2033-01-01' order by class`)).rows;
+    const usage = (await q(obs, `select
+        coalesce((select sum(b.used) from private.nl_mail_budget b where b.period_kind = 'day' and b.period = '2033-01-03'), 0)::int as day_used,
+        coalesce((select sum(b.used) from private.nl_mail_budget b where b.period_kind = 'month' and b.period = '2033-01-01'), 0)::int as month_used,
+        s.other_senders_day, s.other_senders_month
+      from private.nl_settings s where s.id = 1`)).rows[0];
+    await q(obs, `update private.nl_settings set
+        limit_day = greatest(limit_day, $1::int),
+        limit_month = greatest(limit_month, $2::int)
+      where id = 1`, [
+      Number(usage.day_used) + Number(usage.other_senders_day) + 2,
+      Number(usage.month_used) + Number(usage.other_senders_month) + 2,
+    ]);
     fx = await n3Setup('na', 1);
-    const rowId = await n3Ready(fx, fx.emails[0]);
+    rowId = await n3Ready(fx, fx.emails[0]);
     assert.equal(await n3Store(rowId), true);
     const pid = await publicIdOf(fx.emails[0]);
     const B = await serviceTx(N3_NOW);
@@ -1412,10 +1489,28 @@ n2test('AC-NA-23 (d) staff remove vs a running prepare', { timeout: 60_000 }, as
     assert.equal(row.rows[0].subscriber_id, null);
     assert.equal(row.rows[0].payload_text, null);
     assert.equal(row.rows[0].gate_ok_hash, null);
+    const witnessAfter = (await q(obs, `select logical_key, class, utc_day::text as utc_day, at from private.nl_mail_reservations where logical_key = $1`, [witnessKey])).rows[0];
+    const monthAfter = (await q(obs, `select period_kind, period::text as period, class, used from private.nl_mail_budget
+      where period_kind = 'month' and period = '2033-01-01' and class = 'report'`)).rows[0];
+    assert.deepEqual(witnessAfter, witnessBefore);
+    assert.deepEqual(monthAfter, monthBefore);
   } finally {
     await closeAll();
     await n3Cleanup(fx);
-    await q(obs, `delete from private.nl_mail_budget where period_kind = 'day' and period = '2033-01-03'::date`).catch(() => {});
+    if (rowId) await q(obs, `delete from private.nl_mail_reservations where logical_key = $1`, [`nl:${rowId}`]);
+    await restoreBudgetRows('day', '2033-01-03', dayBudgetBefore);
+    await restoreBudgetRows('month', '2033-01-01', monthBudgetBefore);
+    await q(obs, `delete from private.nl_mail_reservations where logical_key = $1`, [witnessKey]);
+    if (monthInserted) {
+      await q(obs, `delete from private.nl_mail_budget where period_kind = 'month' and period = '2033-01-01' and class = 'report'`);
+    }
+    if (settingsCaptured) {
+      await restoreNlSettings();
+      const same = await q(obs, `select (to_jsonb(s) = (select to_jsonb(t) from pg_temp.na23d_settings t)) as ok
+        from private.nl_settings s where s.id = 1`);
+      assert.equal(same.rows[0].ok, true);
+      await q(obs, `drop table if exists pg_temp.na23d_settings`);
+    }
     await naAdminDown();
   }
 });
