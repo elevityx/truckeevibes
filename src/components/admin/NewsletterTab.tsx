@@ -15,7 +15,14 @@ const LABELS: Record<Section, string> = {
   health: 'Health',
 };
 
-export default function NewsletterTab({ onForbidden, active }: { onForbidden(): void; active: boolean }) {
+export default function NewsletterTab({
+  onForbidden, active, quietNonce = 0, quietPass = 0,
+}: {
+  onForbidden(): void;
+  active: boolean;
+  quietNonce?: number;
+  quietPass?: number;
+}) {
   const [section, setSection] = useState<Section>('overview');
   const [seen, setSeen] = useState<Section[]>([]);
   if (active && !seen.includes(section)) {
@@ -42,7 +49,7 @@ export default function NewsletterTab({ onForbidden, active }: { onForbidden(): 
         <div className="nl-body" hidden={section !== 'overview'}><NlOverview onForbidden={onForbidden} active={active} /></div>
       )}
       {seen.includes('subs') && (
-        <div className="nl-body" hidden={section !== 'subs'}><NlSubscribers onForbidden={onForbidden} active={active && section === 'subs'} /></div>
+        <div className="nl-body" hidden={section !== 'subs'}><NlSubscribers onForbidden={onForbidden} active={active && section === 'subs'} quietNonce={quietNonce} quietPass={quietPass} /></div>
       )}
       {seen.includes('issues') && (
         <div className="nl-body" hidden={section !== 'issues'}><NlIssues onForbidden={onForbidden} active={active && section === 'issues'} /></div>

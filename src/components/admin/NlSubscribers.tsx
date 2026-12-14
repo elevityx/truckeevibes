@@ -30,7 +30,16 @@ function chipLabel(c: Chip): string {
   return c.charAt(0).toUpperCase() + c.slice(1);
 }
 
-export default function NlSubscribers({ onForbidden, active = true }: { onForbidden(): void; active?: boolean }) {
+export default function NlSubscribers({
+  onForbidden, active = true, quietNonce = 0, quietPass = 0,
+}: {
+  onForbidden(): void;
+  active?: boolean;
+  /** Same-user quiet gate started: drop addresses, keep the search text. */
+  quietNonce?: number;
+  /** Quiet gate still returned the console: reload the same search. */
+  quietPass?: number;
+}) {
   const gate = useRef(createRequestGate());
   const [shown, setShown] = useState(false);
   const [input, setInput] = useState('');
@@ -169,6 +178,29 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
     setLoading(true);
     void loadPage(false, null);
   }, [loadPage]);
+
+  useEffect(() => {
+    if (quietNonce === 0) return;
+    viewGen.current += 1;
+    gate.current.invalidate();
+    canPageRef.current = false;
+    needsLoadRef.current = false;
+    cursorRef.current = null;
+    setRows([]);
+    setCounts(null);
+    setCursor(null);
+    setAsOf(null);
+    setLoading(false);
+    setRemoveTarget(null);
+    setRemoveErr(null);
+    clearToast();
+  }, [quietNonce, clearToast]);
+
+  useEffect(() => {
+    if (quietPass === 0) return;
+    if (!stateRef.current.listActive) return;
+    reloadFirst();
+  }, [quietPass, reloadFirst]);
 
   useEffect(() => {
     if (removeTarget) cancelRef.current?.focus();
