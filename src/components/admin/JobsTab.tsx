@@ -89,7 +89,7 @@ export default function JobsTab({ onForbidden, active }: { onForbidden(): void; 
 
   return (
     <div className="panel">
-      <h3>Jobs</h3>
+      <h1 className="adm-title">Jobs</h1>
       <section className="jobs-sec">
         {noticeLines(rebuild).map((l) => <p key={l} className="fine">{l}</p>)}
         <div>

@@ -119,7 +119,7 @@ export default function SourcesTab({ onForbidden, active }: { onForbidden(): voi
   const schedulable = (rows ?? []).some((r) => !r.manualOnly && r.enabled && r.trust !== 'link_only');
   return (
     <div className="panel">
-      <h3>Sources</h3>
+      <h1 className="adm-title">Sources</h1>
       {setup === 'needs_setup' && schedulable && <p className="fine" role="note">{SETUP_NOTE}</p>}
       {err && <p className="err" role="alert">{err}</p>}
       {rows === null ? (

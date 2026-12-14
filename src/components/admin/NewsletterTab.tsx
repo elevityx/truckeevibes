@@ -24,6 +24,7 @@ export default function NewsletterTab({ onForbidden, active }: { onForbidden(): 
 
   return (
     <div className="panel nl">
+      <h1 className="adm-title">Newsletter</h1>
       <div className="nl-sections" role="group" aria-label="Newsletter sections">
         {(Object.keys(LABELS) as Section[]).map((s) => (
           <button

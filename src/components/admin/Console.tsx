@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Lockup from '@/components/brand/Lockup';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import JobsTab from './JobsTab';
 import NewsletterTab from './NewsletterTab';
@@ -55,7 +55,7 @@ export default function Console({ onForbidden, onSignOut }: Props) {
       }}>
         <div className="adm-sidebar-head">
           <div className="adm-identity">
-            <Link className="wm disp" href="/">TruckeeVibes</Link>
+            <Lockup small />
             <span>Back office</span>
           </div>
           <button ref={menuButton} className="btn ghost adm-menu-toggle" type="button"
@@ -70,7 +70,7 @@ export default function Console({ onForbidden, onSignOut }: Props) {
                 aria-controls={`pane-${id}`} tabIndex={tab === id ? 0 : -1} type="button"
                 onKeyDown={(event) => navigate(event, index)}
                 onClick={() => { setTab(id); if (menuOpen) closeMenu(); }}>
-                {label}{id === 'queue' && open !== null && <span className="adm-queue-count"> ({open})</span>}
+                <span>{label}</span>{id === 'queue' && open !== null && <span className="adm-queue-count" aria-label={`${open} open`}>{open}</span>}
               </button>
             ))}
           </div>
