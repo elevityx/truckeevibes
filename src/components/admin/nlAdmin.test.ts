@@ -116,6 +116,7 @@ describe('sender and cleanup', () => {
 describe('nlPeriod and issueStatusPill', () => {
   it('weekly/monthly period strings', () => {
     expect(nlPeriod('weekly', '2031-06-21', '2031-06-28')).toBe('Weekly · Jun 21–27');
+    expect(nlPeriod('weekly', '2026-12-28', '2027-01-04')).toBe('Weekly · Dec 28–Jan 3');
     expect(issueStatusPill('locked').text).toBe('Locked');
   });
 

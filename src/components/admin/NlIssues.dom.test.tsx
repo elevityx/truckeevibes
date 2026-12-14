@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // AC-NA-46, 31: Issues layout, chips, skip bodies, picks.
 import { act } from 'react';
+import { DataError } from '@/lib/data/types';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -118,5 +119,53 @@ describe('NlIssues', () => {
     expect(adminNlIssue).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain('—');
     expect(host.textContent).toContain('Free');
+  });
+
+  it('loads picks for the open sent issue and reports a forbidden detail read', async () => {
+    adminNlIssues.mockResolvedValue({
+      asOf: '2031-06-15T19:00:00Z',
+      upcoming: [],
+      history: [{
+        code: 'W-2031-06-02', kind: 'weekly', status: 'sent', rehearsal: false, skipReason: null,
+        periodStart: '2031-06-02', periodEnd: '2031-06-09', sendAt: '2031-06-02T12:00:00Z', sentAt: '2031-06-02T12:05:00Z',
+        picksCount: 1, inHorizon: true,
+        outcome: { accepted: 1, unknown: 0, failed: 0, skipped: 0, inFlight: 0 },
+        delivery: { reports: 'ok', delivered: 1, bounced: 0, complained: 0 },
+        unsubEstimate: null,
+      }],
+      nextCursor: null,
+    });
+    adminNlIssue.mockResolvedValue({
+      code: 'W-2031-06-02', status: 'sent',
+      picks: [{
+        letter: 'A', title: 'Sent show', startsAt: null, startDay: '2031-06-03', allDay: true, timeKnown: false,
+        venueName: 'Hall', areaLabel: null, urlClass: null, chosenBy: 'rule', contentClass: 'event', headline: false, free: false,
+      }],
+      clicks: { state: 'off' },
+    });
+    await act(async () => root.render(<NlIssues onForbidden={vi.fn()} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(adminNlIssue).toHaveBeenCalledWith('W-2031-06-02');
+    expect(host.textContent).toContain('Sent show');
+
+    adminNlIssue.mockReset().mockRejectedValue(new DataError('forbidden'));
+    const onForbidden = vi.fn();
+    await act(async () => root.render(<NlIssues onForbidden={onForbidden} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(onForbidden).toHaveBeenCalled();
+  });
+
+  it('a rehearsal toggle asks for rehearsal issues on that click', async () => {
+    adminNlIssues.mockResolvedValue({ asOf: 'x', upcoming: [], history: [], nextCursor: null });
+    await act(async () => root.render(<NlIssues onForbidden={vi.fn()} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    adminNlIssues.mockClear();
+    const box = host.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    await act(async () => box.click());
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(adminNlIssues).toHaveBeenCalledWith(true, null);
+    expect(adminNlIssues.mock.calls.some((c) => c[0] === false)).toBe(false);
   });
 });

@@ -95,6 +95,14 @@ describe('NewsletterTab loading', () => {
     expect(adminNlIssues).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps Overview mounted when another section is shown', async () => {
+    await render(true);
+    expect(adminNlOverview).toHaveBeenCalledTimes(1);
+    await clickSection('Subscribers');
+    await clickSection('Overview');
+    expect(adminNlOverview).toHaveBeenCalledTimes(1);
+  });
+
   it('Refresh retriggers the section loader', async () => {
     await render(true);
     await clickSection('Issues');

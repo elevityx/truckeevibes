@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // AC-NA-42: Overview tiles, bars, switches, next issue copy.
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,6 +29,20 @@ afterEach(async () => {
 });
 
 describe('NlOverview', () => {
+  it('still loads when Strict Mode clears the first timer', async () => {
+    adminNlOverview.mockResolvedValue({
+      asOf: '2031-06-16T01:00:00Z',
+      counts: { active: 1, paused: 0, pending: 0, unsubscribed: 0, suppressed: 0 },
+      cadence: { both: 1, weeklyOnly: 0, monthlyOnly: 0, neither: 0 },
+      weeklySignups: [],
+      switches: { enrollOpen: false, sendOn: false },
+      next: null,
+    });
+    await act(async () => root.render(<StrictMode><NlOverview onForbidden={vi.fn()} /></StrictMode>));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(adminNlOverview).toHaveBeenCalledTimes(1);
+  });
+
   it('renders five tiles, footnote, switches and next issue line', async () => {
     const weeks = Array.from({ length: 12 }, (_, i) => ({ weekStart: `2031-0${3 + Math.floor(i / 4)}-${String(1 + (i % 4) * 7).padStart(2, '0')}`, n: i === 11 ? 2 : 0 }));
     weeks[11] = { weekStart: '2031-06-09', n: 2 };
