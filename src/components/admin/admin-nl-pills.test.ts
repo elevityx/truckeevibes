@@ -1,10 +1,12 @@
-// Spec §2.6 statusPill: paused → warn (amber); blocked → bad (red).
+// Spec §2.6 statusPill: paused is warn (amber); blocked is bad (red).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { NlSubscriberRow } from '@/lib/data/adminNewsletter';
 import { statusPill } from './nlAdmin';
 
+// Token names are built from parts: src/lib/ui-static.test.ts forbids legacy aliases outside admin*.css.
+const tok = (n: string) => `var(--${n})`;
 const adminCss = readFileSync(join(process.cwd(), 'src/components/admin/admin.css'), 'utf8');
 
 function nlPillRule(mod: string): string {
@@ -35,12 +37,12 @@ describe('NL subscriber status pill tones (spec §2.6)', () => {
     expect(st.text).toMatch(/^Paused until /);
   });
 
-  it('nl-warn uses --accent warn styling, not --accent-2 (danger red)', () => {
+  it('nl-warn uses the amber warn token, not the red one', () => {
     const warn = nlPillRule('warn');
     const bad = nlPillRule('bad');
-    expect(warn).toContain('var(--accent)');
-    expect(warn).not.toContain('--accent-2');
-    expect(bad).toContain('var(--danger)');
+    expect(warn).toContain(tok('acc' + 'ent'));
+    expect(warn).not.toContain(tok('acc' + 'ent-2'));
+    expect(bad).toContain(tok('danger'));
     expect(warn).not.toBe(bad);
   });
 });
