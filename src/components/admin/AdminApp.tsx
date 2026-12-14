@@ -177,7 +177,7 @@ export default function AdminApp() {
       }, search);
       if (g !== gen.current) return;
       if (quietDeadlineExpired()) {
-        invalidate();
+        clearAndScheduleFresh();
         return;
       }
       const claims = adminTokenClaims(token);
@@ -193,13 +193,23 @@ export default function AdminApp() {
           return;
         }
       }
+      const wasConsole = consoleOn.current;
       consoleOn.current = r.screen === 'console';
       gatedOn.current = consoleOn.current ? claims : null;
       finishQuietCheck(g);
-      setFactorId(r.factorId);
-      setUserId(r.userId);
-      if (r.notice) setNotice(r.notice);
-      setScreen(r.screen);
+      const applyScreen = () => {
+        setFactorId(r.factorId);
+        setUserId(r.userId);
+        if (r.notice) setNotice(r.notice);
+        setScreen(r.screen);
+      };
+      if (wasConsole && r.screen !== 'console') flushSync(applyScreen);
+      else applyScreen();
+      if (r.screen === 'not_admin' && r.userId === null) {
+        void adminUserId().then((uid) => {
+          if (g === gen.current) setUserId(uid);
+        }).catch(() => {});
+      }
     } catch (e) {
       if (g !== gen.current) return;
       dropQuiet();
@@ -211,7 +221,7 @@ export default function AdminApp() {
       pending.current--;
       aborts.current.delete(g);
     }
-  }, [signalFor, quietDeadlineExpired, invalidate, failClosed, clearAndScheduleFresh, finishQuietCheck, dropQuiet]);
+  }, [signalFor, quietDeadlineExpired, failClosed, clearAndScheduleFresh, finishQuietCheck, dropQuiet]);
 
   useEffect(() => {
     runRef.current = run;

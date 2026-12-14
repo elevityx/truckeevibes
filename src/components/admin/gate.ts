@@ -28,7 +28,7 @@ export interface GateDeps {
   aal(): Promise<{ current: 'aal1' | 'aal2' | null; next: 'aal1' | 'aal2' | null }>;
   verifiedTotp(): Promise<{ id: string; friendlyName: string } | null>;
   whoami(): Promise<boolean>;
-  userId(): Promise<string | null>;
+  userId?(): Promise<string | null>;
   signOut(): Promise<void>;
 }
 
@@ -124,6 +124,5 @@ export async function resolveScreen(deps: GateDeps, search: string): Promise<Res
     if (f) return { screen: 'mfa', factorId, userId: null };
   }
   const screen = decideScreen({ hasUser, current, next, isAdmin });
-  const userId = screen === 'not_admin' ? await deps.userId().catch(() => null) : null;
-  return { screen, factorId, userId };
+  return { screen, factorId, userId: null };
 }
