@@ -62,6 +62,36 @@ describe('NlHealth', () => {
     expect(host.textContent).toContain('off');
   });
 
+  it('renders every failure group and a backlog with no apply error', async () => {
+    adminNlHealth.mockResolvedValue({
+      asOf: '2031-06-15T19:00:00Z',
+      failures: [
+        { path: 'confirm', state: 'failed', errorCode: 'http_422', n: 2, lastAt: '2031-06-12T08:41:00Z' },
+        { path: 'confirm', state: 'ambiguous', errorCode: 'timeout', n: 1, lastAt: '2031-06-11T08:41:00Z' },
+        { path: 'issue', state: 'failed', errorCode: 'bounce', n: 4, lastAt: '2031-06-10T08:41:00Z' },
+      ],
+      applyErrors: [],
+      alerts: [],
+      worker: { leaseUntil: null, retentionDay: '2031-06-15', issuesRetentionDay: '2031-06-15' },
+      otherMailSeen: { utcDay: 0, month: 0 },
+    });
+    adminNlStats.mockResolvedValue({
+      budget: {
+        utcDay: '2031-06-15', limitDay: 100, limitMonth: 3000, otherSendersDay: 0, otherSendersMonth: 0,
+        dayUsed: { confirm: 0, report: 0, issue: 0 }, monthUsed: { confirm: 0, report: 0, issue: 0 },
+      },
+      providerBacklog: 4,
+    });
+    await act(async () => root.render(<NlHealth onForbidden={vi.fn()} />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(host.textContent).toContain('http_422');
+    expect(host.textContent).toContain('timeout');
+    expect(host.textContent).toContain('acceptance unknown');
+    expect(host.textContent).toContain('bounce');
+    expect(host.textContent).toContain('4 waiting to apply');
+    expect(host.textContent).not.toContain('·  failed to apply');
+  });
+
   it('stats forbidden calls onForbidden', async () => {
     adminNlHealth.mockResolvedValue({
       asOf: 'x', failures: [], applyErrors: [], alerts: [], worker: { leaseUntil: null, retentionDay: null, issuesRetentionDay: null },

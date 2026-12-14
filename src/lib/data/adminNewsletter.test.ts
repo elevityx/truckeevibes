@@ -115,6 +115,20 @@ describe('adminNlIssues and adminNlIssue', () => {
     expect(d.picks[0].free).toBe(true);
     expect(d.clicks).toEqual({ state: 'off' });
   });
+
+  it('reads code and status from the nested issue object', async () => {
+    rpc.mockResolvedValue({
+      data: {
+        issue: { code: 'W-2031-06-09', status: 'sent' },
+        picks: [],
+        clicks: { state: 'off' },
+      },
+      error: null,
+    });
+    const d = await nl.adminNlIssue('W-2031-06-09');
+    expect(d.code).toBe('W-2031-06-09');
+    expect(d.status).toBe('sent');
+  });
 });
 
 describe('adminNlHealth and adminNlStats', () => {
@@ -130,6 +144,39 @@ describe('adminNlHealth and adminNlStats', () => {
     });
     const h = await nl.adminNlHealth();
     expect(h.failures[0].errorCode).toBe('http_422');
+  });
+
+  it('maps failures_30d and apply_errors_30d and ignores the short names', async () => {
+    rpc.mockResolvedValueOnce({
+      data: {
+        as_of: 'x',
+        failures_30d: [
+          { path: 'confirm', state: 'failed', error_code: 'http_422', n: 2, last_at: '2031-06-12T08:41:00Z' },
+          { path: 'confirm', state: 'ambiguous', error_code: 'timeout', n: 1, last_at: '2031-06-11T08:41:00Z' },
+          { path: 'issue', state: 'failed', error_code: 'bounce', n: 4, last_at: '2031-06-10T08:41:00Z' },
+        ],
+        apply_errors_30d: [{ code: 'timeout', n: 3 }, { code: 'parse', n: 1 }],
+        alerts: [],
+        worker: { lease_until: null, retention_day: null, issues_retention_day: null },
+        other_mail_seen: { utc_day: 0, month: 0 },
+      },
+      error: null,
+    });
+    const h = await nl.adminNlHealth();
+    expect(h.failures.map((f) => f.errorCode)).toEqual(['http_422', 'timeout', 'bounce']);
+    expect(h.applyErrors).toEqual([{ code: 'timeout', n: 3 }, { code: 'parse', n: 1 }]);
+    rpc.mockResolvedValueOnce({
+      data: {
+        as_of: 'x',
+        failures: [{ path: 'confirm', state: 'failed', error_code: 'hidden', n: 9, last_at: 'x' }],
+        apply_errors: [{ code: 'hidden', n: 9 }],
+        alerts: [], worker: {}, other_mail_seen: {},
+      },
+      error: null,
+    });
+    const wrong = await nl.adminNlHealth();
+    expect(wrong.failures).toEqual([]);
+    expect(wrong.applyErrors).toEqual([]);
   });
 
   it('adminNlStats maps budget; forbidden envelope throws', async () => {
