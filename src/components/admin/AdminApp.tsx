@@ -18,7 +18,7 @@ import {
 } from '@/lib/data';
 import { supabaseConfigured } from '@/config/public-env';
 import { cancelAdminRecovery, startAdminRecovery, type RecoveryStart } from '@/lib/data/adminRecovery';
-import { consumeConfirmationOnce, CONFIRMED_NOTICE, resolveScreen, type AdminScreen } from './gate';
+import { consumeConfirmationOnce, CONFIRMED_NOTICE, releaseConfirmationReserve, reserveConfirmationForFollowUp, resolveScreen, type AdminScreen } from './gate';
 import { LoginScreen, MfaScreen, NotAdminScreen, RecoveryScreen, SetupScreen, SignUpScreen } from './AuthScreens';
 import Console from './Console';
 import './admin-legacy.css';
@@ -37,13 +37,18 @@ export default function AdminApp() {
 
   const gen = useRef(0);
   const pending = useRef(0);
+  const scheduled = useRef(0);
   const consoleOn = useRef(false);
   const gatedOn = useRef<AdminSessionClaims | null>(null);
   const quietDeadline = useRef<number | null>(null);
   const quietTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const confirming = useRef(false);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const aborts = useRef(new Map<number, AbortController>());
   const runRef = useRef<(g: number, expectedToken?: string) => Promise<void>>(async () => {});
+  const screenRef = useRef(screen);
+  useEffect(() => {
+    screenRef.current = screen;
+  });
 
   const signalFor = useCallback((g: number) => {
     const ac = new AbortController();
@@ -54,9 +59,24 @@ export default function AdminApp() {
   const clearQuietTimer = useCallback(() => {
     if (quietTimer.current != null) {
       clearTimeout(quietTimer.current);
+      timers.current.delete(quietTimer.current);
       quietTimer.current = null;
     }
   }, []);
+
+  const trackTimeout = useCallback((fn: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      timers.current.delete(id);
+      fn();
+    }, ms);
+    timers.current.add(id);
+    return id;
+  }, []);
+
+  const dropQuiet = useCallback(() => {
+    quietDeadline.current = null;
+    clearQuietTimer();
+  }, [clearQuietTimer]);
 
   const quietDeadlineExpired = useCallback(() => quietDeadline.current != null && Date.now() > quietDeadline.current, []);
 
@@ -71,14 +91,30 @@ export default function AdminApp() {
     flushSync(() => setScreen('loading'));
   }, [clearQuietTimer]);
 
+  const scheduleRun = useCallback((g: number, expectedToken?: string) => {
+    scheduled.current++;
+    trackTimeout(() => {
+      scheduled.current = Math.max(0, scheduled.current - 1);
+      if (g !== gen.current) return;
+      void runRef.current(g, expectedToken);
+    }, 0);
+  }, [trackTimeout]);
+
+  const clearAndScheduleFresh = useCallback(() => {
+    invalidate();
+    scheduleRun(gen.current);
+  }, [invalidate, scheduleRun]);
+
   const armQuietDeadline = useCallback(() => {
     if (quietDeadline.current != null) return;
     quietDeadline.current = Date.now() + 5000;
     clearQuietTimer();
-    quietTimer.current = setTimeout(() => {
-      if (quietDeadline.current != null && Date.now() >= quietDeadline.current) invalidate();
+    quietTimer.current = trackTimeout(() => {
+      quietTimer.current = null;
+      if (quietDeadline.current == null || Date.now() < quietDeadline.current) return;
+      clearAndScheduleFresh();
     }, 5000);
-  }, [clearQuietTimer, invalidate]);
+  }, [clearQuietTimer, trackTimeout, clearAndScheduleFresh]);
 
   const finishQuietCheck = useCallback((g: number) => {
     if (g === gen.current) {
@@ -89,17 +125,12 @@ export default function AdminApp() {
 
   const failClosed = useCallback((g: number) => {
     if (g !== gen.current) return;
+    dropQuiet();
     consoleOn.current = false;
     gatedOn.current = null;
     setScreen('not_admin');
     setUserId(null);
-  }, []);
-
-  const clearAndScheduleFresh = useCallback(() => {
-    invalidate();
-    const g = gen.current;
-    setTimeout(() => void runRef.current(g), 0);
-  }, [invalidate]);
+  }, [dropQuiet]);
 
   const run = useCallback(async (g: number, expectedToken?: string): Promise<void> => {
     if (g !== gen.current) return;
@@ -114,14 +145,13 @@ export default function AdminApp() {
         return;
       }
       const search = window.location.search;
-      confirming.current = new URLSearchParams(search).get('confirmed') === '1';
       if (await consumeConfirmationOnce(search, g, () => gen.current, {
         signOut: adminSignOut,
         stripConfirmedUrl: () => window.history.replaceState(null, '', '/admin/'),
         onNotice: () => setNotice(CONFIRMED_NOTICE),
       })) {
-        confirming.current = false;
         if (g !== gen.current) return;
+        dropQuiet();
         consoleOn.current = false;
         gatedOn.current = null;
         setFactorId('');
@@ -129,7 +159,6 @@ export default function AdminApp() {
         setScreen('login');
         return;
       }
-      confirming.current = false;
       if (g !== gen.current) return;
       const token = await adminAccessToken();
       if (g !== gen.current) return;
@@ -173,6 +202,7 @@ export default function AdminApp() {
       setScreen(r.screen);
     } catch (e) {
       if (g !== gen.current) return;
+      dropQuiet();
       consoleOn.current = false;
       gatedOn.current = null;
       setError(userMessage(toDataError(e)));
@@ -181,7 +211,7 @@ export default function AdminApp() {
       pending.current--;
       aborts.current.delete(g);
     }
-  }, [signalFor, quietDeadlineExpired, invalidate, failClosed, clearAndScheduleFresh, finishQuietCheck]);
+  }, [signalFor, quietDeadlineExpired, invalidate, failClosed, clearAndScheduleFresh, finishQuietCheck, dropQuiet]);
 
   useEffect(() => {
     runRef.current = run;
@@ -192,22 +222,37 @@ export default function AdminApp() {
 
   useEffect(() => {
     if (!supabaseConfigured()) return;
-    if (screen === 'recovery' || screen === 'recovery_error') return;
     return onAdminAuthChange((event, token) => {
+      if (screenRef.current === 'recovery' || screenRef.current === 'recovery_error') return;
       if (event === 'INITIAL_SESSION') return;
-      if (confirming.current) return;
-      if (!consoleOn.current && pending.current === 0) return;
-      const g = gatedOn.current;
+      if (!consoleOn.current && pending.current === 0 && scheduled.current === 0) return;
+      const bound = gatedOn.current;
       const claims = adminTokenClaims(token);
-      if (event === 'TOKEN_REFRESHED' && consoleOn.current && g && claims && claims.sid === g.sid && claims.sub === g.sub) {
+      if (
+        event === 'TOKEN_REFRESHED' && consoleOn.current && bound && claims && token
+        && claims.sid === bound.sid && claims.sub === bound.sub
+      ) {
         const ticket = ++gen.current;
         armQuietDeadline();
-        setTimeout(() => void run(ticket, token ?? undefined), 0);
+        scheduleRun(ticket, token);
         return;
       }
+      reserveConfirmationForFollowUp();
       redecide();
     });
-  }, [run, redecide, armQuietDeadline, screen]);
+  }, [redecide, armQuietDeadline, scheduleRun]);
+
+  useEffect(() => () => {
+    gen.current++;
+    scheduled.current = 0;
+    releaseConfirmationReserve();
+    for (const ac of aborts.current.values()) ac.abort();
+    aborts.current.clear();
+    for (const id of timers.current) clearTimeout(id);
+    timers.current.clear();
+    quietTimer.current = null;
+    quietDeadline.current = null;
+  }, []);
 
   useEffect(() => {
     let active = true;

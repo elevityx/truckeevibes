@@ -340,16 +340,17 @@ describe('AC-NA-49 auth re-gate', () => {
 
   it('(n) quiet check expires at five seconds and late whoami cannot restore console', async () => {
     await mountAndSettle();
-    let resolveW: ((v: typeof consoleResolved) => void) | undefined;
-    hoisted.resolveScreen.mockImplementation(() => new Promise((r) => { resolveW = r; }));
+    const pending: Array<(v: typeof consoleResolved) => void> = [];
+    hoisted.resolveScreen.mockImplementation(() => new Promise((r) => { pending.push(r); }));
     await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_A); });
     await flushDeferredGate();
     expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
     await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_A); });
     await flushDeferredGate();
+    const startedBeforeExpiry = pending.length;
     await act(async () => { vi.advanceTimersByTime(5001); await Promise.resolve(); await Promise.resolve(); });
     expectConsoleGoneSameAct();
-    resolveW?.(consoleResolved);
+    for (let i = 0; i < startedBeforeExpiry; i++) pending[i]?.(consoleResolved);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     expect(host.querySelector('[data-testid="console-stub"]')).toBeNull();
   });

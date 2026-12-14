@@ -42,24 +42,67 @@ export interface Resolved {
 export const CONFIRMED_NOTICE = 'Email confirmed. Sign in with your password and set up your authenticator.';
 
 let confirmSignOut: Promise<void> | null = null;
+let confirmWaiters = 0;
+let confirmReserved = false;
 
-/** `?confirmed=1`: strip the query synchronously, share one sign-out, show login with the notice. */
+function releaseConfirmation(op: Promise<void>) {
+  confirmWaiters = Math.max(0, confirmWaiters - 1);
+  if (confirmWaiters === 0 && confirmSignOut === op) confirmSignOut = null;
+}
+
+/**
+ * Hold the shared confirmation sign-out until a follow-up gate run joins it.
+ * Called synchronously from the auth listener so the promise is still visible
+ * after this turn's sign-out settles and before the scheduled run starts.
+ */
+export function reserveConfirmationForFollowUp(): void {
+  if (!confirmSignOut || confirmReserved) return;
+  confirmReserved = true;
+  confirmWaiters++;
+}
+
+/** Drop a follow-up hold when the scheduled run will never start. */
+export function releaseConfirmationReserve(): void {
+  if (!confirmReserved || !confirmSignOut) {
+    confirmReserved = false;
+    return;
+  }
+  confirmReserved = false;
+  releaseConfirmation(confirmSignOut);
+}
+
+/**
+ * `?confirmed=1`: strip the query synchronously, share one sign-out, then stop.
+ * A later run that enters while that sign-out is still in flight (the URL is already clean)
+ * waits for the same operation and also stops, so the confirmation session never reaches whoami.
+ * Returns true when this call joined the sign-out. The caller checks `gen` before painting.
+ */
 export async function consumeConfirmationOnce(
   search: string,
-  gen: number,
-  readGen: () => number,
+  _gen: number,
+  _readGen: () => number,
   deps: { signOut(): Promise<void>; stripConfirmedUrl(): void; onNotice(): void },
 ): Promise<boolean> {
-  if (new URLSearchParams(search).get('confirmed') !== '1') return false;
-  deps.stripConfirmedUrl();
-  deps.onNotice();
-  confirmSignOut ??= deps.signOut();
-  try {
-    await confirmSignOut;
-  } finally {
-    confirmSignOut = null;
+  const confirmed = new URLSearchParams(search).get('confirmed') === '1';
+  if (!confirmed && !confirmSignOut) return false;
+  if (confirmed) {
+    deps.stripConfirmedUrl();
+    deps.onNotice();
+    confirmSignOut ??= deps.signOut();
   }
-  return gen === readGen();
+  const op = confirmSignOut;
+  if (!op) return false;
+  if (confirmReserved) {
+    confirmReserved = false;
+    confirmWaiters = Math.max(0, confirmWaiters - 1);
+  }
+  confirmWaiters++;
+  try {
+    await op;
+    return true;
+  } finally {
+    releaseConfirmation(op);
+  }
 }
 
 /**

@@ -169,13 +169,14 @@ function amrHasMethod(amr: unknown, method: string): boolean {
 
 /** Decode locally. Authorization stays in the database (private.is_admin()). */
 export function adminTokenClaims(accessToken: string | null | undefined): AdminSessionClaims | null {
-  if (!accessToken) return null;
+  if (!accessToken || accessToken.split('.').length !== 3) return null;
   const p = decodeJwtPayload(accessToken);
-  if (!p) return null;
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
   const sid = p.session_id;
   const sub = p.sub;
   if (typeof sid !== 'string' || !sid || typeof sub !== 'string' || !sub) return null;
-  if (p.is_anonymous === true) return null;
+  // D-S13 / AC-NA-53: only the literal boolean false qualifies. Missing, null and other types do not.
+  if (p.is_anonymous !== false) return null;
   if (p.aal !== 'aal2') return null;
   if (!amrHasMethod(p.amr, 'password') || !amrHasMethod(p.amr, 'totp')) return null;
   return { sid, sub };
