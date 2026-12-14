@@ -93,6 +93,24 @@ export default function NlSubscribers({
     }, 4000);
   }, []);
 
+  const dropAddresses = useCallback(() => {
+    viewGen.current += 1;
+    gate.current.invalidate();
+    canPageRef.current = false;
+    needsLoadRef.current = false;
+    cursorRef.current = null;
+    setRows([]);
+    setCounts(null);
+    setCursor(null);
+    setAsOf(null);
+    setLoading(false);
+    setRemoveTarget(null);
+    setRemoveErr(null);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = null;
+    setToast(null);
+  }, []);
+
   const clearList = useCallback(() => {
     setRows([]);
     setCounts(null);
@@ -181,20 +199,8 @@ export default function NlSubscribers({
 
   useEffect(() => {
     if (quietNonce === 0) return;
-    viewGen.current += 1;
-    gate.current.invalidate();
-    canPageRef.current = false;
-    needsLoadRef.current = false;
-    cursorRef.current = null;
-    setRows([]);
-    setCounts(null);
-    setCursor(null);
-    setAsOf(null);
-    setLoading(false);
-    setRemoveTarget(null);
-    setRemoveErr(null);
-    clearToast();
-  }, [quietNonce, clearToast]);
+    queueMicrotask(() => dropAddresses());
+  }, [quietNonce, dropAddresses]);
 
   useEffect(() => {
     if (quietPass === 0) return;
