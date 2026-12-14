@@ -604,6 +604,28 @@ describe('#280 quiet gate clears rows and keeps the search', () => {
   });
 });
 
+describe('#280 inactive subscribers pane', () => {
+  it('does not reload subscriber addresses into an inactive pane when the quiet gate passes', async () => {
+    adminNlSubscribers.mockResolvedValue(page([row()]));
+    const onForbidden = vi.fn();
+    await act(async () => root.render(<NlSubscribers onForbidden={onForbidden} active />));
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
+    await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); });
+    expect(host.textContent).toContain('person@example.test');
+    const calls = adminNlSubscribers.mock.calls.length;
+    await act(async () => root.render(<NlSubscribers onForbidden={onForbidden} active={false} quietNonce={1} quietPending />));
+    expect(host.textContent).not.toContain('person@example.test');
+    await act(async () => root.render(<NlSubscribers onForbidden={onForbidden} active={false} quietNonce={1} quietPending={false} quietPass={1} />));
+    await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); await Promise.resolve(); });
+    expect(adminNlSubscribers).toHaveBeenCalledTimes(calls);
+    expect(host.textContent).not.toContain('person@example.test');
+    await act(async () => root.render(<NlSubscribers onForbidden={onForbidden} active quietNonce={1} quietPending={false} quietPass={1} />));
+    await act(async () => { vi.runOnlyPendingTimers(); await Promise.resolve(); await Promise.resolve(); });
+    expect(adminNlSubscribers.mock.calls.length).toBeGreaterThan(calls);
+    expect(host.textContent).toContain('person@example.test');
+  });
+});
+
 describe('ordering (AC-NA-56)', () => {
   it('filter change clears cursor and ignores stale load-more', async () => {
     let resolvePage!: (v: unknown) => void;
