@@ -177,15 +177,45 @@ describe('Remove (AC-NA-44)', () => {
 });
 
 describe('unmount while pending (AC-NA-50)', () => {
-  it('does not update after unmount', async () => {
+  it('does not update after unmount while adminNlSubscribers is pending', async () => {
     let resolve!: (v: unknown) => void;
-    adminNlSubscribers.mockReturnValue(new Promise((r) => { resolve = r; }));
-    await mount();
-    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
-    await act(async () => root.unmount());
-    resolve(page([row()]));
-    await act(async () => { await Promise.resolve(); });
-    expect(host.textContent ?? '').not.toContain('person@example.test');
+    adminNlSubscribers.mockImplementation(() => new Promise((r) => { resolve = r; }));
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await mount();
+      await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
+      await act(async () => { vi.runOnlyPendingTimers(); });
+      expect(adminNlSubscribers).toHaveBeenCalledTimes(1);
+      await act(async () => root.unmount());
+      resolve(page([row()]));
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      expect(host.textContent ?? '').not.toContain('person@example.test');
+      expect(errSpy).not.toHaveBeenCalled();
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('does not update after unmount while adminNlRemove is pending', async () => {
+    let resolveRemove!: (v: unknown) => void;
+    adminNlSubscribers.mockResolvedValue(page([row()], { counts: { ...emptyCounts, all: 1, active: 1 } }));
+    adminNlRemove.mockImplementation(() => new Promise((r) => { resolveRemove = r; }));
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await mount();
+      await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
+      await act(async () => { vi.runOnlyPendingTimers(); });
+      await act(async () => (host.querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click());
+      await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove') as HTMLButtonElement).click());
+      expect(adminNlRemove).toHaveBeenCalledTimes(1);
+      await act(async () => root.unmount());
+      resolveRemove({ ok: true });
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      expect(host.textContent ?? '').not.toContain('Removed person@example.test');
+      expect(errSpy).not.toHaveBeenCalled();
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 });
 
@@ -234,8 +264,105 @@ describe('hide, remove and paging races (AC-NA-55, AC-NA-56)', () => {
     expect(adminNlSubscribers).toHaveBeenCalledTimes(1);
   });
 
-  it('a failed Remove keeps the row and a filter change reloads the new key', async () => {
-    adminNlSubscribers.mockResolvedValue(page([row()], { next_cursor: 'c-1', counts: { ...emptyCounts, all: 2, active: 2 } }));
+  it('shortening a search below 3 chars closes the Remove dialog and clears any address toast', async () => {
+    const row2 = row({ publicId: '22222222-2222-4222-8222-222222222222', email: 'other@example.test' });
+    adminNlSubscribers
+      .mockResolvedValueOnce(page([row(), row2], { counts: { ...emptyCounts, all: 2, active: 2 } }))
+      .mockResolvedValueOnce(page([row2], { counts: { ...emptyCounts, all: 1, active: 1 } }));
+    adminNlRemove.mockResolvedValue({ ok: true });
+    await mount();
+    await act(async () => { inputSearch('example'); vi.advanceTimersByTime(300); });
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    // Remove first row to create an address toast, then open dialog on second row
+    await act(async () => (host.querySelector('button[aria-label="Remove person@example.test"]') as HTMLButtonElement).click());
+    await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove') as HTMLButtonElement).click());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host.textContent).toContain('Removed person@example.test.');
+    await act(async () => (host.querySelector('button[aria-label="Remove other@example.test"]') as HTMLButtonElement).click());
+    expect(host.textContent).toContain('Remove other@example.test?');
+    await act(async () => { inputSearch('ex'); vi.advanceTimersByTime(300); });
+    expect(host.textContent).toContain('Addresses stay hidden until you search');
+    expect(host.textContent).not.toContain('Remove other@example.test?');
+    expect(host.textContent).not.toContain('Removed person@example.test.');
+    expect(host.textContent).not.toContain('other@example.test');
+    expect(host.textContent).not.toContain('person@example.test');
+  });
+
+  it('typing <3 chars then pressing Show list within 300ms does not wipe the opened list', async () => {
+    adminNlSubscribers.mockResolvedValue(page([row()], { counts: { ...emptyCounts, all: 1, active: 1 } }));
+    await mount();
+    await act(async () => { inputSearch('ab'); });
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
+    await act(async () => { vi.advanceTimersByTime(350); });
+    await act(async () => { await Promise.resolve(); });
+    expect(host.textContent).toContain('person@example.test');
+    expect(host.textContent).not.toContain('Addresses stay hidden until you search');
+  });
+
+  it('reopening the list while Remove is pending reconciles the reopened list without restoring the retired toast', async () => {
+    let resolveRemove!: (v: unknown) => void;
+    const row2 = row({ publicId: '22222222-2222-4222-8222-222222222222', email: 'keep@example.test' });
+    adminNlSubscribers
+      .mockResolvedValueOnce(page([row(), row2], { counts: { ...emptyCounts, all: 2, active: 2 } }))
+      .mockResolvedValueOnce(page([row(), row2], { counts: { ...emptyCounts, all: 2, active: 2 } }))
+      .mockResolvedValueOnce(page([row2], { counts: { ...emptyCounts, all: 1, active: 1 } }));
+    adminNlRemove.mockReturnValue(new Promise((r) => { resolveRemove = r; }));
+    await showPeople();
+    await act(async () => (host.querySelector('button[aria-label="Remove person@example.test"]') as HTMLButtonElement).click());
+    await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove') as HTMLButtonElement).click());
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Hide list')!.click());
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(adminNlSubscribers).toHaveBeenCalledTimes(2);
+    resolveRemove({ ok: true });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(adminNlSubscribers).toHaveBeenCalledTimes(3);
+    expect(host.textContent).toContain('keep@example.test');
+    expect(host.textContent).not.toContain('person@example.test');
+    expect(host.textContent).not.toContain('Removed person@example.test.');
+  });
+
+  it('applying a search while another section is active loads that search on return', async () => {
+    adminNlSubscribers
+      .mockResolvedValueOnce(page([row({ email: 'unfiltered@example.test' })], { counts: { ...emptyCounts, all: 1, active: 1 } }))
+      .mockResolvedValueOnce(page([row({ email: 'match@example.test' })], { counts: { ...emptyCounts, all: 1, active: 1 } }));
+    await act(async () => root.render(<NlSubscribers onForbidden={vi.fn()} active />));
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(host.textContent).toContain('unfiltered@example.test');
+    await act(async () => { inputSearch('match'); });
+    await act(async () => root.render(<NlSubscribers onForbidden={vi.fn()} active={false} />));
+    await act(async () => { vi.advanceTimersByTime(300); });
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(adminNlSubscribers).toHaveBeenCalledTimes(1);
+    await act(async () => root.render(<NlSubscribers onForbidden={vi.fn()} active />));
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(adminNlSubscribers).toHaveBeenCalledTimes(2);
+    expect(adminNlSubscribers).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'match' }));
+    expect(host.textContent).toContain('match@example.test');
+    expect(host.textContent).not.toContain('unfiltered@example.test');
+  });
+
+  it('selecting a status chip while hidden requests that status once Show list is pressed', async () => {
+    adminNlSubscribers.mockResolvedValue(page([row({ status: 'suppressed', blockReason: 'bounce' })], {
+      counts: { ...emptyCounts, all: 1, suppressed: 1 },
+    }));
+    await mount();
+    const blocked = [...host.querySelectorAll('.fb')].find((b) => b.textContent?.startsWith('Blocked')) as HTMLButtonElement;
+    await act(async () => blocked.click());
+    expect(adminNlSubscribers).not.toHaveBeenCalled();
+    expect(blocked.getAttribute('aria-pressed')).toBe('true');
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show list')!.click());
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(adminNlSubscribers).toHaveBeenCalledWith(expect.objectContaining({ status: 'suppressed' }));
+  });
+
+  it('AC-NA-56(d) settling Remove after a filter change reloads with the new filter key', async () => {
+    let resolveRemove!: (v: unknown) => void;
+    adminNlSubscribers
+      .mockResolvedValueOnce(page([row()], { next_cursor: 'c-1', counts: { ...emptyCounts, all: 2, active: 2 } }))
+      .mockResolvedValueOnce(page([row()], { counts: { ...emptyCounts, all: 2, active: 2 } }))
+      .mockResolvedValueOnce(page([], { counts: emptyCounts }));
     adminNlRemove.mockRejectedValueOnce(new DataError('unknown'));
     await showPeople();
     await act(async () => (host.querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click());
@@ -245,35 +372,140 @@ describe('hide, remove and paging races (AC-NA-55, AC-NA-56)', () => {
     expect(host.textContent).toContain("Couldn't remove (unknown).");
     expect(host.querySelector('.nl-more')).toBeTruthy();
 
-    adminNlRemove.mockReturnValue(new Promise(() => {}));
+    adminNlRemove.mockReturnValueOnce(new Promise((r) => { resolveRemove = r; }));
     await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Retry') as HTMLButtonElement).click());
-    const before = adminNlSubscribers.mock.calls.length;
     await act(async () => ([...host.querySelectorAll('.fb')].find((b) => b.textContent?.startsWith('Active')) as HTMLButtonElement).click());
     await act(async () => { vi.runOnlyPendingTimers(); });
-    const during = adminNlSubscribers.mock.calls.slice(before);
-    expect(during.length).toBeGreaterThan(0);
-    expect(during.every((c) => c[0].status === 'active')).toBe(true);
+    const beforeSettle = adminNlSubscribers.mock.calls.length;
+    resolveRemove({ ok: true });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const afterSettle = adminNlSubscribers.mock.calls.slice(beforeSettle);
+    expect(afterSettle.length).toBe(1);
+    expect(afterSettle[0][0]).toEqual(expect.objectContaining({ status: 'active', cursor: null }));
   });
 
-  it('after Remove commits, a queued Load more does not request another page', async () => {
-    adminNlSubscribers
-      .mockResolvedValueOnce(page([row()], { next_cursor: 'c-1', counts: { ...emptyCounts, all: 2, active: 2 } }))
-      .mockResolvedValue(page([], { counts: emptyCounts }));
+  it('AC-NA-56(b, c) first-page reads racing Remove never overwrite the post-Remove reload', async () => {
+    let resolveBefore!: (v: unknown) => void;
     let resolveRemove!: (v: unknown) => void;
+    const row2 = row({ publicId: '22222222-2222-4222-8222-222222222222', email: 'after@example.test' });
+    adminNlSubscribers
+      .mockResolvedValueOnce(page([row()], { counts: { ...emptyCounts, all: 1, active: 1 } }))
+      .mockReturnValueOnce(new Promise((r) => { resolveBefore = r; }))
+      .mockResolvedValueOnce(page([row2], { counts: { ...emptyCounts, all: 1, active: 1 } }));
     adminNlRemove.mockReturnValue(new Promise((r) => { resolveRemove = r; }));
     await showPeople();
+    // Start a Refresh before Remove begins
+    await act(async () => ([...host.querySelectorAll('button')].find((b) => b.textContent === 'Refresh') as HTMLButtonElement).click());
     await act(async () => (host.querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click());
     await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove') as HTMLButtonElement).click());
-    expect(host.querySelector('.nl-more')).toBeTruthy();
     resolveRemove({ ok: true });
-    await act(async () => { await Promise.resolve(); });
-    const more = host.querySelector('.nl-more') as HTMLButtonElement | null;
-    const before = adminNlSubscribers.mock.calls.length;
-    if (more) await act(async () => more.click());
-    const paging = adminNlSubscribers.mock.calls.slice(before).filter((c) => c[0].cursor);
-    expect(paging).toHaveLength(0);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    // Now resolve the pre-Remove first-page read AFTER Remove reloaded
+    resolveBefore(page([row({ email: 'stale-before@example.test' })], { counts: { ...emptyCounts, all: 9, active: 9 } }));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host.querySelector('table')?.textContent ?? '').toContain('after@example.test');
+    expect(host.querySelector('table')?.textContent ?? '').not.toContain('stale-before@example.test');
     expect(host.querySelector('table')?.textContent ?? '').not.toContain('person@example.test');
-    expect(host.querySelector('.nl-scard')).toBeNull();
+    expect(host.querySelector('.nl-cards')?.textContent ?? '').not.toContain('person@example.test');
+  });
+
+  it('AC-NA-56(c) a first-page read resolving before Remove completes is replaced by the post-Remove reload', async () => {
+    let resolveBefore!: (v: unknown) => void;
+    let resolveRemove!: (v: unknown) => void;
+    const row2 = row({ publicId: '22222222-2222-4222-8222-222222222222', email: 'reloaded@example.test' });
+    adminNlSubscribers
+      .mockResolvedValueOnce(page([row()], { counts: { ...emptyCounts, all: 1, active: 1 } }))
+      .mockReturnValueOnce(new Promise((r) => { resolveBefore = r; }))
+      .mockResolvedValueOnce(page([row2], { counts: { ...emptyCounts, all: 1, active: 1 } }));
+    adminNlRemove.mockReturnValue(new Promise((r) => { resolveRemove = r; }));
+    await showPeople();
+    await act(async () => ([...host.querySelectorAll('button')].find((b) => b.textContent === 'Refresh') as HTMLButtonElement).click());
+    await act(async () => (host.querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click());
+    await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove') as HTMLButtonElement).click());
+    // Resolve the pre-Remove read BEFORE Remove finishes
+    resolveBefore(page([row({ publicId: '33333333-3333-4333-8333-333333333333', email: 'during@example.test' }), row()], { counts: { ...emptyCounts, all: 2, active: 2 } }));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host.querySelector('table')?.textContent ?? '').toContain('during@example.test');
+    // Now Remove settles and triggers the replacement reload
+    resolveRemove({ ok: true });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host.querySelector('table')?.textContent ?? '').toContain('reloaded@example.test');
+    expect(host.querySelector('table')?.textContent ?? '').not.toContain('during@example.test');
+    expect(host.querySelector('table')?.textContent ?? '').not.toContain('person@example.test');
+  });
+
+  it('AC-NA-56(e) invoking a captured old Load-more handler after Remove ({ok:true} and not_found) makes zero paging requests', async () => {
+    for (const outcome of [{ ok: true as const }, { ok: false as const, code: 'not_found' as const }]) {
+      adminNlSubscribers.mockReset();
+      adminNlRemove.mockReset();
+      await act(async () => root.unmount());
+      root = createRoot(host);
+      let resolveReload!: (v: unknown) => void;
+      let resolveRemove!: (v: unknown) => void;
+      adminNlSubscribers
+        .mockResolvedValueOnce(page([row()], { next_cursor: 'c-old', counts: { ...emptyCounts, all: 2, active: 2 } }))
+        .mockReturnValueOnce(new Promise((r) => { resolveReload = r; }));
+      adminNlRemove.mockReturnValueOnce(new Promise((r) => { resolveRemove = r; }));
+      await showPeople();
+      const moreBtn = host.querySelector('.nl-more') as HTMLButtonElement;
+      expect(moreBtn).toBeTruthy();
+      const propsKey = Object.keys(moreBtn).find((k) => k.startsWith('__reactProps$'))!;
+      const oldOnClick = (moreBtn as unknown as Record<string, { onClick: () => void }>)[propsKey].onClick;
+      await act(async () => (host.querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click());
+      await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove') as HTMLButtonElement).click());
+      resolveRemove(outcome);
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      expect(host.querySelector('.nl-more')).toBeNull();
+      expect(host.querySelector('table')?.textContent ?? '').not.toContain('person@example.test');
+      expect(host.querySelector('.nl-scard')).toBeNull();
+      const before = adminNlSubscribers.mock.calls.length;
+      await act(async () => { oldOnClick(); });
+      const paging = adminNlSubscribers.mock.calls.slice(before).filter((c) => c[0].cursor);
+      expect(paging).toHaveLength(0);
+      resolveReload(page([], { counts: emptyCounts }));
+      await act(async () => { await Promise.resolve(); });
+    }
+  });
+
+  it('AC-NA-56(f) rejecting post-Remove reload keeps target and paging absent, and Retry commits fresh counts and cursor', async () => {
+    const row2 = row({ publicId: '22222222-2222-4222-8222-222222222222', email: 'fresh@example.test' });
+    adminNlSubscribers
+      .mockResolvedValueOnce(page([row(), row2], { next_cursor: 'c-old', counts: { ...emptyCounts, all: 3, active: 3 } }))
+      .mockRejectedValueOnce(new DataError('network'))
+      .mockResolvedValueOnce(page([row2], { next_cursor: 'c-fresh', counts: { ...emptyCounts, all: 2, active: 2 } }));
+    adminNlRemove.mockResolvedValue({ ok: true });
+    await showPeople();
+    await act(async () => (host.querySelector('button[aria-label="Remove person@example.test"]') as HTMLButtonElement).click());
+    await act(async () => ([...host.querySelectorAll('.confirm button')].find((b) => b.textContent === 'Remove') as HTMLButtonElement).click());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host.textContent).toContain("Couldn't load (network).");
+    expect(host.querySelector('table')?.textContent ?? '').not.toContain('person@example.test');
+    expect(host.querySelector('.nl-cards')?.textContent ?? '').not.toContain('person@example.test');
+    expect(host.querySelector('.nl-more')).toBeNull();
+    const retry = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Retry') as HTMLButtonElement;
+    expect(retry).toBeTruthy();
+    await act(async () => retry.click());
+    await act(async () => { await Promise.resolve(); });
+    expect(adminNlSubscribers).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: null }));
+    expect(host.textContent).toContain('fresh@example.test');
+    expect(host.textContent).toContain('Showing 1 of 2.');
+    expect(host.querySelector('.nl-more')).toBeTruthy();
+  });
+
+  it('a retired Load-more handler cannot reuse its old cursor once a newer page enables paging', async () => {
+    adminNlSubscribers
+      .mockResolvedValueOnce(page([row()], { next_cursor: 'c-old', counts: { ...emptyCounts, all: 3, active: 3 } }))
+      .mockResolvedValueOnce(page([row({ email: 'active@example.test' })], { next_cursor: 'c-new', counts: { ...emptyCounts, all: 2, active: 2 } }));
+    await showPeople();
+    const moreBtn = host.querySelector('.nl-more') as HTMLButtonElement;
+    const propsKey = Object.keys(moreBtn).find((k) => k.startsWith('__reactProps$'))!;
+    const oldOnClick = (moreBtn as unknown as Record<string, { onClick: () => void }>)[propsKey].onClick;
+    await act(async () => ([...host.querySelectorAll('.fb')].find((b) => b.textContent?.startsWith('Active')) as HTMLButtonElement).click());
+    await act(async () => { vi.runOnlyPendingTimers(); });
+    expect(host.querySelector('.nl-more')).toBeTruthy();
+    const before = adminNlSubscribers.mock.calls.length;
+    await act(async () => { oldOnClick(); });
+    expect(adminNlSubscribers.mock.calls.slice(before)).toHaveLength(0);
   });
 });
 
