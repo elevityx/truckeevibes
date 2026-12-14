@@ -11,12 +11,16 @@ interface Props {
   /** A forbidden error means the session may have dropped to aal1: re-run the gate. */
   onForbidden(): void;
   onSignOut(): void;
+  /** Bumps when a same-user auth event starts a quiet gate. Subscriber rows clear. */
+  quietNonce?: number;
+  /** Bumps when that quiet gate still returns the console. Subscriber rows reload. */
+  quietPass?: number;
 }
 
 type Tab = 'queue' | 'sources' | 'jobs' | 'newsletter';
 
 /** Console: the review queue, the source health board, the Jobs panel and the Newsletter tab. All tabs stay mounted so state survives a tab switch. */
-export default function Console({ onForbidden, onSignOut }: Props) {
+export default function Console({ onForbidden, onSignOut, quietNonce = 0, quietPass = 0 }: Props) {
   const [tab, setTab] = useState<Tab>('queue');
   const [open, setOpen] = useState<number | null>(null);
   return (
@@ -52,7 +56,7 @@ export default function Console({ onForbidden, onSignOut }: Props) {
           <JobsTab onForbidden={onForbidden} active={tab === 'jobs'} />
         </div>
         <div role="tabpanel" id="pane-newsletter" aria-labelledby="tab-newsletter" hidden={tab !== 'newsletter'}>
-          <NewsletterTab onForbidden={onForbidden} active={tab === 'newsletter'} />
+          <NewsletterTab onForbidden={onForbidden} active={tab === 'newsletter'} quietNonce={quietNonce} quietPass={quietPass} />
         </div>
       </div>
     </div>
