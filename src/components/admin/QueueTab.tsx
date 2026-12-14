@@ -534,15 +534,14 @@ export default function QueueTab({ onForbidden, onCount }: { onForbidden(): void
     </ul>
   );
   return (
-    <div className="panel" ref={rootRef}>
+    <div className="panel queue-panel" ref={rootRef}>
       <div className="qtop">
-        <h3>
-          Review queue <span className="pill">{n} open</span>
-        </h3>
-        <span>Owner time, last 7 days: {ownerMinutes === null ? '—' : `${minutes(ownerMinutes * 60)} min`}</span>
-        <span className="src-meta">This session: {minutes(sessionSeconds)} min</span>
-        <span className="src-meta">Times are Pacific.</span>
-        <span className="sp" />
+        <h1 className="adm-title">Review queue <span className="pill">{n} open</span></h1>
+        <div className="adm-queue-meta">
+          <span>Owner time, last 7 days: {ownerMinutes === null ? '—' : `${minutes(ownerMinutes * 60)} min`}</span>
+          <span>This session: {minutes(sessionSeconds)} min</span>
+          <span>Times are Pacific.</span>
+        </div>
         <button
           type="button"
           className="btn ghost"

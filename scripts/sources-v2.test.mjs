@@ -64,8 +64,8 @@ describe('Sources V2 static checks (Spec_Sources_V2 §11)', () => {
 
   it('4. Console.tsx wires the Jobs tab (AC-SV2-35, static half)', () => {
     const c = read('src/components/admin/Console.tsx');
-    expect(c).toContain('id="tab-jobs"');
-    expect(c).toContain('aria-controls="pane-jobs"');
+    expect(c).toContain('id="pane-jobs"');
+    expect(c).toContain('aria-labelledby="tab-jobs"');
     expect(c).toContain('<JobsTab');
   });
 });

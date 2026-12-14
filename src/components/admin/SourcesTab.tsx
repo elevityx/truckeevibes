@@ -23,7 +23,11 @@ import {
 } from './runNow';
 import { amberReason, offReason, redReason, sourceHealth, type Health } from './sourceHealth';
 
-const TRUSTS: SourceTrust[] = ['auto', 'review', 'link_only'];
+const TRUST_OPTIONS: { value: SourceTrust; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'review', label: 'Review' },
+  { value: 'link_only', label: 'Link only' },
+];
 const LABEL: Record<Health, string> = { red: 'Needs attention', amber: 'Check soon', green: 'Healthy', off: 'Off', oncommand: 'Read on command' };
 const REFRESH_MS = 60_000;
 const READ_REQUESTED_NOTE = 'Read requested. The conductor reads it with scripts/manual-read.sh requested; nothing is fetched by the server.';
@@ -119,7 +123,7 @@ export default function SourcesTab({ onForbidden, active }: { onForbidden(): voi
   const schedulable = (rows ?? []).some((r) => !r.manualOnly && r.enabled && r.trust !== 'link_only');
   return (
     <div className="panel">
-      <h3>Sources</h3>
+      <h1 className="adm-title">Sources</h1>
       {setup === 'needs_setup' && schedulable && <p className="fine" role="note">{SETUP_NOTE}</p>}
       {err && <p className="err" role="alert">{err}</p>}
       {rows === null ? (
@@ -187,15 +191,17 @@ export default function SourcesTab({ onForbidden, active }: { onForbidden(): voi
                       {rr.cancel}
                     </button>
                   )}
-                  <select
-                    className="field"
-                    aria-label={`Trust for ${r.name}`}
-                    value={r.trust}
-                    disabled={isBusy}
-                    onChange={(ev) => void act(r.slug, () => adminSetSourceTrust(r.slug, ev.target.value as SourceTrust))}
-                  >
-                    {TRUSTS.map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
+                  <span className="source-trust">
+                    <select
+                      className="field"
+                      aria-label={`Trust for ${r.name}`}
+                      value={r.trust}
+                      disabled={isBusy}
+                      onChange={(ev) => void act(r.slug, () => adminSetSourceTrust(r.slug, ev.target.value as SourceTrust))}
+                    >
+                      {TRUST_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </span>
                   <button
                     type="button"
                     className="btn ghost"

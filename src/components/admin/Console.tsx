@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
-import { useState } from 'react';
+import Lockup from '@/components/brand/Lockup';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import JobsTab from './JobsTab';
 import NewsletterTab from './NewsletterTab';
 import QueueTab from './QueueTab';
@@ -13,48 +13,84 @@ interface Props {
   onSignOut(): void;
 }
 
-type Tab = 'queue' | 'sources' | 'jobs' | 'newsletter';
+const sections = [
+  { id: 'queue', label: 'Queue' },
+  { id: 'sources', label: 'Sources' },
+  { id: 'jobs', label: 'Jobs' },
+  { id: 'newsletter', label: 'Newsletter' },
+] as const;
+
+type Tab = (typeof sections)[number]['id'];
 
 /** Console: the review queue, the source health board, the Jobs panel and the Newsletter tab. All tabs stay mounted so state survives a tab switch. */
 export default function Console({ onForbidden, onSignOut }: Props) {
   const [tab, setTab] = useState<Tab>('queue');
   const [open, setOpen] = useState<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+
+  function closeMenu() {
+    setMenuOpen(false);
+    if (menuButton.current?.getClientRects().length) menuButton.current.focus();
+  }
+
+  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next: number;
+    switch (event.key) {
+      case 'ArrowDown': next = (index + 1) % sections.length; break;
+      case 'ArrowUp': next = (index + sections.length - 1) % sections.length; break;
+      case 'Home': next = 0; break;
+      case 'End': next = sections.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    setTab(sections[next].id);
+    event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+  }
+
   return (
-    <div className="adm">
-      <div className="adm-bar">
-        <Link className="wm disp" href="/">TruckeeVibes</Link>
-        <span className="tag">Back office</span>
-        <span className="sp" />
-        <button className="btn ghost" type="button" onClick={onSignOut}>Sign out</button>
-      </div>
-      <div className="adm-in">
-        <div className="tabs" role="tablist">
-          <button className="tab" role="tab" id="tab-queue" aria-selected={tab === 'queue'} aria-controls="pane-queue" type="button" onClick={() => setTab('queue')}>
-            Queue{open !== null ? ` (${open})` : ''}
-          </button>
-          <button className="tab" role="tab" id="tab-sources" aria-selected={tab === 'sources'} aria-controls="pane-sources" type="button" onClick={() => setTab('sources')}>
-            Sources
-          </button>
-          <button className="tab" role="tab" id="tab-jobs" aria-selected={tab === 'jobs'} aria-controls="pane-jobs" type="button" onClick={() => setTab('jobs')}>
-            Jobs
-          </button>
-          <button className="tab" role="tab" id="tab-newsletter" aria-selected={tab === 'newsletter'} aria-controls="pane-newsletter" type="button" onClick={() => setTab('newsletter')}>
-            Newsletter
+    <div className="adm adm-shell">
+      <aside className="adm-sidebar" aria-label="Back office" onKeyDown={(event) => {
+        if (event.key === 'Escape' && menuOpen) closeMenu();
+      }}>
+        <div className="adm-sidebar-head">
+          <div className="adm-identity">
+            <Lockup small />
+            <span>Back office</span>
+          </div>
+          <button ref={menuButton} className="btn ghost adm-menu-toggle" type="button"
+            aria-expanded={menuOpen} aria-controls="adm-menu" onClick={() => setMenuOpen(!menuOpen)}>
+            Menu <span aria-hidden="true">{menuOpen ? '▴' : '▾'}</span>
           </button>
         </div>
-        <div role="tabpanel" id="pane-queue" aria-labelledby="tab-queue" hidden={tab !== 'queue'}>
+        <nav id="adm-menu" className="adm-menu" aria-label="Back-office navigation" data-open={menuOpen}>
+          <div className="adm-sections" role="tablist" aria-label="Back-office sections" aria-orientation="vertical">
+            {sections.map(({ id, label }, index) => (
+              <button key={id} className="adm-section" role="tab" id={`tab-${id}`} aria-selected={tab === id}
+                aria-controls={`pane-${id}`} tabIndex={tab === id ? 0 : -1} type="button"
+                onKeyDown={(event) => navigate(event, index)}
+                onClick={() => { setTab(id); if (menuOpen) closeMenu(); }}>
+                <span>{label}</span>{id === 'queue' && open !== null && <span className="adm-queue-count" aria-label={`${open} open`}>{open}</span>}
+              </button>
+            ))}
+          </div>
+          <button className="btn ghost adm-sign-out" type="button" onClick={onSignOut}>Sign out</button>
+        </nav>
+      </aside>
+      <main className="adm-workspace" aria-label="Back-office content">
+        <div role="tabpanel" tabIndex={0} id="pane-queue" aria-labelledby="tab-queue" hidden={tab !== 'queue'}>
           <QueueTab onForbidden={onForbidden} onCount={setOpen} />
         </div>
-        <div role="tabpanel" id="pane-sources" aria-labelledby="tab-sources" hidden={tab !== 'sources'}>
+        <div role="tabpanel" tabIndex={0} id="pane-sources" aria-labelledby="tab-sources" hidden={tab !== 'sources'}>
           <SourcesTab onForbidden={onForbidden} active={tab === 'sources'} />
         </div>
-        <div role="tabpanel" id="pane-jobs" aria-labelledby="tab-jobs" hidden={tab !== 'jobs'}>
+        <div role="tabpanel" tabIndex={0} id="pane-jobs" aria-labelledby="tab-jobs" hidden={tab !== 'jobs'}>
           <JobsTab onForbidden={onForbidden} active={tab === 'jobs'} />
         </div>
-        <div role="tabpanel" id="pane-newsletter" aria-labelledby="tab-newsletter" hidden={tab !== 'newsletter'}>
+        <div role="tabpanel" tabIndex={0} id="pane-newsletter" aria-labelledby="tab-newsletter" hidden={tab !== 'newsletter'}>
           <NewsletterTab onForbidden={onForbidden} active={tab === 'newsletter'} />
         </div>
-      </div>
+      </main>
     </div>
   );
 }

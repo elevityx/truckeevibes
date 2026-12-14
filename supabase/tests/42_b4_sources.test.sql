@@ -124,7 +124,9 @@ select pg_temp.eq($$pg_temp.ev_status('curated:airport-holiday-block-party#' || 
 select pg_temp.t($$(select exists(select 1 from public.venues where name = 'The Discovery' and town = 'Reno' and area = 'reno_carson'))$$, 'AC-B4-11 seeded Discovery venue');
 -- synthetic NVDM item
 select pg_temp.run_batch('nvdm-discovery', jsonb_build_array(jsonb_build_object(
-  'externalKey', 'tribe:nvdm#901', 'title', 'Sample Discovery Night', 'startsAt', '2026-12-11T03:00:00Z', 'endsAt', '2026-12-11T05:00:00Z',
+  'externalKey', 'tribe:nvdm#901', 'title', 'Sample Discovery Night',
+  'startsAt', (current_date + 7 + time '03:00') at time zone 'UTC',
+  'endsAt', (current_date + 7 + time '05:00') at time zone 'UTC',
   'allDay', false, 'timeKnown', true, 'tz', 'America/Los_Angeles', 'venueName', 'The Discovery', 'town', 'Reno',
   'url', 'https://nvdm.org/events/sample/', 'categoriesHint', jsonb_build_array('learning'), 'priceKind', 'unknown', 'age', 'unknown')));
 select pg_temp.cluster_all();
