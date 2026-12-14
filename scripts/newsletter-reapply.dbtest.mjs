@@ -8,7 +8,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
 import { REPO_ROOT } from './_testlib.mjs';
-import { adminNlIdentityFromDdl } from './lib/admin-nl-ddl.mjs';
+import { adminNlIdentityFromDdl, finalAdminTabStateFromTexts, maskSql, S1_SIGNATURES } from './lib/admin-nl-ddl.mjs';
 import { assertLocalStack, pgHost } from './lib/local-stack-guard.mjs';
 
 const DB_URL = process.env.DB_URL ?? 'postgresql://postgres@127.0.0.1:55422/postgres';
@@ -29,9 +29,11 @@ export const NL_MIGRATIONS = [
   '20261211000300_newsletter_confirm_again.sql',
   '20261211000500_newsletter_admin.sql',
 ];
-const ADMIN_NL = adminNlIdentityFromDdl(dir, NL_MIGRATIONS);
 const nlFiles = NL_MIGRATIONS.slice();
-const SQL = nlFiles.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n\n');
+const NL_TEXTS = nlFiles.map((f) => readFileSync(join(dir, f), 'utf8'));
+const ADMIN_NL = adminNlIdentityFromDdl(dir, NL_MIGRATIONS);
+const S1_STATE = finalAdminTabStateFromTexts(NL_TEXTS);
+const SQL = NL_TEXTS.join('\n\n');
 
 const N2 = nlFiles.some((f) => f.includes('00200'));
 const N3 = nlFiles.some((f) => f.includes('00300'));
@@ -125,8 +127,8 @@ async function seedReplayState(c, { n2 = true } = {}) {
       from private.nl_issues i, private.nl_subscribers s where i.code = 'W-2030-01-07-R1' and s.email = $1`, [SEED_EMAIL]);
   await c.query(`insert into private.nl_consent_log (email_hash, action, wording_version, source, at)
     values (extensions.digest($1::text, 'sha256'), 'grant', 'privacy-2026-12', 'sheet', '2030-01-05 12:00Z')`, [SEED_EMAIL]);
-  await c.query(`insert into private.nl_sent_snapshots (issue_id, view, materialized_at)
-    select id, '{"picks":[]}'::jsonb, '2030-01-06 10:00Z' from private.nl_issues where code = 'W-2030-01-07-R1'`);
+  await c.query(`insert into private.nl_sent_snapshots (issue_id, view, removed, materialized_at)
+    select id, '{"code":"W-2030-01-07-R1","picks":[]}'::jsonb, '[]'::jsonb, '2030-01-06 10:02Z' from private.nl_issues where code = 'W-2030-01-07-R1'`);
 }
 
 const ISSUE_ROWS = `(select coalesce(string_agg(row_to_json(i)::text, '|' order by i.code), '-') from private.nl_issues i)
@@ -193,7 +195,8 @@ async function assertGrantsAndCron(c, { requireSeed = true, n2 = false } = {}) {
        and has_function_privilege('anon', p.oid, 'EXECUTE')`);
   assert.equal(anonSvc.rows[0].n, 0);
 
-  const admin = await c.query(`select coalesce(json_agg((p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')') order by 1), '[]'::json) v
+  const admin = await c.query(`select coalesce(json_agg((p.proname || '(' || oidvectortypes(p.proargtypes) || ')')
+        order by (p.proname || '(' || oidvectortypes(p.proargtypes) || ')') collate "C"), '[]'::json) v
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname like 'admin\\_nl\\_%' escape '\\'
        and has_function_privilege('authenticated', p.oid, 'EXECUTE')`);
@@ -317,7 +320,8 @@ test('(d) #192 AC24: replaying the newsletter migrations through 20261207000400 
 
 test('AC-NA-09 authenticated admin_nl_* grants', async () => {
   await inTx(async (c) => {
-    const auth = await c.query(`select coalesce(json_agg((p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')') order by 1), '[]'::json) v
+    const auth = await c.query(`select coalesce(json_agg((p.proname || '(' || oidvectortypes(p.proargtypes) || ')')
+          order by (p.proname || '(' || oidvectortypes(p.proargtypes) || ')') collate "C"), '[]'::json) v
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'public' and p.proname like 'admin\\_nl\\_%' escape '\\'
          and has_function_privilege('authenticated', p.oid, 'EXECUTE')`);
@@ -340,58 +344,8 @@ test('AC-NA-09 seed preserves a consent row and a sent snapshot', async () => {
 });
 });
 
-const ADMIN_NAMES = ['admin_nl_health', 'admin_nl_issue', 'admin_nl_issues', 'admin_nl_overview', 'admin_nl_remove', 'admin_nl_stats', 'admin_nl_subscribers'];
-
-function maskSql(sql) {
-  let out = '';
-  let i = 0;
-  while (i < sql.length) {
-    if (sql.startsWith('--', i)) {
-      const nl = sql.indexOf('\n', i);
-      i = nl < 0 ? sql.length : nl + 1;
-      out += '\n';
-      continue;
-    }
-    if (sql[i] === "'") {
-      i += 1;
-      while (i < sql.length) {
-        if (sql[i] === "'" && sql[i + 1] === "'") { i += 2; continue; }
-        if (sql[i] === "'") { i += 1; break; }
-        i += 1;
-      }
-      out += "''";
-      continue;
-    }
-    if (sql[i] === '$') {
-      const tag = sql.slice(i).match(/^\$[A-Za-z0-9_]*\$/);
-      if (tag) {
-        const end = sql.indexOf(tag[0], i + tag[0].length);
-        i = end < 0 ? sql.length : end + tag[0].length;
-        out += ' ';
-        continue;
-      }
-    }
-    out += sql[i];
-    i += 1;
-  }
-  return out;
-}
-
 export function finalAdminTabState(texts) {
-  const live = new Set();
-  const re = /\b(create\s+or\s+replace\s+function|drop\s+function(?:\s+if\s+exists)?)\s+public\.(admin_nl_[a-z_]+)/gi;
-  for (const sql of texts) {
-    const masked = maskSql(sql);
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(masked))) {
-      const name = m[2];
-      if (!ADMIN_NAMES.includes(name)) continue;
-      if (m[1].toLowerCase().startsWith('drop')) live.delete(name);
-      else live.add(name);
-    }
-  }
-  return [...live].sort();
+  return finalAdminTabStateFromTexts(texts);
 }
 
 function newsletterTouchingFiles() {
@@ -399,13 +353,17 @@ function newsletterTouchingFiles() {
   return readdirSync(dir).filter((f) => f.endsWith('.sql') && hit.test(maskSql(readFileSync(join(dir, f), 'utf8')))).sort();
 }
 
-test('(e) AC-NA-09 inventory includes 20261211000500_newsletter_admin.sql', () => {
+test('(e) AC-NA-09 inventory matches every newsletter-touching migration and handles active or retired states', () => {
   const found = newsletterTouchingFiles();
-  assert.deepEqual([...NL_MIGRATIONS].sort(), found, 'missing migration 20261211000500_newsletter_admin.sql from the replay list');
+  assert.deepEqual([...NL_MIGRATIONS].sort(), found, 'NL_MIGRATIONS must match every migration touching newsletter functions');
   for (const f of NL_MIGRATIONS) assert.equal(existsSync(join(dir, f)), true, f);
-  const created = ADMIN_NAMES.filter((n) => n !== 'admin_nl_stats').map((n) => `create or replace function public.${n}() returns void language sql as $fn$ select 1 $fn$;`).join('\n');
-  const dropped = ADMIN_NAMES.filter((n) => n !== 'admin_nl_stats').map((n) => `drop function if exists public.${n}();`).join('\n');
-  assert.deepEqual(finalAdminTabState([created, dropped]), []);
-  assert.notDeepEqual(finalAdminTabState([created]), finalAdminTabState([created, dropped]), 'a missing retirement entry leaves the function active');
-  assert.deepEqual(finalAdminTabState(NL_MIGRATIONS.map((f) => readFileSync(join(dir, f), 'utf8'))), [...ADMIN_NAMES].sort());
+  const statsDdl = `create or replace function public.admin_nl_stats() returns jsonb language sql as $fn$ select '{}'::jsonb $fn$;`;
+  const created = S1_SIGNATURES.map((sig) => `create or replace function public.${sig} returns jsonb language sql as $fn$ select '{}'::jsonb $fn$;`).join('\n');
+  const dropped = S1_SIGNATURES.map((sig) => `drop function if exists public.${sig};`).join('\n');
+  assert.equal(finalAdminTabState([statsDdl, created]), 'active');
+  assert.equal(finalAdminTabState([statsDdl, created, dropped]), 'retired');
+  assert.notEqual(finalAdminTabState([statsDdl, created]), finalAdminTabState([statsDdl, created, dropped]), 'a missing retirement entry leaves S1 active');
+  assert.throws(() => finalAdminTabState([statsDdl, created, 'drop function public.admin_nl_remove(uuid);']), /partial_retirement/);
+  assert.ok(S1_STATE === 'active' || S1_STATE === 'retired');
+  assert.equal(ADMIN_NL.length, S1_STATE === 'active' ? 7 : 1);
 });
