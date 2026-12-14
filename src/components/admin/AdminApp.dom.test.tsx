@@ -420,6 +420,21 @@ describe('AC-NA-49 auth re-gate', () => {
     expect(host.textContent).toContain(CONFIRMED_NOTICE);
   });
 
+  it('a quiet-gate error clears the console in the same tick', async () => {
+    await mountAndSettle();
+    let rejectToken!: (err: Error) => void;
+    hoisted.adminAccessToken.mockReturnValue(new Promise((_, rej) => { rejectToken = rej; }));
+    await act(async () => { authCb.fn?.('TOKEN_REFRESHED', TOKEN_A); });
+    expect(host.querySelector('[data-testid="console-stub"]')).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(0); });
+    await act(async () => {
+      rejectToken(new Error('boom'));
+      await Promise.resolve();
+      expect(host.querySelector('[data-testid="console-stub"]')).toBeNull();
+      expect(host.textContent).toContain('Something went wrong');
+    });
+  });
+
   it('a failed quiet check stays on the error screen when the five-second timer elapses', async () => {
     await mountAndSettle();
     hoisted.adminAccessToken.mockRejectedValue(new Error('boom'));
