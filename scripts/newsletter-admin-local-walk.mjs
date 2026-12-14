@@ -1,6 +1,6 @@
 /** Local-only walk data for the Newsletter tab. Never used in CI. Synthetic @example.test rows only. */
 import { createHmac, randomBytes } from 'node:crypto';
-import { closeSync, existsSync, openSync, readFileSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import pg from 'pg';
 import { pathToFileURL } from 'node:url';
 import { assertLocalStack, pgHost } from './lib/local-stack-guard.mjs';
@@ -16,7 +16,7 @@ const sessionOut = sessionAt >= 0 ? args[sessionAt + 1] : '';
 const ledgerAt = args.indexOf('--ledger');
 const ledgerPath = ledgerAt >= 0 ? args[ledgerAt + 1] : '';
 
-/** Create a new session file at mode 0600 and write into that descriptor. An existing path is refused. */
+/** Create a new file at mode 0600 and write into that descriptor. An existing path is refused. */
 export function writeSessionExclusive(path, body) {
   const fd = openSync(path, 'wx', 0o600);
   try {
@@ -25,7 +25,15 @@ export function writeSessionExclusive(path, body) {
     closeSync(fd);
   }
 }
-const stamp = `${new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14)}${randomBytes(2).toString('hex')}`;
+
+/** Resolve the cleanup ledger path from --ledger or derive a discoverable sidecar from --session-out. */
+export function resolveLedgerPath({ sessionOut: sOut = '', ledgerPath: lPath = '' } = {}) {
+  if (lPath) return lPath;
+  if (sOut) return `${sOut}.ledger.json`;
+  throw new Error('ledger_required');
+}
+
+const defaultStamp = `${new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14)}${randomBytes(2).toString('hex')}`;
 const KEY = process.env.PUBLISHABLE_KEY ?? process.env.ANON_KEY;
 
 function totp(secret, at = Date.now()) {
@@ -55,7 +63,7 @@ function client() {
   });
 }
 
-async function forget(db, ledger) {
+export async function forgetWalk(db, ledger) {
   const emails = ledger.emails ?? [];
   await db.query('begin');
   await db.query(`select set_config('nl.retention', 'on', true)`);
@@ -64,7 +72,7 @@ async function forget(db, ledger) {
   await db.query(`delete from private.nl_provider_events where svix_id = any($1::text[])`, [ledger.svixIds ?? []]);
   await db.query(`delete from private.nl_issues where code = any($1::text[])`, [ledger.codes ?? []]);
   await db.query(`delete from private.nl_alerts where dedupe_key = any($1::text[])`, [ledger.alertKeys ?? []]);
-  if (ledger.budgetDay) {
+  if (ledger.budgetOwned && ledger.budgetDay) {
     await db.query(`delete from private.nl_mail_budget where period_kind = 'day' and period = $1::date and class = 'issue' and used = 3`, [ledger.budgetDay]);
   }
   await db.query(`delete from private.nl_subscribers where email = any($1::text[])`, [emails]);
@@ -73,9 +81,12 @@ async function forget(db, ledger) {
   await db.query('commit');
 }
 
-async function seed(db) {
-  const emails = [];
-  for (let i = 0; i < 40; i += 1) emails.push(`na-walk-${stamp}-${String(i).padStart(2, '0')}@example.test`);
+function flushLedger(ledgerFile, ledger) {
+  writeFileSync(ledgerFile, JSON.stringify(ledger), { mode: 0o600 });
+}
+
+async function seed(db, stamp, ledger, ledgerFile) {
+  const emails = ledger.emails;
   for (let i = 0; i < emails.length; i += 1) {
     const email = emails[i];
     const status = i < 2 ? 'suppressed' : i < 8 ? 'pending' : i < 14 ? 'unsubscribed' : 'active';
@@ -100,18 +111,30 @@ async function seed(db) {
       values (extensions.digest($1, 'sha256'), 'grant', 'privacy-2026-12', 'sheet', now() - $2::int * interval '7 days')`, [email, String(w)]);
   }
   await db.query('commit');
-  await db.query(`insert into private.nl_issues (kind, code, rehearsal, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
+  const issueSqls = [
+    `insert into private.nl_issues (kind, code, rehearsal, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
       fb_lock_at, fb_send_at, fb_cutoff_at, status, revision, materialized_at)
     values ('weekly', 'W-2098-12-07', false, '2098-12-07', '2098-12-14', '2098-12-05 12:00Z', '2098-12-07 01:00Z', '2098-12-07 02:00Z',
-      '2098-12-07 06:00Z', '2098-12-07 14:00Z', '2098-12-07 15:00Z', '2098-12-07 19:00Z', 'sent', 1, '2098-12-07 01:30Z')`);
-  await db.query(`insert into private.nl_issues (kind, code, rehearsal, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
+      '2098-12-07 06:00Z', '2098-12-07 14:00Z', '2098-12-07 15:00Z', '2098-12-07 19:00Z', 'sent', 1, '2098-12-07 01:30Z')
+    on conflict (code) do nothing returning code`,
+    `insert into private.nl_issues (kind, code, rehearsal, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
       fb_lock_at, fb_send_at, fb_cutoff_at, status, revision)
     values ('weekly', 'W-2020-06-01', false, '2020-06-01', '2020-06-08', '2020-05-30 12:00Z', '2020-06-01 01:00Z', '2020-06-01 02:00Z',
-      '2020-06-01 06:00Z', '2020-06-01 14:00Z', '2020-06-01 15:00Z', '2020-06-01 19:00Z', 'sent', 1)`);
-  await db.query(`insert into private.nl_issues (kind, code, rehearsal, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
+      '2020-06-01 06:00Z', '2020-06-01 14:00Z', '2020-06-01 15:00Z', '2020-06-01 19:00Z', 'sent', 1)
+    on conflict (code) do nothing returning code`,
+    `insert into private.nl_issues (kind, code, rehearsal, period_start, period_end, draft_at, lock_at, send_at, cutoff_at,
       fb_lock_at, fb_send_at, fb_cutoff_at, status, revision, skip_reason)
     values ('weekly', 'W-2098-06-09', false, '2098-06-09', '2098-06-16', '2098-06-07 12:00Z', '2098-06-09 01:00Z', '2098-06-09 02:00Z',
-      '2098-06-09 06:00Z', '2098-06-09 14:00Z', '2098-06-09 15:00Z', '2098-06-09 19:00Z', 'skipped', 1, 'thin')`);
+      '2098-06-09 06:00Z', '2098-06-09 14:00Z', '2098-06-09 15:00Z', '2098-06-09 19:00Z', 'skipped', 1, 'thin')
+    on conflict (code) do nothing returning code`,
+  ];
+  for (const sql of issueSqls) {
+    const ins = await db.query(sql);
+    if (ins.rows?.[0]?.code) {
+      ledger.codes.push(ins.rows[0].code);
+      flushLedger(ledgerFile, ledger);
+    }
+  }
   await db.query(`insert into private.nl_sends (issue_id, subscriber_id, sub_version, state, ord, payload_text, gate_ok_hash)
     select i.id, s.id, 1, 'ambiguous', 1, null, null from private.nl_issues i, private.nl_subscribers s
      where i.code = 'W-2098-12-07' and s.email = $1`, [emails[0]]);
@@ -119,15 +142,41 @@ async function seed(db) {
   await db.query(`insert into private.nl_provider_events (svix_id, type, email_hashes, send_ref, received_at)
     values ($1, 'email.sent', '{}', $2, now())`, [`nawalk${stamp.slice(-10)}`, `nl:${send.rows[0].id}`]);
   const budgetDay = new Date().toISOString().slice(0, 10);
-  await db.query(`insert into private.nl_mail_budget (period_kind, period, class, used) values ('day', $1::date, 'issue', 3)
-    on conflict (period_kind, period, class) do nothing`, [budgetDay]);
+  const budgetIns = await db.query(`insert into private.nl_mail_budget (period_kind, period, class, used) values ('day', $1::date, 'issue', 3)
+    on conflict (period_kind, period, class) do nothing returning period::text`, [budgetDay]);
+  if ((budgetIns.rowCount ?? budgetIns.rows?.length ?? 0) > 0) {
+    ledger.budgetOwned = true;
+    ledger.budgetDay = budgetDay;
+    flushLedger(ledgerFile, ledger);
+  }
   for (let n = 1; n <= 5; n += 1) {
     await db.query(`insert into private.nl_alerts (dedupe_key, kind, detail) values ($1, 'no_sweep', '{"code":"W-2098-01-05"}'::jsonb)
       on conflict (dedupe_key) do nothing`, [`na_walk_${stamp}_${n}`]);
   }
 }
 
-async function staffSession() {
+export async function runSeedWithLedger(db, { stamp = defaultStamp, ledgerFile, staffFn }) {
+  const emails = [];
+  for (let i = 0; i < 40; i += 1) emails.push(`na-walk-${stamp}-${String(i).padStart(2, '0')}@example.test`);
+  const ledger = {
+    emails,
+    codes: [],
+    svixIds: [`nawalk${stamp.slice(-10)}`],
+    alertKeys: [1, 2, 3, 4, 5].map((n) => `na_walk_${stamp}_${n}`),
+    budgetOwned: false,
+    budgetDay: null,
+    adminNotes: [`na walk ${stamp}`],
+    staffEmails: [`na-walk-staff-${stamp}@example.test`],
+  };
+  // Reserve the cleanup ledger exclusively BEFORE the first database or Auth mutation.
+  writeSessionExclusive(ledgerFile, JSON.stringify(ledger));
+  await seed(db, stamp, ledger, ledgerFile);
+  await staffFn();
+  flushLedger(ledgerFile, ledger);
+  return ledger;
+}
+
+async function staffSession(stamp) {
   if (!sessionOut) throw new Error('session_out');
   if (!KEY) throw new Error('publishable_key');
   const email = `na-walk-staff-${stamp}@example.test`;
@@ -172,27 +221,15 @@ async function staffSession() {
 
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (invoked) {
-  if (sessionOut && existsSync(sessionOut)) throw new Error('session_exists');
+  const ledgerFile = resolveLedgerPath({ sessionOut, ledgerPath });
+  if (!clean && sessionOut && existsSync(sessionOut)) throw new Error('session_exists');
   const db = client();
   await db.connect();
   try {
     if (clean) {
-      if (!ledgerPath) throw new Error('ledger');
-      await forget(db, JSON.parse(readFileSync(ledgerPath, 'utf8')));
+      await forgetWalk(db, JSON.parse(readFileSync(ledgerFile, 'utf8')));
     } else {
-      const ledger = {
-        emails: [],
-        codes: ['W-2098-12-07', 'W-2020-06-01', 'W-2098-06-09'],
-        svixIds: [`nawalk${stamp.slice(-10)}`],
-        alertKeys: [1, 2, 3, 4, 5].map((n) => `na_walk_${stamp}_${n}`),
-        budgetDay: new Date().toISOString().slice(0, 10),
-        adminNotes: [`na walk ${stamp}`],
-        staffEmails: [`na-walk-staff-${stamp}@example.test`],
-      };
-      for (let i = 0; i < 40; i += 1) ledger.emails.push(`na-walk-${stamp}-${String(i).padStart(2, '0')}@example.test`);
-      await seed(db);
-      await staffSession();
-      if (ledgerPath) writeSessionExclusive(ledgerPath, JSON.stringify(ledger));
+      await runSeedWithLedger(db, { stamp: defaultStamp, ledgerFile, staffFn: () => staffSession(defaultStamp) });
     }
   } finally {
     await db.end();
