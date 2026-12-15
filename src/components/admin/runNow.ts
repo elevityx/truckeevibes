@@ -7,7 +7,6 @@ import { userMessage } from '@/lib/data/errors';
 import type { DataError } from '@/lib/data/types';
 import { dayLabel, localTime } from '@/lib/time/pacific';
 import { ago } from './format';
-import { runOutcomeSummary } from './sourceRead';
 import { offReason } from './sourceHealth';
 
 const PT = 'America/Los_Angeles';
@@ -56,11 +55,7 @@ export function runNowView(r: SourceHealthRow, setup: Setup, now: number): RunNo
   else if (retry) status = `Queued again: the read ${ago(r.requestGrant!.issuedAt, now)} recorded no result; the next Ingest run retries it`;
   else if (pending) status = `Queued for the next Ingest run · requested ${ago(r.forceDueAt, now)}`;
   else if (expired) status = `Run now from ${ago(r.forceDueAt, now)} was not read within 24 h (no Ingest run read it; see Jobs)`;
-  else if (served) {
-    const last = r.lastRuns[0];
-    const result = last && t(last.finishedAt) >= t(r.forceDueServedAt!) ? `: ${runOutcomeSummary(last)}` : '';
-    status = `Run now done ${ago(r.forceDueServedAt, now)}${result}`;
-  }
+  else if (served) status = `Run now done ${ago(r.forceDueServedAt, now)}`;
 
   const off = (label: string) => ({ label, disabled: true, aria: `Run now for ${r.name}: ${label}` });
   let button: RunNowView['button'];

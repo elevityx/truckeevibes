@@ -30,7 +30,7 @@ export function runCounts(run: SourceRun): string {
   return parts.join(', ');
 }
 
-/** Outcome label and optional counts — shared by the Last read line and Run now done. */
+/** Outcome label and optional counts for the Last read line. */
 export function runOutcomeSummary(run: SourceRun): string {
   const label = runStatusLabel(run.status, run.errorCode);
   const counts = runCounts(run);

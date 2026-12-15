@@ -47,7 +47,7 @@ describe('runCounts', () => {
 });
 
 describe('runOutcomeSummary', () => {
-  it('matches the Last read and Run now done suffix', () => {
+  it('matches the Last read outcome suffix', () => {
     expect(runOutcomeSummary(run({ found: 10, changed: 1, status: 'partial' }))).toBe('Partial read · 10 found, 1 changed');
     expect(runOutcomeSummary(run({ status: 'http_error', found: 0, errorCode: 'http_500' }))).toBe('Could not fetch calendar (http_500)');
   });

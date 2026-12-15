@@ -92,14 +92,23 @@ describe('runNowView: status (first match)', () => {
       `Run now from ${ago(at(25 * H), NOW)} was not read within 24 h (no Ingest run read it; see Jobs)`,
     );
   });
-  it('5. served -> Run now done, with the run result when the newest run finished at or after the serve', () => {
-    const r = row({
-      forceDueServedAt: at(20 * MIN),
-      lastRuns: [{ status: 'ok', finishedAt: at(20 * MIN), found: 12, new: 1, changed: 0, errorCode: null }],
+  it('5. served -> Run now done (age only; outcome stays on Last read)', () => {
+    const servedAt = at(20 * MIN);
+    const done = `Run now done ${ago(servedAt, NOW)}`;
+    const runAtServe = row({
+      forceDueServedAt: servedAt,
+      lastRuns: [{ status: 'ok', finishedAt: servedAt, found: 12, new: 1, changed: 0, errorCode: null }],
     });
-    expect(runNowView(r, 'configured', NOW).status).toBe(`Run now done ${ago(at(20 * MIN), NOW)}: Succeeded · 12 found, 1 new to the feed`);
+    expect(runNowView(runAtServe, 'configured', NOW).status).toBe(done);
+    expect(runNowView(runAtServe, 'configured', NOW).status).not.toContain('Succeeded');
+    const newerUnrelated = row({
+      forceDueServedAt: servedAt,
+      lastRuns: [{ status: 'ok', finishedAt: at(MIN), found: 99, new: 9, changed: 0, errorCode: null }],
+    });
+    expect(runNowView(newerUnrelated, 'configured', NOW).status).toBe(done);
+    expect(runNowView(newerUnrelated, 'configured', NOW).status).not.toContain('found');
   });
-  it('5. served, newest run older than the serve -> no result suffix', () => {
+  it('5. served, newest run older than the serve -> still age only', () => {
     const r = row({
       forceDueServedAt: at(20 * MIN),
       lastRuns: [{ status: 'ok', finishedAt: at(3 * H), found: 12, new: 1, changed: 0, errorCode: null }],
