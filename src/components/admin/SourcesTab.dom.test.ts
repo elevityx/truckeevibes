@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // AC-SV2-35 (Spec_Sources_V2 §10 DOM tests): the Sources tab mounted in a DOM with the data layer mocked. Run now stamps before it
-// dispatches and never dispatches after a refused stamp; "needs setup" disables every Run now button and shows SETUP_NOTE; Cancel and
+// dispatches and never dispatches after a refused stamp; setup unavailable shows SETUP_NOTE and hides Run now buttons; Cancel and
 // Request read call the right RPCs; the 60 s refresh runs only while the tab is active and the page is visible.
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -124,23 +124,25 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-describe('AC-SV2-35 Sources tab: needs setup (SC2)', () => {
-  it('every schedulable row reads "needs setup" and is disabled, SETUP_NOTE shows, and a click calls nothing', async () => {
+describe('AC-SV2-35 Sources tab: needs setup (#288)', () => {
+  it('shared SETUP_NOTE, no per-row Run now buttons, and clicks cannot stamp', async () => {
     adminDispatchStatus.mockResolvedValue('needs_setup');
     await mount();
     expect(adminDispatchStatus).toHaveBeenCalledTimes(1);
     for (const r of [SCHEDULED, SCHEDULED2, PENDING]) {
-      const b = buttonIn(rowOf(r.name), 'needs setup');
-      expect(b, `${r.slug} needs setup button`).toBeDefined();
-      expect(b!.disabled).toBe(true);
-      expect(b!.getAttribute('aria-label')).toBe(`Run now for ${r.name} needs setup`);
-      await click(b!);
+      expect(buttonIn(rowOf(r.name), /Run now|needs setup/), `${r.slug} Run now`).toBeUndefined();
     }
     expect(text()).toContain(SETUP_NOTE);
-    const note = [...box.querySelectorAll('p[role="note"]')].find((p) => text(p).includes('Run now needs setup'));
-    expect(note).toBeDefined();
+    expect([...box.querySelectorAll('p[role="note"]')].some((p) => text(p).includes('Instant refresh unavailable'))).toBe(true);
     expect(adminSetForceDue).not.toHaveBeenCalled();
     expect(adminDispatch).not.toHaveBeenCalled();
+  });
+
+  it('dispatch-status errors show the same notice and omit Run now buttons', async () => {
+    adminDispatchStatus.mockRejectedValue(new Error('network'));
+    await mount();
+    expect(text()).toContain(SETUP_NOTE);
+    expect(buttonIn(rowOf(SCHEDULED.name), /Run now|needs setup/)).toBeUndefined();
   });
 });
 
@@ -157,7 +159,6 @@ describe('AC-SV2-35 Sources tab: Run now (configured)', () => {
     expect(adminSetForceDue.mock.invocationCallOrder[0]).toBeLessThan(adminDispatch.mock.invocationCallOrder[0]);
     expect(text(rowOf(SCHEDULED.name))).toContain(
       `Ingest is starting; ${SCHEDULED.name} will be read in a few minutes. ${PUBLIC_NOTICE}`);
-    expect(SETUP_NOTE).toContain('Run now needs setup');
     expect(text()).not.toContain(SETUP_NOTE);
   });
 
@@ -204,6 +205,35 @@ describe('AC-SV2-35 Sources tab: read on command rows', () => {
     expect(adminSetReadRequest).toHaveBeenCalledWith(MANUAL_PENDING.slug, false);
     expect(adminSetForceDue).not.toHaveBeenCalled();
     expect(adminDispatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('#288 last read lines', () => {
+  it('mixes partial, unchanged, http_error, parse_error, and empty history on one board', async () => {
+    const finishedAt = iso(90 * MIN);
+    const oldSuccess = iso(200 * H);
+    adminSourceHealth.mockResolvedValue([
+      row({ slug: 'partial-src', name: 'Partial Src', lastRuns: [{ status: 'partial', finishedAt, found: 8, new: 0, changed: 1, errorCode: null }] }),
+      row({ slug: 'unchanged-src', name: 'Unchanged Src', lastRuns: [{ status: 'not_modified', finishedAt, found: 0, new: 0, changed: 0, errorCode: null }] }),
+      row({ slug: 'http-src', name: 'HTTP Src', lastRuns: [{ status: 'http_error', finishedAt, found: 0, new: 0, changed: 0, errorCode: 'http_500' }] }),
+      row({ slug: 'parse-src', name: 'Parse Src', lastRuns: [{ status: 'parse_error', finishedAt, found: 0, new: 0, changed: 0, errorCode: 'layout_changed' }] }),
+      row({ slug: 'never-src', name: 'Never Src', lastSuccessAt: null, lastRuns: [] }),
+      row({ slug: 'empty-runs-src', name: 'Empty Runs Src', lastSuccessAt: oldSuccess, lastRuns: [] }),
+    ]);
+    await mount();
+    expect(text(rowOf('Partial Src'))).toContain('Check soon: latest read was incomplete');
+    expect(text(rowOf('Partial Src'))).toContain('Partial read · 8 found, 1 changed');
+    expect(text(rowOf('Unchanged Src'))).toContain('Unchanged');
+    expect(text(rowOf('Unchanged Src'))).not.toContain('found');
+    expect(text(rowOf('HTTP Src'))).toContain('Needs attention: Could not fetch calendar (http_500)');
+    expect(text(rowOf('HTTP Src'))).not.toMatch(/last run:/);
+    expect(text(rowOf('Parse Src'))).toContain('Could not read calendar format (layout_changed)');
+    expect(text(rowOf('Never Src'))).toContain('Last read · No read recorded');
+    expect(text(rowOf('Never Src'))).toContain('Last success · never');
+    expect(text(rowOf('Empty Runs Src'))).toContain('Last read · No read recorded');
+    expect(text(rowOf('Empty Runs Src'))).toContain('Last success ·');
+    expect(text(rowOf('Partial Src'))).not.toMatch(/last manual read/);
+    expect(text(rowOf('Partial Src'))).not.toMatch(/Healthy/);
   });
 });
 
