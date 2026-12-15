@@ -17,8 +17,7 @@ export const FLOOR_MS = 30 * MIN; // SQL interval '30 minutes' (the grant life)
 export const READ_TTL_MS = 7 * 24 * 60 * MIN; // SQL interval '7 days'
 export const REQUEUE_MS = 5 * MIN; // UI only: the "Queued" lock after a click
 
-export const SETUP_NOTE =
-  'Run now needs setup: the owner adds a GitHub token (GITHUB_DISPATCH_TOKEN) to the Cloudflare Pages project, then a Pages build. Until then each source is read on its normal schedule.';
+export const SETUP_NOTE = 'Instant refresh unavailable. Automatic reads follow their normal schedule.';
 export const PUBLIC_NOTICE =
   'Published events show on the live list as soon as the run finishes; the build snapshot (first paint, and the fallback when the live read fails) updates at the next Pages build.';
 
@@ -27,7 +26,7 @@ export interface RunNowView {
   show: boolean; status: string | null; button: { label: string; disabled: boolean; aria: string } | null; cancel: 'Cancel' | 'Dismiss' | null;
 }
 export interface ReadRequestView {
-  lastRead: string; nextAllowed: string; status: string | null; button: { label: 'Request read'; disabled: boolean } | null;
+  nextAllowed: string; status: string | null; button: { label: 'Request read'; disabled: boolean } | null;
   cancel: 'Cancel' | 'Dismiss' | null;
 }
 
@@ -56,17 +55,13 @@ export function runNowView(r: SourceHealthRow, setup: Setup, now: number): RunNo
   else if (retry) status = `Queued again: the read ${ago(r.requestGrant!.issuedAt, now)} recorded no result; the next Ingest run retries it`;
   else if (pending) status = `Queued for the next Ingest run · requested ${ago(r.forceDueAt, now)}`;
   else if (expired) status = `Run now from ${ago(r.forceDueAt, now)} was not read within 24 h (no Ingest run read it; see Jobs)`;
-  else if (served) {
-    const last = r.lastRuns[0];
-    const result = last && t(last.finishedAt) >= t(r.forceDueServedAt!) ? `: ${last.status}, ${last.found} found` : '';
-    status = `Run now done ${ago(r.forceDueServedAt, now)}${result}`;
-  }
+  else if (served) status = `Run now done ${ago(r.forceDueServedAt, now)}`;
 
   const off = (label: string) => ({ label, disabled: true, aria: `Run now for ${r.name}: ${label}` });
   let button: RunNowView['button'];
   if (r.termsRecheckAt === null || t(r.termsRecheckAt) <= now) button = off('terms lapsed');
   else if (setup === 'loading') button = off('Checking…');
-  else if (setup === 'needs_setup') button = { label: 'needs setup', disabled: true, aria: `Run now for ${r.name} needs setup` };
+  else if (setup === 'needs_setup') button = null;
   else if (inFloor) button = off(`Run now at ${at(t(r.lastGrantAt!) + FLOOR_MS)}`);
   else if (pending && now - t(r.forceDueAt!) < REQUEUE_MS) button = off('Queued');
   else button = { label: 'Run now', disabled: false, aria: `Run now for ${r.name}` };
@@ -75,8 +70,6 @@ export function runNowView(r: SourceHealthRow, setup: Setup, now: number): RunNo
 }
 
 export function readRequestView(r: SourceHealthRow, now: number): ReadRequestView {
-  const last = r.lastRuns[0];
-  const lastRead = last ? `last manual read ${ago(last.finishedAt, now)} (${last.status}, ${last.found} found)` : 'never read';
   const future = r.nextDueAt !== null && t(r.nextDueAt) > now;
   const nextAllowed = future ? `next read allowed after ${when(r.nextDueAt!)}` : 'next read allowed now';
   const pending = r.readRequestedAt !== null && now - t(r.readRequestedAt) < READ_TTL_MS;
@@ -84,7 +77,7 @@ export function readRequestView(r: SourceHealthRow, now: number): ReadRequestVie
   const served = r.readRequestServedAt !== null && now - t(r.readRequestServedAt) < READ_TTL_MS;
   const readable = future ? ` · readable after ${when(r.nextDueAt!)}` : '';
   const request = { label: 'Request read' as const, disabled: false };
-  const base = { lastRead, nextAllowed };
+  const base = { nextAllowed };
 
   if (!r.enabled) {
     const why = offReason(r);

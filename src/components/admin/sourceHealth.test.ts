@@ -69,6 +69,9 @@ describe('red', () => {
       sourceHealth(row({ lastRuns: [{ status, finishedAt: ago(1), found: 0, new: 0, changed: 0, errorCode: null }] }), NOW),
     ).toBe('green');
   });
+  it('last run partial is amber with a fresh success, not green', () => {
+    expect(sourceHealth(row({ lastRuns: [{ status: 'partial', finishedAt: ago(1), found: 5, new: 0, changed: 0, errorCode: null }] }), NOW)).toBe('amber');
+  });
   it('only the newest run decides the status rule (an old anomaly behind a good run is fine)', () => {
     const runs = [
       { status: 'ok', finishedAt: ago(1), found: 3, new: 0, changed: 0, errorCode: null },

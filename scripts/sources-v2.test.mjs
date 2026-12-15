@@ -19,14 +19,11 @@ const ALLOWED = [
   /^functions\/api\/admin\/dispatch\.ts$/,
   /^functions\/api\/admin\/dispatch-status\.ts$/,
   /^functions\/api\/admin\/[^/]+\.test\.ts$/,
-  /^src\/components\/admin\/runNow\.ts$/,
-  /^src\/components\/admin\/runNow\.test\.ts$/,
   /^scripts\/sources-v2\.test\.mjs$/,
 ];
 // Files that must name it once implemented (so this check cannot pass on a tree without the feature).
 const REQUIRED = [
   'AGENTS.md', 'functions/_lib/types.ts', 'functions/api/admin/dispatch.ts', 'functions/api/admin/dispatch-status.ts',
-  'src/components/admin/runNow.ts',
 ];
 
 describe('Sources V2 static checks (Spec_Sources_V2 §11)', () => {
@@ -39,9 +36,7 @@ describe('Sources V2 static checks (Spec_Sources_V2 §11)', () => {
       expect(existsSync(p(f)), `${f} exists`).toBe(true);
       expect(read(f).includes(TOKEN), `${f} names ${TOKEN}`).toBe(true);
     }
-    // runNow.ts names it only in the setup note text.
-    const rn = read('src/components/admin/runNow.ts').split('\n').filter((l) => l.includes(TOKEN));
-    for (const l of rn) expect(l).toMatch(/SETUP_NOTE|Run now needs setup|GitHub token \(GITHUB_DISPATCH_TOKEN\)/);
+    expect(read('src/components/admin/runNow.ts').includes(TOKEN)).toBe(false);
   });
 
   it('2. no build-path file dumps process.env (AC-SV2-36, plan §6)', () => {

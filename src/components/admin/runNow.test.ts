@@ -40,9 +40,7 @@ describe('constants (Overview SSOT)', () => {
     expect(REQUEUE_MS).toBe(5 * MIN);
   });
   it('SETUP_NOTE and PUBLIC_NOTICE are the exact sentences', () => {
-    expect(SETUP_NOTE).toBe(
-      'Run now needs setup: the owner adds a GitHub token (GITHUB_DISPATCH_TOKEN) to the Cloudflare Pages project, then a Pages build. Until then each source is read on its normal schedule.',
-    );
+    expect(SETUP_NOTE).toBe('Instant refresh unavailable. Automatic reads follow their normal schedule.');
     expect(PUBLIC_NOTICE).toBe(
       'Published events show on the live list as soon as the run finishes; the build snapshot (first paint, and the fallback when the live read fails) updates at the next Pages build.',
     );
@@ -94,14 +92,23 @@ describe('runNowView: status (first match)', () => {
       `Run now from ${ago(at(25 * H), NOW)} was not read within 24 h (no Ingest run read it; see Jobs)`,
     );
   });
-  it('5. served -> Run now done, with the run result when the newest run finished at or after the serve', () => {
-    const r = row({
-      forceDueServedAt: at(20 * MIN),
-      lastRuns: [{ status: 'ok', finishedAt: at(20 * MIN), found: 12, new: 1, changed: 0, errorCode: null }],
+  it('5. served -> Run now done (age only; outcome stays on Last read)', () => {
+    const servedAt = at(20 * MIN);
+    const done = `Run now done ${ago(servedAt, NOW)}`;
+    const runAtServe = row({
+      forceDueServedAt: servedAt,
+      lastRuns: [{ status: 'ok', finishedAt: servedAt, found: 12, new: 1, changed: 0, errorCode: null }],
     });
-    expect(runNowView(r, 'configured', NOW).status).toBe(`Run now done ${ago(at(20 * MIN), NOW)}: ok, 12 found`);
+    expect(runNowView(runAtServe, 'configured', NOW).status).toBe(done);
+    expect(runNowView(runAtServe, 'configured', NOW).status).not.toContain('Succeeded');
+    const newerUnrelated = row({
+      forceDueServedAt: servedAt,
+      lastRuns: [{ status: 'ok', finishedAt: at(MIN), found: 99, new: 9, changed: 0, errorCode: null }],
+    });
+    expect(runNowView(newerUnrelated, 'configured', NOW).status).toBe(done);
+    expect(runNowView(newerUnrelated, 'configured', NOW).status).not.toContain('found');
   });
-  it('5. served, newest run older than the serve -> no result suffix', () => {
+  it('5. served, newest run older than the serve -> still age only', () => {
     const r = row({
       forceDueServedAt: at(20 * MIN),
       lastRuns: [{ status: 'ok', finishedAt: at(3 * H), found: 12, new: 1, changed: 0, errorCode: null }],
@@ -134,13 +141,11 @@ describe('runNowView: button (first match)', () => {
   it('loading -> Checking… (disabled)', () => {
     expect(runNowView(row(), 'loading', NOW).button).toMatchObject({ label: 'Checking…', disabled: true });
   });
-  it('needs_setup -> "needs setup" (disabled), aria names the source (SC2)', () => {
-    expect(runNowView(row(), 'needs_setup', NOW).button).toEqual({
-      label: 'needs setup', disabled: true, aria: 'Run now for Alibi Ale Works needs setup',
-    });
+  it('needs_setup -> no per-row button (#288)', () => {
+    expect(runNowView(row(), 'needs_setup', NOW).button).toBeNull();
   });
   it('needs_setup wins over the floor', () => {
-    expect(runNowView(row({ lastGrantAt: at(5 * MIN) }), 'needs_setup', NOW).button).toMatchObject({ label: 'needs setup', disabled: true });
+    expect(runNowView(row({ lastGrantAt: at(5 * MIN) }), 'needs_setup', NOW).button).toBeNull();
   });
   it('inside the 30-min floor -> "Run now at HH:MM" (PT, last grant + 30 min), disabled', () => {
     const g = at(10 * MIN);
@@ -179,13 +184,10 @@ describe('runNowView: cancel', () => {
 });
 
 describe('readRequestView (AC-SV2-33)', () => {
-  it('lastRead and nextAllowed lines', () => {
-    const v = readRequestView(manual(), NOW);
-    expect(v.lastRead).toBe(`last manual read ${ago(at(5 * H), NOW)} (ok, 7 found)`);
+  it('nextAllowed only (last read lives on the row; #288)', () => {
     const nd = later(10 * H);
-    expect(v.nextAllowed).toBe(`next read allowed after ${dayLabel(nd, PT)} ${localTime(Date.parse(nd), PT)}`);
+    expect(readRequestView(manual(), NOW).nextAllowed).toBe(`next read allowed after ${dayLabel(nd, PT)} ${localTime(Date.parse(nd), PT)}`);
     const never = readRequestView(manual({ lastRuns: [], nextDueAt: null }), NOW);
-    expect(never.lastRead).toBe('never read');
     expect(never.nextAllowed).toBe('next read allowed now');
     expect(readRequestView(manual({ nextDueAt: at(MIN) }), NOW).nextAllowed).toBe('next read allowed now');
   });

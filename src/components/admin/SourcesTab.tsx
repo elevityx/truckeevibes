@@ -16,11 +16,11 @@ import {
   type SourceTrust,
 } from '@/lib/data';
 import { formatDay } from '@/lib/time/pacific';
-import { ago } from './format';
 import { createRequestGate, gated } from './requestGate';
 import {
   SETUP_NOTE, dispatchText, readRequestErrorText, readRequestView, runNowErrorText, runNowView, type Setup,
 } from './runNow';
+import { lastReadLine, lastSuccessLine } from './sourceRead';
 import { amberReason, offReason, redReason, sourceHealth, type Health } from './sourceHealth';
 
 const TRUST_OPTIONS: { value: SourceTrust; label: string }[] = [
@@ -60,7 +60,7 @@ export default function SourcesTab({ onForbidden, active }: { onForbidden(): voi
     return () => clearTimeout(t);
   }, [load]);
 
-  // Sources V2: whether Run now can wake the Ingest workflow (the token is set); until then the buttons read "needs setup".
+  // Sources V2: whether Run now can wake the Ingest workflow; until configured, SETUP_NOTE shows and Run now buttons are hidden.
   useEffect(() => {
     const t = setTimeout(() => {
       adminDispatchStatus().then(setSetup, (e) => {
@@ -133,7 +133,6 @@ export default function SourcesTab({ onForbidden, active }: { onForbidden(): voi
           {rows.map((r) => {
             const h = sourceHealth(r, when);
             const why = h === 'red' ? redReason(r, when) : h === 'amber' ? amberReason(r, when) : h === 'off' ? offReason(r) : null;
-            const last = r.lastRuns[0];
             const isBusy = !!busy[r.slug];
             const rn = r.manualOnly ? null : runNowView(r, setup, now);
             const rr = r.manualOnly ? readRequestView(r, now) : null;
@@ -151,14 +150,15 @@ export default function SourcesTab({ onForbidden, active }: { onForbidden(): voi
                       {why ? `: ${why}` : ''}
                     </span>
                     <p className="src-meta">
-                      {r.slug} · every {r.cadence} · {r.ingestDisposition} · last read {ago(r.lastSuccessAt, now)}
-                      {last ? ` · last run ${last.status} (${last.found} found, ${last.new} new)` : ''}
+                      {r.slug} · every {r.cadence} · {r.ingestDisposition}
                     </p>
+                    <p className="src-meta run-now">{lastReadLine(r.lastRuns[0])}</p>
+                    <p className="src-meta">{lastSuccessLine(r.lastSuccessAt, now)}</p>
                     <p className="src-meta">
                       {r.openCards7d} open cards this week · {r.heldRunsPending} held {r.heldRunsPending === 1 ? 'run' : 'runs'}
                       {r.termsRecheckAt ? ` · terms re-check ${formatDay(r.termsRecheckAt, 'America/Los_Angeles')}` : ''}
                     </p>
-                    {rr && <p className="src-meta">{rr.lastRead} · {rr.nextAllowed}</p>}
+                    {rr && <p className="src-meta">{rr.nextAllowed}</p>}
                     {rr?.status && <p className="src-meta run-now">{rr.status}</p>}
                     {rn?.status && <p className="src-meta run-now">{rn.status}</p>}
                     <p className={n?.err ? 'src-meta err' : 'src-meta'} aria-live="polite">{n?.text ?? ''}</p>
