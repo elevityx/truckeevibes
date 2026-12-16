@@ -392,8 +392,23 @@ select is(
      'svc_nl_store_payload(text, uuid, text, bytea)', 'svc_nl_subscribe(text, jsonb, text, bytea, bytea)', 'svc_nl_suppress(bytea, text)', 'svc_nl_undo(uuid, integer, uuid)',
      'svc_nl_unsubscribe(uuid, integer, timestamp with time zone, boolean)', 'svc_nl_wake_due()', 'svc_nl_worker_begin(uuid)',
      'svc_set_venue_geocode(uuid, double precision, double precision, text)',
+     'svc_submission_approve(uuid, jsonb)',
+     'svc_submission_create(jsonb)',
+     'svc_submission_decline(uuid, text)',
+     'svc_submission_finalize(uuid, text)',
+     'svc_submission_map_calendar(uuid, text, text)',
+     'svc_submission_media_verify(uuid, smallint, jsonb)',
+     'svc_submission_notify_claim(uuid, integer)',
+     'svc_submission_notify_mark(uuid, uuid, text, text, integer)',
+     'svc_submission_notify_payload(uuid)',
+     'svc_submission_notify_prepare(uuid, uuid)',
+     'svc_submission_stop_series(uuid)',
+     'svc_submission_storage_claim(integer)',
+     'svc_submission_storage_mark(uuid, text)',
+     'svc_submission_sweep()',
+     'svc_submission_upload_slots(uuid, text)',
      'svc_takedown_ack_claim(bigint)', 'svc_takedown_ack_event(text, text, uuid, text)', 'svc_takedown_ack_mark(bigint, text, text)', 'svc_weekly_report()']) x),
-  'AC-M1-05 the service_role EXECUTE list in public is exactly the forty-one svc_* routines (Newsletter N1 adds twenty-one, N3 six, Takedown T3 three)');
+  'AC-M1-05 the service_role EXECUTE list in public is exactly the expected routines including organizer submissions');
 select is(
   array(select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname like 'svc\_%' and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE'))),

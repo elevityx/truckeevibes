@@ -83,8 +83,8 @@ create table if not exists private.submission_media (
   declared_bytes integer not null check (declared_bytes between 1 and 5242880),
   verified_mime text check (verified_mime in ('image/jpeg', 'image/png')),
   verified_bytes integer check (verified_bytes is null or verified_bytes between 1 and 5242880),
-  width integer check (width is null or width between 1 and 16000),
-  height integer check (height is null or height between 1 and 16000),
+  width integer check (width is null or width between 1 and 8192),
+  height integer check (height is null or height between 1 and 8192),
   sha256 bytea check (sha256 is null or octet_length(sha256) = 32),
   rights_site_granted boolean not null check (rights_site_granted = true),
   rights_social_granted boolean not null default false,
@@ -139,8 +139,8 @@ create table if not exists public.event_media (
   series_id uuid references public.series(id) on delete set null,
   submission_media_id uuid references private.submission_media(id) on delete set null,
   public_path text not null unique check (public_path ~ '^v1/[0-9a-f-]{36}\.(jpg|png)$'),
-  width integer not null check (width between 1 and 16000),
-  height integer not null check (height between 1 and 16777216),
+  width integer not null check (width between 1 and 8192),
+  height integer not null check (height between 1 and 8192),
   alt_text text check (alt_text is null or char_length(alt_text) <= 160),
   social_cleared boolean not null default false,
   status text not null default 'active' check (status in ('active', 'removed')),
@@ -569,20 +569,6 @@ begin
   return (select jsonb_build_object('go',true,'submission_id',s.id,'idempotency_key',o.idempotency_key,'kind',s.kind,'title',s.title,'organizer',s.organization_name) from private.organizer_submissions s where s.id = o.submission_id);
 end $$;
 
-create or replace function private.submission_notify_provider_stamp(p_idempotency_key text) returns void
-language plpgsql security definer set search_path = '' as $$
-declare v_now timestamptz := private.submission_now();
-begin
-  if p_idempotency_key is null or p_idempotency_key !~ '^sub:[0-9a-f-]{36}(:v[0-9]+)?$' then return; end if;
-  update private.submission_notify_outbox o
-     set provider_accepted_at = coalesce(o.provider_accepted_at, v_now),
-         status = case when o.status = 'ambiguous' then 'sent' else o.status end,
-         sent_at = case when o.status = 'ambiguous' then coalesce(o.sent_at, v_now) else o.sent_at end,
-         last_error_code = case when o.status = 'ambiguous' then null else o.last_error_code end,
-         lease_until = null, worker_token = null
-   where o.idempotency_key = p_idempotency_key;
-end $$;
-
 create or replace function public.svc_submission_notify_payload(p_submission_id uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('submission_id',s.id,'kind',s.kind,'title',s.title,'organizer',s.organization_name,
@@ -861,12 +847,6 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
-create or replace function public.svc_submission_notify_provider_event(p_idempotency_key text) returns void
-language plpgsql security definer set search_path = '' as $$
-begin
-  perform private.submission_notify_provider_stamp(p_idempotency_key);
-end $$;
-
 -- =============================================================================
 -- 5 Ingest isolation + event_media cascade + reads
 -- =============================================================================
@@ -1088,7 +1068,6 @@ grant execute on function public.svc_submission_notify_claim(uuid, integer) to s
 grant execute on function public.svc_submission_notify_payload(uuid) to service_role;
 grant execute on function public.svc_submission_notify_prepare(uuid, uuid) to service_role;
 grant execute on function public.svc_submission_notify_mark(uuid, uuid, text, text, integer) to service_role;
-grant execute on function public.svc_submission_notify_provider_event(text) to service_role;
 grant execute on function public.svc_submission_approve(uuid, jsonb) to service_role;
 grant execute on function public.svc_submission_decline(uuid, text) to service_role;
 grant execute on function public.svc_submission_map_calendar(uuid, text, text) to service_role;
