@@ -123,9 +123,22 @@ Takedown ack (#193, `20261207000300_takedown_ack.sql`): `private.takedown_reques
 `.github/workflows/advisory.yml`: every 6 hours at `15 */6 * * *` plus manual runs, read-only, no install; a failed scheduled run emails the account that last changed the cron line, a dispatched run emails whoever dispatched it; the Vibes operator upgrades Next the same day (#151).
 `.github/workflows/rebuild.yml`: `workflow_dispatch` only (no schedule); the daily static build comes from the maintainer's operator agent through the Cloudflare Pages API. The workflow remains a manual-call fallback: one `curl` step to the Pages deploy hook, `permissions: {}`, no checkout, no `uses:`, no package manager; its only secret is `PAGES_DEPLOY_HOOK_URL`. `scripts/check-workflows.mjs` enforces this.
 
+## Organizer intake staging
+The catalog staging Worker in the maintainer's `truckeevibes-staging-host` checkout stays read-only. Organizer intake review uses `workers/organizer-staging/` and `scripts/organizer-staging/` on the feature branch: the same `staging.truckeevibes.com` host and Basic Auth, but the static export is built with `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` aimed at an isolated intake Supabase project (never the production catalog origin). The Worker CSP allows browser `connect-src` only to that intake origin plus Turnstile; `/admin/` and `/submit/` are served; prod-shaped `/rest/`, `/functions/`, and `/auth/` on the staging host stay 404. Catalog first paint is captured read-only from production (`fetch-catalog-snapshot.mjs`) or from `snapshot_fixture` in the private target file. Target: `~/Library/Application Support/TruckeeVibesStaging/organizer-target.json` (see `scripts/organizer-staging/organizer-target.example.json`). Tests: `npm run test:organizer-staging`.
+
 ## Workflow
 - The maintainer's own operator agent, on the maintainer's machine under a private rulebook, may merge, push migrations, deploy and run scheduled operations, and reports every change; other agents and contributors never deploy, touch production or handle secrets. Changes go through pull requests to `main`. Merging and deploying are maintainer-only.
 - Public repo: no secrets, no `.env` values, no hosted project identifiers, no personal email addresses. The only contact address in the repo is the public takedown address on the bot page.
 
 ## PR rule
 One focused change per PR. Update this file when the stack, commands, data model or CI change.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

@@ -1,0 +1,7 @@
+{
+  "account_id": "0123456789abcdef0123456789abcdef",
+  "user": "staging",
+  "staging_site_url": "https://staging.truckeevibes.com",
+  "intake_origin": "https://your-intake-project.supabase.co",
+  "catalog_origin": "https://your-production-catalog.supabase.co"
+}

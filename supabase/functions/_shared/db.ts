@@ -315,6 +315,156 @@ export function takedownEventsDb(sb: SupabaseClient): TakedownEventsDb {
   };
 }
 
+/** Organizer submissions — RPC shapes from `.intake-sql-contract.md`. */
+export type SubmissionCreateOut =
+  | { ok: false; code: string }
+  | {
+    ok: true;
+    submission_id: string;
+    status: 'pending' | 'uploading';
+    replay?: boolean;
+    finalize_token?: string;
+    uploads?: { slot: number; path: string }[];
+  };
+
+export type SubmissionFinalizeOut = { ok: false; code: string } | { ok: true; status?: string };
+
+export interface SubmissionNotifyClaimRow {
+  submission_id: string;
+  outbox_id: string;
+  idempotency_key: string;
+}
+
+export interface SubmissionStorageJob {
+  id: string;
+  bucket: string;
+  object_path: string;
+  reason: string;
+}
+
+export interface SubmissionDb {
+  uploadSlots(id: string, token: string): Promise<{slot: number; path: string}[] | null>;
+  create(body: Record<string, unknown>): Promise<SubmissionCreateOut>;
+  mediaVerify(submissionId: string, slot: number, verified: Record<string, unknown>): Promise<boolean>;
+  finalize(submissionId: string, finalizeToken: string): Promise<SubmissionFinalizeOut>;
+  notifyClaim(worker: string, limit: number): Promise<SubmissionNotifyClaimRow[]>;
+  notifyPrepare(outboxId: string, worker: string): Promise<{ go: boolean; code?: string; submission_id?: string; idempotency_key?: string }>;
+  notifyMark(outboxId: string, worker: string, result: string, error: string | null, retryAfterS?: number): Promise<void>;
+  approve(submissionId: string, body: Record<string, unknown>): Promise<Record<string, unknown>>;
+  decline(submissionId: string, note: string | null): Promise<Record<string, unknown>>;
+  mapCalendar(submissionId: string, action: string, sourceSlug: string | null): Promise<Record<string, unknown>>;
+  stopSeries(submissionId: string): Promise<Record<string, unknown>>;
+  storageClaim(limit: number): Promise<SubmissionStorageJob[]>;
+  storageMark(id: string, result: string): Promise<void>;
+  sweep(): Promise<Record<string, unknown>>;
+  notifyMailPayload(submissionId: string): Promise<import('./submissionMail.ts').NotifyRow | null>;
+}
+
+export function submissionDb(sb: SupabaseClient): SubmissionDb {
+  return {
+    async uploadSlots(id, token) {
+      return await rpc<{slot:number;path:string}[] | null>(sb, 'svc_submission_upload_slots', {p_submission_id:id,p_token:token});
+    },
+    async create(body) {
+      const r = await rpc<SubmissionCreateOut | null>(sb, 'svc_submission_create', { p: body });
+      if (!r || typeof r !== 'object') throw new RpcError('svc_submission_create empty');
+      return r;
+    },
+    async mediaVerify(submissionId, slot, verified) {
+      const r = await rpc<unknown>(sb, 'svc_submission_media_verify', {
+        p_submission_id: submissionId,
+        p_slot: slot,
+        p_verified: verified,
+      });
+      return r === true;
+    },
+    async finalize(submissionId, finalizeToken) {
+      const r = await rpc<SubmissionFinalizeOut | null>(sb, 'svc_submission_finalize', {
+        p_submission_id: submissionId,
+        p_finalize_token: finalizeToken,
+      });
+      if (!r || typeof r !== 'object') throw new RpcError('svc_submission_finalize empty');
+      return r;
+    },
+    async notifyClaim(worker, limit) {
+      const r = await rpc<unknown>(sb, 'svc_submission_notify_claim', { p_worker: worker, p_limit: limit });
+      return Array.isArray(r) ? r as SubmissionNotifyClaimRow[] : [];
+    },
+    async notifyPrepare(outboxId, worker) {
+      const r = await rpc<{ go: boolean; code?: string; submission_id?: string; idempotency_key?: string } | null>(
+        sb, 'svc_submission_notify_prepare', { p_outbox_id: outboxId, p_worker: worker },
+      );
+      return r && typeof r === 'object' ? r : { go: false, code: 'lease' };
+    },
+    async notifyMark(outboxId, worker, result, error, retryAfterS) {
+      await rpc(sb, 'svc_submission_notify_mark', {
+        p_outbox_id: outboxId,
+        p_worker: worker,
+        p_result: result,
+        p_error: error,
+        p_retry_after_s: retryAfterS ?? null,
+      });
+    },
+    async approve(submissionId, body) {
+      const r = await rpc<Record<string, unknown> | null>(sb, 'svc_submission_approve', {
+        p_submission_id: submissionId,
+        p_body: body,
+      });
+      if (!r || typeof r !== 'object') throw new RpcError('svc_submission_approve empty');
+      return r;
+    },
+    async decline(submissionId, note) {
+      const r = await rpc<Record<string, unknown> | null>(sb, 'svc_submission_decline', {
+        p_submission_id: submissionId,
+        p_note: note,
+      });
+      if (!r || typeof r !== 'object') throw new RpcError('svc_submission_decline empty');
+      return r;
+    },
+    async mapCalendar(submissionId, action, sourceSlug) {
+      const r = await rpc<Record<string, unknown> | null>(sb, 'svc_submission_map_calendar', {
+        p_submission_id: submissionId,
+        p_action: action,
+        p_source_slug: sourceSlug,
+      });
+      if (!r || typeof r !== 'object') throw new RpcError('svc_submission_map_calendar empty');
+      return r;
+    },
+    async stopSeries(submissionId) {
+      const r = await rpc<Record<string, unknown> | null>(sb, 'svc_submission_stop_series', {
+        p_submission_id: submissionId,
+      });
+      if (!r || typeof r !== 'object') throw new RpcError('svc_submission_stop_series empty');
+      return r;
+    },
+    async storageClaim(limit) {
+      const r = await rpc<unknown>(sb, 'svc_submission_storage_claim', { p_limit: limit });
+      return Array.isArray(r) ? r as SubmissionStorageJob[] : [];
+    },
+    async storageMark(id, result) {
+      await rpc(sb, 'svc_submission_storage_mark', { p_id: id, p_result: result });
+    },
+    async sweep() {
+      const r = await rpc<Record<string, unknown> | null>(sb, 'svc_submission_sweep', {});
+      return r && typeof r === 'object' ? r : {};
+    },
+    async notifyMailPayload(submissionId) {
+      const r = await rpc<import('./submissionMail.ts').NotifyRow | null>(sb, 'svc_submission_notify_payload', {
+        p_submission_id: submissionId,
+      });
+      return r && typeof r === 'object' && typeof r.submission_id === 'string' ? r : null;
+    },
+  };
+}
+
+/** Staff reads through authenticated JWT (admin_submissions_* RPCs). */
+export function adminSubmissionClient(url: string, publishableKey: string, jwt: string): SupabaseClient {
+  return createClient(url, publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${jwt}` } },
+  });
+}
+
 export function serviceClient(url: string): SupabaseClient | null {
   const key = secretKey();
   if (!url || !key) return null;

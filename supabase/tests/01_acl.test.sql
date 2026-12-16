@@ -50,12 +50,14 @@ select is(
      'private.nl_issues', 'private.nl_lock_snapshots', 'private.nl_mail_budget', 'private.nl_mail_reservations', 'private.nl_outbox',
      'private.nl_owner_buzz', 'private.nl_pick_exclusions', 'private.nl_pick_journal', 'private.nl_picks', 'private.nl_prefs',
      'private.nl_provider_events', 'private.nl_sends', 'private.nl_sent_snapshots', 'private.nl_settings', 'private.nl_subscribers', 'private.nl_suppressions',
-     'private.nl_worker', 'private.not_duplicates', 'private.notify_log', 'private.regular_nights', 'private.takedown_actions', 'private.takedown_requests', 'private.takedown_state',
-     'public.admins', 'public.areas', 'public.categories', 'public.event_categories', 'public.event_changes', 'public.events',
+     'private.nl_worker', 'private.not_duplicates', 'private.notify_log', 'private.organizer_submissions', 'private.regular_nights',
+     'private.submission_abuse', 'private.submission_media', 'private.submission_notify_outbox', 'private.submission_settings', 'private.submission_storage_jobs',
+     'private.takedown_actions', 'private.takedown_requests', 'private.takedown_state',
+     'public.admins', 'public.areas', 'public.categories', 'public.event_categories', 'public.event_changes', 'public.event_media', 'public.events',
      'public.geocode_usage', 'public.held_runs', 'public.owner_activity', 'public.regions', 'public.review_cards', 'public.series',
      'public.source_event_versions', 'public.source_events', 'public.source_runs', 'public.sources', 'public.suppressions',
      'public.venues']) x),
-  'M0 + M1 + W1 + Autopilot M1 + Newsletter N1 + N2 issue tables + N3 nl_sends + Duplicate Guard (#170: dedupe_control, not_duplicates) + Takedown T1 (#193: takedown_requests, takedown_state) + Takedown T2 (#193: takedown_actions) + Regular nights (#192: regular_nights) in public + private are exactly the expected set (55)');
+  'M0 + M1 + W1 + Autopilot M1 + Newsletter N1 + N2 issue tables + N3 nl_sends + Duplicate Guard (#170: dedupe_control, not_duplicates) + Takedown T1 (#193: takedown_requests, takedown_state) + Takedown T2 (#193: takedown_actions) + Regular nights (#192: regular_nights) + Organizer submissions (#organizer-intake) in public + private are exactly the expected set (62)');
 select has_extension('pg_trgm', 'pg_trgm extension is installed');
 select has_extension('pg_cron', 'pg_cron extension is installed');
 select has_extension('pg_net', 'pg_net extension is installed');
@@ -124,19 +126,20 @@ create function pg_temp.fn_list(p_role text, p_schema text) returns text[] langu
 $$;
 select is(pg_temp.fn_list('anon', 'public'),
   array['api_events_v1(text, text, integer, date, date, text[], text[], integer, text)', 'list_event_pages()', 'list_events(integer)', 'list_regular_nights()', 'list_sources_public()',
-        'public_nl_enroll_open()', 'public_nl_latest_picks()', 'public_nl_next_sends()'],
-  'anon EXECUTE is exactly the four W1 reads + list_regular_nights() + public_nl_* reads (Newsletter N1 + UI-B2 + Regular nights: 8)');
+        'public_event_media(uuid)', 'public_nl_enroll_open()', 'public_nl_latest_picks()', 'public_nl_next_sends()'],
+  'anon EXECUTE is exactly the four W1 reads + list_regular_nights() + public_event_media + public_nl_* reads (Newsletter N1 + UI-B2 + Regular nights + Organizer media read: 9)');
 select is(pg_temp.fn_list('authenticated', 'public'),
   (select array_agg(x order by x collate "C") from unnest(array[
      'admin_add_suppression(text, text, text)', 'admin_card_open(uuid)', 'admin_forget_not_duplicate(uuid, uuid)', 'admin_decide_card(uuid, text, text, integer)', 'admin_jobs(integer)', 'admin_list_sources()',
      'admin_log_activity(text, integer)', 'admin_merge_events(uuid, uuid)', 'admin_owner_minutes_7d()', 'admin_queue(text, integer)', 'admin_set_event_status(uuid, text, text)',
      'admin_set_force_due(text, boolean)', 'admin_set_read_request(text, boolean)', 'admin_set_source_enabled(text, boolean)', 'admin_set_source_trust(text, text)', 'admin_source_health()', 'admin_unlock_field(uuid, text)', 'admin_unmerge_event(uuid)',
      'admin_nl_health()', 'admin_nl_issue(text)', 'admin_nl_issues(boolean, text, integer)', 'admin_nl_overview(boolean)', 'admin_nl_remove(uuid)', 'admin_nl_stats()', 'admin_nl_subscribers(text, text, boolean, text, integer)',
+     'admin_retry_submission_notify(uuid)', 'admin_submission_detail(uuid)', 'admin_submissions_list()',
      'admin_update_event(uuid, jsonb)', 'admin_whoami()', 'api_events_v1(text, text, integer, date, date, text[], text[], integer, text)',
      'list_event_pages()', 'list_events(integer)', 'list_regular_nights()', 'list_sources_public()',
-     'public_nl_enroll_open()', 'public_nl_latest_picks()', 'public_nl_next_sends()']) x),
-  'authenticated EXECUTE is the eight public reads + the M0 and M1 admin RPCs (exact, Newsletter N1 + UI-B2 + Duplicate Guard + Regular nights + Newsletter admin tab: 35)');
-select is(cardinality(pg_temp.fn_list('authenticated', 'public')), 35, 'AC-W1-17 / Sources V2 / Newsletter N1 / UI-B2 / Duplicate Guard / Regular nights / Newsletter admin tab: authenticated EXECUTE count is 35');
+     'public_event_media(uuid)', 'public_nl_enroll_open()', 'public_nl_latest_picks()', 'public_nl_next_sends()']) x),
+  'authenticated EXECUTE is the nine public reads + the M0 and M1 admin RPCs (exact, Newsletter N1 + UI-B2 + Duplicate Guard + Regular nights + Newsletter admin tab + Organizer submissions + Organizer media read: 39)');
+select is(cardinality(pg_temp.fn_list('authenticated', 'public')), 39, 'AC-W1-17 / Sources V2 / Newsletter N1 / UI-B2 / Duplicate Guard / Regular nights / Newsletter admin tab / Organizer submissions / Organizer media read: authenticated EXECUTE count is 39');
 select is(pg_temp.fn_list('service_role', 'public'),
   -- collate "C": the have side sorts format(proname, ...) text, which inherits proname's C collation
   (select array_agg(x order by x collate "C") from unnest(array[
@@ -151,8 +154,13 @@ select is(pg_temp.fn_list('service_role', 'public'),
      'svc_nl_store_payload(text, uuid, text, bytea)', 'svc_nl_subscribe(text, jsonb, text, bytea, bytea)', 'svc_nl_suppress(bytea, text)', 'svc_nl_undo(uuid, integer, uuid)',
      'svc_nl_unsubscribe(uuid, integer, timestamp with time zone, boolean)', 'svc_nl_wake_due()', 'svc_nl_worker_begin(uuid)',
      'svc_set_venue_geocode(uuid, double precision, double precision, text)',
+     'svc_submission_approve(uuid, jsonb)', 'svc_submission_create(jsonb)', 'svc_submission_decline(uuid, text)',
+     'svc_submission_finalize(uuid, text)', 'svc_submission_map_calendar(uuid, text, text)', 'svc_submission_media_verify(uuid, smallint, jsonb)',
+     'svc_submission_notify_claim(uuid, integer)', 'svc_submission_notify_mark(uuid, uuid, text, text, integer)',
+     'svc_submission_notify_payload(uuid)', 'svc_submission_notify_prepare(uuid, uuid)', 'svc_submission_upload_slots(uuid, text)', 'svc_submission_stop_series(uuid)', 'svc_submission_storage_claim(integer)',
+     'svc_submission_storage_mark(uuid, text)', 'svc_submission_sweep()',
      'svc_takedown_ack_claim(bigint)', 'svc_takedown_ack_event(text, text, uuid, text)', 'svc_takedown_ack_mark(bigint, text, text)', 'svc_weekly_report()']) x),
-  'AC-M1-05 / Autopilot AC-M1-02 / Newsletter N1 + N3 + Takedown T3 (3) service_role EXECUTE in public is exactly the forty-one svc_* routines');
+  'AC-M1-05 / Autopilot AC-M1-02 / Newsletter N1 + N3 + Takedown T3 (3) + Organizer submissions service_role EXECUTE is exactly the fifty-four svc_* routines');
 select is(pg_temp.fn_list('service_role', 'private'), '{}'::text[], 'service_role executes nothing in private');
 select is(pg_temp.fn_list('anon', 'private'), '{}'::text[], 'anon executes nothing in private');
 select is(pg_temp.fn_list('authenticated', 'private'), '{}'::text[], 'authenticated executes nothing in private');

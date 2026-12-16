@@ -25,9 +25,9 @@ export default function SourcesPage() {
           <aside className="card" id="add">
             <p className="eyebrow">Organizers</p>
             <h2 className="h2">Ask to be included</h2>
-            <p className="small" style={{ margin: 0 }}>Send us your public calendar page. To fix or remove a listing, use the same mailbox.</p>
+            <p className="small" style={{ margin: 0 }}>Use the submission form to suggest a calendar or event. To fix or remove a listing, email takedown@truckeevibes.com.</p>
             <div className="row">
-              <a className="btn" href="mailto:takedown@truckeevibes.com?subject=Add%20my%20calendar">Ask to be included</a>
+              <a className="btn" href="/submit/">Ask to be included</a>
               <a className="btn ghost" href="/bot/">Our bot</a>
             </div>
           </aside>

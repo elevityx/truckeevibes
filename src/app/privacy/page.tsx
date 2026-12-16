@@ -1,6 +1,7 @@
 import Footer from '@/components/layout/Footer';
 import Header from '@/components/layout/Header';
 import { WORDING_VERSION } from '@/lib/newsletter/wording';
+import { SUBMISSION_TERMS_VERSION } from '@/lib/submissions/wording';
 import { pageMeta } from '@/lib/seo/meta';
 
 export const metadata = pageMeta({
@@ -21,6 +22,10 @@ export default function PrivacyPage() {
           <h1 className="hero">What we keep and why</h1>
           <div className="prose" style={{ marginTop: 16 }}>
             <p>TruckeeVibes is a free events list. The main site needs no account. This page is about our email picks, which are optional.</p>
+
+            <h2 className="h2">Event and calendar submissions</h2>
+            <p>When you submit an event or suggest a calendar at <a href="/submit/">/submit/</a>, we store what you entered (including contact email for verification), optional photo files until staff review, and a keyed network fingerprint in hourly rate-limit counters kept about 30 days. We do not publish your contact email or original uploads. Cloudflare Turnstile runs the bot check on submit. Staff review happens before anything is published.</p>
+            <p>Submission wording id: {SUBMISSION_TERMS_VERSION}</p>
 
             <h2 className="h2">Email picks</h2>
             <p>When you subscribe, we store:</p>
