@@ -35,6 +35,12 @@
   .dchip.day{width:48px; height:48px; border-radius:var(--radius-md)}
   .dchip.day .dd{font-size:var(--fs-date-day); line-height:var(--lh-date-day); font-weight:var(--fw-date-day)}
 }
+/* Moderated organizer photos: event page and expanded sheet only. */
+.org-media{display:flex; flex-direction:column; gap:10px; margin-top:var(--space-4)}
+.esheet .org-media{margin-top:12px}
+.org-photo{display:block; width:100%; height:auto; max-height:min(56vh,480px); object-fit:contain; background:var(--surface-raised);
+  border:1px solid var(--line); border-radius:var(--radius-md)}
+
 /* Breadcrumb (Home › Music › Title): event pages and list/area pages (SEO A3-1; moved from event.css .ep-crumb). Items stay inline so the
    links stay inline text links (the 44 px tap rule covers block controls, not links in a line of text). */
 .crumb{display:flex; flex-wrap:wrap; gap:6px; margin:0 0 var(--space-4); padding:0; list-style:none; font-size:var(--fs-meta); line-height:var(--lh-meta); color:var(--ink-muted)}

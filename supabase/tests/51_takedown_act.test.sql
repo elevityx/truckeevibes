@@ -1811,6 +1811,136 @@ grant execute on function public.admin_nl_remove(uuid) to authenticated;
 grant execute on function public.admin_nl_issues(boolean, text, integer) to authenticated;
 grant execute on function public.admin_nl_issue(text) to authenticated;
 grant execute on function public.admin_nl_health() to authenticated;
+-- Organizer submissions (#organizer-intake): later migrations 20261216000100_organizer_submissions.sql and
+-- 20261216000200_organizer_media_read.sql; the re-run snapshot is taken after all migrations, so the pasted body must restore them.
+-- cluster_and_publish: 20261216000100_organizer_submissions.sql §5 (undo T2 re-run rollback).
+create or replace function private.cluster_and_publish(p_limit int) returns jsonb
+language plpgsql set search_path = '' as $$
+declare
+  se public.source_events; src public.sources; best record; v_new uuid; v_area text; v_lat double precision; v_lng double precision;
+  v_twin uuid; v_join uuid; v_vu uuid; v_vu_n int;   -- D1/D2: v_join, v_vu, v_vu_n
+  v_changed boolean := false; v_processed int := 0; v_remaining int; v_region uuid := private.region_id();
+begin
+  perform pg_advisory_xact_lock(7311046001);   -- cluster drain lock (A5-2); held to commit, re-entrant inside one transaction
+  for se in select * from public.source_events x where x.needs_cluster order by x.id limit least(greatest(coalesce(p_limit, 500), 1), 500)
+              for update skip locked
+  loop
+    v_processed := v_processed + 1;
+    select * into src from public.sources s where s.id = se.source_id;
+    if src.trust = 'link_only' then
+      update public.source_events set needs_cluster = false where id = se.id;
+      continue;
+    end if;
+    if se.cluster_id is null then
+      select v.area, v.lat, v.lng into v_area, v_lat, v_lng from public.venues v where v.id = se.venue_id;
+      -- A12 begin: a TTUSD item joins only an exact-key twin (private.ttusd_twin); it never uses similarity or the 30-minute window.
+      if src.slug like 'ttusd-%' then
+        v_twin := private.ttusd_twin(se);
+        if v_twin is not null then
+          update public.source_events set cluster_id = v_twin where id = se.id;
+          se.cluster_id := v_twin;
+        else
+            insert into public.events (region_id, title, summary, starts_at, ends_at, all_day, start_date, end_date, time_known, venue_id,
+                area, price_kind, price_min, price_max, age, organizer_url, ticket_url, series_id, status, origin)
+              values (v_region, se.title, 'Details on the organizer''s site.', se.starts_at, se.ends_at, se.all_day, se.start_date,
+                      se.end_date, se.time_known, se.venue_id, v_area, se.price_kind, se.price_min, se.price_max, se.age, se.url,
+                      se.ticket_url, se.series_id, 'pending', 'ingest')
+              returning id into v_new;
+            update public.source_events set cluster_id = v_new where id = se.id;
+            se.cluster_id := v_new;
+        end if;
+      else
+      -- A12 end
+      select e.id, e.normalized_title, extensions.similarity(e.normalized_title, se.normalized_title) as sim into best
+        from public.events e left join public.venues ev on ev.id = e.venue_id
+       where e.merged_into is null and e.origin <> 'community' and e.start_day = se.start_day
+         and ev.area is not distinct from v_area   -- D1: the venue's live area, not the event's cached copy (stale after a late geocode)
+         and (e.venue_id = se.venue_id or private.dist_m(ev.lat, ev.lng, v_lat, v_lng) <= 150)
+         and ((e.all_day and se.all_day) or abs(extract(epoch from e.starts_at - se.starts_at)) <= 1800)
+         -- G1 (A1-P1): listed rows only, except a row a PERSON hid or rejected at the same venue with an identical title
+         --   (newest status journal row admin:%), so a re-list of it stays hidden. Autopilot (rule:autopilot_*) and notice
+         --   (rule:notice) hides, and rows at another venue within 150 m, never take the join.
+         --   T2 (#193): or a takedown (rule:takedown_hide / rule:takedown_stop; never rule:takedown_undo).
+         and (e.status in ('pending', 'published')
+              or (e.status in ('hidden', 'rejected') and e.status_by_admin
+                  and e.venue_id = se.venue_id and e.normalized_title = se.normalized_title
+                  and (select (ec.decided_by like 'admin:%' or ec.decided_by in ('rule:takedown_hide', 'rule:takedown_stop'))
+                         from public.event_changes ec where ec.event_id = e.id and ec.field = 'status'
+                        order by ec.at desc, ec.id desc limit 1)))
+         -- G2: never pair a negated title with a plain one ("No Live Music Tonight" / "Live Music"): no join, no card
+         and private.dedupe_negated(e.normalized_title) = private.dedupe_negated(se.normalized_title)
+       order by case when e.status in ('pending', 'published') and e.normalized_title = se.normalized_title then 0  -- G1 rank:
+                     when e.status in ('hidden', 'rejected') then 1     -- the person-hidden identical title (arm above) beats
+                     else 2 end,                                        -- any other listed neighbor
+                sim desc, e.created_at, e.id limit 1;
+      v_join := null;
+      if found and (best.sim >= 0.6
+                    or (private.token_contained(best.normalized_title, se.normalized_title)        -- G3: containment needs >= 3 words,
+                        and least(private.word_count(best.normalized_title), private.word_count(se.normalized_title)) >= 3)) then  -- checked HERE only
+        v_join := best.id;
+      else
+        -- D2 begin: venue-unknown join. When this copy or an existing event has no venue, the place rules above can never match.
+        -- Same normalized title (>= 4 words), exact start, a listed live non-TTUSD event, and exactly one such event.
+        select (array_agg(e.id order by e.id))[1], count(*) into v_vu, v_vu_n
+          from public.events e
+         where e.merged_into is null and e.origin <> 'community' and e.start_day = se.start_day
+           and (se.venue_id is null or e.venue_id is null)
+           and e.normalized_title = se.normalized_title
+           and cardinality(regexp_split_to_array(btrim(se.normalized_title), '\s+')) >= 4
+           and e.status in ('pending', 'published')
+           and ((e.all_day and se.all_day and e.end_date is not distinct from se.end_date)
+                or (not e.all_day and not se.all_day and e.starts_at = se.starts_at))
+           and exists (select 1 from public.source_events z where z.cluster_id = e.id and z.source_status = 'live')
+           and not exists (select 1 from public.source_events z join public.sources zs on zs.id = z.source_id
+                            where z.cluster_id = e.id and zs.slug like 'ttusd-%');
+        if v_vu_n = 1 then v_join := v_vu; end if;
+        -- D2 end
+      end if;
+      if v_join is not null then
+        update public.source_events set cluster_id = v_join where id = se.id;
+        se.cluster_id := v_join;
+      else
+        insert into public.events (region_id, title, summary, starts_at, ends_at, all_day, start_date, end_date, time_known, venue_id,
+            area, price_kind, price_min, price_max, age, organizer_url, ticket_url, series_id, status, origin)
+          values (v_region, se.title, 'Details on the organizer''s site.', se.starts_at, se.ends_at, se.all_day, se.start_date,
+                  se.end_date, se.time_known, se.venue_id, v_area, se.price_kind, se.price_min, se.price_max, se.age, se.url,
+                  se.ticket_url, se.series_id, 'pending', 'ingest')
+          returning id into v_new;
+        update public.source_events set cluster_id = v_new where id = se.id;
+        se.cluster_id := v_new;
+        if best.id is not null and best.sim between 0.45 and 0.6 then
+          insert into public.review_cards (kind, event_id, other_event_id, source_id, match)      -- G4: never stacks, never rolls back a drain
+            values ('possible_duplicate', v_new, best.id, se.source_id, left('ingest · title ' || round(best.sim::numeric, 2), 80))
+            on conflict do nothing;
+        end if;
+      end if;
+      end if;   -- A12
+    end if;
+    v_changed := private.recompute_event(se.cluster_id) or v_changed;
+    update public.source_events set needs_cluster = false where id = se.id;
+  end loop;
+  select count(*) into v_remaining from public.source_events x where x.needs_cluster;
+  return jsonb_build_object('processed', v_processed, 'remaining', v_remaining, 'public_changed', v_changed);
+end $$;
+grant execute on function public.svc_submission_create(jsonb) to service_role;
+grant execute on function public.svc_submission_upload_slots(uuid, text) to service_role;
+grant execute on function public.svc_submission_media_verify(uuid, smallint, jsonb) to service_role;
+grant execute on function public.svc_submission_finalize(uuid, text) to service_role;
+grant execute on function public.svc_submission_notify_claim(uuid, integer) to service_role;
+grant execute on function public.svc_submission_notify_payload(uuid) to service_role;
+grant execute on function public.svc_submission_notify_prepare(uuid, uuid) to service_role;
+grant execute on function public.svc_submission_notify_mark(uuid, uuid, text, text, integer) to service_role;
+grant execute on function public.svc_submission_approve(uuid, jsonb) to service_role;
+grant execute on function public.svc_submission_decline(uuid, text) to service_role;
+grant execute on function public.svc_submission_map_calendar(uuid, text, text) to service_role;
+grant execute on function public.svc_submission_stop_series(uuid) to service_role;
+grant execute on function public.svc_submission_storage_claim(integer) to service_role;
+grant execute on function public.svc_submission_storage_mark(uuid, text) to service_role;
+grant execute on function public.svc_submission_sweep() to service_role;
+grant execute on function public.admin_submissions_list() to authenticated;
+grant execute on function public.admin_submission_detail(uuid) to authenticated;
+grant execute on function public.admin_retry_submission_notify(uuid) to authenticated;
+grant execute on function public.public_event_media(uuid) to anon, authenticated;
 $mig$::text as body;
 select ok(position('RERUN-BODY' in (select body from _td2_mig)) = 0
       and position('private.takedown_actions' in (select body from _td2_mig)) > 0

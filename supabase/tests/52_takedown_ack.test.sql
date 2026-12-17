@@ -738,6 +738,27 @@ grant execute on function public.admin_nl_remove(uuid) to authenticated;
 grant execute on function public.admin_nl_issues(boolean, text, integer) to authenticated;
 grant execute on function public.admin_nl_issue(text) to authenticated;
 grant execute on function public.admin_nl_health() to authenticated;
+-- Organizer submissions (#organizer-intake): later migrations 20261216000100_organizer_submissions.sql and
+-- 20261216000200_organizer_media_read.sql; the re-run snapshot is taken after all migrations, so the pasted body must restore them.
+grant execute on function public.svc_submission_create(jsonb) to service_role;
+grant execute on function public.svc_submission_upload_slots(uuid, text) to service_role;
+grant execute on function public.svc_submission_media_verify(uuid, smallint, jsonb) to service_role;
+grant execute on function public.svc_submission_finalize(uuid, text) to service_role;
+grant execute on function public.svc_submission_notify_claim(uuid, integer) to service_role;
+grant execute on function public.svc_submission_notify_payload(uuid) to service_role;
+grant execute on function public.svc_submission_notify_prepare(uuid, uuid) to service_role;
+grant execute on function public.svc_submission_notify_mark(uuid, uuid, text, text, integer) to service_role;
+grant execute on function public.svc_submission_approve(uuid, jsonb) to service_role;
+grant execute on function public.svc_submission_decline(uuid, text) to service_role;
+grant execute on function public.svc_submission_map_calendar(uuid, text, text) to service_role;
+grant execute on function public.svc_submission_stop_series(uuid) to service_role;
+grant execute on function public.svc_submission_storage_claim(integer) to service_role;
+grant execute on function public.svc_submission_storage_mark(uuid, text) to service_role;
+grant execute on function public.svc_submission_sweep() to service_role;
+grant execute on function public.admin_submissions_list() to authenticated;
+grant execute on function public.admin_submission_detail(uuid) to authenticated;
+grant execute on function public.admin_retry_submission_notify(uuid) to authenticated;
+grant execute on function public.public_event_media(uuid) to anon, authenticated;
 $mig$::text as body;
 select ok(position('RERUN-BODY' in (select body from _td_mig)) = 0
       and position('takedown_ack_queue' in (select body from _td_mig)) > 0

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import PrivacyPage from './page';
 import { WORDING_VERSION } from '@/lib/newsletter/wording';
+import { SUBMISSION_TERMS_VERSION } from '@/lib/submissions/wording';
 
 const root = join(import.meta.dirname, '../../..');
 
@@ -20,6 +21,11 @@ describe('AC-N0-04 /privacy/ copy', () => {
   it('shows the consent wording version constant', () => {
     expect(WORDING_VERSION).toBe('privacy-2026-12-b');
     expect(text).toContain(WORDING_VERSION);
+  });
+
+  it('shows submission terms version', () => {
+    expect(text).toContain(SUBMISSION_TERMS_VERSION);
+    expect(text).toContain('Event and calendar submissions');
   });
 
   for (const needle of [

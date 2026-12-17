@@ -8,3 +8,5 @@ export * from './adminJobs';
 export * from './newsletter';
 export * from './regularNights';
 export * from './adminNewsletter';
+export * from './submissions';
+export * from './adminSubmissions';

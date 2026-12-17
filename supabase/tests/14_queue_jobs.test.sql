@@ -262,9 +262,13 @@ insert into jobs_expected values
   ('tv-newsletter', '*/5 * * * *', 'private.run_newsletter()'),         -- Newsletter N2 (20261202000200_newsletter_issues.sql)
   ('tv-dedupe-guard', '40 * * * *', 'private.dedupe_sweep()'),           -- Duplicate Guard S2 (20261203000600_duplicate_guard_sweep.sql)
   ('tv-takedown-watch', '45 * * * *', 'private.check_takedown()');        -- Takedown T1 (20261207000100_takedown_intake.sql)
-select is((select count(*)::int from jobs_expected e join cron.job j on j.jobname = e.jobname and j.schedule = e.schedule and j.command ilike '%' || e.fn || '%'), 13,
+insert into jobs_expected values
+  ('tv-submission-sweep', '15 * * * *', 'private.run_submission_sweep()'),
+  ('tv-organizer-mail', '* * * * *', 'private.run_organizer_worker(''submission-notify'')'),
+  ('tv-organizer-storage', '*/5 * * * *', 'private.run_organizer_worker(''submission-storage-clean'')');
+select is((select count(*)::int from jobs_expected e join cron.job j on j.jobname = e.jobname and j.schedule = e.schedule and j.command ilike '%' || e.fn || '%'), 16,
   'S1.5 the seven tv-* pg_cron jobs + W1 tv-lights-pairs + Autopilot tv-autopilot-watch + Newsletter tv-newsletter-send + tv-newsletter + Duplicate Guard tv-dedupe-guard + Takedown tv-takedown-watch exist with the specified schedules and functions');
-select is((select count(*)::int from cron.job where jobname like 'tv-%'), 13, 'S1.5 and there are no other tv-* jobs (13)');
+select is((select count(*)::int from cron.job where jobname like 'tv-%'), 16, 'S1.5 and there are no other tv-* jobs (16)');
 
 -- AC-M1-41: weekly report (clean history) -----------------------------------------------------------------------------------------
 select pg_temp.mk_source('w-rev', 'organizer', 'review');
