@@ -1,0 +1,25 @@
+{
+  "name": "truckeevibes-staging",
+  "account_id": "<account id>",
+  "compatibility_date": "2026-10-01",
+  "main": "index.mjs",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "../../out",
+    "html_handling": "force-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": true
+  },
+  "routes": [
+    {
+      "pattern": "staging.truckeevibes.com",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "CATALOG_ORIGIN": "https://<public project>.supabase.co",
+    "STAGING_USER": "<staging username>"
+  }
+}
