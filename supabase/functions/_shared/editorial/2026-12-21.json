@@ -17,17 +17,6 @@
       "linkLabel": "See the two Christmas Eve gatherings"
     },
     {
-      "label": "Kids",
-      "slug": "ski-ride-with-santa-b7fba7",
-      "title": "Let the kids spot Santa from the chairlift",
-      "when": "Fri, Dec 25 · lifts open 11:30 a.m.",
-      "place": "Tahoe Donner Downhill Ski Resort, Truckee",
-      "body": [
-        "Santa trades his sleigh for laps at Tahoe Donner on Christmas afternoon. For a family already planning to ski or ride, the fun is looking for the red suit on the hill. You can linger over stockings first. Lifts open at 11:30 a.m. and the resort puts Santa on the afternoon schedule. Check mountain operations before packing the car."
-      ],
-      "linkLabel": "Check Tahoe Donner’s Christmas Day plans"
-    },
-    {
       "label": "Adult",
       "slug": "fireside-hush-hour-484e75",
       "title": "An hour by the fire with absolutely no hosting duties",
@@ -37,6 +26,17 @@
         "At Fireside Hush Hour, the library puts out warm drinks and sets aside a whole hour for quiet reading beside its two-sided fireplace. Bring the book you’ve been renewing or pull one off the shelf. If you love your houseguests and would also love sixty minutes to yourself, this is your Tuesday."
       ],
       "linkLabel": "See the library’s Fireside Hush Hour"
+    },
+    {
+      "label": "Kids",
+      "slug": "ski-ride-with-santa-b7fba7",
+      "title": "Let the kids spot Santa from the chairlift",
+      "when": "Fri, Dec 25 · lifts open 11:30 a.m.",
+      "place": "Tahoe Donner Downhill Ski Resort, Truckee",
+      "body": [
+        "Santa trades his sleigh for laps at Tahoe Donner on Christmas afternoon. For a family already planning to ski or ride, the fun is looking for the red suit on the hill. You can linger over stockings first. Lifts open at 11:30 a.m. and the resort puts Santa on the afternoon schedule. Check mountain operations before packing the car."
+      ],
+      "linkLabel": "Check Tahoe Donner’s Christmas Day plans"
     },
     {
       "label": "Music",
@@ -67,7 +67,7 @@
       "when": "Sat, Dec 26 · check in 4:45 p.m. · dinner experience 5–8:30 p.m.",
       "place": "Last Chair Bar in Alpine Lodge, Alpine Meadows",
       "body": [
-        "Start with mulled wine at Last Chair, then follow a groomed trail uphill for about fifteen minutes to the mid-mountain Chalet. Inside, the resort serves four Bavarian-inspired courses by the fire. This is the splurge for someone who’d enjoy the walk in the dark as much as dinner. Reserve ahead, wear boots with grip, and budget $194.70 per person including the listed gratuity, before extra drinks."
+        "Start with mulled wine at Last Chair, then follow a groomed trail uphill for about fifteen minutes to the mid-mountain Chalet. Inside, the resort serves four Bavarian-inspired courses by the fire. This 21-and-over dinner is the splurge for someone who’d enjoy the walk in the dark as much as dinner. Reserve ahead, wear boots with grip, and budget $194.70 per person including the listed gratuity, before extra drinks."
       ],
       "linkLabel": "Check Chalet dinner reservations"
     }

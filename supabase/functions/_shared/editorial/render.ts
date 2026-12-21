@@ -45,7 +45,7 @@ export function shareMailtoHref(site: string, sections: EditorialSurvivor[] = []
   const subject = encodeURIComponent('Christmas week in Truckee');
   const picks = sections.map(({section}) => section.title + ' — ' + section.when + ', ' + section.place).join('\n');
   const body = encodeURIComponent(
-    'Thought you’d like TruckeeVibes. They pick local outings around Truckee and North Lake Tahoe each week.\n\n' +
+    'Thought you might like these TruckeeVibes Christmas picks.\n\n' +
       picks + `\n\nGet the weekly guide: ${signup}\n\nQuestions: events@truckeevibes.com\n`,
   );
   return `mailto:?subject=${subject}&body=${body}`;
@@ -58,7 +58,7 @@ function masthead(headline: string): string {
   return `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
 <tr><td style="background:${C.spruce};border-radius:14px 14px 0 0;padding:26px 24px 22px 24px;text-align:center;">
 <p style="margin:0;font-family:Bricolage Grotesque,Helvetica Neue,Helvetica,Arial,sans-serif;font-size:11px;line-height:14px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${C.cream};opacity:0.92;">December 21–27, 2026</p>
-<p style="margin:14px 0 0 0;font-family:Georgia,Times New Roman,serif;font-size:36px;line-height:1.15;font-weight:800;letter-spacing:-0.02em;color:${C.cream};max-width:480px;display:inline-block;">${escA(headline)}</p>
+<h1 style="margin:14px 0 0 0;font-family:Georgia,Times New Roman,serif;font-size:36px;line-height:1.15;font-weight:800;letter-spacing:-0.02em;color:${C.cream};max-width:480px;display:inline-block;">${escA(headline)}</h1>
 <table role="presentation" align="center" border="0" cellpadding="0" cellspacing="0" style="margin-top:16px;"><tr>
 <td width="40" height="3" style="background:${C.cranberry};border-radius:2px;font-size:0;line-height:0;">&nbsp;</td>
 </tr></table>
@@ -83,13 +83,13 @@ function sectionBlock(s: EditorialSurvivor): string {
   return `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-top:22px;border-collapse:collapse;border-top:2px solid ${C.creamLine};">
 <tr><td style="padding:16px 0 2px 0;">
 <p style="margin:0;font-size:11px;line-height:14px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${C.cranberry};">${escA(section.label)}</p>
-<p style="margin:8px 0 0 0;font-family:Georgia,Times New Roman,serif;font-size:23px;line-height:1.25;font-weight:700;color:${C.ink};">
+<h2 style="margin:8px 0 0 0;font-family:Georgia,Times New Roman,serif;font-size:23px;line-height:1.25;font-weight:700;color:${C.ink};">
 <a href="${escA(pick.url)}" style="color:${C.ink};text-decoration:none;">${escA(section.title)}</a>${freeTag}
-</p>
+</h2>
 <p style="margin:6px 0 0 0;font-size:14px;line-height:20px;color:${C.inkSoft};">${escA(section.when)} · ${escA(section.place)}</p>
 ${paras}
 <p style="margin:14px 0 0 0;">
-<a href="${escA(pick.url)}" style="font-family:Atkinson Hyperlegible Next,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:20px;font-weight:700;color:${C.cranberry};text-decoration:underline;">${escA(section.linkLabel)} →</a>
+<a href="${escA(pick.url)}" style="font-family:Atkinson Hyperlegible Next,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;display:inline-block;padding:12px 0;font-size:15px;line-height:20px;font-weight:700;color:${C.cranberry};text-decoration:underline;">${escA(section.linkLabel)} →</a>
 </p>
 ${aside}
 </td></tr></table>`;
@@ -143,7 +143,9 @@ ${closeCard()}`;
     postal: i.postal ? fill('foot-postal', { postal: i.postal }) : '',
   });
 
-  const preheader = intro.length > 120 ? `${intro.slice(0, 117)}…` : intro;
+  const preheader = complete
+    ? 'Christmas Eve at the depot, Santa on the slopes and a fireside supper at Alpine.'
+    : intro;
   const html = shell({
     title: subject,
     preheader,
