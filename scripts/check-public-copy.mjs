@@ -26,6 +26,7 @@ const EMAIL_ALLOW = [
   /^picks@mail\.truckeevibes\.com$/i,
   /^dmarc@truckeevibes\.com$/i,
   /^notify@mail\.truckeevibes\.com$/i,
+  /^events@truckeevibes\.com$/i,
   /^takedown@truckeevibes\.com$/i,
   /^takedown@mail\.truckeevibes\.com$/i,
 ];

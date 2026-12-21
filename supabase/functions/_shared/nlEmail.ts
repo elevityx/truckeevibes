@@ -1,5 +1,12 @@
 // Transactional and issue newsletter templates (Spec §6.4, E1 branded HTML).
 
+import { editorialEditionForWeeklyCode } from './editorial/load.ts';
+import {
+  editorialProseOk,
+  isAllowedShareMailto,
+  renderEditorialIssue,
+  survivorsForEdition,
+} from './editorial/render.ts';
 import {
   addDays, btn, escA, fill, fmtDay, hero, isoMonday, rangeLabel, row, shell, timeLabel,
 } from './email/render.ts';
@@ -48,6 +55,22 @@ export function renderIssue(i: {
   const v = i.view;
   const site = i.site.replace(/\/+$/, '');
   const weekly = v.kind === 'weekly';
+  if (weekly) {
+    const edition = editorialEditionForWeeklyCode(v.code);
+    if (edition) {
+      return renderEditorialIssue({
+        edition,
+        ctaUrl: v.cta_url,
+        picks: v.picks,
+        masked: i.masked,
+        prefsToken: i.prefsToken,
+        unsubToken: i.unsubToken,
+        site,
+        fnHost: i.fnHost,
+        postal: i.postal,
+      });
+    }
+  }
   const picks = [...v.picks].sort(byStart);
   const month = (v.month_label ?? fmtDay(v.period_start, { month: 'long' })).split(' ')[0]!;
   const range = `${fmtDay(v.period_start, { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '')} – ${fmtDay(addDays(v.period_end, -1), { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '')}`;
@@ -229,9 +252,16 @@ const TEXT_URL =
 export function assertContentGate(r: Rendered, g: { view: IssueView; site: string; fnHost: string; postal: string | null; commercial: boolean }): void {
   const fail = (why: string): never => { throw new Error(`content_gate:${why}`); };
   const picks = g.view.picks ?? [];
-  if (picks.length === 0) fail('empty');
-  for (const p of picks) if (!lineOk(p.line)) fail('lint');
-  if (g.view.intro !== null && g.view.intro !== undefined && !lineOk(g.view.intro)) fail('lint');
+  const edition = g.view.kind === 'weekly' ? editorialEditionForWeeklyCode(g.view.code) : null;
+  const editorialSurv = edition ? survivorsForEdition(edition, picks) : [];
+  if (edition) {
+    if (editorialSurv.length === 0) fail('empty');
+    if (!editorialProseOk(edition)) fail('lint');
+  } else {
+    if (picks.length === 0) fail('empty');
+    for (const p of picks) if (!lineOk(p.line)) fail('lint');
+    if (g.view.intro !== null && g.view.intro !== undefined && !lineOk(g.view.intro)) fail('lint');
+  }
   if (picks.some((p) => p.content_class !== 'editorial') || g.commercial) {
     const footAt = r.html.lastIndexOf('data-nl="foot"');
     const foot = footAt >= 0 ? r.html.slice(footAt) : '';
@@ -245,9 +275,11 @@ export function assertContentGate(r: Rendered, g: { view: IssueView; site: strin
   const fnOrigin = `https://${g.fnHost}`;
   const hrefs = htmlHrefs(r.html);
   const parsed = hrefs.map((h) => { if (h === null) return null; try { return new URL(h); } catch { return null; } });
+  const siteBase = g.site.replace(/\/+$/, '');
   for (const u of parsed) {
     if (!u) fail('scheme');
     if (u!.protocol === 'https:') continue;
+    if (u!.protocol === 'mailto:' && edition && isAllowedShareMailto(u!.href, siteBase, editorialSurv)) continue;
     if (u!.protocol === 'http:' && pickUrls.has(normUrl(u!.href)!)) continue;
     fail('scheme');
   }
@@ -268,7 +300,8 @@ export function assertContentGate(r: Rendered, g: { view: IssueView; site: strin
   for (const u of parsed) {
     const ok = u!.origin === siteOrigin ||
       (u!.origin === fnOrigin && u!.pathname === '/functions/v1/newsletter-manage') ||
-      pickUrls.has(normUrl(u!.href)!);
+      pickUrls.has(normUrl(u!.href)!) ||
+      (edition && u!.protocol === 'mailto:' && isAllowedShareMailto(u!.href, siteBase, editorialSurv));
     if (!ok) fail('link_class');
   }
   const htmlSet = new Set(parsed.map((u) => normUrl(u!.href)));
