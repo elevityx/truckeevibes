@@ -144,7 +144,7 @@ ${closeCard()}`;
   });
 
   const preheader = complete
-    ? 'Christmas Eve at the depot, Santa on the slopes and a fireside supper at Alpine.'
+    ? 'Christmas Eve at the depot, Santa on the slopes and a late set at Bar of America.'
     : intro;
   const html = shell({
     title: subject,
