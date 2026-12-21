@@ -1,0 +1,75 @@
+{
+  "subject": "Christmas in Truckee: candles at the depot, Santa on skis",
+  "headline": "Meet me at the depot this Christmas Eve",
+  "intro": "Merry Christmas, Truckee. If you’ve got a house full of people asking what to do, give them Christmas Eve at the depot. The little ones can make something to take home, and everyone gets a candle. Earlier in the week there’s an hour of quiet by the library fire. After Christmas, meet up again for an acoustic set on the West Shore.",
+  "signoff": "Know someone hosting family this week? Use the share link below to send them this week’s picks. They can sign up for the next issue, too. Putting on an event we should feature? Email us the date, place and a link or flyer. Merry Christmas from TruckeeVibes.",
+  "sections": [
+    {
+      "label": "Community",
+      "slug": "christmas-in-truckee-3-pm-and-5-pm-c3e085",
+      "title": "Christmas Eve by candlelight at the railroad station",
+      "when": "Thu, Dec 24 · 3 or 5 p.m.",
+      "place": "Truckee Railroad Station, downtown Truckee",
+      "body": [
+        "Tahoe Church brings the Christmas story outdoors at the old depot. There’s live music, something for little hands to make, and a candle lighting. Pick the 3 p.m. gathering if you’re getting kids home for supper. At 5, you’ll be lighting your candle after sunset. Dress for standing outside at either one."
+      ],
+      "aside": "From the archives: “Bundle up and bring your Christmas cheer!” That was Tahoe Church’s invitation in 2019, when neighbors also gathered at the depot for carols and candlelight.",
+      "linkLabel": "See the two Christmas Eve gatherings"
+    },
+    {
+      "label": "Kids",
+      "slug": "ski-ride-with-santa-b7fba7",
+      "title": "Let the kids spot Santa from the chairlift",
+      "when": "Fri, Dec 25 · lifts open 11:30 a.m.",
+      "place": "Tahoe Donner Downhill Ski Resort, Truckee",
+      "body": [
+        "Santa trades his sleigh for laps at Tahoe Donner on Christmas afternoon. For a family already planning to ski or ride, the fun is looking for the red suit on the hill. You can linger over stockings first. Lifts open at 11:30 a.m. and the resort puts Santa on the afternoon schedule. Check mountain operations before packing the car."
+      ],
+      "linkLabel": "Check Tahoe Donner’s Christmas Day plans"
+    },
+    {
+      "label": "Adult",
+      "slug": "fireside-hush-hour-484e75",
+      "title": "An hour by the fire with absolutely no hosting duties",
+      "when": "Tue, Dec 22 · 6–7 p.m.",
+      "place": "Incline Village Library, 845 Alder Avenue",
+      "body": [
+        "At Fireside Hush Hour, the library puts out warm drinks and sets aside a whole hour for quiet reading beside its two-sided fireplace. Bring the book you’ve been renewing or pull one off the shelf. If you love your houseguests and would also love sixty minutes to yourself, this is your Tuesday."
+      ],
+      "linkLabel": "See the library’s Fireside Hush Hour"
+    },
+    {
+      "label": "Music",
+      "slug": "live-music-at-89-bar-grill-featuring-jenni-jesse-o-0f951e",
+      "title": "Catch Dead Winter Carpenters’ Jenni and Jesse unplugged",
+      "when": "Sat, Dec 26 · 2–4 p.m.",
+      "place": "89 Bar & Grill at Homewood Mountain Resort, West Shore",
+      "body": [
+        "Jenni and Jesse are bringing an acoustic duo set to Homewood’s 89 Bar & Grill. It’s a chance to hear two members of the Tahoe band up close, and the afternoon timing makes this an easy place to meet friends finishing a ski day. Even if you stay for the last song, there’s time to get home for leftovers."
+      ],
+      "linkLabel": "See Homewood’s afternoon music listing"
+    },
+    {
+      "label": "Food",
+      "slug": "winter-wonderland-paired-tastings-627a11",
+      "title": "Pass the chocolate around a South River Street fire pit",
+      "when": "Sat, Dec 26 · timed seatings by reservation",
+      "place": "Truckee Family Wines, 10061 South River Street, Truckee",
+      "body": [
+        "Truckee Family Wines sets out artisan cheese and chocolate, then takes guests through a wine flight beside an outdoor fire pit. Save a little room to roast a marshmallow for your s’more. This one works for a mixed group. The winery lists a $51 tasting and a $31.57 food-only option for non-drinkers and younger guests. Pick a seating together and bring coats."
+      ],
+      "linkLabel": "Choose a fire-pit tasting time"
+    },
+    {
+      "label": "21+",
+      "slug": "chalet-dinner-at-alpine-08d168",
+      "title": "Walk up to the Chalet for dinner after the lifts close",
+      "when": "Sat, Dec 26 · check in 4:45 p.m. · dinner experience 5–8:30 p.m.",
+      "place": "Last Chair Bar in Alpine Lodge, Alpine Meadows",
+      "body": [
+        "Start with mulled wine at Last Chair, then follow a groomed trail uphill for about fifteen minutes to the mid-mountain Chalet. Inside, the resort serves four Bavarian-inspired courses by the fire. This is the splurge for someone who’d enjoy the walk in the dark as much as dinner. Reserve ahead, wear boots with grip, and budget $194.70 per person including the listed gratuity, before extra drinks."
+      ],
+      "linkLabel": "Check Chalet dinner reservations"
+    }
+  ]
+}
