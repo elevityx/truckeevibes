@@ -6,7 +6,7 @@
 do $$ begin
   update public.sources
      set manual_only = true,
-         terms_note = coalesce(terms_note || E'\n', '') || '2026-12-28: Cloudflare managed challenge (403, cf-mitigated: challenge) for our honest UA since 2026-11-30/12-01; not evaded; manual_only until the site lifts it.'
+         terms_note = 'Cloudflare bot challenge (HTTP 403) for our honest UA since 2026-11-30; not evaded; manual_only 2026-12-28.'
    where slug in ('ttusd-district','ttusd-nths','ttusd-acms','ttusd-nts','ttusd-tle','truckee-chamber')
      and not manual_only;
   if (select count(*) from public.sources where slug in ('ttusd-district','ttusd-nths','ttusd-acms','ttusd-nts','ttusd-tle','truckee-chamber') and manual_only) <> 6 then
