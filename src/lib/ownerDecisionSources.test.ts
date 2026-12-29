@@ -104,8 +104,8 @@ describe('AC-B4-16 Truckee Roundhouse classes', () => {
   });
 });
 
-describe('AC-B3A-28 AGENTS.md', () => {
-  const agents = readFileSync(join(process.cwd(), 'AGENTS.md'), 'utf8');
+describe('AC-B3A-28 AGENTS.md and docs/agents/sources.md', () => {
+  const agents = ['AGENTS.md', 'docs/agents/sources.md'].map((f) => readFileSync(join(process.cwd(), f), 'utf8')).join('\n');
   it('documents honest readMode', () => {
     expect((agents.match(/readMode = 'honest'/g) ?? []).length).toBeGreaterThanOrEqual(1);
   });
