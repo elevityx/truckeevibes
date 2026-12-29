@@ -173,7 +173,12 @@ update public.sources set family='ics_civicplus' where slug='calendar-proof';
 create function pg_temp.known() returns jsonb language sql as $$
  select jsonb_build_array(pg_temp.item('ongoing',4))
 $$;
-select is(pg_temp.batch(pg_temp.known() || jsonb_build_array(pg_temp.item('festival',366),
+-- The announcement window counts 366 days in private.region_tz(), while this source counts days in New York, whose date is
+-- already one day ahead from 21:00 to midnight Pacific. Name the window's last day in the source's own day numbers.
+create function pg_temp.last_day() returns int language sql stable as $$
+  select (now() at time zone private.region_tz())::date + 366 - pg_temp.localday(0)
+$$;
+select is(pg_temp.batch(pg_temp.known() || jsonb_build_array(pg_temp.item('festival',pg_temp.last_day()),
   pg_temp.item('series-show',246)||'{"seriesUid":"concerts"}'),pg_temp.inventory())->>'new','3',
   'whole CivicPlus feed accepts announcements and explicit series dates');
 select is(pg_temp.batch(pg_temp.known(),pg_temp.scope(0,0)||'{"error_code":"partial_calendar"}')->>'status','partial',
