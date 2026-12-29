@@ -318,7 +318,10 @@ export function parseSquarespaceList(html: string, cfg: SquarespaceConfig, now: 
   if (dropped) filteredBy.contact_in_fact = (filteredBy.contact_in_fact ?? 0) + dropped;
 
   const next = $('a.eventlist-pagination-link--next[href], [rel~="next"][href], .eventlist-pagination a[href]').length > 0;
-  const unknownLayout = !$('.eventlist--upcoming').length;
+  // Squarespace drops the upcoming container when there is nothing upcoming, leaving only its two section comments back to back
+  // (artsfortheschools.org 2026-12-28: calendar genuinely empty). That is a complete, empty inventory, not an unknown layout.
+  const emptyUpcoming = /<!--\s*Upcoming Events\s*-->\s*<!--\s*Past Events\s*-->/i.test(html);
+  const unknownLayout = !$('.eventlist--upcoming').length && !emptyUpcoming;
   const incomplete = next ? 'list_paginated' : unknownLayout ? 'upcoming_list_missing'
     : malformedN || filteredBy.contact_in_fact || filteredBy.no_venue ? 'invalid_event' : undefined;
   return { items, status: 'ok', filteredBy, httpStatus: 200, ...inventoryCoverage(today, incomplete) };
