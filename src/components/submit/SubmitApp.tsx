@@ -12,10 +12,13 @@ import {
 import { emptyRetryState, type IntakeRetryState } from '@/lib/submissions/intakeHandle';
 import { runOrganizerIntakeFlow } from '@/lib/submissions/intakeFlow';
 import { buildCalendarBody, buildEventBody, type IntakeMediaMeta } from '@/lib/submissions/payload';
+import { MAX_IMAGES, preparePhoto } from '@/lib/submissions/photo';
 import {
   computeWeeklySeries,
   defaultWeekdayFromStart,
+  exclusionProblem,
   formatDateCompact,
+  MAX_EXCLUDED,
   timesNeedNextDay,
   weeklySummaryLabel,
 } from '@/lib/submissions/schedule';
@@ -26,14 +29,10 @@ import {
   type EventFormState,
   type FieldError,
 } from '@/lib/submissions/validate';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import './submit.css';
 
-const MAX_IMAGES = 3;
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png']);
-const ALLOWED_EXT = /\.(jpe?g|png)$/i;
 const WEEKDAYS = [
   { v: 1, label: 'Mon' },
   { v: 2, label: 'Tue' },
@@ -45,6 +44,15 @@ const WEEKDAYS = [
 ];
 
 type Attached = { id: string; file: File; preview: string };
+
+const emptyCalendar = (): CalendarFormState => ({
+  calendarUrl: '',
+  organizer: '',
+  area: '',
+  contactEmail: '',
+  calendarPermission: false,
+  notes: '',
+});
 
 const emptyEvent = (): EventFormState => ({
   title: '',
@@ -77,14 +85,7 @@ export default function SubmitApp() {
   const initialMode = search.get('mode');
   const [kind, setKind] = useState<'event' | 'calendar'>(() => (initialMode === 'calendar' ? 'calendar' : 'event'));
   const [event, setEvent] = useState(emptyEvent);
-  const [cal, setCal] = useState<CalendarFormState>({
-    calendarUrl: '',
-    organizer: '',
-    area: '',
-    contactEmail: '',
-    calendarPermission: false,
-    notes: '',
-  });
+  const [cal, setCal] = useState(emptyCalendar);
   const [schedule, setSchedule] = useState<'single' | 'weekly'>('single');
   const [attached, setAttached] = useState<Attached[]>([]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -98,6 +99,20 @@ export default function SubmitApp() {
   const clientRequestId = useRef(crypto.randomUUID());
   const intakeRetry = useRef<IntakeRetryState>(emptyRetryState());
   const nextImgId = useRef(1);
+  const sending = useRef(false);
+  /** What the last failed try contained. A different entry is a new request, never a replay of the old one. */
+  const lastTry = useRef<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const [noticeTick, setNoticeTick] = useState(0);
+
+  // The messages are above a long form and the button is below it: bring the message to the person after every press.
+  useEffect(() => {
+    if (!noticeTick) return;
+    noticeRef.current?.scrollIntoView({ block: 'start' });
+    noticeRef.current?.focus({ preventScroll: true });
+  }, [noticeTick]);
+  const showNotice = () => setNoticeTick((n) => n + 1);
 
   const weeklySeries = useMemo(() => {
     if (!event.weekly) return null;
@@ -126,7 +141,7 @@ export default function SubmitApp() {
 
   function applyErrors(errs: FieldError[]) {
     const map: Record<string, string> = {};
-    for (const e of errs) map[e.field] = e.message;
+    for (const e of errs) map[e.field] ??= e.message;
     setFieldErrors(map);
     setSummaryErrors(errs);
   }
@@ -135,44 +150,34 @@ export default function SubmitApp() {
     setFieldErrors({});
     setSummaryErrors([]);
     setFormError('');
+    setSuccess(false);
   }
 
-  async function verifyFile(file: File): Promise<string | null> {
-    if (!ALLOWED_MIMES.has(file.type) || !ALLOWED_EXT.test(file.name)) return 'Only JPEG (.jpg, .jpeg) and PNG (.png) images are allowed.';
-    if (file.size < 1 || file.size > MAX_IMAGE_BYTES) return 'Each image must be 5 MB or smaller.';
-    const buf = await file.slice(0, 8).arrayBuffer();
-    const b = new Uint8Array(buf);
-    const jpeg = b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
-    const png =
-      b.length >= 8 &&
-      b[0] === 0x89 &&
-      b[1] === 0x50 &&
-      b[2] === 0x4e &&
-      b[3] === 0x47 &&
-      b[4] === 0x0d &&
-      b[5] === 0x0a &&
-      b[6] === 0x1a &&
-      b[7] === 0x0a;
-    if (!jpeg && !png) return 'File contents do not match a valid JPEG or PNG image.';
-    return null;
-  }
-
-  async function onFiles(files: FileList | null) {
-    if (!files?.length) return;
+  async function onFiles(files: File[]) {
+    if (!files.length) return;
     clearErrors();
-    const next = [...attached];
+    setPreparing(true);
+    const added: Attached[] = [];
+    let problem = '';
     for (const file of files) {
-      if (next.length >= MAX_IMAGES) break;
-      const err = await verifyFile(file);
-      if (err) {
-        setFieldErrors({ media: err });
-        return;
+      if (attached.length + added.length >= MAX_IMAGES) {
+        problem ||= `You can attach ${MAX_IMAGES} photos. The others were not added.`;
+        break;
       }
-      if (next.some((a) => a.file.name === file.name && a.file.size === file.size)) continue;
-      next.push({ id: `img-${nextImgId.current++}`, file, preview: URL.createObjectURL(file) });
+      const photo = await preparePhoto(file);
+      if (!photo.ok) {
+        problem ||= photo.message;
+        continue;
+      }
+      if ([...attached, ...added].some((a) => a.file.name === photo.file.name && a.file.size === photo.file.size)) continue;
+      added.push({ id: `img-${nextImgId.current++}`, file: photo.file, preview: URL.createObjectURL(photo.file) });
     }
-    setAttached(next);
-    setEv({ siteRights: false, socialRights: false });
+    if (added.length) {
+      setAttached((list) => [...list, ...added]);
+      setEv({ siteRights: false, socialRights: false });
+    }
+    if (problem) setFieldErrors({ media: problem });
+    setPreparing(false);
   }
 
   function removeImage(id: string) {
@@ -183,88 +188,103 @@ export default function SubmitApp() {
     });
   }
 
+  function newBotCheck() {
+    setTurnstileKey((k) => k + 1);
+    setToken('');
+  }
+
+  function newRequest() {
+    clientRequestId.current = crypto.randomUUID();
+    intakeRetry.current = emptyRetryState();
+    lastTry.current = null;
+  }
+
   function resetForm() {
     attached.forEach((a) => URL.revokeObjectURL(a.preview));
     setAttached([]);
     setEvent(emptyEvent());
-    setCal({ calendarUrl: '', organizer: '', area: '', contactEmail: '', calendarPermission: false, notes: '' });
+    setCal(emptyCalendar());
     setSchedule('single');
     clearErrors();
-    setSuccess(false);
-    setTurnstileKey((k) => k + 1);
-    setToken('');
-    clientRequestId.current = crypto.randomUUID();
-    intakeRetry.current = emptyRetryState();
+    newBotCheck();
+    newRequest();
+  }
+
+  function fail(message: string) {
+    setFormError(message);
+    showNotice();
   }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (sending.current || preparing) return;
     clearErrors();
-    if (!supabaseConfigured()) {
-      setFormError(submitUserMessage('config'));
-      return;
-    }
-    if (!token) {
-      setFormError('Complete the bot check, then try again.');
-      return;
-    }
-
     const evState = { ...event, weekly: schedule === 'weekly', attachedCount: attached.length };
     const errs = kind === 'event' ? validateEventForm(evState) : validateCalendarForm(cal);
     if (errs.length) {
       applyErrors(errs);
+      showNotice();
       return;
     }
+    if (!supabaseConfigured()) return fail(submitUserMessage('config'));
+    if (!token) return fail('The bot check has not finished. Wait a few seconds, then press Submit again.');
 
-    setBusy(true);
     const media: IntakeMediaMeta[] = attached.map((a) => ({
       name: a.file.name,
       type: a.file.type,
       size: a.file.size,
     }));
-    const body =
+    const build = () =>
       kind === 'event'
         ? buildEventBody(evState, clientRequestId.current, token, media, honeypot)
         : buildCalendarBody(cal, clientRequestId.current, token, honeypot);
+    const content = JSON.stringify([{ ...build(), client_request_id: '', turnstile_token: '' }, attached.map((a) => a.id)]);
+    if (lastTry.current !== null && lastTry.current !== content) newRequest();
+    lastTry.current = content;
 
+    sending.current = true;
+    setBusy(true);
     const outcome = await runOrganizerIntakeFlow(
-      { body, files: attached.map((a) => a.file), retry: intakeRetry.current },
+      { body: build(), files: attached.map((a) => a.file), retry: intakeRetry.current },
       {
         submit: organizerSubmit,
         upload: uploadSubmissionMedia,
         finalize: organizerFinalize,
       },
     );
-    intakeRetry.current = outcome.retry;
+    sending.current = false;
+    setBusy(false);
 
-    if (!outcome.ok) {
-      if (outcome.code === 'upload') {
-        setFormError('A photo could not be uploaded. Try again.');
-      } else if (outcome.code === 'finalize') {
-        setFormError('Could not finish the upload. Try again.');
-      } else {
-        setFormError(submitUserMessage(outcome.code));
-      }
-      setTurnstileKey((k) => k + 1);
-      setToken('');
-      setBusy(false);
+    if (outcome.ok) {
+      resetForm(); // an empty form cannot send the same entry twice
+      setSuccess(true);
+      showNotice();
       return;
     }
-
-    setSuccess(true);
-    setBusy(false);
-    setTurnstileKey((k) => k + 1);
-    setToken('');
-    clientRequestId.current = crypto.randomUUID();
-    intakeRetry.current = emptyRetryState();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    intakeRetry.current = outcome.retry;
+    if (outcome.code === 'expired') newRequest();
+    newBotCheck();
+    if (outcome.code === 'photo') {
+      fail('A photo could not be used. Remove it or choose another one, then press Submit again. Everything you typed is still here.');
+    } else if (outcome.code === 'upload') {
+      fail('A photo could not be uploaded. Press Submit to try again, or remove the photo.');
+    } else if (outcome.code === 'finalize') {
+      fail('Could not finish the upload. Press Submit to try again, or remove the photo.');
+    } else {
+      fail(submitUserMessage(outcome.code));
+    }
   }
 
+  // The summary at the top is announced; each message is also tied to its field.
   const errFor = (field: string, id: string) => (
-    <p id={`${id}-err`} className="field-error" role="alert">
+    <p id={`${id}-err`} className="field-error">
       {fieldErrors[field] ?? ''}
     </p>
   );
+  const a11y = (field: string, id: string, hint?: string) => ({
+    'aria-invalid': !!fieldErrors[field],
+    'aria-describedby': hint ? `${hint} ${id}-err` : `${id}-err`,
+  });
 
   return (
     <div className="submit-page">
@@ -276,11 +296,11 @@ export default function SubmitApp() {
       </div>
 
       {summaryErrors.length > 0 && (
-        <div className="error-summary" role="alert" tabIndex={-1}>
+        <div className="error-summary" role="alert" tabIndex={-1} ref={noticeRef}>
           <h2 className="h2">Check these fields before continuing</h2>
           <ul>
             {summaryErrors.map((er) => (
-              <li key={er.field}>
+              <li key={er.focusId + er.message}>
                 <a
                   href={`#${er.focusId}`}
                   onClick={(ev) => {
@@ -297,7 +317,7 @@ export default function SubmitApp() {
       )}
 
       {success && (
-        <div className="submit-notice" role="status" aria-live="polite">
+        <div className="submit-notice" role="status" tabIndex={-1} ref={noticeRef}>
           <strong>Thanks — we received your submission.</strong>
           <p className="small" style={{ margin: '8px 0 0' }}>
             It is pending staff review. We will follow up by email if we need anything else.
@@ -306,7 +326,7 @@ export default function SubmitApp() {
       )}
 
       {formError && (
-        <div className="error-summary" role="alert">
+        <div className="error-summary" role="alert" tabIndex={-1} ref={noticeRef}>
           <p>{formError}</p>
         </div>
       )}
@@ -327,6 +347,10 @@ export default function SubmitApp() {
             aria-hidden="true"
           />
 
+          <p className="field-hint form-key">
+            Fields marked <span className="req-mark" aria-hidden="true">*</span>
+            <span className="sr-only">as required</span> must be filled in.
+          </p>
           <fieldset className="form-section">
             <legend className="form-legend">Submission type</legend>
             <div className="seg-group" role="radiogroup" aria-label="Choose event or calendar">
@@ -369,7 +393,7 @@ export default function SubmitApp() {
                 <div className="field-block">
                   <label className="field-label" htmlFor="ev-title">
                     <span>
-                      Event title<span className="req-mark">*</span>
+                      Event title<span className="req-mark" aria-hidden="true">*</span>
                     </span>
                   </label>
                   <input
@@ -378,8 +402,8 @@ export default function SubmitApp() {
                     value={event.title}
                     onChange={(e) => setEv({ title: e.target.value })}
                     maxLength={80}
-                    aria-invalid={!!fieldErrors.title}
-                    aria-describedby="ev-title-err"
+                    required
+                    {...a11y('title', 'ev-title')}
                   />
                   {errFor('title', 'ev-title')}
                 </div>
@@ -387,7 +411,7 @@ export default function SubmitApp() {
                   <div className="field-block">
                     <label className="field-label" htmlFor="ev-venue">
                       <span>
-                        Venue<span className="req-mark">*</span>
+                        Venue<span className="req-mark" aria-hidden="true">*</span>
                       </span>
                     </label>
                     <input
@@ -396,14 +420,15 @@ export default function SubmitApp() {
                       value={event.venueName}
                       onChange={(e) => setEv({ venueName: e.target.value })}
                       maxLength={80}
-                      aria-invalid={!!fieldErrors.venueName}
+                      required
+                      {...a11y('venueName', 'ev-venue')}
                     />
                     {errFor('venueName', 'ev-venue')}
                   </div>
                   <div className="field-block">
                     <label className="field-label" htmlFor="ev-area">
                       <span>
-                        Town / area<span className="req-mark">*</span>
+                        Town / area<span className="req-mark" aria-hidden="true">*</span>
                       </span>
                     </label>
                     <select
@@ -411,7 +436,8 @@ export default function SubmitApp() {
                       className="field"
                       value={event.area}
                       onChange={(e) => setEv({ area: e.target.value })}
-                      aria-invalid={!!fieldErrors.area}
+                      required
+                      {...a11y('area', 'ev-area')}
                     >
                       <option value="">Choose an area</option>
                       {AREA_DEFS.map((d) => (
@@ -456,7 +482,7 @@ export default function SubmitApp() {
                   <div className="field-block">
                     <label className="field-label" htmlFor="ev-start-date">
                       <span>
-                        Start date<span className="req-mark">*</span>
+                        Start date<span className="req-mark" aria-hidden="true">*</span>
                       </span>
                     </label>
                     <input
@@ -465,7 +491,8 @@ export default function SubmitApp() {
                       className="field tabular"
                       value={event.startDate}
                       onChange={(e) => setEv({ startDate: e.target.value })}
-                      aria-invalid={!!fieldErrors.startDate}
+                      required
+                      {...a11y('startDate', 'ev-start-date')}
                     />
                     {errFor('startDate', 'ev-start-date')}
                   </div>
@@ -489,7 +516,7 @@ export default function SubmitApp() {
                     <div className="field-block">
                       <label className="field-label" htmlFor="ev-start-time">
                         <span>
-                          Start time<span className="req-mark">*</span>
+                          Start time<span className="req-mark" aria-hidden="true">*</span>
                         </span>
                       </label>
                       <input
@@ -498,7 +525,8 @@ export default function SubmitApp() {
                         className="field tabular"
                         value={event.startTime}
                         onChange={(e) => setEv({ startTime: e.target.value })}
-                        aria-invalid={!!fieldErrors.startTime}
+                        required
+                        {...a11y('startTime', 'ev-start-time')}
                       />
                       {errFor('startTime', 'ev-start-time')}
                     </div>
@@ -513,7 +541,7 @@ export default function SubmitApp() {
                         className="field tabular"
                         value={event.endTime}
                         onChange={(e) => setEv({ endTime: e.target.value })}
-                        aria-invalid={!!fieldErrors.endTime}
+                        {...a11y('endTime', 'ev-end-time')}
                       />
                       {errFor('endTime', 'ev-end-time')}
                     </div>
@@ -532,10 +560,13 @@ export default function SubmitApp() {
                 {schedule === 'weekly' && (
                   <div className="recur-panel">
                     <div className="field-block">
-                      <span className="field-label">
-                        Repeats on<span className="req-mark">*</span>
+                      <span id="ev-weekdays-label" className="field-label">
+                        Repeats on<span className="req-mark" aria-hidden="true">*</span>
                       </span>
-                      <div className="weekday-list" role="group">
+                      <div className="weekday-list" role="group" aria-labelledby="ev-weekdays-label ev-weekdays-need" aria-describedby="ev-weekdays-err">
+                        <span id="ev-weekdays-need" className="sr-only">
+                          required, choose at least one
+                        </span>
                         {WEEKDAYS.map((d) => (
                           <label key={d.v} className="day-pill">
                             <input
@@ -567,7 +598,7 @@ export default function SubmitApp() {
                       <div className="field-block">
                         <label className="field-label" htmlFor="ev-until-date">
                           <span>
-                            Repeats through<span className="req-mark">*</span>
+                            Repeats through<span className="req-mark" aria-hidden="true">*</span>
                           </span>
                         </label>
                         <input
@@ -576,12 +607,18 @@ export default function SubmitApp() {
                           className="field tabular"
                           value={event.until}
                           onChange={(e) => setEv({ until: e.target.value })}
-                          aria-invalid={!!fieldErrors.until}
+                          required
+                          {...a11y('until', 'ev-until-date')}
                         />
                         {errFor('until', 'ev-until-date')}
                       </div>
                     )}
-                    <ExcludeDates excluded={event.excludedDates} onChange={(excludedDates) => setEv({ excludedDates })} />
+                    <ExcludeDates
+                      excluded={event.excludedDates}
+                      problem={(iso) => exclusionProblem(event, iso)}
+                      onChange={(excludedDates) => setEv({ excludedDates })}
+                    />
+                    {errFor('excludedDates', 'ev-exclude-date')}
                     {scheduleSummary && <p className="schedule-summary">{scheduleSummary}</p>}
                   </div>
                 )}
@@ -592,7 +629,7 @@ export default function SubmitApp() {
                 <div className="field-block">
                   <label className="field-label" htmlFor="ev-description">
                     <span>
-                      Description<span className="req-mark">*</span>
+                      Description<span className="req-mark" aria-hidden="true">*</span>
                     </span>
                     <span className="opt-tag tabular">{event.description.length}/2000</span>
                   </label>
@@ -603,7 +640,8 @@ export default function SubmitApp() {
                     maxLength={2000}
                     value={event.description}
                     onChange={(e) => setEv({ description: e.target.value })}
-                    aria-invalid={!!fieldErrors.description}
+                    required
+                    {...a11y('description', 'ev-description')}
                   />
                   {errFor('description', 'ev-description')}
                 </div>
@@ -628,7 +666,7 @@ export default function SubmitApp() {
                   <div className="field-block">
                     <label className="field-label" htmlFor="ev-organizer">
                       <span>
-                        Organizer<span className="req-mark">*</span>
+                        Organizer<span className="req-mark" aria-hidden="true">*</span>
                       </span>
                     </label>
                     <input
@@ -637,14 +675,15 @@ export default function SubmitApp() {
                       value={event.organizer}
                       onChange={(e) => setEv({ organizer: e.target.value })}
                       maxLength={100}
-                      aria-invalid={!!fieldErrors.organizer}
+                      required
+                      {...a11y('organizer', 'ev-organizer')}
                     />
                     {errFor('organizer', 'ev-organizer')}
                   </div>
                   <div className="field-block">
                     <label className="field-label" htmlFor="ev-contact">
                       <span>
-                        Contact email<span className="req-mark">*</span>
+                        Contact email<span className="req-mark" aria-hidden="true">*</span>
                       </span>
                     </label>
                     <input
@@ -654,9 +693,10 @@ export default function SubmitApp() {
                       value={event.contactEmail}
                       onChange={(e) => setEv({ contactEmail: e.target.value })}
                       autoComplete="email"
-                      aria-invalid={!!fieldErrors.contactEmail}
+                      required
+                      {...a11y('contactEmail', 'ev-contact', 'ev-contact-hint')}
                     />
-                    <p className="field-hint">For verification only; not shown publicly.</p>
+                    <p id="ev-contact-hint" className="field-hint">For verification only; not shown publicly.</p>
                     {errFor('contactEmail', 'ev-contact')}
                   </div>
                 </div>
@@ -672,13 +712,16 @@ export default function SubmitApp() {
                     value={event.eventUrl}
                     onChange={(e) => setEv({ eventUrl: e.target.value })}
                     placeholder="https://"
+                    {...a11y('eventUrl', 'ev-event-url')}
                   />
                   {errFor('eventUrl', 'ev-event-url')}
                 </div>
                 <div className="field-block">
                   <label className="field-label" htmlFor="ev-monitor-cal-url">
-                    <span>Calendar URL to monitor</span>
-                    <span className="opt-tag">Optional</span>
+                    <span>
+                      Calendar URL to monitor{event.calendarPermission && <span className="req-mark" aria-hidden="true">*</span>}
+                    </span>
+                    {!event.calendarPermission && <span className="opt-tag">Optional</span>}
                   </label>
                   <input
                     id="ev-monitor-cal-url"
@@ -687,8 +730,10 @@ export default function SubmitApp() {
                     value={event.calendarUrl}
                     onChange={(e) => setEv({ calendarUrl: e.target.value })}
                     placeholder="https://"
+                    required={event.calendarPermission}
+                    {...a11y('calendarUrl', 'ev-monitor-cal-url', 'ev-monitor-cal-hint')}
                   />
-                  <p className="field-hint">Separate from the event link; staff may check it for future dates.</p>
+                  <p id="ev-monitor-cal-hint" className="field-hint">Separate from the event link; staff may check it for future dates.</p>
                   {errFor('calendarUrl', 'ev-monitor-cal-url')}
                 </div>
                 <label className="check-row" htmlFor="ev-monitor-permission">
@@ -697,17 +742,22 @@ export default function SubmitApp() {
                     type="checkbox"
                     checked={event.calendarPermission}
                     onChange={(e) => setEv({ calendarPermission: e.target.checked })}
+                    required={event.calendarUrl.trim() !== ''}
+                    {...a11y('calendarPermission', 'ev-monitor-permission')}
                   />
                   <span className="check-row-text">
-                    <strong>Permission to monitor calendar</strong>
+                    <strong>
+                      Permission to monitor calendar{event.calendarUrl.trim() !== '' && <span className="req-mark" aria-hidden="true">*</span>}
+                    </strong>
                     <span>Allow TruckeeVibes to check the calendar URL above for recurring or future events.</span>
                   </span>
                 </label>
+                {errFor('calendarPermission', 'ev-monitor-permission')}
               </fieldset>
 
               <fieldset className="form-section">
                 <legend className="form-legend">Photos</legend>
-                <PhotoUpload attached={attached} onFiles={onFiles} onRemove={removeImage} fieldErrors={fieldErrors} event={event} setEv={setEv} />
+                <PhotoUpload attached={attached} preparing={preparing} onFiles={onFiles} onRemove={removeImage} fieldErrors={fieldErrors} event={event} setEv={setEv} />
               </fieldset>
             </>
           )}
@@ -718,7 +768,7 @@ export default function SubmitApp() {
               <div className="field-block">
                 <label className="field-label" htmlFor="cal-url">
                   <span>
-                    Calendar URL<span className="req-mark">*</span>
+                    Calendar URL<span className="req-mark" aria-hidden="true">*</span>
                   </span>
                 </label>
                 <input
@@ -728,7 +778,8 @@ export default function SubmitApp() {
                   value={cal.calendarUrl}
                   onChange={(e) => setCal({ ...cal, calendarUrl: e.target.value })}
                   placeholder="https://"
-                  aria-invalid={!!fieldErrors.calendarUrl}
+                  required
+                  {...a11y('calendarUrl', 'cal-url')}
                 />
                 {errFor('calendarUrl', 'cal-url')}
               </div>
@@ -736,7 +787,7 @@ export default function SubmitApp() {
                 <div className="field-block">
                   <label className="field-label" htmlFor="cal-organizer">
                     <span>
-                      Organizer or venue<span className="req-mark">*</span>
+                      Organizer or venue<span className="req-mark" aria-hidden="true">*</span>
                     </span>
                   </label>
                   <input
@@ -744,7 +795,9 @@ export default function SubmitApp() {
                     className="field"
                     value={cal.organizer}
                     onChange={(e) => setCal({ ...cal, organizer: e.target.value })}
-                    aria-invalid={!!fieldErrors.organizer}
+                    maxLength={100}
+                    required
+                    {...a11y('organizer', 'cal-organizer')}
                   />
                   {errFor('organizer', 'cal-organizer')}
                 </div>
@@ -759,7 +812,7 @@ export default function SubmitApp() {
                     className="field"
                     value={cal.area}
                     onChange={(e) => setCal({ ...cal, area: e.target.value })}
-                    aria-invalid={!!fieldErrors.area}
+                    {...a11y('area', 'cal-town')}
                   >
                     <option value="">Choose an area</option>
                     {AREA_DEFS.map((d) => (
@@ -774,7 +827,7 @@ export default function SubmitApp() {
               <div className="field-block">
                 <label className="field-label" htmlFor="cal-contact">
                   <span>
-                    Contact<span className="req-mark">*</span>
+                    Contact<span className="req-mark" aria-hidden="true">*</span>
                   </span>
                 </label>
                 <input
@@ -783,9 +836,10 @@ export default function SubmitApp() {
                   className="field"
                   value={cal.contactEmail}
                   onChange={(e) => setCal({ ...cal, contactEmail: e.target.value })}
-                  aria-invalid={!!fieldErrors.contactEmail}
+                  required
+                  {...a11y('contactEmail', 'cal-contact', 'cal-contact-hint')}
                 />
-                <p className="field-hint">For verification only; not shown publicly.</p>
+                <p id="cal-contact-hint" className="field-hint">For verification only; not shown publicly.</p>
                 {errFor('contactEmail', 'cal-contact')}
               </div>
               <label className="check-row" htmlFor="cal-permission">
@@ -794,11 +848,12 @@ export default function SubmitApp() {
                   type="checkbox"
                   checked={cal.calendarPermission}
                   onChange={(e) => setCal({ ...cal, calendarPermission: e.target.checked })}
-                  aria-invalid={!!fieldErrors.calendarPermission}
+                  required
+                  {...a11y('calendarPermission', 'cal-permission')}
                 />
                 <span className="check-row-text">
                   <strong>
-                    Permission to check recurring source<span className="req-mark">*</span>
+                    Permission to check recurring source<span className="req-mark" aria-hidden="true">*</span>
                   </strong>
                   <span>Allow TruckeeVibes to check this public calendar regularly for upcoming events.</span>
                 </span>
@@ -816,15 +871,17 @@ export default function SubmitApp() {
                   maxLength={500}
                   value={cal.notes}
                   onChange={(e) => setCal({ ...cal, notes: e.target.value })}
+                  {...a11y('notes', 'cal-notes')}
                 />
+                {errFor('notes', 'cal-notes')}
               </div>
             </fieldset>
           )}
 
           <div className="form-actions">
             <div className="form-actions-row">
-              <button type="submit" className="btn" disabled={busy}>
-                {busy ? 'Sending…' : kind === 'event' ? 'Submit event' : 'Submit calendar'}
+              <button type="submit" className="btn" disabled={busy || preparing}>
+                {busy ? 'Sending…' : preparing ? 'Preparing photos…' : kind === 'event' ? 'Submit event' : 'Submit calendar'}
               </button>
               <button type="button" className="btn ghost" disabled={busy} onClick={resetForm}>
                 Reset form
@@ -850,21 +907,24 @@ export default function SubmitApp() {
 
 function ExcludeDates({
   excluded,
+  problem,
   onChange,
 }: {
   excluded: string[];
+  problem(iso: string): string | null;
   onChange(excluded: string[]): void;
 }) {
   const [input, setInput] = useState('');
   const [err, setErr] = useState('');
   function add() {
     setErr('');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input)) {
-      setErr('Pick a valid date to exclude.');
-      return;
-    }
-    if (excluded.includes(input)) {
-      setErr('That date is already excluded.');
+    const why = excluded.includes(input)
+      ? 'That date is already excluded.'
+      : excluded.length >= MAX_EXCLUDED
+        ? `You can exclude ${MAX_EXCLUDED} dates at most.`
+        : problem(input);
+    if (why) {
+      setErr(why);
       return;
     }
     onChange([...excluded, input].sort());
@@ -872,15 +932,25 @@ function ExcludeDates({
   }
   return (
     <div className="field-block">
-      <span className="field-label">Excluded dates</span>
-      <p className="field-hint">Skip holidays or off weeks within the series.</p>
+      <label className="field-label" htmlFor="ev-exclude-date">
+        <span>Excluded dates</span>
+        <span className="opt-tag">Optional</span>
+      </label>
+      <p id="ev-exclude-hint" className="field-hint">Skip holidays or off weeks within the series.</p>
       <div className="exclude-add-row">
-        <input type="date" className="field tabular" value={input} onChange={(e) => setInput(e.target.value)} />
+        <input
+          id="ev-exclude-date"
+          type="date"
+          className="field tabular"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          aria-describedby="ev-exclude-hint ev-exclude-add-err ev-exclude-date-err"
+        />
         <button type="button" className="btn ghost" onClick={add}>
           Exclude date
         </button>
       </div>
-      <p className="field-error" role="alert">
+      <p id="ev-exclude-add-err" className="field-error" role="alert">
         {err}
       </p>
       <ul className="chip-list" aria-label="Excluded dates">
@@ -906,6 +976,7 @@ function ExcludeDates({
 
 function PhotoUpload({
   attached,
+  preparing,
   onFiles,
   onRemove,
   fieldErrors,
@@ -913,30 +984,41 @@ function PhotoUpload({
   setEv,
 }: {
   attached: Attached[];
-  onFiles(files: FileList | null): void;
+  preparing: boolean;
+  onFiles(files: File[]): Promise<void>;
   onRemove(id: string): void;
   fieldErrors: Record<string, string>;
   event: EventFormState;
   setEv(patch: Partial<EventFormState>): void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   return (
     <div className="upload-box">
-      <label className="btn ghost" style={{ width: 'fit-content' }}>
+      <label className="btn ghost upload-add">
         Add photos
         <input
+          ref={input}
           className="sr-only"
           type="file"
           accept="image/jpeg,image/png,.jpg,.jpeg,.png"
           multiple
-          disabled={attached.length >= MAX_IMAGES}
-          onChange={(e) => void onFiles(e.target.files)}
+          disabled={preparing || attached.length >= MAX_IMAGES}
+          aria-describedby="ev-photos-hint ev-photos-count ev-photos-err"
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])];
+            e.target.value = ''; // the same photo can be picked again after it was removed
+            void onFiles(files);
+          }}
         />
       </label>
-      <p className="field-hint">
-        Optional. Up to {MAX_IMAGES} images. JPEG or PNG, each up to 5&nbsp;MB.
+      <p id="ev-photos-hint" className="field-hint">
+        Optional. Up to {MAX_IMAGES} JPEG or PNG photos. We make large photos smaller on your device and remove hidden data such as location
+        before anything is sent.
       </p>
-      <p className="field-hint tabular">{attached.length} of {MAX_IMAGES} photos</p>
-      <p className="field-error" role="alert">
+      <p id="ev-photos-count" className="field-hint tabular" role="status">
+        {preparing ? 'Preparing photos…' : `${attached.length} of ${MAX_IMAGES} photos`}
+      </p>
+      <p id="ev-photos-err" className="field-error" role="alert">
         {fieldErrors.media ?? ''}
       </p>
       {attached.length > 0 && (
@@ -949,7 +1031,15 @@ function PhotoUpload({
                 <div className="field-label">{a.file.name}</div>
                 <p className="field-hint">{(a.file.size / 1024).toFixed(1)} KB</p>
               </div>
-              <button type="button" className="btn ghost sm" onClick={() => onRemove(a.id)}>
+              <button
+                type="button"
+                className="btn ghost sm"
+                aria-label={`Remove ${a.file.name}`}
+                onClick={() => {
+                  onRemove(a.id);
+                  requestAnimationFrame(() => input.current?.focus()); // after the input is enabled again
+                }}
+              >
                 Remove
               </button>
             </li>
@@ -964,16 +1054,18 @@ function PhotoUpload({
               type="checkbox"
               checked={event.siteRights}
               onChange={(e) => setEv({ siteRights: e.target.checked })}
+              required
               aria-invalid={!!fieldErrors.siteRights}
+              aria-describedby="ev-listing-permission-err"
             />
             <span className="check-row-text">
               <strong>
-                Listing permission<span className="req-mark">*</span>
+                Listing permission<span className="req-mark" aria-hidden="true">*</span>
               </strong>
               <span>I hold the rights to these photos and grant permission to use them on the event listing if approved.</span>
             </span>
           </label>
-          <p className="field-error" role="alert">
+          <p id="ev-listing-permission-err" className="field-error">
             {fieldErrors.siteRights ?? ''}
           </p>
           <label className="check-row" htmlFor="ev-social-reuse">

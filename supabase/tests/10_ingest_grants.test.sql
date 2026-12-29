@@ -402,7 +402,7 @@ select is(
      'svc_submission_notify_mark(uuid, uuid, text, text, integer)',
      'svc_submission_notify_payload(uuid)',
      'svc_submission_notify_prepare(uuid, uuid)',
-     'svc_submission_stop_series(uuid)',
+     'svc_submission_stop_series(uuid, boolean)',
      'svc_submission_storage_claim(integer)',
      'svc_submission_storage_mark(uuid, text)',
      'svc_submission_sweep()',

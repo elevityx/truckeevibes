@@ -5,7 +5,7 @@ import { canonicalClientIp, decodeIpKeyB64, ipKeyHmac } from '../_shared/nlIp.ts
 import { log as nlLog } from '../_shared/nlLog.ts';
 import { readCappedText } from '../_shared/readCapped.ts';
 import { allowedOrigins, intakeCors, originAllowed } from '../_shared/submissionOrigin.ts';
-import { ipKeyHex, storageObjectKey } from '../_shared/submissionRpc.ts';
+import { ipKeyHex, storageObjectKey, SUBMISSION_TERMS_VERSION } from '../_shared/submissionRpc.ts';
 import { turnstileHostnames, turnstileOk } from '../_shared/submissionTurnstile.ts';
 import { honeypotTripped, intakeHasMedia, parseIntake, type IntakeBody } from '../_shared/submissionValidate.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3';
@@ -28,14 +28,23 @@ export interface SubmitDeps {
   storage: Pick<SupabaseClient['storage'], 'from'>;
 }
 
+/** First non-empty value. The last name of each list is the one production already holds for the newsletter form. */
+function firstEnv(...names: string[]): string | undefined {
+  for (const n of names) {
+    const v = Deno.env.get(n);
+    if (v) return v;
+  }
+  return undefined;
+}
+
 export function readEnv(): SubmitEnv | null {
-  const turnstileSecret = Deno.env.get('TURNSTILE_SECRET') ?? Deno.env.get('SUPABASE_AUTH_CAPTCHA_SECRET');
+  const turnstileSecret = firstEnv('TURNSTILE_SECRET', 'SUPABASE_AUTH_CAPTCHA_SECRET', 'TURNSTILE_SECRET_KEY');
   if (!turnstileSecret) return null;
   const site = siteUrl();
   return {
     turnstileSecret,
-    ipKey: decodeIpKeyB64(Deno.env.get('SUBMISSION_IP_KEY_HMAC') ?? Deno.env.get('NL_IP_KEY_HMAC')),
-    termsVersion: Deno.env.get('SUBMISSION_TERMS_VERSION') ?? '2026-12-16',
+    ipKey: decodeIpKeyB64(firstEnv('SUBMISSION_IP_KEY_HMAC', 'NL_IP_KEY_HMAC', 'NL_IP_KEY')),
+    termsVersion: SUBMISSION_TERMS_VERSION,
     allowed: allowedOrigins(),
     turnstileHosts: turnstileHostnames(site),
   };

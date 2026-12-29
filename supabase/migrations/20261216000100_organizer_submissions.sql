@@ -1,5 +1,6 @@
 -- Organizer event and calendar submissions (Spec_Organizer_Submissions, amendment 2026-12-16).
--- Idempotent: tables if not exists, create or replace, cron unschedule/reschedule, canonical grant block last.
+-- Idempotent: tables if not exists, create or replace, cron unschedule/reschedule, canonical grant block last. A database that ran
+-- an earlier draft of this file (staging) reaches the same schema by running it again.
 -- No URL fetch; no public.sources insert on intake. Edge Functions call service_role RPCs only.
 
 -- =============================================================================
@@ -14,14 +15,25 @@ alter table public.series add constraint series_source_xor_submission check (
 
 create table if not exists private.submission_settings (
   id boolean primary key default true check (id),
-  submission_terms_version text not null default '2026-12-16',
+  submission_terms_version text not null default 'submission-2026-12-28',
   pending_cap smallint not null default 40 check (pending_cap between 1 and 200),
   global_cap_10m smallint not null default 30,
   ip_hour_cap smallint not null default 3,
   ip_day_cap smallint not null default 6,
   rights_wording_version text not null default '2026-12-16',
   updated_at timestamptz not null default now());
+alter table private.submission_settings alter column submission_terms_version set default 'submission-2026-12-28';
 insert into private.submission_settings (id) values (true) on conflict (id) do nothing;
+update private.submission_settings set submission_terms_version = 'submission-2026-12-28', updated_at = now()
+ where submission_terms_version = '2026-12-16';
+
+-- One line of plain text: length, no angle brackets, no line break or other control character (a line break in a title could
+-- fake a line in the staff email).
+create or replace function private.submission_line_ok(p text, p_min int, p_max int) returns boolean
+language sql immutable set search_path = '' as $$
+  select char_length(p) between p_min and p_max and btrim(p) <> ''
+     and p !~ ('[<>[:cntrl:]' || chr(133) || chr(8232) || chr(8233) || ']')
+$$;
 
 create table if not exists private.organizer_submissions (
   id uuid primary key default gen_random_uuid(),
@@ -30,11 +42,11 @@ create table if not exists private.organizer_submissions (
   status text not null default 'pending'
     check (status in ('uploading', 'pending', 'approved', 'declined', 'mapped', 'abandoned')),
   finalize_token_hash bytea,
-  organization_name text not null check (char_length(organization_name) between 1 and 100 and organization_name !~ '[<>]'),
-  submitter_email text not null check (char_length(submitter_email) between 3 and 254 and submitter_email !~ '[[:space:][:cntrl:]<>]'),
-  title text check (title is null or (char_length(title) between 3 and 80 and title !~ '[<>]')),
-  description text check (description is null or (char_length(description) between 10 and 2000 and description !~ '[<>]')),
-  venue_name text check (venue_name is null or (char_length(venue_name) between 1 and 80 and venue_name !~ '[<>]')),
+  organization_name text,
+  submitter_email text check (char_length(submitter_email) between 3 and 254 and submitter_email !~ '[[:space:][:cntrl:]<>]'),
+  title text,
+  description text,
+  venue_name text,
   area text references public.areas(slug),
   starts_at timestamptz,
   ends_at timestamptz,
@@ -58,8 +70,9 @@ create table if not exists private.organizer_submissions (
   terms_version text not null,
   opt_out_match boolean not null default false,
   suppression_match boolean not null default false,
-  ip_key bytea,
   series_id uuid references public.series(id),
+  series_extended_through date,        -- ongoing series: the last day the extender has already covered
+  contact_erased_at timestamptz,       -- set by private.submission_erase_contact
   rights_site_granted boolean not null default false,
   rights_social_granted boolean not null default false,
   rights_wording_version text,
@@ -67,11 +80,33 @@ create table if not exists private.organizer_submissions (
   resolution_note text check (resolution_note is null or char_length(resolution_note) <= 500),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  check (case when kind = 'event' then title is not null and description is not null else true end),
   check (cardinality(recurrence_weekdays) is null or cardinality(recurrence_weekdays) between 1 and 7));
 
 create index if not exists organizer_submissions_open_idx on private.organizer_submissions (status, created_at desc);
-create index if not exists organizer_submissions_ip_idx on private.organizer_submissions (ip_key, created_at);
+
+-- The network fingerprint lives only in private.submission_abuse, never on an entry.
+alter table private.organizer_submissions drop column if exists ip_key;
+alter table private.organizer_submissions add column if not exists series_extended_through date;
+alter table private.organizer_submissions add column if not exists contact_erased_at timestamptz;
+alter table private.organizer_submissions alter column organization_name drop not null;
+alter table private.organizer_submissions alter column submitter_email drop not null;
+alter table private.organizer_submissions
+  drop constraint if exists organizer_submissions_check,
+  drop constraint if exists organizer_submissions_organization_name_check,
+  drop constraint if exists organizer_submissions_title_check,
+  drop constraint if exists organizer_submissions_description_check,
+  drop constraint if exists organizer_submissions_venue_name_check,
+  drop constraint if exists organizer_submissions_contact_check;
+alter table private.organizer_submissions
+  add constraint organizer_submissions_organization_name_check check (private.submission_line_ok(organization_name, 1, 100)),
+  add constraint organizer_submissions_title_check check (private.submission_line_ok(title, 3, 80)),
+  add constraint organizer_submissions_venue_name_check check (private.submission_line_ok(venue_name, 1, 80)),
+  add constraint organizer_submissions_description_check
+    check (char_length(description) between case when kind = 'event' then 10 else 1 end and 2000 and description !~ '[<>]'),
+  add constraint organizer_submissions_contact_check check (
+    (kind <> 'event' or title is not null)
+    and (contact_erased_at is not null
+         or (submitter_email is not null and organization_name is not null and (kind <> 'event' or description is not null))));
 
 create table if not exists private.submission_media (
   id uuid primary key default gen_random_uuid(),
@@ -276,6 +311,10 @@ begin
   return jsonb_build_object('starts_at', v_sa, 'ends_at', v_ea, 'start_date', v_sd, 'end_date', v_ed, 'time_known', v_tk, 'all_day', p_all_day);
 end $$;
 
+-- Adds the next dates of an approved ongoing series (a series with an end date gets all its dates at approval).
+-- A takedown holds: no new date once the series is stopped, once a takedown hid any of its dates (undoing the takedown resumes it),
+-- or once no published date is left from today on. Only days after series_extended_through are added, so a date that was hidden,
+-- moved or merged never comes back.
 create or replace function private.submission_extend_series() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -285,19 +324,24 @@ declare
   v_region uuid := private.region_id();
   v_locked text[] := array['title','summary','starts_at','ends_at','all_day','start_date','end_date','time_known',
     'venue_id','categories','price_kind','price_min','price_max','age','organizer_url','ticket_url'];
-  v_start text; v_end text;
+  v_start text; v_end text; v_from date;
 begin
+  perform pg_advisory_xact_lock(7311046402);
   for s in select ser.* from public.series ser
             join private.organizer_submissions os on os.series_id = ser.id
            where ser.submission_id is not null and ser.stopped_at is null and os.status = 'approved'
-             and os.recurrence_kind = 'weekly' loop
+             and os.recurrence_kind = 'weekly' and os.recurrence_until is null
+             and exists (select 1 from public.events e where e.series_id = ser.id and e.merged_into is null
+                          and e.status = 'published' and e.start_day >= v_today)
+             and not exists (select 1 from public.events e where e.series_id = ser.id
+                              and e.status in ('hidden', 'rejected') and e.reject_reason like 'takedown #%') loop
     select * into sub from private.organizer_submissions where id = s.submission_id;
     v_start := to_char(sub.starts_at at time zone 'America/Los_Angeles', 'HH24:MI');
     v_end := case when sub.ends_at is null then null else to_char(sub.ends_at at time zone 'America/Los_Angeles', 'HH24:MI') end;
+    v_from := greatest(coalesce(sub.series_extended_through, sub.start_date + 90) + 1, v_today);
+    continue when v_from > v_horizon;
     v_dates := private.submission_weekly_dates(
-      greatest(sub.start_date, v_today),
-      array(select x::int from unnest(sub.recurrence_weekdays) x),
-      sub.recurrence_until, sub.excluded_dates, 90);
+      v_from, array(select x::int from unnest(sub.recurrence_weekdays) x), null, sub.excluded_dates, v_horizon - v_from);
     foreach v_d in array v_dates loop
       v_t := private.submission_build_times(v_d, v_start, v_end, sub.all_day, sub.end_next_day);
       insert into public.events (region_id, title, summary, starts_at, ends_at, all_day, start_date, end_date, time_known,
@@ -319,6 +363,7 @@ begin
       end if;
       v_n := v_n + v_added;
     end loop;
+    update private.organizer_submissions set series_extended_through = v_horizon where id = sub.id;
   end loop;
   return v_n;
 end $$;
@@ -404,6 +449,9 @@ begin
     if nullif(btrim(p->>'venue_name'),'') is null or (p->>'start_date')::date is null
       or (not coalesce((p->>'all_day')::boolean,false) and nullif(p->>'start_time','') is null)
     then return jsonb_build_object('ok',false,'code','invalid_input'); end if;
+    if (p->>'start_date')::date < private.submission_pacific_date(private.submission_now()) then
+      return jsonb_build_object('ok', false, 'code', 'past_date');
+    end if;
     if coalesce((p->>'weekly')::boolean,false) then
       if jsonb_array_length(coalesce(p->'weekdays','[]')) not between 1 and 7
         or exists(select 1 from jsonb_array_elements_text(p->'weekdays') d where d::int not between 0 and 6)
@@ -432,12 +480,12 @@ begin
     client_request_id, kind, status, organization_name, submitter_email, title, description, venue_name, area,
     starts_at, ends_at, end_next_day, all_day, start_date, end_date, time_known, recurrence_kind, recurrence_weekdays, recurrence_until,
     excluded_dates, price_text, organizer_url, ticket_url, calendar_url, calendar_permission, terms_version,
-    opt_out_match, suppression_match, ip_key, rights_site_granted, rights_social_granted, rights_wording_version)
+    opt_out_match, suppression_match, rights_site_granted, rights_social_granted, rights_wording_version)
   values (
     v_crid, v_kind,
     case when p ? 'media' and jsonb_array_length(p->'media') > 0 then 'uploading' else 'pending' end,
     p->>'organizer', p->>'contact_email',
-    coalesce(p->>'title', p->>'organizer'),
+    case when v_kind = 'event' then p->>'title' end,
     p->>'description', p->>'venue_name', nullif(p->>'area', ''),
     (v_times->>'starts_at')::timestamptz, (v_times->>'ends_at')::timestamptz,
     case when coalesce((p->>'all_day')::boolean, false) then false else coalesce((p->>'end_next_day')::boolean, false) end,
@@ -452,7 +500,7 @@ begin
     p->>'price', nullif(p->>'event_url', ''), nullif(p->>'ticket_url', ''), nullif(p->>'calendar_url', ''),
     (p->>'calendar_permission')::boolean, v_terms,
     v_opt, v_sup,
-    v_ip, coalesce((p->>'site_rights')::boolean, false), coalesce((p->>'social_rights')::boolean, false), st.rights_wording_version)
+    coalesce((p->>'site_rights')::boolean, false), coalesce((p->>'social_rights')::boolean, false), st.rights_wording_version)
   returning id, status into v_id, v_status;
   if p ? 'media' and jsonb_array_length(p->'media') > 0 then
     if not coalesce((p->>'site_rights')::boolean, false) then
@@ -566,14 +614,14 @@ begin
   end if;
   update private.submission_notify_outbox set attempts = attempts + 1,
     first_attempt_at = coalesce(first_attempt_at, v_now) where id = o.id;
-  return (select jsonb_build_object('go',true,'submission_id',s.id,'idempotency_key',o.idempotency_key,'kind',s.kind,'title',s.title,'organizer',s.organization_name) from private.organizer_submissions s where s.id = o.submission_id);
+  return (select jsonb_build_object('go',true,'submission_id',s.id,'idempotency_key',o.idempotency_key,'kind',s.kind,'title',coalesce(s.title, s.organization_name),'organizer',s.organization_name) from private.organizer_submissions s where s.id = o.submission_id);
 end $$;
 
 create or replace function public.svc_submission_notify_payload(p_submission_id uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('submission_id',s.id,'kind',s.kind,'title',s.title,'organizer',s.organization_name,
+  select jsonb_build_object('submission_id',s.id,'kind',s.kind,'title',coalesce(s.title, s.organization_name),'organizer',s.organization_name,
     'contact_email',s.submitter_email,'summary_lines',to_jsonb(array_remove(array[s.venue_name,s.start_date::text,s.calendar_url],null)))
-  from private.organizer_submissions s where s.id = p_submission_id
+  from private.organizer_submissions s where s.id = p_submission_id and s.contact_erased_at is null
 $$;
 
 create or replace function public.svc_submission_notify_mark(
@@ -631,7 +679,7 @@ begin
   if s.opt_out_match or s.suppression_match then return jsonb_build_object('ok', false, 'code', 'flags_pending'); end if;
   v_summary := p_body->>'summary';
   if v_summary is null or char_length(v_summary) not between 10 and 600 or v_summary ~ '[<>]' or private.has_blocked_term(v_summary) then
-    return jsonb_build_object('ok', false, 'code', 'invalid_input');
+    return jsonb_build_object('ok', false, 'code', 'bad_summary');
   end if;
   v_cats := array(select c from jsonb_array_elements_text(coalesce(p_body->'categories', '["community"]'::jsonb)) c
                  join public.categories k on k.slug = c);
@@ -680,6 +728,7 @@ begin
      where m.submission_id = s.id and m.id in (select (x->>'submission_media_id')::uuid from jsonb_array_elements(p_body->'media') x);
   end if;
   update private.organizer_submissions set status = 'approved', series_id = v_series, resolved_at = private.submission_now(),
+    series_extended_through = case when v_series is not null then coalesce(s.recurrence_until, s.start_date + v_horizon) end,
     updated_at = private.submission_now() where id = s.id;
   update private.submission_media set retain_original_until =
     case when status = 'approved' and rights_social_granted then
@@ -736,14 +785,27 @@ begin
   return jsonb_build_object('ok', true, 'calendar_disposition', p_action);
 end $$;
 
-create or replace function public.svc_submission_stop_series(p_submission_id uuid) returns jsonb
+-- Stop a series. p_remove_future also takes down every date from today on (past dates stay).
+drop function if exists public.svc_submission_stop_series(uuid);
+create or replace function public.svc_submission_stop_series(p_submission_id uuid, p_remove_future boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare s private.organizer_submissions;
+declare s private.organizer_submissions; e public.events; v_now timestamptz := private.submission_now(); v_n int := 0;
 begin
-  select * into s from private.organizer_submissions where id = p_submission_id;
+  perform pg_advisory_xact_lock(7311046402);
+  select * into s from private.organizer_submissions where id = p_submission_id for update;
   if not found or s.series_id is null then return jsonb_build_object('ok', false, 'code', 'not_found'); end if;
-  update public.series set stopped_at = private.submission_now() where id = s.series_id and submission_id = p_submission_id;
-  return jsonb_build_object('ok', true);
+  update public.series set stopped_at = coalesce(stopped_at, v_now) where id = s.series_id and submission_id = p_submission_id;
+  if p_remove_future is true then
+    for e in select * from public.events x where x.series_id = s.series_id and x.merged_into is null and x.status = 'published'
+                and x.start_day >= private.submission_pacific_date(v_now) order by x.id for update loop
+      update public.events set status = 'hidden', status_by_admin = true, moderated_at = v_now where id = e.id;
+      insert into public.event_changes (event_id, field, old_value, new_value, decided_by)
+        values (e.id, 'status', to_jsonb(e.status::text), '"hidden"'::jsonb, 'rule:submission_stop');
+      v_n := v_n + 1;
+    end loop;
+  end if;
+  update private.organizer_submissions set updated_at = v_now where id = s.id;
+  return jsonb_build_object('ok', true, 'status', 'stopped', 'removed', v_n);
 end $$;
 
 create or replace function public.svc_submission_storage_claim(p_limit integer)
@@ -786,9 +848,45 @@ begin
   select 'submission-uploads', m.storage_path, 'original_expired' from private.submission_media m
    where m.retain_original_until <= private.submission_now() and m.status <> 'purged'
   on conflict do nothing;
-  delete from private.submission_abuse where updated_at < private.submission_now() - interval '30 days';
+  -- A fingerprint is needed only while its hour or its Pacific day still counts toward a limit.
+  delete from private.submission_abuse where day_start < private.submission_pacific_date(private.submission_now())
+    and hour_start < date_trunc('hour', private.submission_now());
   v_ext := private.submission_extend_series();
   return jsonb_build_object('abandoned', v_abandon, 'extended', v_ext);
+end $$;
+
+-- Deletes one person's contact details on request (staff-only: no grants, run as postgres; docs/agents/submissions.md).
+-- Without p_apply it only counts. Published events, their photos and their dates stay. Undecided entries are closed.
+create or replace function private.submission_erase_contact(p_email text, p_apply boolean default false) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_mail text := lower(btrim(p_email)); v_now timestamptz := private.submission_now(); v_ids uuid[]; v_out jsonb;
+begin
+  if v_mail is null or v_mail !~ '^[^[:space:]@]+@[^[:space:]@]+$' then raise exception 'invalid_input' using errcode = '22023'; end if;
+  perform pg_advisory_xact_lock(7311046401);   -- no new entry and no staff decision while this runs
+  perform pg_advisory_xact_lock(7311046402);
+  perform 1 from private.organizer_submissions s where lower(s.submitter_email) = v_mail order by s.id for update;
+  v_ids := array(select s.id from private.organizer_submissions s where lower(s.submitter_email) = v_mail);
+  v_out := jsonb_build_object('applied', p_apply is true, 'entries', cardinality(v_ids),
+    'undecided_closed', (select count(*) from private.organizer_submissions s where s.id = any (v_ids) and s.status in ('uploading', 'pending')),
+    'published_kept', (select count(*) from private.organizer_submissions s where s.id = any (v_ids) and s.status = 'approved'),
+    'uploads_deleted', (select count(*) from private.submission_media m where m.submission_id = any (v_ids) and m.status <> 'purged'),
+    'mail_cancelled', (select count(*) from private.submission_notify_outbox o where o.submission_id = any (v_ids) and o.status <> 'sent'));
+  if p_apply is not true then return v_out; end if;
+  -- An unfinished upload can still arrive until its signed link expires, so its delete waits as long as the sweep does.
+  insert into private.submission_storage_jobs (bucket, object_path, reason, next_attempt_at)
+    select 'submission-uploads', m.storage_path, 'person_request',
+           case when s.status = 'uploading' then greatest(v_now, s.created_at + interval '2 hours 35 minutes') else v_now end
+      from private.submission_media m join private.organizer_submissions s on s.id = m.submission_id
+     where s.id = any (v_ids) and m.status <> 'purged'
+    on conflict do nothing;
+  update private.submission_media set declared_name = 'erased' where submission_id = any (v_ids);
+  delete from private.submission_notify_outbox where submission_id = any (v_ids);
+  update private.organizer_submissions set
+      status = case status when 'uploading' then 'abandoned' when 'pending' then 'declined' else status end,
+      resolved_at = coalesce(resolved_at, v_now), finalize_token_hash = null, submitter_email = null, organization_name = null,
+      description = null, resolution_note = null, contact_erased_at = v_now, updated_at = v_now
+    where id = any (v_ids);
+  return v_out;
 end $$;
 
 -- =============================================================================
@@ -799,8 +897,8 @@ language plpgsql stable security definer set search_path = '' as $$
 begin
   if not private.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   return coalesce((select jsonb_agg(jsonb_build_object(
-    'id', s.id, 'kind', s.kind, 'status', s.status, 'title', coalesce(s.title, s.organization_name),
-    'organizer', s.organization_name, 'created_at', s.created_at,
+    'id', s.id, 'kind', s.kind, 'status', s.status, 'title', coalesce(s.title, s.organization_name, 'Contact deleted on request'),
+    'organizer', coalesce(s.organization_name, ''), 'created_at', s.created_at,
     'notify_status', (select o.status from private.submission_notify_outbox o where o.submission_id = s.id),
     'calendar_disposition', s.calendar_disposition) order by s.created_at desc)
     from private.organizer_submissions s), '[]'::jsonb);
@@ -818,6 +916,7 @@ begin
     'payload', jsonb_strip_nulls(jsonb_build_object(
       'title', s.title, 'description', s.description, 'venue_name', s.venue_name, 'area', s.area,
       'organizer', s.organization_name, 'contact_email', s.submitter_email, 'site_rights', s.rights_site_granted, 'social_rights', s.rights_social_granted, 'start_date', s.start_date, 'starts_at', s.starts_at, 'ends_at', s.ends_at,
+      'end_next_day', s.end_next_day,
       'all_day', s.all_day, 'weekly', s.recurrence_kind = 'weekly', 'weekdays', s.recurrence_weekdays,
       'until', s.recurrence_until, 'excluded_dates', s.excluded_dates, 'price', s.price_text,
       'event_url', s.organizer_url, 'ticket_url', s.ticket_url, 'calendar_url', s.calendar_url,
@@ -828,6 +927,11 @@ begin
       from private.submission_media m where m.submission_id = s.id), '[]'::jsonb),
     'notify_status', (select o.status from private.submission_notify_outbox o where o.submission_id = s.id),
     'calendar_disposition', s.calendar_disposition,
+    'contact_erased', s.contact_erased_at is not null,
+    'series', (select jsonb_build_object('stopped', ser.stopped_at is not null, 'upcoming',
+                 (select count(*) from public.events e where e.series_id = ser.id and e.merged_into is null and e.status = 'published'
+                    and e.start_day >= private.submission_pacific_date(private.submission_now())))
+                 from public.series ser where ser.id = s.series_id),
     'warnings', jsonb_build_object('opt_out_match', s.opt_out_match, 'suppression_match', s.suppression_match));
 end $$;
 
@@ -966,7 +1070,8 @@ begin
   if tg_op = 'UPDATE' and new.status in ('hidden', 'rejected') and old.status is distinct from new.status then
     if new.series_id is not null then
       select count(*) into v_remaining from public.events e
-       where e.series_id = new.series_id and e.merged_into is null and e.status = 'published' and e.id <> new.id;
+       where e.series_id = new.series_id and e.merged_into is null and e.status = 'published' and e.id <> new.id
+         and e.start_day >= private.submission_pacific_date(private.submission_now());   -- past dates do not keep the photos
       if v_remaining > 0 then return new; end if;
       with gone as (
         update public.event_media em set status = 'removed'
@@ -1071,7 +1176,7 @@ grant execute on function public.svc_submission_notify_mark(uuid, uuid, text, te
 grant execute on function public.svc_submission_approve(uuid, jsonb) to service_role;
 grant execute on function public.svc_submission_decline(uuid, text) to service_role;
 grant execute on function public.svc_submission_map_calendar(uuid, text, text) to service_role;
-grant execute on function public.svc_submission_stop_series(uuid) to service_role;
+grant execute on function public.svc_submission_stop_series(uuid, boolean) to service_role;
 grant execute on function public.svc_submission_storage_claim(integer) to service_role;
 grant execute on function public.svc_submission_storage_mark(uuid, text) to service_role;
 grant execute on function public.svc_submission_sweep() to service_role;

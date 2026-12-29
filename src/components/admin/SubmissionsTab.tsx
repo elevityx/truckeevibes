@@ -7,6 +7,7 @@ import {
   adminSubmissionDetail,
   adminSubmissionMediaUrls,
   adminSubmissionsList,
+  FLAGGED_REASON,
   openSubmissionCount,
   SUBMISSION_APPROVE_CATEGORIES,
   type DecideAction,
@@ -15,6 +16,8 @@ import {
 } from '@/lib/data/adminSubmissions';
 import { toDataError, userMessage } from '@/lib/data';
 import { AREA_LABELS } from '@/lib/filters/state';
+import { REGION_TZ } from '@/lib/filters/predicates';
+import { localDate } from '@/lib/time/pacific';
 import { LISTS, LIST_CATEGORY } from '@/lib/lists';
 import { createRequestGate, gated } from './requestGate';
 
@@ -31,6 +34,23 @@ function formatWhen(iso: string): string {
   } catch {
     return iso;
   }
+}
+
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** "Friday, January 8, 2027" for a plain calendar date. */
+function dayLabel(iso: string): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'full' });
+}
+
+/** The organizer's times in Pacific, exactly as they will be published. */
+function timeLabel(startsAt: unknown, endsAt: unknown): string {
+  if (typeof startsAt !== 'string') return '';
+  const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { timeZone: REGION_TZ, timeStyle: 'short' });
+  if (typeof endsAt !== 'string') return `${clock(startsAt)} Pacific, no end time given`;
+  const nextDay = localDate(Date.parse(startsAt), REGION_TZ) !== localDate(Date.parse(endsAt), REGION_TZ);
+  return `${clock(startsAt)} to ${clock(endsAt)}${nextDay ? ' (ends next day)' : ''} Pacific`;
 }
 
 function categoryLabel(slug: string): string {
@@ -53,16 +73,14 @@ function PayloadBlock({ detail }: { detail: SubmissionDetail }) {
   if (typeof p.venue_name === 'string' && p.venue_name) publicRows.push(['Venue', p.venue_name]);
   if (area) publicRows.push(['Area', area]);
   if (typeof p.description === 'string' && p.description) publicRows.push(['Description', p.description]);
-  if (typeof p.start_date === 'string') publicRows.push(['Start date', p.start_date]);
-  if (p.all_day === true) publicRows.push(['All day', 'Yes']);
-  if (typeof p.start_time === 'string' || typeof p.end_time === 'string') {
-    publicRows.push(['Schedule', [p.start_time, p.end_time].filter(Boolean).join(' – ')]);
-  }
+  if (typeof p.start_date === 'string') publicRows.push([p.weekly === true ? 'First day' : 'Date', dayLabel(p.start_date)]);
+  if (p.all_day === true) publicRows.push(['Time', 'All day']);
+  else if (timeLabel(p.starts_at, p.ends_at)) publicRows.push(['Time', timeLabel(p.starts_at, p.ends_at)]);
   if (p.weekly === true) {
-    publicRows.push(['Recurrence', `Weekly${p.until ? ` through ${p.until}` : ' (ongoing)'}`]);
-    if (Array.isArray(p.weekdays)) publicRows.push(['Weekdays', (p.weekdays as number[]).join(', ')]);
+    publicRows.push(['Recurrence', `Weekly${typeof p.until === 'string' ? ` through ${dayLabel(p.until)}` : ', ongoing'}`]);
+    if (Array.isArray(p.weekdays)) publicRows.push(['Weekdays', (p.weekdays as number[]).map((d) => WEEKDAY_NAMES[d] ?? d).join(', ')]);
     if (Array.isArray(p.excluded_dates) && (p.excluded_dates as string[]).length) {
-      publicRows.push(['Exclusions', (p.excluded_dates as string[]).join(', ')]);
+      publicRows.push(['Skipped dates', (p.excluded_dates as string[]).map(dayLabel).join('; ')]);
     }
   }
   if (typeof p.price === 'string' && p.price) publicRows.push(['Price', p.price]);
@@ -289,6 +307,7 @@ export default function SubmissionsTab({
           const expanded = openId === row.id;
           const pending = row.status === 'pending';
           const uploading = row.status === 'uploading';
+          const flagged = !!detail && (detail.warnings.optOutMatch || detail.warnings.suppressionMatch);
           const calendarOpen =
             detail &&
             detail.id === row.id &&
@@ -313,9 +332,11 @@ export default function SubmissionsTab({
                   {(detail.warnings.optOutMatch || detail.warnings.suppressionMatch) && (
                     <p className="adm-alert" role="status">
                       {detail.warnings.optOutMatch ? 'Opt-out host flagged. ' : ''}
-                      {detail.warnings.suppressionMatch ? 'Suppression list match flagged.' : ''}
+                      {detail.warnings.suppressionMatch ? 'Suppression list match flagged. ' : ''}
+                      {detail.kind === 'event' && pending ? FLAGGED_REASON : ''}
                     </p>
                   )}
+                  {detail.contactErased && <p className="src-meta">Contact details were deleted at this person’s request.</p>}
                   <PayloadBlock detail={detail} />
                   {previews.length > 0 && (
                     <fieldset className="sub-previews" style={{ marginTop: 12, border: 0, padding: 0 }}>
@@ -376,7 +397,7 @@ export default function SubmissionsTab({
                         />
                       </label>
                       <div className="row" style={{ marginTop: 8, flexWrap: 'wrap', gap: 8 }}>
-                        <button type="button" className="btn" disabled={busy} onClick={() => void decide('approve')}>
+                        <button type="button" className="btn primary" disabled={busy || flagged} onClick={() => void decide('approve')}>
                           Approve & publish
                         </button>
                         <button type="button" className="btn ghost" disabled={busy} onClick={() => void decide('decline')}>
@@ -433,10 +454,25 @@ export default function SubmissionsTab({
                       </button>
                     </div>
                   )}
-                  {row.status === 'approved' && detail.payload.weekly === true && (
-                    <button type="button" className="btn ghost sm" disabled={busy} style={{ marginTop: 8 }} onClick={() => void decide('stop_series')}>
-                      Stop series
-                    </button>
+                  {detail.series && (
+                    <div style={{ marginTop: 8 }}>
+                      <p className="src-meta">
+                        {detail.series.stopped ? 'Series stopped: no new dates are added. ' : ''}
+                        {detail.series.upcoming} upcoming {detail.series.upcoming === 1 ? 'date is' : 'dates are'} published.
+                      </p>
+                      <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                        {!detail.series.stopped && (
+                          <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void decide('stop_series')}>
+                            Stop series, keep published dates
+                          </button>
+                        )}
+                        {detail.series.upcoming > 0 && (
+                          <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void decide('stop_series_remove')}>
+                            Stop series and remove upcoming dates
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   )}
                   {(detail.kind === 'event' || detail.kind === 'calendar') && pending && (
                     <label className="field-block" style={{ marginTop: 8 }}>

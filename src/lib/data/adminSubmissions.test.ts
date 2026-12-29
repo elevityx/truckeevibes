@@ -76,7 +76,7 @@ describe('adminSubmissionDecide', () => {
     ).rejects.toEqual(
       expect.objectContaining({
         code: 'invalid_input',
-        detail: expect.stringContaining('10 and 600'),
+        detail: expect.stringContaining('10 to 600'),
       }),
     );
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
@@ -92,5 +92,12 @@ describe('adminSubmissionDecide', () => {
     await expect(
       adminSubmissionDecide('11111111-1111-4111-8111-111111111111', 'decline', { note: 'nope' }),
     ).rejects.toMatchObject({ code: 'not_pending' });
+  });
+
+  it('F14 gives the reason for a flagged entry, never "already decided"', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'flags_pending' }), { status: 409 }));
+    await expect(
+      adminSubmissionDecide('11111111-1111-4111-8111-111111111111', 'approve', { summary: 'A fine summary here.' }),
+    ).rejects.toMatchObject({ code: 'invalid_input', detail: expect.stringContaining('cannot be published') });
   });
 });

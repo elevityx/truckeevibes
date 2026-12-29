@@ -353,7 +353,7 @@ export interface SubmissionDb {
   approve(submissionId: string, body: Record<string, unknown>): Promise<Record<string, unknown>>;
   decline(submissionId: string, note: string | null): Promise<Record<string, unknown>>;
   mapCalendar(submissionId: string, action: string, sourceSlug: string | null): Promise<Record<string, unknown>>;
-  stopSeries(submissionId: string): Promise<Record<string, unknown>>;
+  stopSeries(submissionId: string, removeFuture: boolean): Promise<Record<string, unknown>>;
   storageClaim(limit: number): Promise<SubmissionStorageJob[]>;
   storageMark(id: string, result: string): Promise<void>;
   sweep(): Promise<Record<string, unknown>>;
@@ -430,9 +430,10 @@ export function submissionDb(sb: SupabaseClient): SubmissionDb {
       if (!r || typeof r !== 'object') throw new RpcError('svc_submission_map_calendar empty');
       return r;
     },
-    async stopSeries(submissionId) {
+    async stopSeries(submissionId, removeFuture) {
       const r = await rpc<Record<string, unknown> | null>(sb, 'svc_submission_stop_series', {
         p_submission_id: submissionId,
+        p_remove_future: removeFuture,
       });
       if (!r || typeof r !== 'object') throw new RpcError('svc_submission_stop_series empty');
       return r;

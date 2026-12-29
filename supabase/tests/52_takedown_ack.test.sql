@@ -751,7 +751,7 @@ grant execute on function public.svc_submission_notify_mark(uuid, uuid, text, te
 grant execute on function public.svc_submission_approve(uuid, jsonb) to service_role;
 grant execute on function public.svc_submission_decline(uuid, text) to service_role;
 grant execute on function public.svc_submission_map_calendar(uuid, text, text) to service_role;
-grant execute on function public.svc_submission_stop_series(uuid) to service_role;
+grant execute on function public.svc_submission_stop_series(uuid, boolean) to service_role;
 grant execute on function public.svc_submission_storage_claim(integer) to service_role;
 grant execute on function public.svc_submission_storage_mark(uuid, text) to service_role;
 grant execute on function public.svc_submission_sweep() to service_role;

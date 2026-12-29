@@ -9,6 +9,7 @@ Rules for any AI agent (Claude Code, Codex, Cursor, Antigravity) working in this
 | Clustering, duplicates, classifier, categories, review queue, regular nights | [`docs/agents/event-rules.md`](docs/agents/event-rules.md) |
 | Newsletter: database, sending, templates, admin tab | [`docs/agents/newsletter.md`](docs/agents/newsletter.md) |
 | Takedowns, autopilot, notifications | [`docs/agents/operations.md`](docs/agents/operations.md) |
+| Event and calendar submissions (`/submit/`), the Submissions tab, organizer photos, organizer staging | [`docs/agents/submissions.md`](docs/agents/submissions.md) |
 | Pages, components, SEO, lists | [`docs/agents/layout.md`](docs/agents/layout.md) |
 
 ## What this is
@@ -65,12 +66,12 @@ Local env: copy `.env.example` to `.env.local`. It holds the `NEXT_PUBLIC_*` val
 `WORDING_VERSION` in `src/lib/newsletter/wording.ts` is the stored consent wording id (matches `nl_settings.wording_version`); any change to the newsletter copy on `/privacy/` must bump it. Email templates are generated: edit `supabase/functions/_shared/email/src/`, then run `node scripts/build-email.mjs`. Everything else: [`docs/agents/newsletter.md`](docs/agents/newsletter.md).
 
 ## Invariants (do not break)
-- V1 Every table in `public`/`private` has RLS enabled and forced; anon/authenticated have no table privileges at all. Public reads go only through `list_events`, `list_sources_public`, `list_event_pages`, `list_regular_nights`, `api_events_v1` (W1; one jsonb envelope, every bound in SQL), and `public_nl_enroll_open` / `public_nl_next_sends` / `public_nl_latest_picks` (Newsletter N1; N2: `public_nl_next_sends` returns the next ordinary weekly and monthly send instants, both null when no issues are planned; owner 2026-12-10 UI-B2: anyone on the internet may read the latest locked weekly picks through `public_nl_latest_picks()`). The API roles carry explicit statement timeouts (anon `3s`, authenticated `8s`, set in `20261024000100_api_events_v1.sql`). Takedown #216: the taken-down slug list is staff-only (`private.list_gone_pages()`, no grants); the maintainer's takedown runner copies it into the Pages production variable `TV_GONE_PAGES` (`secret_text`) before each takedown deploy; the build reads it under `scripts/` only, logs counts (never slugs), and drops listed slugs that are live pages again.
+- V1 Every table in `public`/`private` has RLS enabled and forced; anon/authenticated have no table privileges at all. Public reads go only through `list_events`, `list_sources_public`, `list_event_pages`, `list_regular_nights`, `api_events_v1` (W1; one jsonb envelope, every bound in SQL), and `public_nl_enroll_open` / `public_nl_next_sends` / `public_nl_latest_picks` (Newsletter N1; N2: `public_nl_next_sends` returns the next ordinary weekly and monthly send instants, both null when no issues are planned; owner 2026-12-10 UI-B2: anyone on the internet may read the latest locked weekly picks through `public_nl_latest_picks()`), and `public_event_media` (approved organizer photos of published events). The API roles carry explicit statement timeouts (anon `3s`, authenticated `8s`, set in `20261024000100_api_events_v1.sql`). Takedown #216: the taken-down slug list is staff-only (`private.list_gone_pages()`, no grants); the maintainer's takedown runner copies it into the Pages production variable `TV_GONE_PAGES` (`secret_text`) before each takedown deploy; the build reads it under `scripts/` only, logs counts (never slugs), and drops listed slugs that are live pages again.
 - V2 Every write goes through an RPC. `svc_*` = `service_role` only (Edge Functions). `admin_*` = `private.is_admin()` (non-anonymous, `aal2`, `amr` has `password` and `totp`).
 - V3 The service/secret key exists only in Supabase Edge Function env. The Actions ingest job holds only `INGEST_HMAC_KEY` + the Pages deploy-hook URL. Cloudflare Pages holds exactly one secret, `GITHUB_DISPATCH_TOKEN` (production environment only; a fine-grained token for this repo with Actions read/write), read only by `functions/api/admin/dispatch.ts` and checked for presence by `functions/api/admin/dispatch-status.ts`.
 - V4 No source is fetched unless it is enabled with a `permitted`/`official_api_only` disposition whose `terms_recheck_at` is in the future, and the request kind is in `allowed_methods` (DB trigger + grant + batch + `politeFetch`). Robots/terms fetches are the only exception.
 - V5 The source id of an ingest batch comes from a single-use grant, never from the caller.
-- V6 No source description text and no source images are stored (one exception: `private.lights_mirror.description`, text from the owner's sister site Truckee Lights only, returned only in `api_events_v1` `scope=lights`). Summaries are ours (templates). Data is rendered as React text only; never `innerHTML`. The single raw-HTML exception is `src/lib/seo/JsonLd.tsx` (JSON-LD via `serializeJsonLd`; guarded by `scripts/check-no-html.mjs` and ESLint).
+- V6 No source description text and no source images are stored (one exception: `private.lights_mirror.description`, text from the owner's sister site Truckee Lights only, returned only in `api_events_v1` `scope=lights`). What an organizer sends through `/submit/` is first-party: its text stays staff-only, and only photos that staff approve are published, re-encoded without metadata. Summaries are ours (templates). Data is rendered as React text only; never `innerHTML`. The single raw-HTML exception is `src/lib/seo/JsonLd.tsx` (JSON-LD via `serializeJsonLd`; guarded by `scripts/check-no-html.mjs` and ESLint).
 - V7 Event ids are immutable; merge/split never re-key (survivor = exported, else oldest).
 - V8 `private.lights_exports` is written only by its trigger; its stored columns never change.
 - V9 The Ed25519 signing key exists only in the `feed-signing` GitHub Environment (main only), used by a job that runs no `npm install`.
@@ -96,22 +97,9 @@ Full rules per source are in [`docs/agents/sources.md`](docs/agents/sources.md).
 `.github/workflows/advisory.yml`: every 6 hours at `15 */6 * * *` plus manual runs, read-only, no install; a failed scheduled run emails the account that last changed the cron line, a dispatched run emails whoever dispatched it; the Vibes operator upgrades Next the same day (#151).
 `.github/workflows/rebuild.yml`: `workflow_dispatch` only (no schedule); the daily static build comes from the maintainer's operator agent through the Cloudflare Pages API. The workflow remains a manual-call fallback: one `curl` step to the Pages deploy hook, `permissions: {}`, no checkout, no `uses:`, no package manager; its only secret is `PAGES_DEPLOY_HOOK_URL`. `scripts/check-workflows.mjs` enforces this.
 
-## Organizer intake staging
-The catalog staging Worker in the maintainer's `truckeevibes-staging-host` checkout stays read-only. Organizer intake review uses `workers/organizer-staging/` and `scripts/organizer-staging/` on the feature branch: the same `staging.truckeevibes.com` host and Basic Auth, but the static export is built with `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` aimed at an isolated intake Supabase project (never the production catalog origin). The Worker CSP allows browser `connect-src` only to that intake origin plus Turnstile; `/admin/` and `/submit/` are served; prod-shaped `/rest/`, `/functions/`, and `/auth/` on the staging host stay 404. Catalog first paint is captured read-only from production (`fetch-catalog-snapshot.mjs`) or from `snapshot_fixture` in the private target file. Target: `~/Library/Application Support/TruckeeVibesStaging/organizer-target.json` (see `scripts/organizer-staging/organizer-target.example.json`). Tests: `npm run test:organizer-staging`.
-
 ## Workflow
 - The maintainer's own operator agent, on the maintainer's machine under a private rulebook, may merge, push migrations, deploy and run scheduled operations, and reports every change; other agents and contributors never deploy, touch production or handle secrets. Changes go through pull requests to `main`. Merging and deploying are maintainer-only.
 - Public repo: no secrets, no `.env` values, no hosted project identifiers, no personal email addresses. The only contact address in the repo is the public takedown address on the bot page.
 
 ## PR rule
 One focused change per PR. Update this file when the stack, commands, data model or CI change.
-
-<!-- BEGIN:nextjs-agent-rules -->
-
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->

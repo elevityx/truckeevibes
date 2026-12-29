@@ -14,6 +14,13 @@ export function bearerOf(req: Request): string | null {
 }
 
 export function publishableKey(): string | undefined {
+  const keys = Deno.env.get('SUPABASE_PUBLISHABLE_KEYS'); // hosted projects: the current keys as JSON, like SUPABASE_SECRET_KEYS
+  if (keys) {
+    try {
+      const parsed = JSON.parse(keys) as Record<string, string>;
+      if (parsed.default) return parsed.default;
+    } catch { /* fall through */ }
+  }
   return Deno.env.get('SUPABASE_PUBLISHABLE_KEY') ?? Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY');
 }
 

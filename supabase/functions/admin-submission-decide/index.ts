@@ -12,7 +12,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3';
 const PRIVATE_BUCKET = 'submission-uploads';
 const PUBLIC_BUCKET = 'event-media';
 
-type Action = 'approve' | 'decline' | 'queue_calendar' | 'map_calendar_existing' | 'decline_calendar' | 'stop_series';
+type Action = 'approve' | 'decline' | 'queue_calendar' | 'map_calendar_existing' | 'decline_calendar' | 'stop_series' | 'stop_series_remove';
 
 interface DecideBody {
   id: string;
@@ -34,7 +34,7 @@ function parseDecide(raw: string | null): DecideBody | null {
   const action = o.action;
   if (!UUID.test(id)) return null;
   if (action !== 'approve' && action !== 'decline' && action !== 'queue_calendar' && action !== 'map_calendar_existing'
-    && action !== 'decline_calendar' && action !== 'stop_series') return null;
+    && action !== 'decline_calendar' && action !== 'stop_series' && action !== 'stop_series_remove') return null;
   const categories = Array.isArray(o.categories)
     ? o.categories.filter((x) => typeof x === 'string') as string[]
     : undefined;
@@ -106,8 +106,8 @@ export async function handle(req: Request, deps: DecideDeps, jwt: string, allowe
       const r = await deps.db.decline(body.id, body.note ?? null);
       return r.ok === false ? json(409, { error: r.code }) : json(200, { status: r.status ?? 'declined' });
     }
-    if (body.action === 'stop_series') {
-      const r = await deps.db.stopSeries(body.id);
+    if (body.action === 'stop_series' || body.action === 'stop_series_remove') {
+      const r = await deps.db.stopSeries(body.id, body.action === 'stop_series_remove');
       return r.ok === false ? json(409, { error: r.code }) : json(200, { status: r.status ?? 'stopped' });
     }
     if (body.action === 'queue_calendar') {

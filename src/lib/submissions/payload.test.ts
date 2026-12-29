@@ -84,3 +84,16 @@ describe('buildCalendarBody', () => {
     expect(body.calendar_permission).toBe(true);
   });
 });
+
+describe('what is sent matches what was checked', () => {
+  const ID = '55555555-5555-4555-8555-555555555555';
+  it('cleans single-line text and links', () => {
+    const b = buildEventBody({ ...event, title: 'Trail\nDay', eventUrl: 'http://example.test/trail' }, ID, 'tok', [], '');
+    expect(b.title).toBe('Trail Day');
+    expect(b.event_url).toBe('https://example.test/trail');
+  });
+  it('drops a stale "ends the next day" once the end time no longer needs it', () => {
+    expect(buildEventBody({ ...event, startTime: '19:00', endTime: '22:00', endNextDay: true }, ID, 'tok', [], '').end_next_day).toBe(false);
+    expect(buildEventBody({ ...event, startTime: '19:00', endTime: '01:00', endNextDay: true }, ID, 'tok', [], '').end_next_day).toBe(true);
+  });
+});

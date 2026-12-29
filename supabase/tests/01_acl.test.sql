@@ -157,7 +157,7 @@ select is(pg_temp.fn_list('service_role', 'public'),
      'svc_submission_approve(uuid, jsonb)', 'svc_submission_create(jsonb)', 'svc_submission_decline(uuid, text)',
      'svc_submission_finalize(uuid, text)', 'svc_submission_map_calendar(uuid, text, text)', 'svc_submission_media_verify(uuid, smallint, jsonb)',
      'svc_submission_notify_claim(uuid, integer)', 'svc_submission_notify_mark(uuid, uuid, text, text, integer)',
-     'svc_submission_notify_payload(uuid)', 'svc_submission_notify_prepare(uuid, uuid)', 'svc_submission_upload_slots(uuid, text)', 'svc_submission_stop_series(uuid)', 'svc_submission_storage_claim(integer)',
+     'svc_submission_notify_payload(uuid)', 'svc_submission_notify_prepare(uuid, uuid)', 'svc_submission_upload_slots(uuid, text)', 'svc_submission_stop_series(uuid, boolean)', 'svc_submission_storage_claim(integer)',
      'svc_submission_storage_mark(uuid, text)', 'svc_submission_sweep()',
      'svc_takedown_ack_claim(bigint)', 'svc_takedown_ack_event(text, text, uuid, text)', 'svc_takedown_ack_mark(bigint, text, text)', 'svc_weekly_report()']) x),
   'AC-M1-05 / Autopilot AC-M1-02 / Newsletter N1 + N3 + Takedown T3 (3) + Organizer submissions service_role EXECUTE is exactly the fifty-four svc_* routines');

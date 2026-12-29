@@ -44,7 +44,7 @@ Deno.test('submissionDb RPC parameter names match contract', async () => {
   await db.approve(ID, { summary: 'x'.repeat(10) });
   await db.decline(ID, 'n');
   await db.mapCalendar(ID, 'queued_terms_review', null);
-  await db.stopSeries(ID);
+  await db.stopSeries(ID, true);
   await db.storageClaim(5);
   await db.storageMark(ID, 'done');
   await db.sweep();

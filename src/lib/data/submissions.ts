@@ -12,11 +12,11 @@ export type SubmitResult =
       finalizeToken?: string;
       uploads?: { path: string; token: string }[];
     }
-  | { ok: false; code: 'network' | 'forbidden' | 'unavailable' | 'rate_limited' | 'invalid' | 'config' };
+  | { ok: false; code: 'network' | 'forbidden' | 'unavailable' | 'rate_limited' | 'invalid' | 'config' | 'captcha' | 'past_date' | 'expired' | 'stale' };
 
 export type FinalizeResult =
   | { ok: true; status: 'pending' }
-  | { ok: false; code: 'network' | 'forbidden' | 'unavailable' | 'bad_token' | 'config' };
+  | { ok: false; code: 'network' | 'forbidden' | 'unavailable' | 'bad_token' | 'bad_upload' | 'config' };
 
 function fnUrl(name: string): string {
   const base = publicEnv.supabaseUrl.replace(/\/$/, '');
@@ -33,6 +33,18 @@ function intakeHeaders(): HeadersInit {
   };
 }
 
+const REFUSALS: Record<string, 'captcha' | 'past_date' | 'expired' | 'stale'> = {
+  captcha: 'captcha', past_date: 'past_date', upload_expired: 'expired', terms_stale: 'stale',
+};
+
+async function errorCode(res: Response): Promise<string> {
+  try {
+    return String(((await res.json()) as Record<string, unknown>).error ?? '');
+  } catch {
+    return '';
+  }
+}
+
 export async function organizerSubmit(body: OrganizerIntakeBody): Promise<SubmitResult> {
   if (!supabaseConfigured()) return { ok: false, code: 'config' };
   try {
@@ -45,7 +57,7 @@ export async function organizerSubmit(body: OrganizerIntakeBody): Promise<Submit
     if (res.status === 403) return { ok: false, code: 'forbidden' };
     if (res.status === 429) return { ok: false, code: 'rate_limited' };
     if (res.status === 503) return { ok: false, code: 'unavailable' };
-    if (res.status === 400) return { ok: false, code: 'invalid' };
+    if (res.status === 400) return { ok: false, code: REFUSALS[await errorCode(res)] ?? 'invalid' };
     if (!res.ok) return { ok: false, code: 'unavailable' };
     const raw = (await res.json()) as Record<string, unknown>;
     const submissionId = typeof raw.submission_id === 'string' ? raw.submission_id : '';
@@ -84,7 +96,8 @@ export async function uploadSubmissionMedia(
       contentType: file.type || 'application/octet-stream',
       upsert: false,
     });
-    return error ? 'fail' : 'ok';
+    // 409: this slot already holds the file, so an earlier try arrived and only its answer was lost. The server checks it next.
+    return !error || (error as { statusCode?: string }).statusCode === '409' ? 'ok' : 'fail';
   } catch {
     return 'fail';
   }
@@ -101,12 +114,9 @@ export async function organizerFinalize(submissionId: string, finalizeToken: str
     });
     if (res.status === 403) return { ok: false, code: 'forbidden' };
     if (res.status === 400) {
-      try {
-        const raw = (await res.json()) as Record<string, unknown>;
-        if (raw.error === 'bad_upload_receipt') return { ok: false, code: 'bad_token' };
-      } catch {
-        /* fall through */
-      }
+      const code = await errorCode(res);
+      if (code === 'bad_upload_receipt') return { ok: false, code: 'bad_token' };
+      if (code === 'bad_upload') return { ok: false, code: 'bad_upload' };
       return { ok: false, code: 'unavailable' };
     }
     if (res.status === 503) return { ok: false, code: 'unavailable' };
@@ -135,6 +145,14 @@ export function submitUserMessage(code: SubmitErrorCode): string {
       return "Can't reach the server. Check your connection and try again.";
     case 'invalid':
       return 'Something in the form could not be accepted. Check the fields and try again.';
+    case 'captcha':
+      return 'The bot check did not go through. Wait a few seconds, then press Submit again.';
+    case 'past_date':
+      return 'The start date is in the past. Choose today or a later date.';
+    case 'expired':
+      return 'The upload took too long. Press Submit again to send it as new. Everything you typed is still here.';
+    case 'stale':
+      return 'This page has changed since you opened it. Copy your text, reload the page and send it again.';
     case 'config':
       return 'Submissions are not available in this build.';
     default:

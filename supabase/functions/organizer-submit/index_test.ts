@@ -9,7 +9,7 @@ const SITE = 'https://staging.truckeevibes.com';
 const ENV = {
   turnstileSecret: 'ts',
   ipKey: new TextEncoder().encode('ip_fixture_key________32bytes!!'),
-  termsVersion: '2026-12-16',
+  termsVersion: 'submission-2026-12-28',
   allowed: new Set([SITE]),
   turnstileHosts: new Set(['staging.truckeevibes.com']),
 };
@@ -48,6 +48,29 @@ const post = (body: unknown, origin = SITE) =>
     headers: { 'Content-Type': 'application/json', Origin: origin, 'x-forwarded-for': '203.0.113.1' },
     body: JSON.stringify(body),
   });
+
+// F1: these are the names the live project already holds (newsletter-subscribe reads the same two). Pinned so a rename cannot
+// turn every submission into a 503 again.
+Deno.test('readEnv works with only the secret names production has', async () => {
+  const { readEnv } = await import('./index.ts');
+  const names = ['TURNSTILE_SECRET', 'TURNSTILE_SECRET_KEY', 'SUPABASE_AUTH_CAPTCHA_SECRET', 'SUBMISSION_IP_KEY_HMAC', 'NL_IP_KEY_HMAC', 'NL_IP_KEY'];
+  const before = names.map((n) => [n, Deno.env.get(n)] as const);
+  try {
+    for (const n of names) Deno.env.delete(n);
+    assertEquals(readEnv(), null);
+    Deno.env.set('TURNSTILE_SECRET_KEY', 'fixture-turnstile');
+    Deno.env.set('NL_IP_KEY', btoa('ip_fixture_key________32_bytes!!'));
+    const env = readEnv();
+    assertEquals(env?.turnstileSecret, 'fixture-turnstile');
+    assertEquals(env?.ipKey?.byteLength, 32);
+    Deno.env.set('TURNSTILE_SECRET', '');
+    assertEquals(readEnv()?.turnstileSecret, 'fixture-turnstile', 'an empty override does not hide the real one');
+    Deno.env.set('TURNSTILE_SECRET', 'staging-override');
+    assertEquals(readEnv()?.turnstileSecret, 'staging-override');
+  } finally {
+    for (const [n, v] of before) if (v === undefined) Deno.env.delete(n); else Deno.env.set(n, v);
+  }
+});
 
 Deno.test('organizer-submit forbids foreign Origin', async () => {
   const handle = await load();

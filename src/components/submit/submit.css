@@ -197,3 +197,11 @@
 .submit-page .form-actions { display: grid; gap: var(--space-3); margin-top: var(--space-6); }
 .submit-page .form-actions-row { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .submit-page .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+/* The pills hide the real control, so the pill shows its keyboard focus. */
+.submit-page .seg-option input:focus-visible + .seg-pill,
+.submit-page .day-pill input:focus-visible + span,
+.submit-page .upload-add:has(input:focus-visible) { outline: 3px solid var(--river); outline-offset: 2px; }
+.submit-page .upload-add { width: fit-content; }
+.submit-page .upload-add:has(input:disabled) { opacity: .55; cursor: default; }
+.submit-page .form-key { margin-bottom: var(--space-4); }
+.submit-page .error-summary, .submit-page .submit-notice { scroll-margin-top: var(--space-4); }

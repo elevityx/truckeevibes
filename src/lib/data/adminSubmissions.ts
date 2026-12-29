@@ -39,6 +39,9 @@ export interface SubmissionDetail {
   notifyStatus: NotifyStatus;
   calendarDisposition: CalendarDisposition;
   warnings: { optOutMatch: boolean; suppressionMatch: boolean };
+  /** The published weekly series, once approved. */
+  series: { stopped: boolean; upcoming: number } | null;
+  contactErased: boolean;
 }
 
 export type DecideAction =
@@ -47,21 +50,28 @@ export type DecideAction =
   | 'queue_calendar'
   | 'map_calendar_existing'
   | 'decline_calendar'
-  | 'stop_series';
+  | 'stop_series'
+  | 'stop_series_remove';
 
 /** Category slugs accepted by `svc_submission_approve` (invalid slugs are dropped in SQL). */
 export const SUBMISSION_APPROVE_CATEGORIES = CATEGORY_SLUGS;
 
+/** Why a flagged entry can never be approved (svc_submission_approve answers `flags_pending`). */
+export const FLAGGED_REASON =
+  'This entry cannot be published. One of its links belongs to a site that asked to be left out of TruckeeVibes, or that is on our block list. Decline it, or ask the organizer to send it again without that link.';
+
 function submissionDecideMessage(status: number, error: string): DataError {
   switch (error) {
     case 'bad_summary':
-      return new UserFacingDataError('invalid_input', 'Published summary must be between 10 and 600 characters.');
+      return new UserFacingDataError('invalid_input', 'The published summary needs 10 to 600 characters, without < or > and without blocked words.');
     case 'bad_media':
       return new UserFacingDataError('invalid_input', 'A selected image could not be verified or uploaded. Try other files or approve without images.');
     case 'bad_source':
       return new UserFacingDataError('invalid_input', 'Pick an enabled source slug that is not on the opt-out list.');
     case 'no_calendar':
       return new UserFacingDataError('invalid_input', 'This submission has no calendar URL with permission granted.');
+    case 'flags_pending':
+      return new UserFacingDataError('invalid_input', FLAGGED_REASON);
     case 'not_found':
       return new DataError('not_found');
     case 'not_pending':
@@ -69,7 +79,7 @@ function submissionDecideMessage(status: number, error: string): DataError {
     case 'forbidden':
       return new DataError('forbidden');
     default:
-      return status === 409 ? new DataError('not_pending') : new DataError('unknown');
+      return status === 409 && !error ? new DataError('not_pending') : new DataError('unknown');
   }
 }
 
@@ -127,8 +137,12 @@ export async function adminSubmissionsList(): Promise<SubmissionRow[]> {
 
 export async function adminSubmissionDetail(id: string): Promise<SubmissionDetail | null> {
   const data = await rpc<Raw | null>('admin_submission_detail', { p_id: id });
-  if (!data || data.ok === false) return null;
+  return !data || data.ok === false ? null : mapDetail(data);
+}
+
+export function mapDetail(data: Raw): SubmissionDetail {
   const warnings = (data.warnings ?? {}) as Raw;
+  const series = data.series && typeof data.series === 'object' ? (data.series as Raw) : null;
   const media = Array.isArray(data.media) ? (data.media as Raw[]).map((m) => ({
     id: m.id != null ? String(m.id) : undefined,
     path: String(m.path ?? ''),
@@ -152,6 +166,8 @@ export async function adminSubmissionDetail(id: string): Promise<SubmissionDetai
       optOutMatch: Boolean(warnings.opt_out_match),
       suppressionMatch: Boolean(warnings.suppression_match),
     },
+    series: series ? { stopped: series.stopped === true, upcoming: Number(series.upcoming ?? 0) } : null,
+    contactErased: data.contact_erased === true,
   };
 }
 

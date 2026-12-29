@@ -97,3 +97,18 @@ Deno.test('approve handle sends empty media when no slots selected', async () =>
   assertEquals(approveBodies[0]?.media, []);
   assertEquals(approveBodies[0]?.categories, ['music', 'community']);
 });
+
+Deno.test('stop_series and stop_series_remove differ only in taking down the upcoming dates', async () => {
+  const { handle } = await import('./index.ts');
+  const calls: unknown[] = [];
+  for (const action of ['stop_series', 'stop_series_remove']) {
+    const r = await handle(new Request('https://staging.truckeevibes.com/functions/v1/admin-submission-decide', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://staging.truckeevibes.com' },
+      body: JSON.stringify({ id: '11111111-1111-4111-8111-111111111111', action }),
+    }), {
+      log: () => {}, db: { stopSeries: (_id: string, remove: boolean) => { calls.push(remove); return Promise.resolve({ ok: true, status: 'stopped' }); } },
+    } as unknown as DecideDeps, 'jwt', new Set(['https://staging.truckeevibes.com']));
+    assertEquals(r.status, 200);
+  }
+  assertEquals(calls, [false, true]);
+});

@@ -1,4 +1,5 @@
-import type { CalendarFormState, EventFormState } from './validate';
+import { timesNeedNextDay } from './schedule';
+import { cleanLine, cleanUrl, type CalendarFormState, type EventFormState } from './validate';
 
 export interface IntakeMediaMeta {
   name: string;
@@ -49,24 +50,24 @@ export function buildEventBody(
     turnstile_token: turnstileToken,
     website: honeypot || null,
     kind: 'event',
-    title: s.title.trim(),
+    title: cleanLine(s.title),
     description: s.description.trim(),
-    venue_name: s.venueName.trim(),
+    venue_name: cleanLine(s.venueName),
     area: s.area || null,
-    organizer: s.organizer.trim(),
+    organizer: cleanLine(s.organizer),
     contact_email: s.contactEmail.trim(),
     start_date: s.startDate,
     start_time: s.allDay ? null : s.startTime || null,
     end_time: s.allDay ? null : s.endTime || null,
-    end_next_day: s.allDay ? false : s.endNextDay,
+    end_next_day: !s.allDay && s.endNextDay && timesNeedNextDay(s.startTime, s.endTime),
     all_day: s.allDay,
     weekly: s.weekly,
     weekdays: s.weekly ? s.weekdays : null,
     until: s.weekly && !s.ongoing ? s.until : null,
     excluded_dates: s.weekly && s.excludedDates.length ? s.excludedDates : null,
-    price: s.price.trim() || null,
-    event_url: s.eventUrl.trim() || null,
-    calendar_url: s.calendarUrl.trim() || null,
+    price: cleanLine(s.price) || null,
+    event_url: cleanUrl(s.eventUrl) || null,
+    calendar_url: cleanUrl(s.calendarUrl) || null,
     calendar_permission: s.calendarUrl.trim() ? s.calendarPermission : null,
     site_rights: media.length ? s.siteRights : null,
     social_rights: media.length ? s.socialRights : null,
@@ -86,12 +87,11 @@ export function buildCalendarBody(
     turnstile_token: turnstileToken,
     website: honeypot || null,
     kind: 'calendar',
-    title: s.organizer.trim(),
     description: notes || 'Calendar suggestion for staff review.',
-    organizer: s.organizer.trim(),
+    organizer: cleanLine(s.organizer),
     contact_email: s.contactEmail.trim(),
     area: s.area || null,
-    calendar_url: s.calendarUrl.trim(),
+    calendar_url: cleanUrl(s.calendarUrl),
     calendar_permission: s.calendarPermission,
   };
 }

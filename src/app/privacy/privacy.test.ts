@@ -28,6 +28,22 @@ describe('AC-N0-04 /privacy/ copy', () => {
     expect(text).toContain('Event and calendar submissions');
   });
 
+  // F7: each sentence states what 20261216000100_organizer_submissions.sql and the form do (pgTAP 62, e2e/submit.spec.ts).
+  for (const needle of [
+    'It also covers events and calendars that people send us.',
+    'Only staff can see them, and we never publish your contact email',
+    'We keep them with the entry and have set no end date',
+    'sent to our staff inbox through Resend',
+    'removes its hidden data, such as location, before sending it',
+    'within about two hours after the entry is declined or approved',
+    '30 days after the event',
+    'It is not stored with your entry, and we delete it within about an hour after that day ends',
+    'To have your contact details deleted, write to takedown@truckeevibes.com',
+    'an event that is already published stays listed',
+  ]) {
+    it(`submissions: ${needle.slice(0, 60)}`, () => expect(text.replace(/\s+/g, ' ')).toContain(needle));
+  }
+
   for (const needle of [
     'open your settings',
     'email address',

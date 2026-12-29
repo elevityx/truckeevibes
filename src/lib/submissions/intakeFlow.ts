@@ -18,7 +18,8 @@ export type IntakeFlowInput = {
 export type IntakeFlowSuccess = { ok: true; submissionId: string; retry: IntakeRetryState };
 export type IntakeFlowFailure = {
   ok: false;
-  code: 'upload' | 'finalize' | Extract<SubmitResult, { ok: false }>['code'];
+  /** 'photo': the server refused a photo. 'expired': the upload receipt is too old, so the next try needs a new request. */
+  code: 'upload' | 'finalize' | 'photo' | Extract<SubmitResult, { ok: false }>['code'];
   retry: IntakeRetryState;
 };
 export type IntakeFlowOutcome = IntakeFlowSuccess | IntakeFlowFailure;
@@ -97,9 +98,10 @@ async function rotateFinalizeToken(
   body: OrganizerIntakeBody,
   submissionId: string,
   deps: IntakeFlowDeps,
-): Promise<IntakeHandle | 'pending' | null> {
+): Promise<IntakeHandle | 'pending' | 'expired' | null> {
   const refreshed = await refreshUploadTokens(body, deps);
   if (refreshed.ok && refreshed.status === 'pending' && refreshed.submissionId === submissionId) return 'pending';
+  if (!refreshed.ok && refreshed.code === 'expired') return 'expired';
   if (!refreshed.ok || refreshed.status !== 'uploading' || !uploadSlotsReady(refreshed)) return null;
   if (refreshed.submissionId !== submissionId) return null;
   return handleFromCreate(refreshed);
@@ -109,7 +111,7 @@ async function finalizeWithRecovery(
   body: OrganizerIntakeBody,
   handle: IntakeHandle,
   deps: IntakeFlowDeps,
-): Promise<'ok' | { fail: true; handle: IntakeHandle }> {
+): Promise<'ok' | { fail: 'finalize' | 'photo' | 'expired'; handle: IntakeHandle }> {
   const attempt = async (h: IntakeHandle) => deps.finalize(h.submissionId, h.finalizeToken);
 
   let active = handle;
@@ -125,6 +127,7 @@ async function finalizeWithRecovery(
   if (fin.ok === false && fin.code === 'bad_token') {
     const next = await rotateFinalizeToken(body, active.submissionId, deps);
     if (next === 'pending') return 'ok';
+    if (next === 'expired') return { fail: 'expired', handle: active };
     if (next) {
       active = next;
       fin = await attempt(active);
@@ -133,7 +136,7 @@ async function finalizeWithRecovery(
     }
   }
 
-  return { fail: true, handle: active };
+  return { fail: fin.ok === false && fin.code === 'bad_upload' ? 'photo' : 'finalize', handle: active };
 }
 
 export async function runOrganizerIntakeFlow(input: IntakeFlowInput, deps: IntakeFlowDeps): Promise<IntakeFlowOutcome> {
@@ -167,8 +170,8 @@ export async function runOrganizerIntakeFlow(input: IntakeFlowInput, deps: Intak
 
   const finOk = await finalizeWithRecovery(input.body, handle, deps);
   if (finOk !== 'ok') {
-  retry = { handle: finOk.handle, uploadedPaths: retry.uploadedPaths };
-    return { ok: false, code: 'finalize', retry };
+    retry = { handle: finOk.handle, uploadedPaths: retry.uploadedPaths };
+    return { ok: false, code: finOk.fail, retry };
   }
 
   return { ok: true, submissionId: handle.submissionId, retry: emptyRetry() };

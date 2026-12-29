@@ -189,7 +189,7 @@ select is(pg_temp.q(format($q$
     where s.submission_id = %L::uuid and e.status = 'published')$q$, current_setting('os.wid'))),
   current_setting('os.n0'), 'extend_series is idempotent when window unchanged');
 
-select ok(pg_temp.j(format('public.svc_submission_stop_series(%L::uuid)', current_setting('os.wid'))) ->> 'ok' = 'true', 'stop_series');
+select ok(pg_temp.j(format('public.svc_submission_stop_series(%L::uuid, false)', current_setting('os.wid'))) ->> 'ok' = 'true', 'stop_series');
 select private.submission_extend_series();
 select is(pg_temp.q(format($q$
   (select count(*)::text from public.events e join public.series s on s.id = e.series_id

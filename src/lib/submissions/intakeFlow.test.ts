@@ -180,4 +180,15 @@ describe('runOrganizerIntakeFlow', () => {
     );
     expect(out).toEqual({ ok: false, code: 'unavailable', retry: emptyRetryState() });
   });
+
+  it('says when the server refused a photo, and when the receipt is too old', async () => {
+    const file = new File([new Uint8Array(1)], 'a.jpg', { type: 'image/jpeg' });
+    const refused = deps({ submit: vi.fn().mockResolvedValue(okUploading()), finalize: vi.fn().mockResolvedValue({ ok: false, code: 'bad_upload' }) });
+    expect(await runOrganizerIntakeFlow({ body: baseBody, files: [file], retry: emptyRetryState() }, refused)).toMatchObject({ ok: false, code: 'photo' });
+    const old = deps({
+      submit: vi.fn().mockResolvedValueOnce(okUploading()).mockResolvedValueOnce({ ok: false, code: 'expired' }),
+      finalize: vi.fn().mockResolvedValue({ ok: false, code: 'bad_token' }),
+    });
+    expect(await runOrganizerIntakeFlow({ body: baseBody, files: [file], retry: emptyRetryState() }, old)).toMatchObject({ ok: false, code: 'expired' });
+  });
 });

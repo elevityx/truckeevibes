@@ -68,9 +68,56 @@ export async function verifyImage(buf: Uint8Array): Promise<VerifiedImage | 'too
   }
 }
 
-/** Encode pixels into a new file without copying organizer metadata. */
+/** EXIF orientation (1 to 8) of a JPEG; 1 when absent or unreadable. The form sends upright photos; this covers any other sender. */
+export function jpegOrientation(buf: Uint8Array): number {
+  const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  try {
+    for (let o = 2; v.getUint8(o) === 0xff && v.getUint8(o + 1) !== 0xda; o += 2 + v.getUint16(o + 2)) {
+      if (v.getUint8(o + 1) !== 0xe1 || v.getUint32(o + 4) !== 0x45786966) continue; // APP1 "Exif"
+      const tiff = o + 10;
+      const le = v.getUint16(tiff) === 0x4949;
+      const ifd = tiff + v.getUint32(tiff + 4, le);
+      for (let i = 0, n = v.getUint16(ifd, le); i < n; i++) {
+        const e = ifd + 2 + i * 12;
+        if (v.getUint16(e, le) !== 0x0112) continue;
+        const value = v.getUint16(e + 8, le);
+        return value >= 1 && value <= 8 ? value : 1;
+      }
+      return 1;
+    }
+  } catch { /* truncated or malformed metadata: treat as upright */ }
+  return 1;
+}
+
+/** Turn the pixels upright, because the published copy carries no orientation tag. */
+function upright(img: { width: number; height: number; data: Uint8Array }, orientation: number) {
+  if (orientation < 2) return img;
+  const { width: w, height: h } = img;
+  const turned = orientation > 4;
+  const width = turned ? h : w;
+  const height = turned ? w : h;
+  const to = (x: number, y: number): number => {
+    const [nx, ny] = [
+      [x, y], [w - 1 - x, y], [w - 1 - x, h - 1 - y], [x, h - 1 - y],
+      [y, x], [h - 1 - y, x], [h - 1 - y, w - 1 - x], [y, w - 1 - x],
+    ][orientation - 1]!;
+    return ny! * width + nx!;
+  };
+  // Every case is a fixed step per column and per row, so three corners describe the whole move.
+  const start = to(0, 0);
+  const dx = to(1, 0) - start;
+  const dy = to(0, 1) - start;
+  const src = new Uint32Array(img.data.buffer, img.data.byteOffset, w * h);
+  const out = new Uint32Array(w * h);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0, at = start + y * dy; x < w; x++, at += dx) out[at] = src[i++]!;
+  }
+  return { width, height, data: new Uint8Array(out.buffer) };
+}
+
+/** Encode upright pixels into a new file without copying organizer metadata. */
 export function stripMetadata(buf: Uint8Array, mime: VerifiedMime): Uint8Array {
-  const { width, height, data } = decodePixels(buf, mime);
+  const { width, height, data } = upright(decodePixels(buf, mime), mime === 'image/jpeg' ? jpegOrientation(buf) : 1);
   return mime === 'image/png' ? PNG.sync.write({ width, height, data }) : jpeg.encode({ width, height, data }, 85).data;
 }
 

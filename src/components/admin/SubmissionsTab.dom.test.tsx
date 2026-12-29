@@ -18,9 +18,11 @@ vi.mock('@/lib/data/adminSubmissions', () => ({
   openSubmissionCount: (rows: { status: string }[]) =>
     rows.filter((r) => r.status === 'pending' || r.status === 'uploading').length,
   SUBMISSION_APPROVE_CATEGORIES: ['community', 'music'],
+  FLAGGED_REASON: 'This entry cannot be published.',
 }));
 
 import SubmissionsTab from './SubmissionsTab';
+import fixture from '@/lib/data/fixtures/submission-detail.json';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
@@ -54,7 +56,9 @@ describe('SubmissionsTab', () => {
       media: [{ path: 'p/1.jpg', name: '1.jpg', type: 'image/jpeg', size: 1, slot: 1 }],
       notifyStatus: 'sent',
       calendarDisposition: 'none',
-      warnings: { optOutMatch: true, suppressionMatch: false },
+      warnings: { optOutMatch: false, suppressionMatch: false },
+      series: null,
+      contactErased: false,
     });
     mediaUrls.mockResolvedValue([{ name: '1.jpg', url: 'https://signed.test/1.jpg', path: 'p/1.jpg' }]);
     decide.mockResolvedValue('approved');
@@ -78,7 +82,7 @@ describe('SubmissionsTab', () => {
     root.unmount();
   });
 
-  it('shows staff detail, warnings, and unchecked image slots until staff opt in', async () => {
+  it('shows staff detail and unchecked image slots until staff opt in', async () => {
     const root = await renderTab();
     const head = host.querySelector('.qhead') as HTMLButtonElement;
     await act(async () => {
@@ -88,7 +92,6 @@ describe('SubmissionsTab', () => {
     });
     expect(host.textContent).toContain('Staff only');
     expect(host.textContent).toContain('staff-only@example.test');
-    expect(host.textContent).toContain('Opt-out host flagged');
     const box = host.querySelector('input[type=checkbox]') as HTMLInputElement;
     expect(box.checked).toBe(false);
     root.unmount();
@@ -202,6 +205,52 @@ describe('SubmissionsTab', () => {
     });
     expect(host.textContent).toContain('Second');
     expect(host.textContent).not.toContain('Staff only');
+    root.unmount();
+  });
+
+  async function openFirst() {
+    const root = await renderTab();
+    await act(async () => {
+      (host.querySelector('.qhead') as HTMLButtonElement).click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    return root;
+  }
+  const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(text));
+
+  // F4: the response below is what admin_submission_detail really returns (pgTAP 62 pins its keys), read by the real mapper.
+  it('shows the time, weekday names and skipped dates of the database response', async () => {
+    const real = await vi.importActual<typeof import('@/lib/data/adminSubmissions')>('@/lib/data/adminSubmissions');
+    detail.mockResolvedValue({ ...real.mapDetail(fixture), id: ID });
+    const root = await openFirst();
+    expect(host.textContent).toContain('Friday, January 8, 2027');
+    expect(host.textContent).toMatch(/9:00\sPM to 12:30\sAM \(ends next day\) Pacific/);
+    expect(host.textContent).toContain('Friday, Saturday');
+    expect(host.textContent).toContain('Saturday, January 16, 2027');
+    root.unmount();
+  });
+
+  it('F14 says why a flagged entry can never be approved, and locks the button', async () => {
+    const base = await detail();
+    detail.mockResolvedValue({ ...base, warnings: { optOutMatch: false, suppressionMatch: true } });
+    const root = await openFirst();
+    expect(host.textContent).toContain('This entry cannot be published.');
+    expect((button('Approve') as HTMLButtonElement).disabled).toBe(true);
+    expect((button('Decline submission') as HTMLButtonElement).disabled).toBe(false);
+    root.unmount();
+  });
+
+  it('F3 offers to remove the upcoming dates when stopping a series', async () => {
+    const base = await detail();
+    detail.mockResolvedValue({ ...base, status: 'approved', series: { stopped: false, upcoming: 13 } });
+    const root = await openFirst();
+    expect(host.textContent).toContain('13 upcoming dates are published');
+    await act(async () => {
+      button('remove upcoming dates')!.click();
+      await Promise.resolve();
+    });
+    expect(decide).toHaveBeenCalledWith(ID, 'stop_series_remove', undefined);
     root.unmount();
   });
 });

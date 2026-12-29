@@ -67,6 +67,19 @@ export function computeWeeklySeries(input: WeeklySeriesInput): WeeklySeriesResul
   return { ok: true, ongoing: false, occurrenceCount: remaining, excludedMatched };
 }
 
+export const MAX_EXCLUDED = 30;
+
+/** Why a date cannot be skipped in this series, or null when it is one of its dates (the same rule as svc_submission_create). */
+export function exclusionProblem(s: Omit<WeeklySeriesInput, 'excludedDates'>, iso: string): string | null {
+  const d = parseIsoDate(iso);
+  if (!d) return 'Pick a valid date to exclude.';
+  const name = `${DAY_SHORT[d.getUTCDay()]}, ${formatDateCompact(iso)}`;
+  if (parseIsoDate(s.startDate) && iso < s.startDate) return `${name} is before the series starts.`;
+  if (!s.ongoing && s.until && parseIsoDate(s.until) && iso > s.until) return `${name} is after the series ends.`;
+  if (!s.weekdays.includes(d.getUTCDay())) return `${name} is not one of the weekdays this event repeats on.`;
+  return null;
+}
+
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 

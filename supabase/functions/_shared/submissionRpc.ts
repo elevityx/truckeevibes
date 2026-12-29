@@ -1,3 +1,6 @@
+/** Wording id stored with each entry. Equal to src/lib/submissions/wording.ts and private.submission_settings (wording.test.ts). */
+export const SUBMISSION_TERMS_VERSION = 'submission-2026-12-28';
+
 export function ipKeyHex(ip: Uint8Array): string {
   return [...ip].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
