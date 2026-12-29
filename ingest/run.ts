@@ -170,11 +170,11 @@ export async function main(deps: RunDeps): Promise<number> {
       result = await adapter.fetch({ source: g.source, fetch: pf, now: nowDate() });
     } catch (e) {
       if (e instanceof FetchError) {
-        if (e.code === 'robots_blocked') return empty('robots_blocked', undefined, undefined, robotsOf(g, pf));
+        if (e.code === 'robots_blocked') return empty('robots_blocked', undefined, pf.lastResponse(), robotsOf(g, pf));
         const transport = e.code === 'timeout' || e.code === 'network' || e.code === 'too_large';
         return empty(transport ? 'http_error' : 'skipped', e.code, undefined, robotsOf(g, pf));
       }
-      return empty('parse_error', 'parse', classNameOf(e), robotsOf(g, pf));
+      return empty('parse_error', 'parse', withAnswer(classNameOf(e), pf), robotsOf(g, pf));
     }
     const robots = result.robots ?? robotsOf(g, pf).robots;
     const base: Partial<AdapterResult> = { ...result, robots, items: [] };
@@ -184,7 +184,10 @@ export async function main(deps: RunDeps): Promise<number> {
         && typeof g.source.last_calendar_sweep_failed !== 'boolean') {
       return empty('skipped', 'calendar_schema_pending', undefined, { robots });
     }
-    if (result.status !== 'ok') return { status: result.status, items: [], result: base, invalid: 0 };
+    if (result.status !== 'ok') {
+      const failed = result.status === 'http_error' || result.status === 'parse_error';
+      return { status: result.status, items: [], result: base, errorDetail: failed ? withAnswer(result.errorDetail, pf) : undefined, invalid: 0 };
+    }
     if (result.items.length > MAX_ITEMS) return { status: 'parse_error', items: [], result: base, errorCode: 'too_many_items', invalid: 0 };
     const valid: SourceEvent[] = [];
     let invalid = 0;
@@ -246,6 +249,11 @@ export async function main(deps: RunDeps): Promise<number> {
     }
   }
   return 0;
+}
+
+/** A failed run also records what kind of answer the site last gave, so a refusal is not mistaken for a reader fault. Codes only (V11). */
+function withAnswer(detail: string | undefined, pf: ReturnType<typeof createPoliteFetch>): string | undefined {
+  return [detail, pf.lastResponse()].filter(Boolean).join(' ') || undefined;
 }
 
 function robotsOf(g: GrantOut, pf: ReturnType<typeof createPoliteFetch>): Partial<AdapterResult> {

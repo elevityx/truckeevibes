@@ -97,6 +97,42 @@ describe('icsEventsmanager', () => {
     expect(result.inventorySeriesComplete).toBeUndefined();
   });
 
+  describe('an empty Tribe list export', () => {
+    const TRIBE = { config: { icsUrl: ICS_URL, icsFormat: 'tribe_list' } };
+    const PAGE = '<!DOCTYPE html><html><head><title>Calendar</title></head><body>No upcoming events</body></html>';
+    const CAPTCHA = '<html><head><meta http-equiv="refresh" content="0;/.well-known/sgcaptcha/?r=%2F"></head></html>';
+
+    it('a 200 with no body at all is an empty calendar that is no evidence of any removed event', async () => {
+      const r = await adapter.fetch(ctx(fakePolite(() => ({ body: '', headers: { 'content-type': 'text/html; charset=UTF-8' } })), TRIBE));
+      expect(r).toMatchObject({ status: 'ok', items: [], httpStatus: 200 });
+      expect(r.errorCode).toBeUndefined();
+      expect(r.coveredUntil).toBe(r.coveredFrom);
+      expect(r.inventoryComplete).toBeUndefined();
+      expect(r.inventorySeriesComplete).toBeUndefined();
+    });
+    it.each([
+      ['a web page', { body: PAGE }],
+      ['a captcha page', { body: CAPTCHA }],
+      ['whitespace', { body: '\r\n' }],
+      ['a cut-off calendar', { body: 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n' }],
+      ['an empty body marked as a challenge', { body: '', headers: { 'sg-captcha': 'challenge' } }],
+    ])('%s is still invalid_ics', async (_name, response) => {
+      const r = await adapter.fetch(ctx(fakePolite(() => response), TRIBE));
+      expect(r).toMatchObject({ status: 'parse_error', errorCode: 'invalid_ics', items: [] });
+    });
+    it('an empty 202, or an empty body from a redirect, is not an empty calendar', async () => {
+      const accepted = await adapter.fetch(ctx(fakePolite(() => ({ status: 202, body: '' })), TRIBE));
+      expect(accepted).toMatchObject({ status: 'http_error', httpStatus: 202 });
+      const net = fakePolite(() => ({ body: '' }));
+      const moved = { fetch: async (u: string, o: never) => ({ ...await net.fetch(u, o), finalUrl: 'https://venue-one.example.test/' }) };
+      expect(await adapter.fetch(ctx(moved as never, TRIBE))).toMatchObject({ status: 'parse_error', errorCode: 'invalid_ics' });
+    });
+    it('an empty body from a source that is not a Tribe list export is still invalid_ics', async () => {
+      const r = await adapter.fetch(ctx(fakePolite(() => ({ body: '' }))));
+      expect(r).toMatchObject({ status: 'parse_error', errorCode: 'invalid_ics' });
+    });
+  });
+
   it('makes exactly one conditional feed request to config.icsUrl (no list page, no /ical/ per event)', async () => {
     const net = net200();
     await adapter.fetch(ctx(net));
@@ -139,7 +175,7 @@ describe('icsEventsmanager', () => {
 
 // AC-M1-81 (j): fetchIcsFeed hands the grant's allowed_hosts to the parser; the parser version is bumped.
 describe('icsEventsmanager non-place LOCATION (AC-M1-81 j)', () => {
-  it('np-1 items carry the allowed-host LOCATION as url and have no venue; version is ics_eventsmanager.3', async () => {
+  it('np-1 items carry the allowed-host LOCATION as url and have no venue; version is ics_eventsmanager.4', async () => {
     const net = fakePolite(() => ({ body: fixture('ics/location_nonplace.ics') }));
     const r = await adapter.fetch({ ...ctx(net), now: new Date('2026-11-01T12:00:00Z') } as never);
     const np1 = r.items.filter((i) => i.externalKey.startsWith('np-1@example.test#'));
@@ -148,6 +184,6 @@ describe('icsEventsmanager non-place LOCATION (AC-M1-81 j)', () => {
       expect(i.url).toBe('https://venue-one.example.test/events/');
       expect(i.venueName).toBeUndefined();
     }
-    expect(adapter.version).toBe('ics_eventsmanager.3');
+    expect(adapter.version).toBe('ics_eventsmanager.4');
   });
 });
