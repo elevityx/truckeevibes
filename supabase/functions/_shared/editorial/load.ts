@@ -1,5 +1,6 @@
 // Load editorial edition JSON by weekly issue period start (YYYY-MM-DD).
 
+import newYear2027 from './2026-12-28.json' with { type: 'json' };
 import christmas2026 from './2026-12-21.json' with { type: 'json' };
 import type { EditorialEdition, EditorialSection, EditorialSectionLabel } from './types.ts';
 import { EDITORIAL_SECTION_LABELS } from './types.ts';
@@ -52,7 +53,7 @@ export function parseEditorialEdition(raw: unknown): EditorialEdition | null {
 }
 
 // Static imports include editions in the deployed Edge Function bundle.
-const bundledEdition = (rel: string): unknown => rel === './2026-12-21.json' ? christmas2026 : null;
+const bundledEdition = (rel: string): unknown => rel === './2026-12-21.json' ? christmas2026 : rel === './2026-12-28.json' ? newYear2027 : null;
 let readJson = bundledEdition;
 
 /** Test hook: replace filesystem reads. */

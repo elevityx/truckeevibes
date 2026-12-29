@@ -39,13 +39,13 @@ export function survivorsForEdition(edition: EditorialEdition, picks: EditorialP
   return out;
 }
 
-export function shareMailtoHref(site: string, sections: EditorialSurvivor[] = []): string {
+export function shareMailtoHref(site: string, sections: EditorialSurvivor[] = [], newYear = false): string {
   const base = site.replace(/\/+$/, '');
   const signup = `${base}/newsletter/`;
-  const subject = encodeURIComponent('Christmas week in Truckee');
+  const subject = encodeURIComponent(newYear ? 'New Year’s week in Truckee' : 'Christmas week in Truckee');
   const picks = sections.map(({section}) => section.title + ' — ' + section.when + ', ' + section.place).join('\n');
   const body = encodeURIComponent(
-    'Thought you might like these TruckeeVibes Christmas picks.\n\n' +
+    (newYear ? 'Six local picks for New Year’s week in Truckee.\n\n' : 'Thought you might like these TruckeeVibes Christmas picks.\n\n') +
       picks + `\n\nGet the weekly guide: ${signup}\n\nQuestions: events@truckeevibes.com\n`,
   );
   return `mailto:?subject=${subject}&body=${body}`;
@@ -54,10 +54,10 @@ export function shareMailtoHref(site: string, sections: EditorialSurvivor[] = []
 const pStyle = (extra = '') =>
   `margin:0;font-family:Atkinson Hyperlegible Next,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:26px;color:${C.ink};${extra}`;
 
-function masthead(headline: string): string {
+function masthead(headline: string, newYear = false): string {
   return `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
-<tr><td style="background:${C.spruce};border-radius:14px 14px 0 0;padding:26px 24px 22px 24px;text-align:center;">
-<p style="margin:0;font-family:Bricolage Grotesque,Helvetica Neue,Helvetica,Arial,sans-serif;font-size:11px;line-height:14px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${C.cream};opacity:0.92;">December 21–27, 2026</p>
+<tr><td style="background:${newYear ? '#1a2840' : C.spruce};border-radius:14px 14px 0 0;padding:26px 24px 22px 24px;text-align:center;">
+<p style="margin:0;font-family:Bricolage Grotesque,Helvetica Neue,Helvetica,Arial,sans-serif;font-size:11px;line-height:14px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${C.cream};opacity:0.92;">${newYear ? 'December 29, 2026 – January 3, 2027' : 'December 21–27, 2026'}</p>
 <h1 style="margin:14px 0 0 0;font-family:Georgia,Times New Roman,serif;font-size:36px;line-height:1.15;font-weight:800;letter-spacing:-0.02em;color:${C.cream};max-width:480px;display:inline-block;">${escA(headline)}</h1>
 <table role="presentation" align="center" border="0" cellpadding="0" cellspacing="0" style="margin-top:16px;"><tr>
 <td width="40" height="3" style="background:${C.cranberry};border-radius:2px;font-size:0;line-height:0;">&nbsp;</td>
@@ -101,6 +101,7 @@ function closeCard(): string {
 
 export function renderEditorialIssue(i: {
   edition: EditorialEdition;
+  newYear?: boolean;
   ctaUrl: string;
   picks: EditorialPickRef[];
   masked: string;
@@ -113,15 +114,15 @@ export function renderEditorialIssue(i: {
   const site = i.site.replace(/\/+$/, '');
   const surv = survivorsForEdition(i.edition, i.picks);
   const complete = surv.length === i.edition.sections.length;
-  const headline = complete ? i.edition.headline : 'Christmas week around Truckee';
+  const headline = complete ? i.edition.headline : i.newYear ? 'New Year’s week around Truckee' : 'Christmas week around Truckee';
   const subject = complete ? i.edition.subject : headline;
-  const intro = complete ? i.edition.intro : 'Merry Christmas from Truckee. Here are the local outings in your holiday guide.';
-  const share = shareMailtoHref(site, surv);
+  const intro = complete ? i.edition.intro : i.newYear ? 'Here are this week’s local outings.' : 'Merry Christmas from Truckee. Here are the local outings in your holiday guide.';
+  const share = shareMailtoHref(site, surv, i.newYear);
   const prefs = `${site}/newsletter/manage/#t=${encodeURIComponent(i.prefsToken)}`;
   const unsub = `${site}/newsletter/unsubscribed/#t=${encodeURIComponent(i.unsubToken)}`;
   const ctaLabel = 'See all on truckeevibes.com';
   const sectionsHtml = surv.map(sectionBlock).join('\n');
-  const inner = `${masthead(headline)}
+  const inner = `${masthead(headline, i.newYear)}
 <p style="${pStyle()}">${escA(intro)}</p>
 ${sectionsHtml}
 <p style="${pStyle('padding-top:22px;')}">${escA(i.edition.signoff)}</p>
@@ -144,17 +145,17 @@ ${closeCard()}`;
   });
 
   const preheader = complete
-    ? 'Christmas Eve at the depot, Santa on the slopes and a late set at Bar of America.'
+    ? i.newYear ? 'Glowsticks at Palisades, a quiet hour by the fire and an early toast at Glasses.' : 'Christmas Eve at the depot, Santa on the slopes and a late set at Bar of America.'
     : intro;
   const html = shell({
     title: subject,
     preheader,
-    kicker: 'Christmas edition',
+    kicker: i.newYear ? 'New Year’s edition' : 'Christmas edition',
     body,
     footer,
   });
 
-  let text = `TruckeeVibes · Christmas edition\n\n${headline}\n\n${intro}\n\n`;
+  let text = `TruckeeVibes · ${i.newYear ? 'New Year’s edition' : 'Christmas edition'}\n\n${headline}\n\n${intro}\n\n`;
   for (const { section, pick } of surv) {
     text += `${section.label.toUpperCase()}\n${section.title}${pick.free === true ? ' (free)' : ''}\n${section.when} · ${section.place}\n`;
     text += section.body.map((para) => `${para}\n`).join('');
@@ -184,8 +185,8 @@ ${closeCard()}`;
 }
 
 /** Content-gate probe: share mailto only carries the public signup URL and events@. */
-export function isAllowedShareMailto(href: string, site: string, sections: EditorialSurvivor[] = []): boolean {
-  return href === shareMailtoHref(site, sections) || href === 'mailto:events@truckeevibes.com';
+export function isAllowedShareMailto(href: string, site: string, sections: EditorialSurvivor[] = [], newYear = false): boolean {
+  return href === shareMailtoHref(site, sections, newYear) || href === 'mailto:events@truckeevibes.com';
 }
 
 const URL_IN_PROSE = /(?:https?:\/\/|www\.)/i;

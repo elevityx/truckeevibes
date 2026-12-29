@@ -60,6 +60,7 @@ export function renderIssue(i: {
     if (edition) {
       return renderEditorialIssue({
         edition,
+        newYear: v.period_start === '2026-12-28',
         ctaUrl: v.cta_url,
         picks: v.picks,
         masked: i.masked,
@@ -279,7 +280,7 @@ export function assertContentGate(r: Rendered, g: { view: IssueView; site: strin
   for (const u of parsed) {
     if (!u) fail('scheme');
     if (u!.protocol === 'https:') continue;
-    if (u!.protocol === 'mailto:' && edition && isAllowedShareMailto(u!.href, siteBase, editorialSurv)) continue;
+    if (u!.protocol === 'mailto:' && edition && isAllowedShareMailto(u!.href, siteBase, editorialSurv, g.view.period_start === '2026-12-28')) continue;
     if (u!.protocol === 'http:' && pickUrls.has(normUrl(u!.href)!)) continue;
     fail('scheme');
   }
@@ -301,7 +302,7 @@ export function assertContentGate(r: Rendered, g: { view: IssueView; site: strin
     const ok = u!.origin === siteOrigin ||
       (u!.origin === fnOrigin && u!.pathname === '/functions/v1/newsletter-manage') ||
       pickUrls.has(normUrl(u!.href)!) ||
-      (edition && u!.protocol === 'mailto:' && isAllowedShareMailto(u!.href, siteBase, editorialSurv));
+      (edition && u!.protocol === 'mailto:' && isAllowedShareMailto(u!.href, siteBase, editorialSurv, g.view.period_start === '2026-12-28'));
     if (!ok) fail('link_class');
   }
   const htmlSet = new Set(parsed.map((u) => normUrl(u!.href)));
