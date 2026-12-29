@@ -33,6 +33,9 @@ export default function AdminApp() {
   const [userId, setUserId] = useState<string | null>(null);
   const [recovery, setRecovery] = useState<RecoveryStart | null>(null);
   const [recoveryVerified, setRecoveryVerified] = useState(false);
+  const [quietNonce, setQuietNonce] = useState(0);
+  const [quietPass, setQuietPass] = useState(0);
+  const [quietPending, setQuietPending] = useState(false);
   const recoveryStart = useRef<Promise<RecoveryStart> | null>(null);
 
   const gen = useRef(0);
@@ -76,6 +79,7 @@ export default function AdminApp() {
   const dropQuiet = useCallback(() => {
     quietDeadline.current = null;
     clearQuietTimer();
+    setQuietPending(false);
   }, [clearQuietTimer]);
 
   const quietDeadlineExpired = useCallback(() => quietDeadline.current != null && Date.now() > quietDeadline.current, []);
@@ -88,7 +92,10 @@ export default function AdminApp() {
     clearQuietTimer();
     for (const ac of aborts.current.values()) ac.abort();
     aborts.current.clear();
-    flushSync(() => setScreen('loading'));
+    flushSync(() => {
+      setQuietPending(false);
+      setScreen('loading');
+    });
   }, [clearQuietTimer]);
 
   const scheduleRun = useCallback((g: number, expectedToken?: string) => {
@@ -120,6 +127,7 @@ export default function AdminApp() {
     if (g === gen.current) {
       quietDeadline.current = null;
       clearQuietTimer();
+      setQuietPending(false);
     }
   }, [clearQuietTimer]);
 
@@ -203,6 +211,7 @@ export default function AdminApp() {
         if (r.notice) setNotice(r.notice);
         setScreen(r.screen);
       };
+      if (wasConsole && r.screen === 'console') setQuietPass((n) => n + 1);
       if (wasConsole && r.screen !== 'console') flushSync(applyScreen);
       else applyScreen();
       if (r.screen === 'not_admin' && r.userId === null) {
@@ -212,11 +221,16 @@ export default function AdminApp() {
       }
     } catch (e) {
       if (g !== gen.current) return;
+      const wasConsole = consoleOn.current;
       dropQuiet();
       consoleOn.current = false;
       gatedOn.current = null;
-      setError(userMessage(toDataError(e)));
-      setScreen('error');
+      const apply = () => {
+        setError(userMessage(toDataError(e)));
+        setScreen('error');
+      };
+      if (wasConsole) flushSync(apply);
+      else apply();
     } finally {
       pending.current--;
       aborts.current.delete(g);
@@ -238,12 +252,15 @@ export default function AdminApp() {
       if (!consoleOn.current && pending.current === 0 && scheduled.current === 0) return;
       const bound = gatedOn.current;
       const claims = adminTokenClaims(token);
-      if (
-        event === 'TOKEN_REFRESHED' && consoleOn.current && bound && claims && token
-        && claims.sid === bound.sid && claims.sub === bound.sub
-      ) {
+      // #280: any event for the same user with aal2 + password + totp keeps the console.
+      // adminTokenClaims already requires those claims; session_id may differ.
+      if (event !== 'SIGNED_OUT' && consoleOn.current && bound && claims && token && claims.sub === bound.sub) {
         const ticket = ++gen.current;
         armQuietDeadline();
+        flushSync(() => {
+          setQuietPending(true);
+          setQuietNonce((n) => n + 1);
+        });
         scheduleRun(ticket, token);
         return;
       }
@@ -358,6 +375,6 @@ export default function AdminApp() {
     case 'not_admin':
       return <div className="adm"><NotAdminScreen userId={userId} onSignOut={signOut} /></div>;
     case 'console':
-      return <Console onForbidden={redecide} onSignOut={signOut} />;
+      return <Console onForbidden={redecide} onSignOut={signOut} quietNonce={quietNonce} quietPass={quietPass} quietPending={quietPending} />;
   }
 }
