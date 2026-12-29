@@ -71,7 +71,7 @@ export default function NlOverview({ onForbidden, active = true }: { onForbidden
       </div>
       <div className="card">
         <h3 className="nl-h3">New sign-ups per week</h3>
-        <p className="fine">Confirmed sign-ups, by week starting Monday (Pacific). The current week is still filling.</p>
+        <p className="fine">Confirmed sign-ups, by week starting Monday (Pacific). Includes people who later unsubscribed or deleted their address. The current week is still filling.</p>
         {allZeroBars ? <p className="fine">No confirmed sign-ups in the last 12 weeks.</p> : (
           <ul className="nl-bars">
             {bars.map((b) => (

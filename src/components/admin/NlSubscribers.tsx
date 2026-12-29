@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   adminNlRemove, adminNlSubscribers, toDataError,
   type NlRemoveResult, type NlStatus, type NlSubscriberPage, type NlSubscriberRow,
@@ -30,7 +30,18 @@ function chipLabel(c: Chip): string {
   return c.charAt(0).toUpperCase() + c.slice(1);
 }
 
-export default function NlSubscribers({ onForbidden, active = true }: { onForbidden(): void; active?: boolean }) {
+export default function NlSubscribers({
+  onForbidden, active = true, quietNonce = 0, quietPass = 0, quietPending = false,
+}: {
+  onForbidden(): void;
+  active?: boolean;
+  /** Same-user quiet gate started: drop addresses, keep the search text. */
+  quietNonce?: number;
+  /** Quiet gate still returned the console: reload the same search. */
+  quietPass?: number;
+  /** Quiet gate has not passed: keep addresses off screen and do not load. */
+  quietPending?: boolean;
+}) {
   const gate = useRef(createRequestGate());
   const [shown, setShown] = useState(false);
   const [input, setInput] = useState('');
@@ -62,6 +73,53 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
 
   const listActive = shown || applied.length >= 3;
   const activeRef = useRef(active);
+  const quietHoldRef = useRef(quietPending);
+  const seenNonce = useRef(quietNonce);
+  const seenPending = useRef(quietPending);
+
+  // Drop cached address state in this render so a passing gate cannot paint the old rows.
+  const [quietSnap, setQuietSnap] = useState({ nonce: quietNonce, pending: quietPending });
+  if (quietNonce !== quietSnap.nonce || quietPending !== quietSnap.pending) {
+    const starting = (quietNonce !== 0 && quietNonce !== quietSnap.nonce) || (quietPending && !quietSnap.pending);
+    setQuietSnap({ nonce: quietNonce, pending: quietPending });
+    if (starting) {
+      const typed = input.trim();
+      if (typed !== applied) setApplied(typed);
+      if (rows.length) setRows([]);
+      if (counts) setCounts(null);
+      if (cursor) setCursor(null);
+      if (asOf) setAsOf(null);
+      if (loading) setLoading(false);
+      if (removeTarget) setRemoveTarget(null);
+      if (removeErr) setRemoveErr(null);
+      if (toast) setToast(null);
+    }
+  }
+
+  useLayoutEffect(() => {
+    quietHoldRef.current = quietPending;
+    const nonceBumped = quietNonce !== seenNonce.current && quietNonce !== 0;
+    const pendingOn = quietPending && !seenPending.current;
+    seenNonce.current = quietNonce;
+    seenPending.current = quietPending;
+    if (!nonceBumped && !pendingOn) return;
+    viewGen.current += 1;
+    gate.current.invalidate();
+    canPageRef.current = false;
+    cursorRef.current = null;
+    if (debounce.current) {
+      clearTimeout(debounce.current);
+      debounce.current = null;
+    }
+    if (toastTimer.current) {
+      clearTimeout(toastTimer.current);
+      toastTimer.current = null;
+    }
+    const typed = input.trim();
+    const nextActive = shown || typed.length >= 3;
+    stateRef.current = { ...stateRef.current, applied: typed, listActive: nextActive };
+    needsLoadRef.current = nextActive;
+  }, [quietNonce, quietPending, input, shown, applied]);
 
   useEffect(() => { onForbiddenRef.current = onForbidden; }, [onForbidden]);
   useEffect(() => {
@@ -118,6 +176,10 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
   }, [transitionToHidden]);
 
   const loadPage = useCallback(async (append: boolean, cur: string | null) => {
+    if (quietHoldRef.current) {
+      if (!append) needsLoadRef.current = stateRef.current.listActive;
+      return;
+    }
     const snap = stateRef.current;
     if (!snap.listActive) return;
     if (append && (!canPageRef.current || !cur || cur !== cursorRef.current)) return;
@@ -138,7 +200,7 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
         includeTests: snap.includeTests,
         cursor: append ? cur : null,
       });
-      if (!mounted.current || !gate.current.isCurrent(token) || viewGen.current !== gen) return;
+      if (!mounted.current || !gate.current.isCurrent(token) || viewGen.current !== gen || quietHoldRef.current) return;
       if (snapKey(stateRef.current) !== key || !stateRef.current.listActive) return;
       setAsOf(page.asOf);
       setCounts(page.counts);
@@ -161,6 +223,10 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
   }, []);
 
   const reloadFirst = useCallback(() => {
+    if (quietHoldRef.current) {
+      needsLoadRef.current = stateRef.current.listActive;
+      return;
+    }
     gate.current.invalidate();
     canPageRef.current = false;
     cursorRef.current = null;
@@ -169,6 +235,20 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
     setLoading(true);
     void loadPage(false, null);
   }, [loadPage]);
+
+  useLayoutEffect(() => {
+    activeRef.current = active;
+  }, [active]);
+
+  useEffect(() => {
+    if (quietPass === 0) return;
+    if (!stateRef.current.listActive) return;
+    if (!activeRef.current) {
+      needsLoadRef.current = true;
+      return;
+    }
+    reloadFirst();
+  }, [quietPass, reloadFirst]);
 
   useEffect(() => {
     if (removeTarget) cancelRef.current?.focus();
@@ -208,6 +288,10 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
     canPageRef.current = false;
     needsLoadRef.current = true;
     const t = setTimeout(() => {
+      if (quietHoldRef.current) {
+        needsLoadRef.current = stateRef.current.listActive;
+        return;
+      }
       if (activeRef.current && stateRef.current.listActive && needsLoadRef.current) {
         needsLoadRef.current = false;
         void loadPage(false, null);
@@ -219,7 +303,15 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
   useEffect(() => {
     activeRef.current = active;
     if (!active || !stateRef.current.listActive || !needsLoadRef.current) return;
+    if (quietHoldRef.current) {
+      if (stateRef.current.listActive) needsLoadRef.current = true;
+      return;
+    }
     const t = setTimeout(() => {
+      if (quietHoldRef.current) {
+        needsLoadRef.current = stateRef.current.listActive;
+        return;
+      }
       if (activeRef.current && stateRef.current.listActive && needsLoadRef.current) {
         needsLoadRef.current = false;
         void loadPage(false, null);
@@ -257,6 +349,11 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
     try {
       const res: NlRemoveResult = await adminNlRemove(target.publicId);
       if (!mounted.current) return;
+      if (quietHoldRef.current) {
+        if (stateRef.current.listActive) needsLoadRef.current = true;
+        setRemoveTarget((cur) => (cur?.publicId === target.publicId ? null : cur));
+        return;
+      }
       const sameView = viewGen.current === gen;
       if (sameView) {
         setRemoveTarget(null);
@@ -291,28 +388,34 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
     }
   };
 
+  const viewRows = quietPending ? [] : rows;
+  const viewCounts = quietPending ? null : counts;
+  const viewAsOf = quietPending ? null : asOf;
+  const viewRemove = quietPending ? null : removeTarget;
+  const viewToast = quietPending ? null : toast;
+
   const chipCount = (c: Chip) => {
-    if (!counts || !listActive) return '';
-    const n = c === 'all' ? counts.all : counts[c];
+    if (!viewCounts || !listActive) return '';
+    const n = c === 'all' ? viewCounts.all : viewCounts[c];
     return ` ${n}`;
   };
 
   const summary = () => {
-    if (!counts) return null;
-    const shownN = rows.length;
-    const total = chip === 'all' ? counts.all : counts[chip];
+    if (!viewCounts) return null;
+    const shownN = viewRows.length;
+    const total = chip === 'all' ? viewCounts.all : viewCounts[chip];
     if (applied) return `Showing ${shownN} ${shownN === 1 ? 'match' : 'matches'}. Newest first.`;
     return `Showing ${shownN} of ${total}. Newest first.`;
   };
 
   const toneClass = (tone: string) => (tone === 'ok' || tone === 'warn' || tone === 'bad' || tone === 'dim' ? tone : 'dim');
 
-  const dialog = removeTarget ? (
+  const dialog = viewRemove ? (
     <div className="confirm" role="alertdialog" aria-label="Confirm remove">
-      <p><b>Remove {removeTarget.email}?</b></p>
+      <p><b>Remove {viewRemove.email}?</b></p>
       <p>
         This erases the address and choices, the same as the reader&apos;s own &quot;Delete my email&quot;. The consent record is kept.{' '}
-        {isBlocked(removeTarget) ? "It stays blocked, so it can't sign up again." : 'They can sign up again.'}
+        {isBlocked(viewRemove) ? "It stays blocked, so it can't sign up again." : 'They can sign up again.'}
       </p>
       {removeErr && <p className="err" role="alert">{`Couldn't remove (${removeErr}).`}</p>}
       <div className="row">
@@ -342,9 +445,9 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
 
   return (
     <>
-      {listActive && asOf && (
+      {listActive && viewAsOf && (
         <div className="nl-bar">
-          <p className="fine">Updated {nlClock(asOf)}</p>
+          <p className="fine">Updated {nlClock(viewAsOf)}</p>
           <button className="btn ghost sm" type="button" onClick={reloadFirst}>Refresh</button>
         </div>
       )}
@@ -377,17 +480,17 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
       ) : (
         <>
           <button type="button" className="btn ghost sm" onClick={hideList}>Hide list</button>
-          {loading && rows.length === 0 && <p className="fine" role="status">Loading…</p>}
+          {loading && viewRows.length === 0 && <p className="fine" role="status">Loading…</p>}
           {err && (
             <>
               <p className="err" role="alert">{`Couldn't load (${err}).`}</p>
               <button className="btn ghost sm" type="button" onClick={reloadFirst}>Retry</button>
             </>
           )}
-          {!loading && !err && counts && rows.length === 0 && (
-            <p className="fine">{applied === '' && chip === 'all' && counts.all === 0 ? 'No subscribers yet.' : 'No subscribers match. Clear the search or pick another status.'}</p>
+          {!loading && !err && viewCounts && viewRows.length === 0 && (
+            <p className="fine">{applied === '' && chip === 'all' && viewCounts.all === 0 ? 'No subscribers yet.' : 'No subscribers match. Clear the search or pick another status.'}</p>
           )}
-          {rows.length > 0 && (
+          {viewRows.length > 0 && (
             <>
               <p className="fine">{summary()}</p>
               <div className="tbl-wrap">
@@ -399,7 +502,7 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((r) => {
+                    {viewRows.map((r) => {
                       const st = statusPill(r);
                       return (
                         <tr key={r.publicId}>
@@ -416,7 +519,7 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
                 </table>
               </div>
               <ul className="nl-cards">
-                {rows.map((r) => {
+                {viewRows.map((r) => {
                   const st = statusPill(r);
                   return (
                     <li className="nl-scard" key={r.publicId}>
@@ -441,7 +544,7 @@ export default function NlSubscribers({ onForbidden, active = true }: { onForbid
           <p className="fine">&quot;Last accepted by Resend&quot; is when our email provider took the issue for delivery. Remove erases the address and choices, the same as the reader&apos;s own &quot;Delete my email&quot;. The consent record is kept.</p>
         </>
       )}
-      <div className="toasts" aria-live="polite">{toast ? <div className="toast" role="status">{toast}</div> : null}</div>
+      <div className="toasts" aria-live="polite">{viewToast ? <div className="toast" role="status">{viewToast}</div> : null}</div>
     </>
   );
 }

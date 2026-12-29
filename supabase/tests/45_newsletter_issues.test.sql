@@ -118,6 +118,11 @@ select ok(jsonb_typeof(current_setting('nl.expected')::jsonb) = 'object', 'fixtu
 -- ---------------------------------------------------------------------------------------------------------------------
 -- AC-N2-01: nl_plan_issues at 2026-12-01 20:00Z (default schedule)
 -- ---------------------------------------------------------------------------------------------------------------------
+-- The tv-newsletter cron (*/5) can plan wall-clock issues between db:reset and this file (#199), so the test owns its state,
+-- rolled back with the file's transaction. The lock is the first one private.run_newsletter() takes: it waits for a tick in
+-- progress and holds later ticks until the rollback.
+lock table private.nl_issues in share row exclusive mode;
+delete from private.nl_issues;
 select pg_temp.defaults();
 select pg_temp.clock('2026-12-01 20:00:00+00');
 select is(pg_temp.x('select private.nl_plan_issues()'), 'OK', 'AC-N2-01 nl_plan_issues runs');
