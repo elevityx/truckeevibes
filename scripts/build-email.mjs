@@ -34,10 +34,8 @@ const sub = (s) => s.replace(/\[\[([a-z-]+)(:dark)?\]\]/g, (_m, n, d) => {
 const css = sub(readFileSync(join(srcDir, 'email.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
 const head = sub(readFileSync(join(srcDir, 'email-head.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')).replace(/\s*\n\s*/g, '');
 
-const out = {};
-for (const f of readdirSync(srcDir).filter((f) => f.endsWith('.html')).sort()) {
-  let html = sub(readFileSync(join(srcDir, f), 'utf8'));
-  html = juice.inlineContent(html, css, {
+function inline(html) {
+  return juice.inlineContent(html, css, {
     removeStyleTags: false,
     preserveMediaQueries: true,
     applyAttributesTableElements: false,
@@ -46,8 +44,23 @@ for (const f of readdirSync(srcDir).filter((f) => f.endsWith('.html')).sort()) {
     xmlMode: false,
     preserveImportant: true,
   });
-  if (f === 'layout.html') html = html.replace('[[HEAD_CSS]]', head);
-  out[f.replace('.html', '')] = html;
+}
+
+const out = {};
+for (const f of readdirSync(srcDir).filter((f) => f.endsWith('.html')).sort()) {
+  const source = sub(readFileSync(join(srcDir, f), 'utf8'));
+  if (f === 'layout.html') {
+    for (const [name, classes] of Object.entries({
+      layout: ['outer-cell', 'head-cell', 'card', 'foot'],
+      'issue-layout': ['issue-gutter', 'issue-header', 'issue-content', 'foot issue-footer'],
+    })) {
+      const layout = ['GUTTER', 'HEADER', 'CONTENT', 'FOOTER'].reduce(
+        (text, key, i) => text.replace(`[[${key}]]`, classes[i]), source);
+      out[name] = inline(layout).replace('[[HEAD_CSS]]', head);
+    }
+  } else {
+    out[f.replace('.html', '')] = inline(source);
+  }
 }
 
 const sorted = Object.fromEntries(Object.keys(out).sort().map((k) => [k, out[k]]));

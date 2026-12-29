@@ -1,6 +1,6 @@
 // Christmas / editorial weekly HTML+text (table layout, inline styles).
 
-import { escA, fill, shell } from '../email/render.ts';
+import { escA, fill, issueShell } from '../email/render.ts';
 import type { EditorialEdition, EditorialSection } from './types.ts';
 
 export type EditorialPickRef = { slug: string; url: string; free?: boolean };
@@ -55,15 +55,8 @@ const pStyle = (extra = '') =>
   `margin:0;font-family:Atkinson Hyperlegible Next,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:26px;color:${C.ink};${extra}`;
 
 function masthead(headline: string, newYear = false): string {
-  return `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
-<tr><td style="background:${newYear ? '#1a2840' : C.spruce};border-radius:14px 14px 0 0;padding:26px 24px 22px 24px;text-align:center;">
-<p style="margin:0;font-family:Bricolage Grotesque,Helvetica Neue,Helvetica,Arial,sans-serif;font-size:11px;line-height:14px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${C.cream};opacity:0.92;">${newYear ? 'December 29, 2026 – January 3, 2027' : 'December 21–27, 2026'}</p>
-<h1 style="margin:14px 0 0 0;font-family:Georgia,Times New Roman,serif;font-size:36px;line-height:1.15;font-weight:800;letter-spacing:-0.02em;color:${C.cream};max-width:480px;display:inline-block;">${escA(headline)}</h1>
-<table role="presentation" align="center" border="0" cellpadding="0" cellspacing="0" style="margin-top:16px;"><tr>
-<td width="40" height="3" style="background:${C.cranberry};border-radius:2px;font-size:0;line-height:0;">&nbsp;</td>
-</tr></table>
-</td></tr>
-<tr><td style="background:${C.cream};padding:22px 24px 8px 24px;border-left:1px solid ${C.creamLine};border-right:1px solid ${C.creamLine};">`;
+  return `<p class="eyebrow" style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;font-weight:700;letter-spacing:0.08em;color:${C.inkSoft};">${newYear ? 'Dec 29, 2026 – Jan 3, 2027' : 'Dec 21–27, 2026'}</p>
+<h1 class="h1" style="margin:8px 0 14px;font-family:Georgia,Times New Roman,serif;font-size:30px;line-height:1.16;font-weight:700;letter-spacing:-0.02em;color:${newYear ? '#1a2840' : C.spruce};">${escA(headline)}</h1>`;
 }
 
 function sectionBlock(s: EditorialSurvivor): string {
@@ -72,7 +65,7 @@ function sectionBlock(s: EditorialSurvivor): string {
     ? `<span style="display:inline-block;margin-left:8px;font-size:11px;line-height:15px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:${C.spruce};border:1px solid ${C.spruceMid};border-radius:4px;padding:1px 6px;vertical-align:2px;">Free</span>`
     : '';
   const paras = section.body.map((para) =>
-    `<p style="${pStyle('padding-top:10px;')}">${escA(para)}</p>`
+    `<p class="body" style="${pStyle('padding-top:10px;')}">${escA(para)}</p>`
   ).join('');
   const aside = section.aside
     ? `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-top:14px;border-collapse:collapse;"><tr>
@@ -82,21 +75,17 @@ function sectionBlock(s: EditorialSurvivor): string {
     : '';
   return `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-top:22px;border-collapse:collapse;border-top:2px solid ${C.creamLine};">
 <tr><td style="padding:16px 0 2px 0;">
-<p style="margin:0;font-size:11px;line-height:14px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${C.cranberry};">${escA(section.label)}</p>
+<p class="eyebrow" style="margin:0;font-size:11px;line-height:14px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${C.cranberry};">${escA(section.label)}</p>
 <h2 style="margin:8px 0 0 0;font-family:Georgia,Times New Roman,serif;font-size:23px;line-height:1.25;font-weight:700;color:${C.ink};">
-<a href="${escA(pick.url)}" style="color:${C.ink};text-decoration:none;">${escA(section.title)}</a>${freeTag}
+<a class="strong" href="${escA(pick.url)}" style="color:${C.ink};text-decoration:none;">${escA(section.title)}</a>${freeTag}
 </h2>
-<p style="margin:6px 0 0 0;font-size:14px;line-height:20px;color:${C.inkSoft};">${escA(section.when)} · ${escA(section.place)}</p>
+<p class="pick-meta" style="margin:6px 0 0 0;font-size:14px;line-height:20px;color:${C.inkSoft};">${escA(section.when)} · ${escA(section.place)}</p>
 ${paras}
 <p style="margin:14px 0 0 0;">
-<a href="${escA(pick.url)}" style="font-family:Atkinson Hyperlegible Next,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;display:inline-block;padding:12px 0;font-size:15px;line-height:20px;font-weight:700;color:${C.cranberry};text-decoration:underline;">${escA(section.linkLabel)} →</a>
+<a class="link" href="${escA(pick.url)}" style="font-family:Atkinson Hyperlegible Next,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;display:inline-block;padding:12px 0;font-size:15px;line-height:20px;font-weight:700;color:${C.cranberry};text-decoration:underline;">${escA(section.linkLabel)} →</a>
 </p>
 ${aside}
 </td></tr></table>`;
-}
-
-function closeCard(): string {
-  return `</td></tr></table>`;
 }
 
 export function renderEditorialIssue(i: {
@@ -123,16 +112,15 @@ export function renderEditorialIssue(i: {
   const ctaLabel = 'See all on truckeevibes.com';
   const sectionsHtml = surv.map(sectionBlock).join('\n');
   const inner = `${masthead(headline, i.newYear)}
-<p style="${pStyle()}">${escA(intro)}</p>
+<p class="body" style="${pStyle()}">${escA(intro)}</p>
 ${sectionsHtml}
-<p style="${pStyle('padding-top:22px;')}">${escA(i.edition.signoff)}</p>
+<p class="body" style="${pStyle('padding-top:22px;')}">${escA(i.edition.signoff)}</p>
 <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-top:8px;border-collapse:collapse;"><tr><td style="padding-top:18px;">
-<a href="${escA(i.ctaUrl)}" style="color:${C.spruce};font-size:16px;font-weight:bold;">${ctaLabel}</a>
+<a class="link" href="${escA(i.ctaUrl)}" style="color:${C.spruce};font-size:16px;font-weight:bold;">${ctaLabel}</a>
 </td></tr><tr><td style="padding-top:12px;text-align:center;">
-<a href="${escA(share)}" style="font-family:Atkinson Hyperlegible Next,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:22px;font-weight:700;color:${C.spruceMid};text-decoration:underline;">Share with a friend or family member</a><br><br>
-<a href="mailto:events@truckeevibes.com" style="color:${C.spruceMid};font-weight:bold;text-decoration:underline;">Pitch an event to TruckeeVibes</a>
-</td></tr></table>
-${closeCard()}`;
+<a class="link" href="${escA(share)}" style="font-family:Atkinson Hyperlegible Next,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:22px;font-weight:700;color:${C.spruceMid};text-decoration:underline;">Share with a friend or family member</a><br><br>
+<a class="link" href="mailto:events@truckeevibes.com" style="color:${C.spruceMid};font-weight:bold;text-decoration:underline;">Pitch an event to TruckeeVibes</a>
+</td></tr></table>`;
 
   const body = inner;
 
@@ -147,7 +135,7 @@ ${closeCard()}`;
   const preheader = complete
     ? i.newYear ? 'Glowsticks at Palisades, a quiet hour by the fire and an early toast at Glasses.' : 'Christmas Eve at the depot, Santa on the slopes and a late set at Bar of America.'
     : intro;
-  const html = shell({
+  const html = issueShell({
     title: subject,
     preheader,
     kicker: i.newYear ? 'New Year’s edition' : 'Christmas edition',

@@ -16,6 +16,7 @@ export function fill(name: string, vals: Record<string, string>): string {
 }
 
 export const shell = (o: Record<string, string>) => fill('layout', o);
+export const issueShell = (o: Record<string, string>) => fill('issue-layout', o);
 export const hero = (eyebrow: string, heading: string) => fill('hero', { eyebrow, heading });
 export const btn = (kind: 'primary' | 'ghost', href: string, label: string, vmlW: string) =>
   fill(kind === 'ghost' ? 'button-ghost' : 'button-primary', { href, label, vml_w: vmlW });

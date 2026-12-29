@@ -281,7 +281,10 @@ Deno.test('editorial layout uses table structure and readable line length hints'
     postal: null,
   });
   assertStringIncludes(r.html, 'role="presentation"');
-  assertStringIncludes(r.html, 'max-width:480px');
+  assertStringIncludes(r.html, 'max-width: 600px');
+  assertStringIncludes(r.html, 'class="issue-content"');
+  assertFalse(r.html.includes('class="card"'));
+  assertFalse(r.html.includes('border-radius:14px 14px 0 0'));
   assertStringIncludes(r.html, '#1a3d34');
 });
 Deno.test('the bundled Christmas edition survives an Edge deployment and renders all six sections', () => {

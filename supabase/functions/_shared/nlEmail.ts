@@ -8,7 +8,7 @@ import {
   survivorsForEdition,
 } from './editorial/render.ts';
 import {
-  addDays, btn, escA, fill, fmtDay, hero, isoMonday, rangeLabel, row, shell, timeLabel,
+  addDays, btn, escA, fill, fmtDay, hero, isoMonday, rangeLabel, row, issueShell, shell, timeLabel,
 } from './email/render.ts';
 
 export type Intent = { weekly: boolean; monthly: boolean };
@@ -111,7 +111,7 @@ export function renderIssue(i: {
     postal: i.postal ? fill('foot-postal', { postal: i.postal }) : '',
   });
   const preheader = lead ?? `${picks.length} local picks, ${weekly ? range : month}.`;
-  const html = shell({
+  const html = issueShell({
     title: v.subject, preheader, kicker: weekly ? 'Weekly picks' : 'Monthly picks', body, footer,
   });
   const pickText = (p: IssuePick) => [`${dow(p)} ${mon(p)} ${dnum(p)}${whenOf(p) ? ` · ${whenOf(p)}` : ''}`,
