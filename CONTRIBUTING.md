@@ -42,7 +42,7 @@ Run lint, typecheck, build and tests before you open a pull request. Run the dat
 - **Nothing private** in code, commits or pull request descriptions: no keys, project identifiers, or internal plans.
 - **Fixtures are synthetic.** Keep the structure of a real response and replace all human text; see [`ingest/fixtures/README.md`](ingest/fixtures/README.md).
 - **Small pull requests to `main`.** One focused change each; commit messages are imperative and describe one change.
-- **Keep docs current.** If you change the stack, commands, data model or CI, update [`AGENTS.md`](AGENTS.md) in the same pull request.
+- **Keep docs current.** If you change the stack, commands, data model or CI, update [`AGENTS.md`](AGENTS.md), or the topic file it points to in `docs/agents/`, in the same pull request.
 - Merging and deploying are maintainer-only.
 
 ## Working with AI agents
