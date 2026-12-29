@@ -1,0 +1,74 @@
+{
+  "subject": "New Year’s week in Truckee: fireworks at seven, a countdown at noon",
+  "headline": "Count down at noon in Incline or under the fireworks at Palisades",
+  "intro": "You can count down twice on Thursday and still have the kids home before bedtime. Incline Village Library does its countdown at noon. At Palisades, the first glowsticks come down the hill at five and fireworks follow at seven. One change if you usually watch at Tahoe Donner: the resort has postponed its light parade and fireworks. Check the resort’s lineup again before heading out.",
+  "signoff": "Know someone with a house full of guests? The share link below sends them these six picks and a place to sign up. Putting on an event this winter? Send us the date, venue and a link or flyer.",
+  "sections": [
+    {
+      "label": "Community",
+      "slug": "nye-glowstick-parade-fireworks-d31c1e",
+      "title": "Watch the glowsticks come down Exhibition",
+      "when": "Thu, Dec 31 · 5–9:30 p.m.",
+      "place": "The Village at Palisades Tahoe, Olympic Valley",
+      "body": [
+        "At five, the first group sets off from the Exhibition chairlift. If you just want to watch, come for the parade and the 7 p.m. fireworks near the KT Deck. Families who want one more countdown can head to Bar One for the 9 p.m. balloon drop. The resort asks holiday drivers to reserve parking."
+      ],
+      "linkLabel": "See the resort’s lineup and parking information"
+    },
+    {
+      "label": "Adult",
+      "slug": "fireside-hush-hour-83d8c7",
+      "title": "Bring the book you’ve been trying to finish",
+      "when": "Tue, Dec 29 · 6–7 p.m.",
+      "place": "Incline Village Library, 845 Alder Avenue",
+      "body": [
+        "Fireside Hush Hour gives you a seat by the library’s two-sided fireplace, a warm drink and an hour to read. Bring your own book or pick one off the shelf. It’s a quiet evening for anyone who’s spent the week hosting."
+      ],
+      "linkLabel": "See Fireside Hush Hour"
+    },
+    {
+      "label": "Kids",
+      "slug": "happy-noon-year-96a2ed",
+      "title": "Ring in the Noon Year",
+      "when": "Thu, Dec 31 · 11 a.m.–noon",
+      "place": "Incline Village Library, 845 Alder Avenue",
+      "body": [
+        "The library has a craft and party activities before everyone counts down together at noon. Arrive at eleven for the making part. By lunchtime, even the youngest kids will have had their New Year’s Eve."
+      ],
+      "linkLabel": "See the library’s Noon Year invitation"
+    },
+    {
+      "label": "Music",
+      "slug": "live-music-riley-reger-4f805a",
+      "title": "Riley Reger plays the first Friday of 2027",
+      "when": "Fri, Jan 1 · 7–9 p.m.",
+      "place": "Tahoe National Brewing Co., Tahoe City",
+      "body": [
+        "The first Friday set of the year is indoors at the brewery on North Lake Boulevard. Riley Reger plays for two hours with no cover. It’s a good one if you’d rather make a night of New Year’s Day than stay up on the 31st."
+      ],
+      "linkLabel": "See Riley Reger at Tahoe National"
+    },
+    {
+      "label": "Food",
+      "slug": "huthutbrunch-5ea8c8",
+      "title": "Sunday brunch with your team on the screen",
+      "when": "Sun, Jan 3 · 10 a.m.–3 p.m.",
+      "place": "Alibi’s Incline Public House, 931 Tahoe Boulevard",
+      "body": [
+        "Football and brunch share the room on Sunday. If your crew follows different teams, come early. Alibi lets the first fans choose which game goes on their preferred screen. The brunch menu is linked on the event page."
+      ],
+      "linkLabel": "See Sunday brunch and the menu"
+    },
+    {
+      "label": "21+",
+      "slug": "glasses-east-coast-new-years-celebration-410ba0",
+      "title": "Toast the New Year on East Coast time",
+      "when": "Thu, Dec 31 · Music at 7:30 p.m., toasts at 9 and 10 p.m.",
+      "place": "Glasses Wine Bar, Incline Village",
+      "body": [
+        "Blue and gold are the colors for this one. Double Down starts playing at 7:30. The $10 cover includes hors d’oeuvres and the evening’s two toasts, so you can raise a glass at nine and still get home before midnight."
+      ],
+      "linkLabel": "See the wine bar’s New Year’s Eve invitation"
+    }
+  ]
+}

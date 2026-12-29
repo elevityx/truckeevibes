@@ -84,7 +84,7 @@ export function renderIssue({ view: v, masked, prefsToken, unsubToken, site, pos
     postal: postal ? fill('foot-postal', { postal }) : '',
   });
   const preheader = lead ?? `${picks.length} local picks, ${weekly ? range : month}.`;
-  const html = shell({ title: v.subject, preheader, kicker: weekly ? 'Weekly picks' : 'Monthly picks', body, footer });
+  const html = fill('issue-layout', { title: v.subject, preheader, kicker: weekly ? 'Weekly picks' : 'Monthly picks', body, footer });
   const pickText = (p) => [`${dow(p)} ${mon(p)} ${dnum(p)}${whenOf(p) ? ` · ${whenOf(p)}` : ''}`,
     `${p.title}${p.rank === 1 ? ' (top pick)' : ''}${p.free === true ? ' (free)' : ''}`, whereOf(p), p.line, p.url].filter(Boolean).join('\n') + '\n';
   let text = `TruckeeVibes · ${weekly ? 'Weekly picks' : 'Monthly picks'}\n\n${eyebrow}\n${heading}\n${lead ? `${lead}\n` : ''}`;

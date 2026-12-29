@@ -1,0 +1,75 @@
+{
+  "subject": "Christmas in Truckee: candles at the depot, Santa on skis",
+  "headline": "Meet me at the depot this Christmas Eve",
+  "intro": "Merry Christmas, Truckee. If you’ve got a house full of people asking what to do, give them Christmas Eve at the depot. Tahoe Church brings live music, kids’ crafts and candlelight to the old railroad station. Earlier in the week there’s an hour of quiet by the library fire. After Christmas, meet up again for an acoustic set on the West Shore.",
+  "signoff": "Know someone hosting family this week? Use the share link below to send them this week’s picks. They can sign up for the next issue, too. Putting on an event we should feature? Email us the date, place and a link or flyer. Merry Christmas from TruckeeVibes.",
+  "sections": [
+    {
+      "label": "Community",
+      "slug": "christmas-in-truckee-3-pm-and-5-pm-c3e085",
+      "title": "Christmas Eve by candlelight at the railroad station",
+      "when": "Thu, Dec 24 · 3 or 5 p.m.",
+      "place": "Truckee Railroad Station, downtown Truckee",
+      "body": [
+        "Tahoe Church brings the Christmas story outdoors at the old depot. There’s live music, something for little hands to make, and a candle lighting. Pick the 3 p.m. gathering if you’re getting kids home for supper. At 5, you’ll be lighting your candle after sunset. Dress for standing outside at either one."
+      ],
+      "aside": "From the archives: “Bundle up and bring your Christmas cheer!” That was Tahoe Church’s invitation in 2019, when neighbors also gathered at the depot for carols and candlelight.",
+      "linkLabel": "See the two Christmas Eve gatherings"
+    },
+    {
+      "label": "Adult",
+      "slug": "fireside-hush-hour-484e75",
+      "title": "An hour by the fire with absolutely no hosting duties",
+      "when": "Tue, Dec 22 · 6–7 p.m.",
+      "place": "Incline Village Library, 845 Alder Avenue",
+      "body": [
+        "At Fireside Hush Hour, the library puts out warm drinks and sets aside a whole hour for quiet reading beside its two-sided fireplace. Bring the book you’ve been renewing or pull one off the shelf. If you love your houseguests and would also love sixty minutes to yourself, this is your Tuesday."
+      ],
+      "linkLabel": "See the library’s Fireside Hush Hour"
+    },
+    {
+      "label": "Kids",
+      "slug": "ski-ride-with-santa-b7fba7",
+      "title": "Let the kids spot Santa from the chairlift",
+      "when": "Fri, Dec 25 · lifts open 11:30 a.m.",
+      "place": "Tahoe Donner Downhill Ski Resort, Truckee",
+      "body": [
+        "Lifts open at 11:30 a.m., so there’s time to linger over stockings. Santa skis Tahoe Donner in the afternoon. If your family is headed up for a few Christmas laps, give the kids a job on the chairlift: see who can spot the red suit first. Check mountain operations before packing the car."
+      ],
+      "linkLabel": "Check Tahoe Donner’s Christmas Day plans"
+    },
+    {
+      "label": "Music",
+      "slug": "live-music-at-89-bar-grill-featuring-jenni-jesse-o-0f951e",
+      "title": "Catch Dead Winter Carpenters’ Jenni and Jesse unplugged",
+      "when": "Sat, Dec 26 · 2–4 p.m.",
+      "place": "89 Bar & Grill at Homewood Mountain Resort, West Shore",
+      "body": [
+        "Jenni and Jesse are bringing an acoustic duo set to Homewood’s 89 Bar & Grill. It’s a chance to hear two members of the Tahoe band up close, and the afternoon timing makes this an easy place to meet friends finishing a ski day. Even if you stay for the last song, there’s time to get home for leftovers."
+      ],
+      "linkLabel": "See Homewood’s afternoon music listing"
+    },
+    {
+      "label": "Food",
+      "slug": "winter-wonderland-paired-tastings-627a11",
+      "title": "Pass the chocolate around a South River Street fire pit",
+      "when": "Sat, Dec 26 · timed seatings by reservation",
+      "place": "Truckee Family Wines, 10061 South River Street, Truckee",
+      "body": [
+        "Truckee Family Wines sets out artisan cheese and chocolate, then takes guests through a wine flight beside an outdoor fire pit. Save a little room to roast a marshmallow for your s’more. This one works for a mixed group. The winery lists a $51 tasting and a $31.57 food-only option for non-drinkers and younger guests. Pick a seating together and bring coats."
+      ],
+      "linkLabel": "Choose a fire-pit tasting time"
+    },
+    {
+      "label": "21+",
+      "slug": "michael-tegio-and-something-else-8080ed",
+      "title": "One more round with Michael Tegio and Something Else",
+      "when": "Sat, Dec 26 · around 9 p.m.",
+      "place": "Bar of America, 10040 Donner Pass Road, downtown Truckee",
+      "body": [
+        "When the dishes are done and the night owls aren’t ready for bed, take them downtown. Michael Tegio and Something Else play the late set at Bar of America on Donner Pass Road. The bar makes room for the band as dinner winds down, so think around nine rather than nine sharp."
+      ],
+      "linkLabel": "See Bar of America’s live music calendar"
+    }
+  ]
+}
