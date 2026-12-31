@@ -11,6 +11,9 @@ export class DataError extends Error {
   }
 }
 
+/** Product-written messages that are safe to display verbatim. */
+export class UserFacingDataError extends DataError {}
+
 export type SourceClass = 'organizer' | 'municipal' | 'venue' | 'dmo' | 'aggregator' | 'community' | 'llm';
 export type SourceTrust = 'auto' | 'review' | 'link_only';
 export type PublicSourceStatus = 'active' | 'link_only' | 'paused';

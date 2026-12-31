@@ -60,6 +60,11 @@ describe('serve-out /__sb/ stub', () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual([]);
   });
+  it('public_event_media → empty envelope (organizer detail RPC; no console 404 on home-sheet)', async () => {
+    const r = await rpc('public_event_media', { p_event_id: '00000000-0000-4000-8000-000000000005' });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ v: 1, items: [] });
+  });
   it('anything else → 404 JSON', async () => {
     const r = await rpc('admin_whoami');
     expect(r.status).toBe(404);

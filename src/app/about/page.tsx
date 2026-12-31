@@ -88,7 +88,7 @@ export default function AboutPage() {
             <p className="eyebrow">Organizers</p>
             <h2 className="h2">Add your calendar</h2>
             <p className="small" style={{ margin: 0 }}>If your events have a public calendar page, tell us where it is. Once we have checked its terms, we read it every morning.</p>
-            <a className="btn" href="mailto:takedown@truckeevibes.com?subject=Add%20my%20calendar" style={{ justifySelf: 'start', alignSelf: 'flex-start' }}>Add your calendar</a>
+            <a className="btn" href="/submit/" style={{ justifySelf: 'start', alignSelf: 'flex-start' }}>Add your calendar</a>
           </aside>
         </div>
       </main>

@@ -5,7 +5,7 @@ import NewsletterEntry from '@/components/newsletter/NewsletterEntry';
 import SubscribeFoldHost from '@/components/newsletter/SubscribeFoldHost';
 import { LIST_ROUTES_LIVE, SHOW_THURSDAY_EMAIL } from '@/config/features';
 
-export type HeaderCurrent = 'sources' | 'about' | 'privacy' | 'bot' | 'newsletter';
+export type HeaderCurrent = 'sources' | 'about' | 'privacy' | 'bot' | 'newsletter' | 'submit';
 
 function Links({ current }: { current?: HeaderCurrent }) {
   return (
@@ -13,6 +13,7 @@ function Links({ current }: { current?: HeaderCurrent }) {
       {LIST_ROUTES_LIVE ? <ListsMenu /> : null}
       <a href="/sources/" aria-current={current === 'sources' ? 'page' : undefined}>Sources</a>
       <a href="/about/" aria-current={current === 'about' ? 'page' : undefined}>About</a>
+      <a href="/submit/" aria-current={current === 'submit' ? 'page' : undefined}>Submit</a>
       {SHOW_THURSDAY_EMAIL ? <a className="btn" href="/about/#thursday">Thursday email</a> : null}
     </>
   );

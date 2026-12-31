@@ -93,9 +93,9 @@ describe('AC-R1a-08 footer [build-time]', () => {
       'Truckee sits on the ancestral homeland of the Washoe (Wašiw) people.',
     ]) expect(t).toContain(s);
   });
-  it('links Sources, About, Add your calendar and Our bot', () => {
+  it('links Sources, About, the organizer form and Our bot', () => {
     const foot = /<footer[\s\S]*<\/footer>/.exec(html(rel))[0];
-    for (const href of ['/sources/', '/about/', '/sources/#add', '/bot/']) expect(foot).toContain(`href="${href}"`);
+    for (const href of ['/sources/', '/about/', '/submit/', '/bot/']) expect(foot).toContain(`href="${href}"`);
   });
   it('a null sister URL renders the name without a link', () => {
     const cfg = readFileSync(join(REPO_ROOT, 'src/config/features.ts'), 'utf8');

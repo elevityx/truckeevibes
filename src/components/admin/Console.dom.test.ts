@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// AC-SV2-35 (Spec_Sources_V2 §10 DOM tests) and AC-NA-40 (Spec_Newsletter_Admin §2.4): the console has four tabs
+// AC-SV2-35 (Spec_Sources_V2 §10 DOM tests) and AC-NA-40 (Spec_Newsletter_Admin §2.4): the console has five tabs
 // (tab-queue, tab-sources, tab-jobs, tab-newsletter). Jobs stays mounted with the others; the active prop tells
-// SourcesTab, JobsTab and NewsletterTab which one is showing. The four tabs are stubs that render their props.
+// SourcesTab, JobsTab and NewsletterTab which one is showing. The five tabs are stubs that render their props.
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -38,10 +38,10 @@ afterEach(async () => {
 });
 
 describe('AC-SV2-35 Console: the Jobs tab', () => {
-  it('has four tabs, all panels mounted; Jobs and Newsletter start inactive', async () => {
+  it('has five tabs, all panels mounted; Jobs and Newsletter start inactive', async () => {
     await mount();
     const tabs = [...box.querySelectorAll('[role="tab"]')];
-    expect(tabs.map((t) => t.id)).toEqual(['tab-queue', 'tab-sources', 'tab-jobs', 'tab-newsletter']);
+    expect(tabs.map((t) => t.id)).toEqual(['tab-queue', 'tab-submissions', 'tab-sources', 'tab-jobs', 'tab-newsletter']);
     const jobsTab = box.querySelector('#tab-jobs')!;
     expect(jobsTab.textContent).toBe('Jobs');
     expect(jobsTab.getAttribute('aria-controls')).toBe('pane-jobs');
@@ -113,8 +113,8 @@ describe('Back-office sidebar', () => {
     const workspace = box.querySelector('main')!;
     const menu = sidebar.querySelector<HTMLButtonElement>('[aria-expanded]')!;
     const queue = workspace.querySelector('#pane-queue');
-    expect(sidebar.querySelectorAll('[role="tab"]')).toHaveLength(4);
-    expect(workspace.querySelectorAll('[role="tabpanel"]')).toHaveLength(4);
+    expect(sidebar.querySelectorAll('[role="tab"]')).toHaveLength(5);
+    expect(workspace.querySelectorAll('[role="tabpanel"]')).toHaveLength(5);
     expect(menu.getAttribute('aria-expanded')).toBe('false');
     await act(async () => { menu.click(); });
     expect(menu.getAttribute('aria-expanded')).toBe('true');

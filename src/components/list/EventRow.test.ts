@@ -20,6 +20,9 @@ const base = {
 const html = (o: Partial<VibeEvent>) => renderToStaticMarkup(createElement(EventRow, { e: { ...base, ...o }, tz: TZ, onOpen: () => {} })).replace(/<!-- -->/g, '').replace(/&#x27;/g, "'");
 
 describe('AC-R1b-07 EventRow', () => {
+  it('does not embed organizer-submitted photos (detail surfaces load them lazily)', () => {
+    expect(html(base)).not.toMatch(/org-photo|org-media|event-media/);
+  });
   it('keeps a 70-character title unchanged', () => {
     const t = 'Example Harvest Supper with Live Music, Dancing and a Silent Auction!!'.slice(0, 70);
     expect(t).toHaveLength(70);

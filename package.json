@@ -33,7 +33,8 @@
     "test:budget": "node scripts/fixtures/make-big-fixture.mjs --events 700 --seed 1 && SNAPSHOT_FIXTURE=.build/fixture/snapshot-700.json MANIFEST_FIXTURE=.build/fixture/event-pages-700.json npm run build && node --test scripts/html-budget.budget.mjs",
     "postinstall": "node scripts/patch-domutils-istag.mjs",
     "check:advisory": "node scripts/check-next-advisory.mjs",
-    "check:repo": "node scripts/secret-scan.mjs && node scripts/check-workflows.mjs && node scripts/check-fixtures.mjs && node scripts/check-no-html.mjs && node scripts/check-newsletter-env.mjs && node scripts/check-public-copy.mjs && node scripts/build-tokens.mjs --check && node scripts/build-email.mjs --check"
+    "check:repo": "node scripts/secret-scan.mjs && node scripts/check-workflows.mjs && node scripts/check-fixtures.mjs && node scripts/check-no-html.mjs && node scripts/check-newsletter-env.mjs && node scripts/check-public-copy.mjs && node scripts/build-tokens.mjs --check && node scripts/build-email.mjs --check",
+    "test:organizer-staging": "vitest run scripts/organizer-staging"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",

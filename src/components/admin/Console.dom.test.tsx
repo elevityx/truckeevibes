@@ -28,9 +28,9 @@ afterEach(async () => {
 });
 
 describe('Console tabs', () => {
-  it('has four tabs with Newsletter starting inactive until clicked', async () => {
+  it('has five tabs with Newsletter starting inactive until clicked', async () => {
     await act(async () => root.render(<Console onForbidden={vi.fn()} onSignOut={vi.fn()} />));
-    for (const id of ['tab-queue', 'tab-sources', 'tab-jobs', 'tab-newsletter']) {
+    for (const id of ['tab-queue', 'tab-submissions', 'tab-sources', 'tab-jobs', 'tab-newsletter']) {
       expect(host.querySelector(`#${id}`)).toBeTruthy();
     }
     const nlTab = host.querySelector('#tab-newsletter')!;

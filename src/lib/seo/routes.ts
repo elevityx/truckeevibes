@@ -119,7 +119,7 @@ export interface AreaRoute {
   indexable: boolean;
 }
 
-export const STATIC_PAGES = ['/', '/about/', '/sources/', '/bot/', '/privacy/', '/developers/'] as const;
+export const STATIC_PAGES = ['/', '/about/', '/sources/', '/submit/', '/bot/', '/privacy/', '/developers/'] as const;
 
 function tally(events: readonly VibeEvent[]): { count: number; last: string | null } {
   let last: string | null = null;

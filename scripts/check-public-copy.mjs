@@ -22,6 +22,7 @@ const EMAIL_ALLOW = [
   /^[^@]+@example\.test$/i,
   /^[^@]+@[^@]+\.(test|example|invalid)$/i,
   /^[^@]+@example\.(com|org|net)$/i,
+  /^events@truckeevibes\.com$/i,
   /^hello@truckeevibes\.com$/i,
   /^picks@mail\.truckeevibes\.com$/i,
   /^dmarc@truckeevibes\.com$/i,

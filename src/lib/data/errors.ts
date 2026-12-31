@@ -1,4 +1,4 @@
-import { DataError, type DataErrorCode } from './types';
+import { DataError, UserFacingDataError, type DataErrorCode } from './types';
 
 // `grant_*` codes never reach the client (they belong to the ingest path).
 const CODES: readonly string[] = [
@@ -27,6 +27,7 @@ export function toDataError(e: unknown): DataError {
 }
 
 export function userMessage(e: DataError): string {
+  if (e instanceof UserFacingDataError && e.detail) return e.detail;
   switch (e.code) {
     case 'rate_limited':
       return 'Slow down a little and try again later.';

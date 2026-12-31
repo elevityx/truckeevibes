@@ -6,6 +6,7 @@ import JobsTab from './JobsTab';
 import NewsletterTab from './NewsletterTab';
 import QueueTab from './QueueTab';
 import SourcesTab from './SourcesTab';
+import SubmissionsTab from './SubmissionsTab';
 
 interface Props {
   /** A forbidden error means the session may have dropped to aal1: re-run the gate. */
@@ -21,6 +22,7 @@ interface Props {
 
 const sections = [
   { id: 'queue', label: 'Queue' },
+  { id: 'submissions', label: 'Submissions' },
   { id: 'sources', label: 'Sources' },
   { id: 'jobs', label: 'Jobs' },
   { id: 'newsletter', label: 'Newsletter' },
@@ -32,6 +34,7 @@ type Tab = (typeof sections)[number]['id'];
 export default function Console({ onForbidden, onSignOut, quietNonce = 0, quietPass = 0, quietPending = false }: Props) {
   const [tab, setTab] = useState<Tab>('queue');
   const [open, setOpen] = useState<number | null>(null);
+  const [submissionOpen, setSubmissionOpen] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
 
@@ -76,7 +79,11 @@ export default function Console({ onForbidden, onSignOut, quietNonce = 0, quietP
                 aria-controls={`pane-${id}`} tabIndex={tab === id ? 0 : -1} type="button"
                 onKeyDown={(event) => navigate(event, index)}
                 onClick={() => { setTab(id); if (menuOpen) closeMenu(); }}>
-                <span>{label}</span>{id === 'queue' && open !== null && <span className="adm-queue-count" aria-label={`${open} open`}>{open}</span>}
+                <span>{label}</span>
+                {id === 'queue' && open !== null && <span className="adm-queue-count" aria-label={`${open} open`}>{open}</span>}
+                {id === 'submissions' && submissionOpen !== null && submissionOpen > 0 && (
+                  <span className="adm-queue-count" aria-label={`${submissionOpen} open`}>{submissionOpen}</span>
+                )}
               </button>
             ))}
           </div>
@@ -86,6 +93,9 @@ export default function Console({ onForbidden, onSignOut, quietNonce = 0, quietP
       <main className="adm-workspace" aria-label="Back-office content">
         <div role="tabpanel" tabIndex={0} id="pane-queue" aria-labelledby="tab-queue" hidden={tab !== 'queue'}>
           <QueueTab onForbidden={onForbidden} onCount={setOpen} />
+        </div>
+        <div role="tabpanel" tabIndex={0} id="pane-submissions" aria-labelledby="tab-submissions" hidden={tab !== 'submissions'}>
+          <SubmissionsTab onForbidden={onForbidden} active={tab === 'submissions'} onOpenCount={setSubmissionOpen} />
         </div>
         <div role="tabpanel" tabIndex={0} id="pane-sources" aria-labelledby="tab-sources" hidden={tab !== 'sources'}>
           <SourcesTab onForbidden={onForbidden} active={tab === 'sources'} />

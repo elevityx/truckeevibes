@@ -18,6 +18,7 @@ import { breadcrumbJsonLd, eventJsonLd } from '@/lib/seo/structuredData';
 import { interval, REGION_TZ } from '@/lib/filters/predicates';
 import { isFar, sheetWhenLine } from '@/components/list/when';
 import { addDays, localDate, startOfDay } from '@/lib/time/pacific';
+import EventOrganizerMedia from './EventOrganizerMedia';
 import FactList from './FactList';
 import IcsIsland from './IcsIsland';
 import Related from './Related';
@@ -165,6 +166,7 @@ export default function EventPage({
               <EventTags e={e} state={state} />
             </div>
           </div>
+          <EventOrganizerMedia eventId={e.id} title={e.title} />
           <FactList e={e} />
           {e.summary && <p className="ep-sum edesc">{e.summary}</p>}
           <EventActions route={route} />

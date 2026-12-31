@@ -20,7 +20,7 @@ export default function Footer({ showSignup = true }: { showSignup?: boolean }) 
             <a href="/sources/">Sources</a>
             <a href="/about/">About</a>
             <a href="/privacy/">Privacy</a>
-            <a href="/sources/#add">Add your calendar</a>
+            <a href="/submit/">Add an event or calendar</a>
             <a href="/bot/">Our bot</a>
             <a href={INSTAGRAM_URL} rel="noopener noreferrer">Instagram</a>
           </nav>

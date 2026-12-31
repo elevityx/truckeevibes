@@ -100,7 +100,7 @@ describe('AC-SEO-S5-01 listRoutes and areaRoutes on SEO fixture', () => {
     expect(areaRoutes(more, at)[0].count).toBe(areas[0].count);
   });
 
-  it('STATIC_PAGES lists the six static pages', () => {
-    expect([...STATIC_PAGES]).toEqual(['/', '/about/', '/sources/', '/bot/', '/privacy/', '/developers/']);
+  it('STATIC_PAGES lists the static pages', () => {
+    expect([...STATIC_PAGES]).toEqual(['/', '/about/', '/sources/', '/submit/', '/bot/', '/privacy/', '/developers/']);
   });
 });

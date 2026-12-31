@@ -35,9 +35,10 @@ describe('AC-R1a-09 About', () => {
   it('has no HuntingtonVibe, college or Placeholder text', () => {
     for (const bad of ['HuntingtonVibe', 'college', 'Placeholder']) expect(text.toLowerCase()).not.toContain(bad.toLowerCase());
   });
-  it('has exactly one plain mailto:takedown@ link (the button adds only a subject)', () => {
+  it('links organizers to /submit/ and keeps one plain takedown mailto', () => {
+    expect(html.match(/href="\/submit\/"/g)?.length).toBeGreaterThanOrEqual(1);
     expect(html.match(/href="mailto:takedown@truckeevibes\.com"/g)).toHaveLength(1);
-    expect(html.match(/href="mailto:takedown@truckeevibes\.com\?subject=Add%20my%20calendar"/g)).toHaveLength(1);
+    expect(html).not.toContain('mailto:takedown@truckeevibes.com?subject=Add');
   });
 });
 
