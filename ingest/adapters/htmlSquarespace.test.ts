@@ -32,6 +32,13 @@ it('only a complete upcoming inventory certifies far-ahead Squarespace dates', (
   }
 });
 
+it('a real empty calendar (Upcoming and Past comments with no upcoming container) is a complete empty inventory', () => {
+  const body = (mid: string) => `<!DOCTYPE html><html><body><div class="eventlist-wrap">\n<!-- Upcoming Events -->\n\n\n${mid}\n\n<!-- Past Events -->\n<div class="eventlist eventlist--past"><hr class="eventlist-past-upcoming-divider"></div></div></body></html>`;
+  expect(parseSquarespaceList(body(''), cfg(), new Date(NOW))).toMatchObject({ items: [], inventoryComplete: true });
+  expect(parseSquarespaceList(body(''), cfg(), new Date(NOW)).errorCode).toBeUndefined();
+  expect(parseSquarespaceList(body('<p>x</p>'), cfg(), new Date(NOW))).toMatchObject({ errorCode: 'partial_calendar' });
+});
+
 describe('identity', () => {
   it('is html_squarespace.1', () => {
     expect(adapter.family).toBe('html_squarespace');
