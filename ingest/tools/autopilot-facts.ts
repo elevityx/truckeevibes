@@ -202,10 +202,16 @@ export async function runCli(
   deps: { sql: Sql; now?: () => Date },
 ): Promise<number> {
   const { since, until, out } = parseArgs(argv);
-  if (!since || !out) return 1;
+  if (!since || !out) {
+    console.error('autopilot-facts: missing --since or --out');
+    return 1;
+  }
   const sinceD = new Date(since);
   const untilD = until ? new Date(until) : (deps.now?.() ?? new Date());
-  if (Number.isNaN(sinceD.getTime()) || Number.isNaN(untilD.getTime())) return 1;
+  if (Number.isNaN(sinceD.getTime()) || Number.isNaN(untilD.getTime())) {
+    console.error('autopilot-facts: unparseable --since or --until date');
+    return 1;
+  }
   try {
     const { facts, candidates } = await buildFacts(deps, sinceD, untilD);
     const factsPath = `${out}/facts.json`;
@@ -215,7 +221,10 @@ export async function runCli(
     chmodSync(factsPath, 0o600);
     chmodSync(candPath, 0o600);
     return 0;
-  } catch {
+  } catch (e) {
+    // Error class only: a raw database message could carry a connection string.
+    const cls = e instanceof Error ? e.name : typeof e;
+    console.error(`autopilot-facts: build or write failed (${cls})`);
     return 1;
   }
 }
