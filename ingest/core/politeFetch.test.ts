@@ -114,6 +114,34 @@ describe('robots (AC-M1-08)', () => {
     expect(await code(pf('https://a.test/events', { kind: 'feed' }))).toBe('robots_blocked');
     expect(content(net)).toEqual([]);
   });
+  it('a 202 or a challenge in place of robots.txt is not permission: blocked, no content request, and the reason is kept', async () => {
+    const page = '<html><head><meta http-equiv="refresh" content="0;/x"></head></html>';
+    for (const robots of [text(page, 202, { 'content-type': 'text/html', 'sg-captcha': 'challenge' }), text(page, 200, { 'content-type': 'text/html', 'cf-mitigated': 'challenge' })]) {
+      const { pf, net } = setup({ robots });
+      expect(await code(pf('https://a.test/events', { kind: 'feed' }))).toBe('robots_blocked');
+      expect(content(net)).toEqual([]);
+      expect(pf.lastResponse()).toMatch(/^robots http_20[02] type_html challenge_(siteground|cloudflare)$/);
+    }
+  });
+  it('an empty 204 robots.txt still means no rules', async () => {
+    const { pf } = setup({ robots: new Response(null, { status: 204 }) });
+    expect((await pf('https://a.test/events', { kind: 'feed' })).status).toBe(200);
+  });
+  it('lastResponse describes only the latest request and is cleared by a request that got no answer', async () => {
+    let down = false;
+    const clock = makeClock();
+    const net = fakeNet((u) => {
+      if (u.pathname === '/robots.txt') return text('nf', 404);
+      if (down) throw new TypeError('network down');
+      return text('<html></html>', 403, { 'content-type': 'text/html', 'cf-mitigated': 'challenge' });
+    }, clock.now);
+    const pf = createPoliteFetch(source(), { fetch: net.fetch, now: clock.now, sleep: clock.sleep });
+    await pf('https://a.test/events', { kind: 'feed' });
+    expect(pf.lastResponse()).toBe('http_403 type_html body_html challenge_cloudflare');
+    down = true;
+    expect(await code(pf('https://a.test/events', { kind: 'feed' }))).toBe('network');
+    expect(pf.lastResponse()).toBeUndefined();
+  });
   it('robots.txt is fetched once per host per run, with our User-Agent', async () => {
     const { pf, net } = setup({ robots: 'User-agent: *\nDisallow:\n' });
     await pf('https://a.test/one', { kind: 'feed' });

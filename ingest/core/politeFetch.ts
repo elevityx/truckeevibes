@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import robotsParser from 'robots-parser';
 import { createSpacer, type Spacer } from './rateLimit';
+import { challengeOf, responseHint } from './responseHint';
 
 export const USER_AGENT = 'TruckeeVibesBot/1.0 (+https://truckeevibes.com/bot/)';
 export const ROBOTS_TOKEN = 'TruckeeVibesBot';
@@ -111,6 +112,11 @@ export interface PoliteFetch {
   fetchRobots(host: string): Promise<void>;
 }
 
+export interface RunnerFetch extends PoliteFetch {
+  /** The kind of answer the latest call got (`responseHint`), prefixed `robots` when robots.txt was refused; undefined when it got none. */
+  lastResponse(): string | undefined;
+}
+
 export interface PoliteDeps {
   fetch: typeof globalThis.fetch;
   now: () => number;
@@ -154,10 +160,11 @@ export function crawlDelayOf(text: string, parser: ReturnType<typeof robotsParse
 
 interface RobotsEntry { blocked: boolean; parser?: ReturnType<typeof robotsParser>; delay: number; info?: RobotsInfo }
 
-export function createPoliteFetch(source: PoliteSource, deps: PoliteDeps): PoliteFetch {
+export function createPoliteFetch(source: PoliteSource, deps: PoliteDeps): RunnerFetch {
   const spacer: Spacer = deps.spacer ?? createSpacer({ now: deps.now, sleep: deps.sleep });
   const robots = new Map<string, RobotsEntry>();
   let pages = 0;
+  let last: string | undefined;
 
   const hostAllowed = (h: string) => source.allowed_hosts.some((a) => {
     const x = a.toLowerCase();
@@ -236,7 +243,12 @@ export function createPoliteFetch(source: PoliteSource, deps: PoliteDeps): Polit
           continue;
         }
         if (res.status === 404 || res.status === 410) { await res.body?.cancel().catch(() => undefined); return { blocked: false, delay: 0 }; }
-        if (res.status < 200 || res.status >= 300) { await res.body?.cancel().catch(() => undefined); return { blocked: true, delay: 0 }; }
+        // A 202 or a challenge page is not a robots file: reading it as one would mean "no rules, no crawl delay". Fail closed.
+        if (res.status < 200 || res.status >= 300 || res.status === 202 || challengeOf(res.headers)) {
+          await res.body?.cancel().catch(() => undefined);
+          last = `robots ${responseHint(res.status, res.headers)}`;
+          return { blocked: true, delay: 0 };
+        }
         const bytes = await readBody(res);
         const text = new TextDecoder('utf-8').decode(bytes);
         const parser = robotsParser(`${base}/robots.txt`, text);
@@ -260,6 +272,7 @@ export function createPoliteFetch(source: PoliteSource, deps: PoliteDeps): Polit
   }
 
   const pf = (async (rawUrl: string, opts: { kind: FetchKind; conditional?: boolean }): Promise<FetchOut> => {
+    last = undefined;
     legalGate(opts.kind);
     let url = rawUrl;
     for (let hop = 0; ; hop++) {
@@ -290,10 +303,12 @@ export function createPoliteFetch(source: PoliteSource, deps: PoliteDeps): Polit
         return { status: 304, headers: res.headers, body: new Uint8Array(0), notModified: true, finalUrl: u.href };
       }
       const body = await readBody(res);
+      last = responseHint(res.status, res.headers, body);
       return { status: res.status, headers: res.headers, body, notModified: false, finalUrl: u.href };
     }
-  }) as PoliteFetch;
+  }) as RunnerFetch;
 
+  pf.lastResponse = () => last;
   pf.robotsInfo = (host) => robots.get(host.toLowerCase())?.info;
   pf.fetchRobots = async (host) => {
     const h = host.toLowerCase();

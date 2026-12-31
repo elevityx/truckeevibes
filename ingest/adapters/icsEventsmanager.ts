@@ -16,17 +16,19 @@ function tribeListItem(item: SourceEvent, host: string): SourceEvent {
 
 export const adapter: Adapter = {
   family: 'ics_eventsmanager',
-  version: 'ics_eventsmanager.3',
+  version: 'ics_eventsmanager.4',
   async fetch(ctx: AdapterCtx): Promise<AdapterResult> {
     const icsUrl = ctx.source.config.icsUrl;
     if (typeof icsUrl !== 'string' || !icsUrl) throw new Error('config_icsUrl_required');
-    const r = await fetchIcsFeed(ctx, icsUrl, { conditional: true });
+    // Safe only because a tribe_list read covers no dates (below): an empty one can never retire an event.
+    const tribeList = ctx.source.config.icsFormat === 'tribe_list';
+    const r = await fetchIcsFeed(ctx, icsUrl, { conditional: true, emptyBodyIsEmpty: tribeList });
     if (!r.ok) return r.result;
     const { res, parsed, hash } = r;
     const tz = tzOf(ctx.source.config);
     const today = localDate(ctx.now, tz);
     const scope: Partial<AdapterResult> = icsCoverage(today, parsed);
-    if (ctx.source.config.icsFormat === 'tribe_list') {
+    if (tribeList) {
       const host = new URL(icsUrl).hostname;
       const active = parsed.items.filter(item => {
         if (item.allDay) return !!item.endDate && item.endDate > today;

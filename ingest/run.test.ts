@@ -181,6 +181,32 @@ describe('every non-ok status is submitted with items: [] (S1.2 step 4)', () => 
     expect(items).toEqual([]);
     expect(h.submits()[0].raw).not.toContain(TITLE_SENTINEL);
   });
+  it('a failed read keeps what kind of answer the site gave, and never its text', async () => {
+    const challenge = () => text(`<html>${TITLE_SENTINEL}</html>`, 403, { 'content-type': 'text/html', 'cf-mitigated': 'challenge' });
+    const read = async (ctx: any): Promise<AdapterResult> => {
+      const res = await ctx.fetch('https://a.example.test/feed', { kind: 'feed' });
+      return { items: [], status: 'http_error', errorCode: 'month_http', httpStatus: res.status };
+    };
+    const h = harness({ grants: [grant('a')], adapters: { a: fake('a', read) }, other: (u) => (u.pathname === '/robots.txt' ? text('nf', 404) : challenge()) });
+    await h.run();
+    expect(h.submits()[0].body.run).toMatchObject({ status: 'http_error', error_code: 'month_http', error_detail: 'http_403 type_html body_html challenge_cloudflare' });
+    expect(h.submits()[0].raw).not.toContain(TITLE_SENTINEL);
+
+    const detailed = harness({ grants: [grant('a')], other: (u) => (u.pathname === '/robots.txt' ? text('nf', 404) : text('<html></html>', 200, { 'content-type': 'text/html' })),
+      adapters: { a: fake('a', async (ctx) => { await ctx.fetch('https://a.example.test/feed', { kind: 'feed' }); return { items: [], status: 'parse_error', errorCode: 'layout_changed', errorDetail: 'response_not_json' }; }) } });
+    await detailed.run();
+    expect(detailed.submits()[0].body.run.error_detail).toBe('response_not_json http_200 type_html body_html');
+
+    const robots = harness({ grants: [grant('a')], adapters: { a: fake('a', read) }, other: () => text('<html></html>', 202, { 'content-type': 'text/html', 'sg-captcha': 'challenge' }) });
+    await robots.run();
+    expect(robots.submits()[0].body.run).toMatchObject({ status: 'robots_blocked', error_detail: 'robots http_202 type_html challenge_siteground' });
+  });
+  it('a clean read carries no answer description', async () => {
+    const h = harness({ grants: [grant('a')], other: (u) => (u.pathname === '/robots.txt' ? text('nf', 404) : text('x')),
+      adapters: { a: fake('a', async (ctx) => { await ctx.fetch('https://a.example.test/feed', { kind: 'feed' }); return okResult(); }) } });
+    await h.run();
+    expect(h.submits()[0].body.run.error_detail).toBeUndefined();
+  });
   it('> 1,000 items -> parse_error/too_many_items with items: []; exactly 1,000 is submitted whole under 2 MB', async () => {
     const over = harness({ grants: [grant('a')], adapters: { a: fake('a', async () => okResult(1001)) } });
     expect(await over.run()).toBe(0);
